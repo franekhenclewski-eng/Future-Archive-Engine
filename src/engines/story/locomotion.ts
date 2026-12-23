@@ -16,7 +16,9 @@
  *            room for its ramp; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that
  *            begins during a kneel; a kneel too short to step back and up again; a sit that cannot be planned: no time to
  *            sit down and get up again, no seat, or a seat that is not behind the character
- *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
+ *   warning  an arrival moved by more than one frame (no `end` given), of a run or a walk over steps too: they take longer
+ *            than their speeds alone, and the message names the reason and what a corner costs; a corner cut by more
+ *            than 0.25 m; turn steps
  *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
  *            for its balance step; a sit that begins later or ends earlier than authored because of a walk, by more than
  *            one frame
@@ -29,7 +31,7 @@
 import type { ProductionSpec } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
-import { PLAN_DEFAULT_WALK_SPEED, planInputs, planShot, runLimits, speedBand, type CharacterPlan } from '../character/index.js';
+import { PLAN_DEFAULT_WALK_SPEED, planInputs, planShot, runLimits, speedBand, type CharacterPlan, type PlannedWalk } from '../character/index.js';
 import type { Issue } from './text.js';
 
 export type LocomotionIssue = Omit<Issue, 'severity'> & { severity: Issue['severity'] | 'note' };
@@ -172,28 +174,38 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
           default:
             break; // speed-band (above, against the reach-limited band), arrival-shift (below, per walk)
         }
+      /** the authored walk a leg belongs to (one with sharp corners is planned leg by leg, with a stand between them) */
+      const walkOf = (w: PlannedWalk) => authored.filter((a) => a.start <= w.start + EPS).pop();
       for (const w of plan.walks) {
-        // slower than any speed it was given, on a path with an arc: its corner (over steps a walk has no arrival to keep)
-        const slowest = Math.min(...(w.ramps ?? []).map((r) => r.to));
+        const walk = walkOf(w);
+        const legs = plan.walks.filter((x) => x.start <= w.start + EPS && walkOf(x) === walk);
+        // what its corners cost: a stand between two legs, or slower than any speed it was given on a path with an arc
+        const stands = legs.slice(1).map((x, i) => [legs[i].tArrive, x.tGo] as const);
         const given = [w.speed, ...authored.flatMap((x) => (x.pace ?? []).map((p) => p.speed * input.castDef.gait))];
-        const corner = !w.climb && w.path.some((p) => p.kind === 'arc') && slowest < 0.85 * Math.min(...given) - EPS ? `: it slows down to ${slowest.toFixed(2)} m/s at a corner` : '';
+        const slowest = Math.min(...legs.flatMap((x) => (x.ramps ?? []).map((r) => r.to)));
+        const over = legs.some((x) => x.climb); // (the slowest of a walk over steps is its pace on them)
+        const slow = !over && legs.some((x) => x.path.some((p) => p.kind === 'arc')) && slowest < 0.85 * Math.min(...given) - EPS;
+        const corners = [...(slow ? [`it slows down to ${slowest.toFixed(2)} m/s at a corner`] : []), ...stands.map(([a, b]) => `it stands at a corner from ${a.toFixed(2)} to ${b.toFixed(2)}s`)];
         if (Math.abs(w.arrivalShift) > frame) {
           const a = authored.find((x) => x.end !== undefined && Math.abs(x.end - w.arrivalTarget) < EPS);
           if (a) push('error', `${cast}: walk at ${a.start}s cannot end at ${a.end}s (${w.arrivalShift > 0 ? 'earliest' : 'latest'} feasible end ${w.tArrive.toFixed(2)}s at a walking speed)`);
           else
             push(
               'warning',
-              `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${w.arrivalShift >= 0 ? '+' : ''}${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s${corner}`,
+              `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${w.arrivalShift >= 0 ? '+' : ''}${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s${corners.length ? `: ${corners.join(', ')}` : ''}`,
             );
         }
         if (w.arrivalTarget <= end + EPS && w.tArrive > end + EPS)
           push('error', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${end.toFixed(2)}s), +${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s`);
         // (a walk that takes the time it takes: its author counts on the speeds alone)
-        if (w.asked !== undefined && w.asked <= end + EPS && w.tArrive > end + EPS)
+        if (w.asked !== undefined && w.asked <= end + EPS && w.tArrive - w.asked > frame) {
+          const past = w.tArrive > end + EPS;
+          const why = [over ? `steps are walked at their own pace${slowest < w.speed ? ` (${slowest.toFixed(2)} m/s)` : ''}` : 'a run starts and stops as a walk', ...corners];
           push(
-            'error',
-            `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${end.toFixed(2)}s), +${(w.tArrive - w.asked).toFixed(2)}s from the ${w.asked.toFixed(2)}s of its speeds alone: ${w.climb ? 'steps are walked at their own pace' : 'a run starts and stops as a walk'}`,
+            past ? 'error' : 'warning',
+            `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${past ? `after the shot ends (${end.toFixed(2)}s), ` : ''}+${(w.tArrive - w.asked).toFixed(2)}s from the ${w.asked.toFixed(2)}s of its speeds alone: ${why.join(', ')}`,
           );
+        }
         if (Math.abs(w.cruiseRatio - 1) > CRUISE_NOTE)
           push(
             'note',

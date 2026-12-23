@@ -225,10 +225,14 @@ describe('locomotion validation: unpinned productions are planned', () => {
     const at = (v: number) => v / 0.92;
     const path = [[0, 0, -12]];
 
+    /** what is said of a run or a walk over steps that arrives inside the shot, later than its speeds alone */
+    const later = (why: string) => expect.stringMatching(new RegExp(`^warning: researcher: walk arrives at \\d+\\.\\d\\ds, \\+\\d+\\.\\d\\ds from the \\d+\\.\\d\\ds of its speeds alone: ${why}$`)); // prettier-ignore
+    const STARTS = 'a run starts and stops as a walk';
+
     it('accepts 2.5 m/s where the walk says that it runs, and a run between two walks', () => {
-      expect(S05(corridor({ path, speed: at(2.5), gait: 'run' }))).toEqual([]);
+      expect(S05(corridor({ path, speed: at(2.5), gait: 'run' }))).toEqual([later(STARTS)]);
       const paced = corridor({ path: [[0, 0, -0.5], [0, 0, -9], [0, 0, -14]], speed: at(1.25), pace: [{ from: 0, speed: at(2.5), gait: 'run' }, { from: 1, speed: at(1.25) }] }); // prettier-ignore
-      expect(S05(paced)).toEqual([]);
+      expect(S05(paced)).toEqual([later(STARTS)]);
       expect(errors(paced).filter((i) => i.shot === 'S05')).toEqual([]);
     });
 
@@ -238,6 +242,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
       ]);
       expect(S05(corridor({ path, speed: at(3.2), gait: 'run' }))).toEqual([
         expect.stringMatching(/^error: researcher runs at 3\.20 m\/s \(walk at 0s\): outside the running band 1\.\d\d–3\.00 m\/s of this character$/),
+        later(STARTS),
       ]);
       // the band of the run begins where that of the walk ends
       const band = (m: string) => /band (\d\.\d\d)–(\d\.\d\d)/.exec(m)!.slice(1);
@@ -260,6 +265,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
       ).toEqual([
         // prettier-ignore
         expect.stringMatching(/^error: researcher walks at 2\.20 m\/s from path point 0 on \(walk at 0s\): outside the walking band .*; to run, give the walk "gait": "run"$/),
+        later(STARTS),
       ]);
     });
 
@@ -270,7 +276,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
       expect(run(6.3)).toEqual([
         expect.stringMatching(/^error: researcher: walk arrives at 7\.\d\ds, after the shot ends \(6\.\d\ds\), \+\d\.\d\ds from the 6\.05s of its speeds alone: a run starts and stops as a walk$/),
       ]);
-      expect(run(8)).toEqual([]);
+      expect(run(8)).toEqual([later(STARTS)]);
       // out of the picture while it runs: that is authored
       expect(run(4)).toEqual([]);
       const steps = (duration: number) => S05(corridor({ path: [[7.2, 0, -5]], speed: at(1.2) }, 'control-center', [7.2, 0.35, -1.6], duration));
@@ -279,7 +285,31 @@ describe('locomotion validation: unpinned productions are planned', () => {
           /^error: researcher: walk arrives at \d\.\d\ds, after the shot ends \(3\.\d\ds\), \+\d\.\d\ds from the \d\.\d\ds of its speeds alone: steps are walked at their own pace$/,
         ),
       ]);
-      expect(steps(12)).toEqual([]);
+      expect(steps(12)).toEqual([later('steps are walked at their own pace \\(0\\.\\d\\d m/s\\)')]);
+    });
+
+    // regression: 4 s later than its speeds, standing for two of them in the middle of the run, and nothing was said
+    it('warns when a run or a flight of stairs takes longer than its speeds, and names what a corner costs', () => {
+      const corner = (deg: number, legs: [number, number, number?], v = 2.4) => {
+        let [x, z, h] = [0, 0, 0];
+        const pts = legs.map((l, i) => {
+          if (i) h += (deg * Math.PI) / 180;
+          x += Math.sin(h) * l!;
+          z += Math.cos(h) * l!;
+          return [+x.toFixed(3), 0, +z.toFixed(3)];
+        });
+        // on the open floor of the research platform, which is wide enough for the corner
+        return S05(corridor({ path: pts.map(([px, , pz]) => [px, 0, 2 + pz]), speed: at(v), gait: 'run' }, 'research-platform', [0, 0, 2], 14));
+      };
+      expect(corner(110, [5, 5])).toEqual([later(`${STARTS}, it stands at a corner from 3\\.\\d\\d to 5\\.\\d\\ds`)]);
+      expect(corner(70, [5, 1.2, 3])).toEqual([later(`${STARTS}, it slows down to 0\\.\\d\\d m/s at a corner`)]);
+      // a flight of 18 steps
+      const up = S05(corridor({ path: [[-1.4, 3.17, -7.3]], speed: at(1) }, 'research-platform', [-1.4, 0, -0.4], 15));
+      expect(up).toEqual([later('steps are walked at their own pace \\(0\\.\\d\\d m/s\\)')]);
+      // an authored `end` at the time it needs says that the author knows
+      const [said] = S05(corridor({ path, speed: at(2.5), gait: 'run' }));
+      const arrives = +/arrives at ([\d.]+)s/.exec(said)![1];
+      expect(S05(corridor({ path, speed: at(2.5), gait: 'run', end: arrives + 0.05 }))).toEqual([]);
     });
 
     it('refuses a run without room for two flights, and one over steps', () => {
