@@ -261,10 +261,10 @@ def hands_clear():
         at(f)
         arms_off_body(f'frame {f} of the idle')
     RIG.animation_data_clear()
-    for speed in (0.6, 1.0):
+    for speed in (0.75, 1.25):
         for phase in (0.0, 1 / 6, 1 / 3, 1 / 2):
             locomotion.walk_upper(RIG, 0.0, phase, speed)
-            arms_off_body(f'phase {phase:.2f} of the walk at {speed} of its speed')
+            arms_off_body(f'phase {phase:.2f} of the walk at {speed} m/s')
     # and on the way up to a target and at it
     for name, action, frames in (('point', target(-1.4, 2.2, 4.0)[0], range(6, 24)), ('press', target(0.0, 0.815, 0.38)[0], range(6, 30))):
         shot(1.0, [{'type': name, 'start': 0.2, 'target': action}])

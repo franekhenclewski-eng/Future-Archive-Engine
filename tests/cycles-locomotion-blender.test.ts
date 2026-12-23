@@ -164,6 +164,17 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     for (const mm of Object.values(apart)) expect(mm, said).toBeLessThanOrEqual(1);
   }
 
+  /** What the upper body does (the character faces +z): bend of the elbows and lean of the trunk (degrees), how far the right wrist is ahead (m) */
+  const upper = (joint: (name: string) => THREE.Vector3) => {
+    const deg = 180 / Math.PI;
+    const bend = (['L', 'R'] as const).map((s) => {
+      const [shoulder, elbow, wrist] = ['upperarm01', 'lowerarm01', 'wrist'].map((n) => joint(`${n}.${s}`));
+      return elbow.clone().sub(shoulder).angleTo(wrist.clone().sub(elbow)) * deg;
+    });
+    const trunk = joint('neck01').sub(joint('spine05'));
+    return { bend, lean: Math.atan2(trunk.z, trunk.y) * deg, ahead: joint('wrist.R').z - joint('wrist.L').z };
+  };
+
   it('the drawn feet of a walk with a corner meet the P0 limits (bake-only, evaluated rig and mesh), and its legs are those of Three.js', async () => {
     // the researcher walks 2.2 m, a 90° corner, 1.6 m, at 1.1 m/s: start, turn and stop in one shot
     const path_ = [
@@ -172,7 +183,21 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     ];
     const { spec, shotIndex } = lab(4.5, { cast: 'researcher', at: [-0.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.3, speed: 1.1, path: path_ }] });
     const b = bake(spec, shotIndex);
-    await expectOneLeg(spec, shotIndex, b);
+    // on the way to the corner (it faces +z), at its pace: the arms of both renderers
+    const { frames } = b.characters[0].locomotion;
+    const arms = { bend: 0, ahead: 0, frames: 0 };
+    await expectOneLeg(spec, shotIndex, b, (frame, joint) => {
+      if (frames[frame].speed < 0.9 || Math.abs(frames[frame].heading) > 0.01) return;
+      const [cycles, three] = [upper((n) => new THREE.Vector3(...b.drawn.researcher.upper[frame][n])), upper(joint)];
+      arms.frames++;
+      arms.bend = Math.max(arms.bend, ...cycles.bend.map((v, i) => Math.abs(v - three.bend[i])));
+      arms.ahead = Math.max(arms.ahead, Math.abs(cycles.ahead - three.ahead));
+    });
+    const said = `between the renderers: elbows ${arms.bend.toFixed(1)} degrees, wrists ${(arms.ahead * 1000).toFixed(0)} mm, ${arms.frames} frames`;
+    console.log(said);
+    expect(arms.frames).toBeGreaterThan(15);
+    expect(arms.bend, said).toBeLessThanOrEqual(5);
+    expect(arms.ahead, said).toBeLessThanOrEqual(0.03);
     expectContact(b);
   }, 960_000);
 
@@ -188,16 +213,6 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       const inside = b.drawn.researcher.lowest.L.map((_, f) => f).filter((f) => f / b.fps > from + 0.01 && f / b.fps < to - 0.01);
       for (const f of inside) for (const side of ['L', 'R'] as const) expect(b.drawn.researcher.lowest[side][f], `${side}, frame ${f}`).toBeGreaterThan(2);
     }
-    /** What the upper body does (the character faces +z): bend of the elbows and lean of the trunk (degrees), how far the right wrist is ahead (m) */
-    const deg = 180 / Math.PI;
-    const upper = (joint: (name: string) => THREE.Vector3) => {
-      const bend = (['L', 'R'] as const).map((s) => {
-        const [shoulder, elbow, wrist] = ['upperarm01', 'lowerarm01', 'wrist'].map((n) => joint(`${n}.${s}`));
-        return elbow.clone().sub(shoulder).angleTo(wrist.clone().sub(elbow)) * deg;
-      });
-      const trunk = joint('neck01').sub(joint('spine05'));
-      return { bend, lean: Math.atan2(trunk.z, trunk.y) * deg, ahead: joint('wrist.R').z - joint('wrist.L').z };
-    };
     const apart = { bend: 0, lean: 0, ahead: 0 };
     await expectOneLeg(spec, shotIndex, b, (frame, joint) => {
       const t = frame / b.fps;

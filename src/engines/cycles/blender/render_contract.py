@@ -504,9 +504,7 @@ def build_character(c, fps, contact_log):
         _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
         print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
         c['_grip_gaps'] = gaps
-    # the walk's upper body needs the speed relative to the cruise, the acceleration and the turn ahead
-    # (the cruise of its walking frames: a run in the shot does not make the walk before it a slow one)
-    cruise = max([e['speed'] for e in frames if not e.get('pace')] + [0.0])
+    # the walk's upper body needs the speed, the acceleration and the turn ahead
     times = [e['f'] / fps for e in frames]
     heading = [e['heading'] for e in frames]
 
@@ -529,7 +527,7 @@ def build_character(c, fps, contact_log):
         prev_h = legs.place(rig, rest, e['root'], e['heading'], e['pelvis'], prev_h)
         bpy.context.view_layer.update()
         seat = e.get('seat', 0.0)
-        w = _smooth(e['speed'] / WALK_UPPER_FULL) if cruise > 0 else 0.0
+        w = _smooth(e['speed'] / WALK_UPPER_FULL)
         gaze, scan, arms = intent(rig, c, t)
         idle_pose = None
         if w < 1.0:
@@ -540,7 +538,7 @@ def build_character(c, fps, contact_log):
             dt = max(1e-6, times[min(len(frames) - 1, i + 1)] - times[max(0, i - 1)])
             accel = (at(i + 1, 'speed') - at(i - 1, 'speed')) / dt
             turn = heading[min(len(frames) - 1, i + ahead)] - heading[i]
-            locomotion.walk_upper(rig, t, e['cyclePhase'], e['speed'] / max(cruise, 1e-6), accel=accel, turn=turn,
+            locomotion.walk_upper(rig, t, e['cyclePhase'], e['speed'], accel=accel, turn=turn,
                                   pelvis_yaw=e['pelvis']['yaw'], pelvis_list=e['pelvis']['list'], prop_arm='L' if carry else None,
                                   prop_grip=c.get('_grip'), prop_pose=c.get('_arm'), gaze=gaze,
                                   pace=e.get('pace', 0.0))

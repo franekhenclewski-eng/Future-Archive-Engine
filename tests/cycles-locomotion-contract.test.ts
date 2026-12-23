@@ -20,7 +20,7 @@ import { paths } from '../src/core/paths.js';
 import { castCharacter, characters, contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { PLAN_RUN, PLAN_WALK } from '../src/engines/character/gait/index.js';
-import { RUN_UPPER, runClip } from '../src/engines/character/runtime/clips.js';
+import { RUN_UPPER, WALK_UPPER, planWalkClip, runClip } from '../src/engines/character/runtime/clips.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { add3, qRotate } from '../src/engines/character/gait/frame.js';
 import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
@@ -220,6 +220,24 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(py).toMatch(/'spine04', \(0, 0, 1\), -yaw\)/);
     expect(py).toMatch(/'spine02', \(0, 0, 1\), -0\.6 \* yaw\)/);
     expect(runClip(0, 0).r.chest[1]).toBeCloseTo((1.6 * PLAN_RUN.pelvisRotation * Math.PI) / 180, 9);
+  });
+
+  it('Blender walks with the arms of the Three.js rig', () => {
+    // regression: 17 degrees of swing and an elbow of 28 to 52 degrees by the speed of the shot in Blender, against 17 and 14 to 30
+    // by the speed in m/s in Three.js: the front forearm hung up to 28 degrees further forward in Cycles
+    const py = fs.readFileSync(path.join(PY_DIR, 'locomotion.py'), 'utf8');
+    const table = /^WALK_UPPER = (\{.*\})$/m.exec(py)![1];
+    expect(JSON.parse(table.replaceAll("'", '"'))).toEqual(WALK_UPPER);
+    // the same laws (tests/cycles-locomotion-blender.test.ts holds the drawn joints together): a quarter of the swing and
+    // the elbow of `still` at a standstill, all of them at the table's speed
+    expect(py).toMatch(/speed \/ WALK_UPPER\['speed'\]/);
+    expect(py).toMatch(/WALK_UPPER\['arm'\] \* \(0\.25 \+ 0\.75 \* vn\)/);
+    const deg = 180 / Math.PI;
+    const atStrike = planWalkClip(0, WALK_UPPER.speed, 0).r; // the left heel lands: the left arm is at the back, the right one in front
+    expect([atStrike.elbowL[0], atStrike.elbowR[0]].map((x) => -x * deg)).toEqual(WALK_UPPER.elbow.map((x) => expect.closeTo(x, 6)));
+    expect(((atStrike.shoulderL[0] - atStrike.shoulderR[0]) / 2) * deg).toBeCloseTo(WALK_UPPER.arm, 6);
+    const still = planWalkClip(0, 0, 0).r;
+    expect(-still.elbowR[0] * deg).toBeCloseTo(WALK_UPPER.still, 6);
   });
 
   it('legs.py measures the heel pivot at the plan heel-strike pitch and bends toes to the plan toe limit', () => {

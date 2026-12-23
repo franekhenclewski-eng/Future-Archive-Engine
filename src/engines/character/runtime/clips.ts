@@ -169,6 +169,38 @@ export function walkClip(phase: number, speed: number, t: number, seed = 0): Pos
 }
 
 /**
+ * The arms of a walk (degrees), in both renderers: locomotion.py WALK_UPPER has the same numbers
+ * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the vertical, opposite to the leg, and
+ * `elbow`: its bend with the arm at the back and at the front, both at `speed` (m/s) and less below it: a quarter of the swing
+ * and the elbow of `still` at a standstill.
+ */
+export const WALK_UPPER = { speed: 1.25, arm: 17, still: 16, elbow: [28, 44] } as const;
+
+/**
+ * The walk of a planned character at cycle phase `phase` of the plan (0 = left heel strike). The clip's own chest sine passes zero
+ * at its phase 0 and peaks a quarter cycle later; at a left heel strike the arm opposite the landing foot is furthest ahead and
+ * the chest turned against the pelvis. The pelvis and legs are the plan's (applyPlanPose).
+ */
+export function planWalkClip(phase: number, speed: number, t: number, seed = 0): Pose {
+  const p = walkClip(phase + 0.25, speed, t, seed);
+  const W = WALK_UPPER;
+  const deg = Math.PI / 180;
+  const share = clamp(speed / W.speed, 0, 1.5);
+  const arm = (side: 1 | -1) => {
+    /** 1: in front, -1: at the back */
+    const front = -side * Math.cos(Math.PI * 2 * phase);
+    const bend = W.still + share * ((W.elbow[0] + W.elbow[1]) / 2 - W.still + ((W.elbow[1] - W.elbow[0]) / 2) * front);
+    return { shoulder: [0.02 - W.arm * deg * (0.25 + 0.75 * share) * front, 0, 0.11 * side] as [number, number, number], elbow: [-bend * deg, 0, 0] as [number, number, number] };
+  };
+  const [L, R] = [arm(1), arm(-1)];
+  p.r.shoulderL = L.shoulder;
+  p.r.shoulderR = R.shoulder;
+  p.r.elbowL = L.elbow;
+  p.r.elbowR = R.elbow;
+  return p;
+}
+
+/**
  * The upper body of a run (degrees), in both renderers: locomotion.py RUN_UPPER has the same numbers
  * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the line of the trunk, opposite to
  * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front.
@@ -179,7 +211,7 @@ export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12 } as co
 
 /**
  * The upper body of a run at cycle phase `phase` of the plan (0 = left heel strike, where the right arm is in front). The
- * pelvis and legs are the plan's (applyPlanPose), so the clip leaves them alone. Blended with walkClip by the plan's `pace`.
+ * pelvis and legs are the plan's (applyPlanPose), so the clip leaves them alone. Blended with planWalkClip by the plan's `pace`.
  */
 export function runClip(phase: number, t: number, seed = 0): Pose {
   const p = restPose();

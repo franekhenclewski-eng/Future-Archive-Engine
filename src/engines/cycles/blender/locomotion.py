@@ -6,7 +6,7 @@ Since contract 2.0.0 the Cycles adapter plans no walk of its own: the shared loc
 feet and toes exactly there. What stays here is the upper body the plan does not draw, driven by the plan's numbers:
 
   cycle phase  arms swing in opposition to the legs (1 cycle = 2 steps, a left heel strike at an integer phase)
-  speed        swing amplitude, forward lean and elbow flex grow with the speed relative to the shot's cruise speed
+  speed        swing amplitude and elbow flex (WALK_UPPER) and the forward lean grow with the speed
   acceleration lean into speeding up, back when slowing down
   turn         lean into the turn ahead; the head leads it
   pelvis       the plan's pelvis yaw and list are carried by the armature object (legs.place); the chest counter-rotates
@@ -20,20 +20,21 @@ import math
 
 import pose
 
-ARM_SWING = 17.0  # degrees at the cruise speed
+# The arms of a walk (degrees), the numbers of the Three.js rig (character/runtime/clips.ts WALK_UPPER: what each is)
+WALK_UPPER = {'speed': 1.25, 'arm': 17, 'still': 16, 'elbow': [28, 44]}
 # The upper body of a run (degrees), the numbers of the Three.js rig (character/runtime/clips.ts RUN_UPPER: what each is)
 RUN_UPPER = {'lean': 8, 'arm': 30, 'elbow': [70, 95], 'inward': 12}
 
 
-def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None,
+def walk_upper(rig, t, phase, speed, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None,
                gaze=(0.0, 0.0, 0.0), pace=0.0):
-    """Pose the upper body of a walking character at time t (s). phase: the plan's cycle phase; vn: speed / cruise
-    speed of its walking frames (0..1); pace: the plan's share of a run (0..1); accel: m/s^2; turn: heading change
-    ahead (rad, > 0 = to the left); pelvis_yaw / pelvis_list: the plan's (rad); gaze: what the head looks at, (yaw, pitch, weight) with both angles times the weight, in degrees in
-    the rig's frame (render_contract.intent). Resets the pose first (constraints included); the legs are posed
-    afterwards by legs.solve_leg."""
+    """Pose the upper body of a walking character at time t (s). phase: the plan's cycle phase; speed: m/s; pace: the
+    plan's share of a run (0..1); accel: m/s^2; turn: heading change ahead (rad, > 0 = to the left); pelvis_yaw /
+    pelvis_list: the plan's (rad); gaze: what the head looks at, (yaw, pitch, weight) with both angles times the weight,
+    in degrees in the rig's frame (render_contract.intent). Resets the pose first (constraints included); the legs are
+    posed afterwards by legs.solve_leg."""
     pose.reset(rig)
-    vn = max(0.0, min(1.5, vn))
+    vn = max(0.0, min(1.5, speed / WALK_UPPER['speed']))
     gp = 2.0 * phase  # steps: a left heel strike at even values, a right one at odd values
     yaw = math.degrees(pelvis_yaw)
     lst = math.degrees(pelvis_list)
@@ -62,7 +63,7 @@ def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_li
     if held > 0:
         pose.look(rig, gaze_yaw + held * yaw, gaze_pitch)
     # arms: the left arm forward at a right heel strike, back at a left one
-    amp = ARM_SWING * (0.25 + 0.75 * vn)
+    amp = WALK_UPPER['arm'] * (0.25 + 0.75 * vn)
     for f in 'LR':
         sw = amp * math.cos(math.pi * gp + (math.pi if f == 'L' else 0.0))
         # (a run swings the arms about the line of the leaning trunk; in the walk they hang from the vertical)
@@ -84,13 +85,13 @@ def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_li
             else:
                 pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
         else:
-            low, high = RUN_UPPER['elbow']
-            bend = walk * (16 + 12 * vn + 9 * max(0.0, math.sin(math.radians(sw) * 3))) + pace * ((low + high) / 2 + (high - low) / 2 * front)
-            fold = walk * max(0.0, sw) * 0.5
+            def bent(low, high):
+                return (low + high) / 2 + (high - low) / 2 * front
+            still = WALK_UPPER['still']
+            bend = walk * (still + vn * (bent(*WALK_UPPER['elbow']) - still)) + pace * bent(*RUN_UPPER['elbow'])
             sw = walk * sw + pace * run_sw
             pose.arms_down(rig, f, out=0.1, back=0.02 * walk, flex=bend)
             pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -sw)
             if pace > 0:
                 pose.rot(rig, f'upperarm01.{f}', (0, 0, 1), (-1.0 if f == 'L' else 1.0) * pace * RUN_UPPER['inward'])
-            pose.rot(rig, f'lowerarm01.{f}', (1, 0, 0), -fold)
             pose.relax_hand(rig, f, curl=0.75 + 0.1 * vn)
