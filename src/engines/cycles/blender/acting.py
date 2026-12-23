@@ -191,22 +191,130 @@ def point_hand(rig, s, amount=1.0):
 REACH_FLEX = pose.relaxed_flex(0.35)  # an open hand that reaches for something
 
 
-def hand_reach(rig, s, flex):
-    """The farthest the tip of the index finger gets from the shoulder in the hand shape `flex` (m): the straight arm, and
-    the hand at the angle it has to the forearm. (The hand of a seated character rests on the thigh bent back, and with it
-    the arm reaches 7 cm less than arm and hand in line: testbed-hybrid-control S03 stopped 28 mm from the key.) The pose
-    is left as it was."""
-    tip = [pose.pb(rig, f'finger2-{j}.{s}') for j in (1, 2, 3)]
-    held = [p.rotation_quaternion.copy() for p in tip]
-    shape_fingers(rig, s, {2: flex[2]})
-    bpy.context.view_layer.update()
+ARM_BONES = ('upperarm01', 'upperarm02', 'lowerarm01', 'lowerarm02')
+# within this much of its full reach (m) the arm no longer follows its goal all the way: the elbow of a straight arm goes
+# 16 mm for the last millimetre, so a breath made it twitch. At the full reach the fingertip is 0.37 of it short (4.4 mm)
+SOFT_REACH = 0.012
+
+
+def _turn(rig, bone, q):
+    """Turn a bone, and what it carries, by a rotation of the rig's frame. The pose must be current."""
+    p = pose.pb(rig, bone)
+    m = p.matrix.to_quaternion()
+    p.rotation_quaternion = p.rotation_quaternion @ (m.inverted() @ q @ m)
+
+
+# an arm that reaches for what it cannot get stays this share of its length short of straight: locked, it could not go around
+# the helmet. All of it for a target that is this share of the length out of reach
+KEEP_BENT, OUT_OF_REACH = 0.05, 0.1
+
+
+def most_of_arm(reach, limit):
+    """How much of its length an arm takes for a target that is `reach` away from its shoulder at best, and `limit` within it
+    (1: all)."""
+    return 1 - KEEP_BENT * ease((reach / limit - 1) / OUT_OF_REACH)
+
+
+def solve_elbow(shoulder, goal, upper, lower, pole, most=1.0):
+    """Two bones of the lengths `upper` and `lower` from `shoulder` towards `goal`, the elbow on the side of the point `pole`
+    (closed form, so that both follow the goal without a jump). Returns the elbow, the end, which stops short of a goal
+    that is out of reach (SOFT_REACH), and the axis about which the elbow bends. most: how much of the arm's length it takes."""
+    line = goal - shoulder
+    far = max(line.length, 1e-6)
+    u = line / far
+    full = (upper + lower) * most
+    near = full - SOFT_REACH
+    d = max(abs(upper - lower) + 1e-5, far if far < near else full - SOFT_REACH * math.exp((near - far) / SOFT_REACH))
+    side = pole - shoulder
+    side = side - u * side.dot(u)
+    if side.length < 1e-6:
+        side = Vector((0, 0, -1)) - u * -u.z
+    side.normalize()
+    bend = math.acos(max(-1.0, min(1.0, (upper * upper + d * d - lower * lower) / (2 * upper * d))))
+    return shoulder + (u * math.cos(bend) + side * math.sin(bend)) * upper, shoulder + u * d, side.cross(u)
+
+
+def put_tip(rig, s, goal, pole, pronate, most=1.0):
+    """The tip of the index finger of hand `s`, as it is shaped, on the world point `goal`: the arm solved whole, whatever pose
+    it had. The hand keeps its angle to the forearm, so forearm and hand are one bone, from the elbow to the fingertip.
+    pole: the world point towards which the elbow bends; pronate: how far the forearm turns the palm down from where the
+    skeleton rests (degrees, half in each of its bones); most: solve_elbow."""
+    for n in ARM_BONES:
+        pose.pb(rig, f'{n}.{s}').rotation_quaternion = (1, 0, 0, 0)
+    pose._upd()
     b = rig.pose.bones
-    wrist = b[f'lowerarm02.{s}'].tail
-    fore = (wrist - b[f'lowerarm02.{s}'].head).normalized()
-    reach = (fore * arm_length(rig, s) + b[f'finger2-3.{s}'].tail - wrist).length
+    axis = b[f'lowerarm02.{s}'].tail - b[f'lowerarm01.{s}'].head
+    for n in ('lowerarm01', 'lowerarm02'):
+        pose.rot(rig, f'{n}.{s}', tuple(axis), pronate / 2 * (1 if s == 'R' else -1))
+    pose._upd()
+    top, elbow, wrist, tip = (v.copy() for v in (b[f'upperarm01.{s}'].head, b[f'lowerarm01.{s}'].head, b[f'lowerarm02.{s}'].tail, b[f'finger2-3.{s}'].tail))
+    hinge = (elbow - top).cross(wrist - elbow)  # at rest the elbow is bent by about 45 degrees
+    inv = rig.matrix_world.inverted()
+    to, end, bends = solve_elbow(top, inv @ goal, (elbow - top).length, (tip - elbow).length, inv @ pole, most)
+    upper = (legs._frame(to - top, bends) @ legs._frame(elbow - top, hinge).transposed()).to_quaternion()
+    lower = (legs._frame(end - to, bends) @ legs._frame(tip - elbow, hinge).transposed()).to_quaternion()
+    _turn(rig, f'upperarm01.{s}', upper)
+    pose._upd()
+    _turn(rig, f'lowerarm01.{s}', lower @ upper.inverted())
+    pose._upd()
+
+
+def straight_hand(rig, s):
+    """The hand in line with its forearm, as the skeleton rests: bent back, as it lies on a thigh, it reaches 2 to 7 cm less."""
+    pose.pb(rig, f'wrist.{s}').rotation_quaternion = (1, 0, 0, 0)
+
+
+def tip_reach(rig, s, flex):
+    """The farthest the tip of the index finger gets from the shoulder in the hand shape `flex` (m): the straight arm, the
+    hand in line with it (straight_hand). The pose is left as it was."""
+    tip = [pose.pb(rig, f'{n}.{s}') for n in ('wrist', 'finger2-1', 'finger2-2', 'finger2-3')]
+    held = [p.rotation_quaternion.copy() for p in tip]
+    straight_hand(rig, s)
+    shape_fingers(rig, s, {2: flex[2]})
+    pose._upd()
+    b = rig.pose.bones
+    elbow = b[f'lowerarm01.{s}'].head
+    reach = (elbow - b[f'upperarm01.{s}'].head).length + (b[f'finger2-3.{s}'].tail - elbow).length
     for p, q in zip(tip, held):
         p.rotation_quaternion = q
     return reach
+
+
+def rest_of_hand(rig, s):
+    """Where hand `s` lies on its thigh as posed: elbow and wrist in the frame of the thigh bone, the turn of the hand in it,
+    and how far the shoulder is from the wrist (hold_hand)."""
+    pose._upd()
+    b = rig.pose.bones
+    thigh = b[f'upperleg01.{s}'].matrix.inverted()
+    wrist = b[f'lowerarm02.{s}'].tail
+    return thigh @ b[f'lowerarm01.{s}'].head, thigh @ wrist, thigh.to_quaternion() @ b[f'wrist.{s}'].matrix.to_quaternion(), (wrist - b[f'upperarm01.{s}'].head).length
+
+
+# how far the elbow of a resting arm goes out for every metre that the shoulder comes nearer to the hand
+ELBOW_OUT = 1.5
+
+
+def hold_hand(rig, s, held, w):
+    """Hand `s` lies where it rests on its thigh (`held`: rest_of_hand) by the weight w, however the trunk leans and turns
+    over the leg: the elbow gives way, outwards the nearer the shoulder comes to the hand (straight back, it went through the
+    thigh)."""
+    pose._upd()
+    before = [(pose.pb(rig, f'{n}.{s}'), pose.pb(rig, f'{n}.{s}').rotation_quaternion.copy()) for n in (*ARM_BONES, 'wrist')]
+    b = rig.pose.bones
+    thigh = b[f'upperleg01.{s}'].matrix
+    top, elbow, wrist = (v.copy() for v in (b[f'upperarm01.{s}'].head, b[f'lowerarm01.{s}'].head, b[f'lowerarm02.{s}'].tail))
+    rest = thigh @ held[1]
+    out = Vector((ELBOW_OUT * (held[3] - (rest - top).length) * (1 if s == 'L' else -1), 0, 0))
+    to, end, _ = solve_elbow(top, rest, (elbow - top).length, (wrist - elbow).length, thigh @ held[0] + out)
+    upper = (elbow - top).rotation_difference(to - top)
+    _turn(rig, f'upperarm01.{s}', upper)
+    pose._upd()
+    _turn(rig, f'lowerarm01.{s}', (upper @ (wrist - elbow)).rotation_difference(end - to))
+    pose._upd()
+    hand = pose.pb(rig, f'wrist.{s}')
+    _turn(rig, hand.name, thigh.to_quaternion() @ held[2] @ hand.matrix.to_quaternion().inverted())
+    for p, q in before:
+        p.rotation_quaternion = q.slerp(p.rotation_quaternion, w)
 
 
 def ease(x):
@@ -570,9 +678,11 @@ def aim_index(rig, s, target, max_dev=35.0, iters=5):
     return pointing_error_deg(rig, s, target)
 
 
-# how far out an arm swings, at most, on its way to a target (degrees): straight there, the glove and the forearm went
-# through the hip and the chest of the suit. A press goes a short way, so it swings less and stays slow
-POINT_SWING, TOUCH_SWING = 12.0, 6.0
+# how far out an arm swings, at most, on its way to point at a target (degrees): straight there, the glove and the forearm
+# went through the hip and the chest of the suit
+POINT_SWING = 12.0
+# ... and on its way to where it rests in a kneel or a crouch
+POSTURE_SWING = 15.0
 
 
 def swing_out(rig, s, degrees, w):
@@ -620,12 +730,26 @@ def reach_lean(distance, height):
 
 
 LEAN_BONES = ('spine03', 'spine01', 'spine05')
+# a hand that reaches far down brings its shoulder forward: the trunk turns by this much about itself (degrees) at a lean this
+# much deeper than the common rule's (rad)
+REACH_TURN, DEEP_LEAN = 15.0, 0.3
 
 
-def lean_torso(rig, lean, seat=0.0):
+def deep_reach(lean):
+    """How deep a reach is by its lean: 0 up to the most of the common rule (reach_lean), 1 from DEEP_LEAN over it."""
+    return max(0.0, min(1.0, (lean - REACH_LEAN_MAX) / DEEP_LEAN))
+
+
+def reach_turn(s, lean):
+    """The turn of the trunk (lean_torso) with which hand `s` reaches at that lean."""
+    return (-1 if s == 'L' else 1) * REACH_TURN * deep_reach(lean)
+
+
+def lean_torso(rig, lean, seat=0.0, turn=0.0):
     """Pitch the torso forward by a lean, split as the Three.js rig does (character.ts): standing spine 0.6, chest 0.25,
     hip flexion 0.35 (the pelvis tips, the legs stay); seated spine 0.95, chest 0.25. `seat` is how much of the body the
-    seat carries (the plan's weight: between 0 and 1 while it sits down or gets up)."""
+    seat carries (the plan's weight: between 0 and 1 while it sits down or gets up); turn: the leaned trunk about itself
+    (degrees, > 0 to the character's left: the right shoulder forward)."""
     if lean <= 0:
         return
     deg = math.degrees(lean)
@@ -633,9 +757,11 @@ def lean_torso(rig, lean, seat=0.0):
     pose.rot(rig, 'spine01', (1, 0, 0), deg * 0.25)
     if seat < 1:
         pose.rot(rig, 'spine05', (1, 0, 0), deg * 0.35 * (1 - seat))
+    if turn:
+        pose.twist(rig, 'spine03', turn)
 
 
-def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=30.0, margin=0.93):
+def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=35.0, margin=0.93):
     """The forward lean (rad, as lean_torso takes it) that brings the shoulder within `margin` x `limit` (arm + hand) of
     `goal`: `lean` itself when that is enough, otherwise the least more, up to `max_deg`. A key low on a desk in front
     of a standing figure is out of the arm's reach from an upright torso (testbed-hybrid-control S03: 75 mm short).
@@ -647,7 +773,7 @@ def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=30.0, margin=0.93
     def distance(x):
         for bn, q in held.items():
             pose.pb(rig, bn).rotation_quaternion = q
-        lean_torso(rig, x, seat)
+        lean_torso(rig, x, seat, reach_turn(s, x))
         bpy.context.view_layer.update()
         return (goal - shoulder_world(rig, s)).length
 
@@ -679,8 +805,10 @@ def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=30.0, margin=0.93
 POSTURES = {
     'kneel': {'spine': (0.3, 0.1), 'head': (0.0, 0.0), 'curl': 0.9,
               'L': ((-0.7, 0.0, 0.1), -1.1, (0.2, -0.4)), 'R': ((-0.8, 0.0, -0.05), -0.4, (0.1, 1.0))},
+    # its right shoulder is 0.1 further in in the clip: there the sleeve went up to a centimetre into the chest module of the
+    # researcher, now it stays 2 cm clear
     'crouch-inspect': {'spine': (0.4, 0.0), 'head': (0.0, 0.0), 'curl': 0.9,
-                       'L': ((-0.4, 0.0, 0.2), -1.2, (0.05, 0.0)), 'R': ((-0.95, 0.0, 0.1), -0.5, (0.1, 1.0))},
+                       'L': ((-0.4, 0.0, 0.2), -1.2, (0.05, 0.0)), 'R': ((-0.95, 0.0, 0.0), -0.5, (0.1, 1.0))},
     # its arms are not the clip's (shoulders -2.0, 0, -0.35 and -2.1, 0, 0.35, elbows -1.9 and -1.8): those put both gloves
     # 6 to 9 mm into this helmet. Raised less, less bent and further out, they stay 2 to 4 cm clear of it
     'recoil': {'spine': (-0.12, 0.0), 'head': (0.25, 0.45), 'curl': 0.15,

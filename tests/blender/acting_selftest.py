@@ -9,6 +9,10 @@ read from the keyed animation after the build, frame by frame, as a render reads
 
   press_low_key     a key low in front (CF8, CF9): no bone jumps from one frame to the next, the fingertip meets the key
   eyes_low_key      a key so low that the reach lean takes the head past it: the head comes down to it and stays there
+  eyes_behind       a target straight behind: the head looks at it over one shoulder, standing, walking and turning around
+  breath_steady     the walk's upper body goes over from one speed to another without a step
+  type_steady       the finger of a typing hand goes from key to key while it is up
+  one_warning       a target out of reach is reported once, with the most that the finger misses
   point_steady      an arm that comes up to point comes up over its frames, and points at the target
   one_hand          a character that turns past straight ahead keeps the hand it started with
   overlapping       of two actions that overlap in one hand the later takes it along, and a look takes the head along
@@ -21,6 +25,7 @@ read from the keyed animation after the build, frame by frame, as a render reads
 """
 import math
 import os
+import re
 import sys
 import traceback
 
@@ -31,13 +36,14 @@ from mathutils.bvhtree import BVHTree
 
 sys.dont_write_bytecode = True  # no __pycache__ in the adapter directory
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-sys.path.insert(0, os.environ.get('FAE_CYCLES_PY_DIR') or os.path.join(REPO, 'src/engines/cycles/blender'))
+sys.path[:0] = [os.environ.get('FAE_CYCLES_PY_DIR') or os.path.join(REPO, 'src/engines/cycles/blender'), os.path.join(REPO, 'tests/blender')]
 import acting  # noqa: E402
 import builder  # noqa: E402
 import legs  # noqa: E402
 import locomotion  # noqa: E402
 import pose  # noqa: E402
 import render_contract as rc  # noqa: E402
+from drawn_parts import drawn_parts  # noqa: E402  (beside this file)
 
 IDENT, FPS = 'operator-ops11', 30
 # the largest way a bone end goes in one frame (m): the plan's limit for the keyed acting (CF8, CF9)
@@ -65,26 +71,27 @@ builder.build = lambda *a, **k: (RIG, SUIT, PARTS)  # one build for every shot b
 legs.measure = lambda rig: MEAS
 
 
-def shot(seconds, actions=(), heading=lambda t: 0.0, **character):
-    """Key a shot of the operator standing at the origin (contract space: y up, facing +z at heading 0)."""
+def shot(seconds, actions=(), heading=lambda t: 0.0, fps=FPS, speed=0.0, **character):
+    """Key a shot of the operator (contract space: y up, facing +z at heading 0): it stands at the origin, or glides from
+    there along +z at `speed` m/s with the upper body of a walk."""
     for o in [o for o in bpy.data.objects if o.name.startswith('Tablet')]:
         bpy.data.objects.remove(o)
     if RIG.animation_data:
         RIG.animation_data_clear()
     leg, foot = MEAS['restLeg'], MEAS['foot']
     frames = []
-    for f in range(round(seconds * FPS)):
-        h = heading(f / FPS)
+    for f in range(round(seconds * fps)):
+        h, on = heading(f / fps), speed * f / fps
         feet = {}
         for s, k in (('L', 1), ('R', -1)):
             x, z = k * leg['hipHalfWidth'] * math.cos(h), -k * leg['hipHalfWidth'] * math.sin(h)
-            feet[s] = {'sole': {'origin': [x, 0, z], 'quat': [0, math.sin(h / 2), 0, math.cos(h / 2)]}, 'toe': 0, 'ankleTarget': [x, foot['ankleSole'], z], 'phase': 'stand'}
-        frames.append({'f': f, 'root': [0, 0, 0], 'heading': h, 'pelvis': {'offset': [0, leg['hipHeight'] - 0.002, 0], 'yaw': 0, 'list': 0}, 'feet': feet, 'cyclePhase': 0, 'speed': 0, 'walking': False})
+            feet[s] = {'sole': {'origin': [x, 0, z + on], 'quat': [0, math.sin(h / 2), 0, math.cos(h / 2)]}, 'toe': 0, 'ankleTarget': [x, foot['ankleSole'], z + on], 'phase': 'stand'}
+        frames.append({'f': f, 'root': [0, 0, on], 'heading': h, 'pelvis': {'offset': [0, leg['hipHeight'] - 0.002, 0], 'yaw': 0, 'list': 0}, 'feet': feet, 'cyclePhase': on / 1.3, 'speed': speed, 'walking': speed > 0})
     c = {'cast': 'operator', 'characterId': IDENT, 'identityHash': LIB['identityHash'], 'height': LIB['height'], 'cinematic': LIB['cinematic'], 'holding': 'none', 'actions': list(actions),
          'locomotion': {'samplesPerFrame': 1, 'frames': frames, 'geometry': {'leg': {}, 'foot': {}}}, **character}
     rc.WARN.clear()
     log = []
-    rc.build_character(c, FPS, log)
+    rc.build_character(c, fps, log)
     return len(frames), log
 
 
@@ -119,12 +126,13 @@ def target(x, y, z):
     return [x, y, z], Vector((x, -z, y))
 
 
-def turns(n, bone):
-    """The degrees a bone turns into every frame of the shot but the first."""
+def turns(n, bone, body=False):
+    """The degrees a bone turns into every frame of the shot but the first; body: over the heading of the body."""
     out, last = [], None
     for f in range(n):
         at(f)
-        q = (RIG.matrix_world @ RIG.pose.bones[bone].matrix).to_quaternion()
+        m = RIG.pose.bones[bone].matrix
+        q = (m if body else RIG.matrix_world @ m).to_quaternion()
         if last:
             out.append(math.degrees(last.rotation_difference(q).angle))
         last = q
@@ -154,6 +162,77 @@ def eyes_low_key():
     msg = f'the head turns {max(turn):.1f} degrees into frame {turn.index(max(turn)) + 1}, {sum(way):.0f} on its way down'
     assert max(turn) < 1.8 * sum(way) / len(way), f'the head jumps: {msg}'
     return msg
+
+
+@test
+def eyes_behind():
+    # a head that reaches 70 degrees goes 140 over its body from one shoulder to the other: over an action's 0.4 s, or over the
+    # 80 degrees that a turning body takes for it, never more than 12 degrees in a frame of 1/30 s
+    behind = [0.0, 1.55, -3.0]
+    msg = []
+    for name, seconds, start, move in (
+        ('standing', 1.6, 0.2, {}),
+        ('walking', 1.6, 0.2, {'speed': 1.2}),
+        ('turning', 2.6, -1.0, {'heading': lambda t: math.pi * rc.acting.ease((t - 0.3) / 2.0) - 0.3}),
+    ):
+        n, _ = shot(seconds, [{'type': 'look', 'start': start, 'target': behind}], **move)
+        turn = turns(n, 'head', body=True)
+        msg.append(f'{name} {max(turn):.1f} degrees into frame {turn.index(max(turn)) + 1}')
+        assert max(turn) < 12, f"the head flips from shoulder to shoulder: {', '.join(msg)}"
+    return ', '.join(msg)
+
+
+@test
+def breath_steady():
+    if RIG.animation_data:
+        RIG.animation_data_clear()
+    worst = (0.0, 0, 0)
+    for t in (3.0, 7.9, 13.1):
+        last = None
+        for k in range(101):
+            locomotion.walk_upper(RIG, t, 0.0, k / 100)
+            bpy.context.view_layer.update()
+            now = RIG.matrix_world @ RIG.pose.bones['head'].tail
+            if last:
+                worst = max(worst, ((now - last).length, t, k / 100))
+            last = now
+    msg = f'a hundredth of the speed moves the head {1000 * worst[0]:.2f} mm at {worst[2]:.2f} of the cruise, {worst[1]} s'
+    assert worst[0] < 0.001, f'the upper body steps: {msg}'
+    return msg
+
+
+@test
+def type_steady():
+    fps, start = 60, 0.2
+    n, log = shot(2.4, [{'type': 'type', 'start': start, 'target': target(-0.1, 1.05, 0.42)[0]}], fps=fps)
+    first = round((start + rc.ACTION_BLEND) * fps) + 1
+    tip = []
+    for f in range(first, n):
+        at(f)
+        tip.append(acting.fingertip(RIG, 'R'))
+    way = [(b - a).length for a, b in zip(tip, tip[1:])]
+    worst = max(way)
+    msg = f'largest step {1000 * worst:.1f} mm (frame {first + 1 + way.index(worst)} at {fps} fps), off its goal {1000 * max(log):.2f} mm'
+    # a press goes 33 mm down in 0.17 s, 5.1 mm in its fastest frame; a key lies up to 42 mm from the next
+    assert worst < 0.008, f'the finger jumps between the keys: {msg}'
+    assert max(log) < 0.001, f'the finger misses its key: {msg}'
+    return msg
+
+
+@test
+def one_warning():
+    raw, key = target(-0.2, 1.3, 1.5)
+    # a body that turns away takes the shoulder further from its target
+    n, _ = shot(1.4, [{'type': 'reach', 'start': 0.2, 'target': raw}], heading=lambda t: 0.9 * min(1.0, t))
+    said = [w for w in rc.WARN if 'out of reach' in w]
+    miss = 0.0
+    for f in range(round((0.2 + rc.ACTION_BLEND) * FPS) + 1, n):
+        at(f)
+        miss = max(miss, min((acting.fingertip(RIG, s) - key).length for s in 'LR'))
+    assert len(said) == 1, f'{len(said)} warnings: {said}'
+    told = float(re.search(r'out of reach by ([\d.]+) cm', said[0])[1])
+    assert abs(told - 100 * miss) < 0.1, f'the finger misses by up to {100 * miss:.1f} cm: {said[0]}'
+    return said[0]
 
 
 @test
@@ -214,37 +293,7 @@ def overlapping():
 
 
 def surfaces():
-    """The drawn helmet, the drawn trunk, hips and thighs with the belt and its pouches, and per side the drawn hand and
-    forearm, as search trees over their triangles."""
-    bpy.context.view_layer.update()
-    dg = bpy.context.evaluated_depsgraph_get()
-    parts = {'helmet': ([], []), 'body': ([], []), 'L': ([], []), 'R': ([], [])}
-    for o in RIG.children_recursive:
-        if o.type != 'MESH' or o.hide_render or o.name.startswith('Tablet'):
-            continue
-        names = {g.index: g.name for g in o.vertex_groups if g.name in RIG.data.bones}
-        helmet = 'Helmet' in o.name or 'Visor' in o.name
-        holder = o
-        while holder.parent_type != 'BONE' and holder.parent and holder.parent != RIG:
-            holder = holder.parent
-        held = holder.parent_bone if holder.parent_type == 'BONE' else ''
-        ev = o.evaluated_get(dg)
-        me = ev.to_mesh(preserve_all_data_layers=True, depsgraph=dg)
-        me.calc_loop_triangles()
-        part = []
-        for v in me.vertices:
-            g = max((g for g in v.groups if g.group in names), key=lambda g: g.weight, default=None)
-            bone = names[g.group] if g else held
-            arm = bone.startswith(('lowerarm', 'wrist', 'metacarpal', 'finger'))
-            body = bone.startswith(('root', 'spine', 'pelvis', 'breast', 'upperleg'))
-            part.append('helmet' if helmet else bone[-1] if arm else 'body' if body else None)
-        for key, (vs, fs) in parts.items():
-            tris = [t.vertices for t in me.loop_triangles if all(part[i] == key for i in t.vertices)]
-            index = {i: len(vs) + k for k, i in enumerate(sorted({i for t in tris for i in t}))}
-            vs.extend(ev.matrix_world @ me.vertices[i].co for i in index)
-            fs.extend(tuple(index[i] for i in t) for t in tris)
-        ev.to_mesh_clear()
-    return {k: BVHTree.FromPolygons(v, f, all_triangles=True) for k, (v, f) in parts.items()}
+    return drawn_parts(RIG)
 
 
 def arms_off_body(when, sides='LR'):

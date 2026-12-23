@@ -139,8 +139,12 @@ def contrapposto(rig, weight='R', amount=1.0):
     rot(rig, 'neck01', (0, 1, 0), -k * 2 * a)
 
 
+# how a turn of the head is spread over the neck
+NECK = (('neck01', 0.3), ('neck02', 0.3), ('head', 0.4))
+
+
 def look(rig, yaw=0, pitch=0):
-    for b, f in (('neck01', 0.3), ('neck02', 0.3), ('head', 0.4)):
+    for b, f in NECK:
         rot(rig, b, (0, 0, 1), yaw * f)
         rot(rig, b, (1, 0, 0), pitch * f)
 

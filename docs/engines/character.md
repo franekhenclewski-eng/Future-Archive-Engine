@@ -117,12 +117,18 @@ Legacy locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `test
     `kneeOf`. The arms swing against the legs. `runtime/cast-stage.ts` reads the targets on other characters from their rigs
     posed at t and settles characters that aim at each other in six passes. Fix: `point` and `examine` read the shoulder's
     and the eyes' world position from the frame rendered before (0.6 to 1 m off at the wrist). No ARCHIVE film uses either.
-  - **Contact metrics 2.4.0** (`contact-metrics.ts`): drift, lift and penetration of drawn vertices of the sole; the IK error of
-    the ankle and of every followed vertex in every frame, against the plan; the drag of a swinging foot
-    (`FootContactSummary.maxMm.drag`, `DRAG_CLEARANCE_MM`); the discontinuity channels `boot` and `toe-box`; a knee, thigh, shin or
-    hip that is not the measured one (`KNEE_DEG`, `LEG_MM`) is not measured. `FootGeometry.sole`, `LegGeometry.kneeOut` and, in the
-    measurements, `sole` and `kneeOut` carry what it compares with; `characterSystem.footSole` chooses the vertices.
+  - **Contact metrics 2.7.0** (`contact-metrics.ts`): drift, lift and penetration of drawn vertices of the sole, and of the knee
+    that a kneel rests on; the IK error of the ankle, the knee and every followed vertex in every frame, against the plan; the
+    drag of a swinging foot (`FootContactSummary.maxMm.drag`, `DRAG_CLEARANCE_MM`); the discontinuity channels `boot` and
+    `toe-box`; a knee, thigh, shin or hip that is not the measured one (`KNEE_DEG`, `LEG_MM`) is not measured. `FootGeometry.sole`
+    and, in the measurements, `sole` carry what it compares with; `characterSystem.footSole` chooses the vertices.
     `contact-text.ts` puts the values in words.
+  - **What a kneel and a crouch do under the actions of the hands** (`runtime/acting-pelvis.ts`, `gait/pelvis.ts`): the hips stay
+    down (a press, a point or a look around during a crouch stood the body up and let it down again), and a kneeling body turns
+    to its target about the hip over the knee it rests on, not about its root, which pulled that knee over the floor.
+  - **The head and the arms of the Three.js figure**: a target behind the body is looked at over one shoulder, the same one for
+    the whole action (`gaze.ts`; Blender's twin is `cycles/blender/gaze.py`), and an arm that a second action takes over goes
+    there from where the first one had it.
   - **Legacy 1.0.0:** ARCHIVE 001–003 keep it (`src/core/locomotion-pin.ts`), byte for byte. `legacyContactSchedule` (the stance
     windows of the legacy walk clip; it explains no lost contact) and `legacyHeadingAt` are what its measurement reads. The
     production contract's `collision.footContact` holds the locomotion label.
