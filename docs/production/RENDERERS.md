@@ -171,7 +171,7 @@ few small bright reflections, which 16 samples hit or miss and the denoiser then
 | | Visor | Shell | Head |
 |---|---|---|---|
 | converged (2048 samples, no denoiser), 5.0.1 / 4.5.17 | 1.031 | 0.998 | 1.007 (display values 0.999) |
-| preview, each version's own default pattern, same seed | 1.246 | 0.946 | 1.071 |
+| preview, each version's own default pattern, one seed (head, two more seeds: 0.901, 1.015) | 1.246 | 0.946 | 1.071 |
 | preview, both on blue noise, 3 seeds | 1.009 to 1.020 | 0.993 to 1.011 | 0.995 to 1.020 |
 | preview, both on Sobol, 3 seeds | 1.013 to 1.058 | 0.983 to 1.003 | 0.984 to 1.018 |
 | 4.5.17 against itself, 6 seeds, largest over smallest | 2.38 | 1.05 | 1.26 |
@@ -182,7 +182,14 @@ default differs: of all scene, light, camera and view-layer settings the adapter
 the only one that affects this frame (`AUTOMATIC`, which is blue noise at 16 samples, in 4.5.17; `TABULATED_SOBOL` in
 5.0.1). At 256 samples the visor's gap is 1.10; a plain material in place of the visor's takes it to 1.001, a plain shell
 leaves it at 1.10, and the shell itself agrees within 1.5 %, so no material of ours is wrong. The head ratio of a single
-preview frame is therefore uncertain by about a quarter on 4.5.17, whichever way it falls: the 0.868 above was one seed.
+preview frame is therefore uncertain by about a quarter on 4.5.17, whichever way it falls.
+
+**What this does not show:** the darker head of the runs of 2026-12-18 (0.868) was not measured again with their seed. Of
+the three seeds above one gives a darker head (0.901) and two a brighter one, and on one noise pattern the versions agree
+within 2 % at every seed. Noise is therefore the plausible explanation of the 0.868 (its four passes share one seed and one
+pattern, so their agreement does not speak against it), and a head that 5.0.1 always draws darker is ruled out; the single
+number itself is not reproduced.
+
 `render_contract.configure` now names the pattern (`TABULATED_SOBOL`, what production already draws on 5.0.1, so no pixel
 changes there), and a change of Blender cannot change it again (`tests/cycles-blender5.test.ts`). For a comparison of
 heads between versions or renderers, use the `final` profile or several seeds.
@@ -448,7 +455,10 @@ What cannot be done here, or is not done by either backend (the full list is
   applied to Cycles frames by the shared post stage since backend 0.10.0.
 - **Hair is not compared.** Production characters wear catalogue hair cards; the hair system is not used by any
   production workflow, and no hair appears in a parity pair.
-- **The Blender 5.0.1 visor change is classified, not explained to a line of Blender code** (§4.1).
+- **The head of a single preview frame is uncertain by up to a quarter** on a helmet with a glossy visor (§4.1): 16 samples
+  hit or miss its small reflections. The gap between Blender 4.5.17 and 5.0.1 that this record first called a change of the
+  visor is explained by the noise patterns they choose, not by how they draw it; the one frame of 2026-12-18 it was first
+  seen in was not repeated with its seed.
 - **Visual acceptance is outstanding.** Every image description here is agent inspection; the owner's acceptance of
   the Blender 5.0.1 look (brief §4.6) has not been given.
 - **The ratios are SwiftShader against CPU Cycles at reduced profiles.** A different rasteriser (a GPU WebGL driver)
