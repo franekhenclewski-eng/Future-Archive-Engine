@@ -15,6 +15,7 @@ import { outDir, paths } from '../src/core/paths.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { CONTACT_METRICS_VERSION, type FootContactSummary } from '../src/engines/character/index.js';
+import { gradeSourceHash } from '../src/engines/cycles/index.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
@@ -122,6 +123,8 @@ const CYCLES: ShotBackend = {
   profile: { name: 'draft', spec: {} as never },
   salt: { cycles: 'under-test' },
 };
+/** What the backend adds to a Cycles shot's key here: the testbed has a look, so the post stage that writes the file is in it. */
+const CYCLES_KEY_SALT = { cycles: 'under-test', grade: gradeSourceHash() };
 
 interface FakeSession {
   id: number;
@@ -411,7 +414,7 @@ describe('render stage on the job graph', () => {
       ctx.spec.shots.map((s) => [
         s.id,
         {
-          key: visualShotKey(ctx.spec, s.id, RUNTIME, 'draft', s.id === 'S02' ? CYCLES.salt : undefined),
+          key: visualShotKey(ctx.spec, s.id, RUNTIME, 'draft', s.id === 'S02' ? CYCLES_KEY_SALT : undefined),
           file: shotFile(ctx.dirs.shots, 'draft', s.id),
           frames: ctx.timeline.shots.find((t) => t.id === s.id)!.renderFrames,
           seconds: 1,
@@ -534,8 +537,8 @@ describe('render stage on the job graph', () => {
     // the Three.js shot keeps its frames at draft (config/render.json frames.persist): it carries their bytes, not a Blender slot
     const s01 = ctx.timeline.shots.find((t) => t.id === 'S01')!.renderFrames;
     expect(j.jobs['render-frames:S01'].slots).toEqual({ chromium: 1, diskBytes: s01 * frameBytesBound(QUALITY.draft.width, QUALITY.draft.height) });
-    // a Cycles shot's key carries its backend salt, as before
-    expect(loadState(ID).shots.draft.S02.key).toBe(visualShotKey(ctx.spec, 'S02', RUNTIME, 'draft', (CYCLES as Extract<ShotBackend, { backend: 'cycles' }>).salt));
+    // a Cycles shot's key carries its backend salt
+    expect(loadState(ID).shots.draft.S02.key).toBe(visualShotKey(ctx.spec, 'S02', RUNTIME, 'draft', CYCLES_KEY_SALT));
   });
 
   it('tries a failing Three.js shot 3 times, each time on a browser that has not failed, and fails the stage naming the shot', async () => {
