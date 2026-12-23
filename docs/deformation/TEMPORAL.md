@@ -1742,3 +1742,104 @@ does not pass H1 as a whole, because of 3b.
 where the skin does not move, and that never keeps a correction longer than its contact, would have to be written, given its
 own rule before it is measured, and run on these three tracks. The other way is a contact stage that needs no blend; §10.12
 names the best one so far (`skin-contact` 4.1.0, smooth and less effective).
+
+## 12. Part VI, second attempt: a correction that stays inside a budget of the skin's own motion
+
+§11 left two misses: at the ends of a hold a blend reads a frame that moves while the skin stands still, and next to a
+contact it applies part of a correction that the frame does not need and that presses skin into skin. This attempt
+drops the average. A frame keeps its own correction, bit for bit, unless the correction would have to change faster
+than a share of what the skin itself moves; only there, and only at the vertices concerned, a longer correction of a
+neighbouring frame is led in and out along the skin's own path.
+
+### 12.1 The rule
+
+The rule is the one of §11.1, unchanged: its six clauses, its three bodies, its yardstick, its input and its two
+demands on single poses (C10 in the mirror and in Blender), with the H1 criterion of §10.1 inside clause 5, unchanged
+as well. The first candidate below that passes on all three bodies becomes the default. A candidate that fails on one
+body is out, whichever clause it misses. If none passes, the default stays solved per pose.
+
+### 12.2 What was known when the candidates were written
+
+- The record of §11.2, every frame of it: the yardstick and the default of engine 0.6.0, both solved per pose. Two of
+  its misses are not a matter of time at all. On e2e-02 the default misses clause 2 by the pairs of the held grip (264
+  against 257 a frame) and clause 3 by 0.0005 mm of the summed depth, all of it at frame 433.
+- Where the corrections of that record change faster than the budget below, computed from the stored corrections:
+  e2e-01 frames 17, 26–28, 408, 409 and 419; e2e-02 frames 16–18, 21–23, 25–30, 47–49, 57–60, 118, 120, 433, 434 and
+  439; e2e-03 frames 16, 25, 26, 44, 46 and 407. The windows on which the candidates were developed (7 to 34 frames
+  each, on all three bodies) contain every one of these steps. So the whole tracks confirm what the windows showed
+  rather than testing it afresh. Independent of the windows are: the thumb stage between them, the worst steps a track
+  picks for clause 5, and Blender.
+- No candidate had been run on a whole track.
+
+### 12.3 The candidates, in this order
+
+**Candidate 1: path envelope, share 0.8, cap 8 mm.**
+
+*The stack* is the default of engine 0.6.0 with one option changed: the thumb stage (`tension-relax` 2.0.0 on
+`finger1-1`, `finger1-2`, `metacarpal1`, 3 iterations) runs with `strain: 'stretch'`. In the held grip the stage also
+relaxed *squeezed* skin of the ball of the thumb and pushed it into its neighbours; that is where the pairs of e2e-02
+come from.
+
+*Over time* (`temporal: 'path-envelope'`), for every vertex alone. c_f is its correction solved per pose at whole
+frame f, r_f = |c_f|, and m_f is the largest motion of any vertex of the skin, before any corrective, in the step f −
+1 → f.
+
+1. *Budget* of a step: b_f = min(0.8 · m_f, 8 mm), rounded down to a multiple of 2⁻⁴⁰ m. The path distance d(f, g) is
+   the sum of the budgets between f and g.
+2. *A hold*: frames joined by budgets of 0 are one frame, the first of them. Its correction is used for the whole run,
+   bit for bit. (The poses of a hold are not equal to the last bit: the skin still moves up to 7 · 10⁻¹³ mm.)
+3. *Anchors*: frame n keeps its own c_n iff |c_n − c_m| ≤ d(n, m) for every frame m, before or after it, with a longer
+   correction (of two equally long ones the earlier counts as longer). Frames with d(n, m) ≥ r_n + 50 mm need no look;
+   a correction longer than 50 mm is reported.
+4. *Gaps*: any other frame lies between two neighbouring anchors A and B, at path s from A and u from B, q = s + u.
+   With p the shortest own correction inside the gap (the first of equal ones), l_a = |A − p|, l_b = |B − p|, l = |A −
+   B| and λ = (q − l) / (l_a + l_b − l) limited to 0…1 (1 where the divisor is not above 10⁻¹² m): the correction
+   walks from A towards p for a length λ·l_a, one unit of length for a unit of path, reaches B the same way over
+   λ·l_b, and between the two takes the straight line at even speed.
+5. *Track ends*, where a gap has an anchor on one side only: from it towards p, one unit of length for a unit of path,
+   and then stay at p.
+6. *Between frames* the correction is the straight line C_f + u · (C_{f+1} − C_f) on the skin posed at t. Nothing is
+   solved between frames.
+
+Two anchors keep the budget between them, because the shorter was tested against the longer, and the way through a gap
+is never faster than one unit of length for a unit of path. So no step changes a correction by more than min(0.8 ·
+m_f, 8 mm), whatever the corrections are.
+
+**Candidate 2: the same with a cap of 10 mm.** It lifts fewer vertices by less; it is the answer if a lifted
+correction costs a pair, a depth or a fold. Same corrections per pose, no new solve.
+
+**Candidate 3: candidate 1 over a contact solve chosen per pose** (`skin-contact` 2.2.0). First the solve of 2.1.0. If
+it leaves no new pair outside the hands and no contact depth, it is the answer. Otherwise a second solve of 12
+iterations in which the falloff around a pushed vertex counts what the vertex has already been given (2.x adds the
+falloff of every iteration to the last one). The second is taken only if it is no worse in all of new pairs, new pairs
+outside the hands, deepest contact, folded faces, smallest and largest edge stretch, and better in one of pairs
+outside the hands, deepest contact and folded faces. The choice flips between frames, so it is not a candidate without
+the envelope.
+
+### 12.4 What is expected (written before the runs)
+
+Order: e2e-01 / e2e-02 / e2e-03, yardstick → candidate 1. "Proven" follows from the construction, "computed" is the
+record of §11.2 with the windows put in, "estimate" is arithmetic on window counts.
+
+| clause | expected | basis |
+| --- | --- | --- |
+| 1 change, mm | 12.96 / 25.85 / 17.48 → 8.00 on all three | proven |
+| 2 pairs, sum of the track | 57979 / 76199 / 21955 → about 53600 / 75600 / 19750; under 1 % of margin on e2e-02 | estimate |
+| 2 pairs outside the hands | 1483 / 5723 / 372 → about 1479 / 5718 / 372; e2e-03 is a tie | computed |
+| 3 largest depth, mm | 4.559 / 4.093 / 1.709, ties on all three | computed |
+| 3 depth, sum of the track, mm | 26.366 / 23.243 / 8.825 → 26.361 / 23.013 / 8.825; e2e-03 is a tie | computed |
+| 4 folds, sum of the track | 8259 / 13164 / 7526 → about 8200 on e2e-01 (under 1 % of margin), below the yardstick on the others | estimate |
+| 5 `h1Step` | passes; continuity, share (1/16) and path over net (1) are proven, sub-step ratio and gain were measured at 48 steps (0.80 at most) | proven and measured |
+| 5 clause 3b | passes: at most 0.8 of the skin's motion, exactly 0 in a hold. The yardstick itself fails it at e2e-02 frames 118 and 120 | proven |
+| 6 head | 0 mm | proven: every correction of the stack is 0 there |
+| C10, mirror, 16 bodies | 381 of 384 against the yardstick's 379, none lost | measured |
+| C10, Blender, 3 bodies | 71 or 72 of 72, none lost | not run before |
+
+Candidate 2 is expected to end at 10.00 mm on all three bodies and otherwise like candidate 1. It does not help
+against a loss that comes from the thumb stage or from a tie per pose. Candidate 3 is expected to leave clearly fewer
+pairs outside the hands and a smaller depth sum on all three, folds as candidate 1 or below, and 381 of 384 in the
+mirror (the choice was measured there); its clause 5 was not run in this combination.
+
+One weakness is known and judged by no clause: between two frames the straight line does not keep a contact. At e2e-03
+frame 25.5, where the legs pass each other inside one frame, it leaves 93 pairs up to 3.57 mm deep where a solve at
+that instant leaves 2 pairs and no depth. The line causes it, not the envelope.
