@@ -102,7 +102,7 @@ STAGE2_VISUAL_QUALITY_REPORT.md): a flag sends you to the picture; it is not a g
 impressions only into a `review.json` with yourself as author, never as an approval. `storyboard <file>
 [--e2e=<report>]` takes per-frame `light` (studio, side, lowkey) and the `clothing` and `equipment` framings.
 
-**Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
+**Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` / `operate` target must be within the
 arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the
 cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes from `seatedShoulder()`
 (`src/engines/character/posture.ts`). `fae validate` warns; the Cycles report gives the fingertip error and QC

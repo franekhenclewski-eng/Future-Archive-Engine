@@ -43,7 +43,9 @@ export function measuredBody(def: CharacterDef): { shoulderHeight: number; shoul
 
 export const BODY_SOURCE = `neutral standing pose P0 of each identity asset (${MEASUREMENTS_FILE}, \`fae characters measure\`); other characters: the fallback BODY measured by the Cycles adapter — docs/character-visual/09-shared-identity-models.md`;
 
-const CONTACT_CLIPS = new Set(['press', 'reach', 'type']);
+const CONTACT_CLIPS = new Set(['press', 'reach', 'type', 'operate']);
+/** `operate` works with both hands, each this far beside the target (m, character.ts): a shoulder reaches for its own hand. */
+const OPERATE_BESIDE = 0.15;
 
 export interface ReachIssue {
   severity: 'warning';
@@ -155,7 +157,8 @@ export function reachIssues(spec: ProductionSpec, pins: readonly string[] = LEGA
         const off = leanedShoulderOffset(shoulderY - hipY, lean);
         const fwd = [Math.sin(r), 0, Math.cos(r)];
         const leaned = shoulders.map((s) => [s[0] + fwd[0] * off.forward, s[1] - off.down, s[2] + fwd[2] * off.forward]);
-        const d = Math.min(...leaned.map((s) => Math.hypot(t[0] - s[0], t[1] - s[1], t[2] - s[2])));
+        const beside = a.clip === 'operate' ? OPERATE_BESIDE : 0;
+        const d = Math.min(...leaned.map((s, i) => Math.hypot(t[0] + right[0] * (2 * i - 1) * beside - s[0], t[1] - s[1], t[2] + right[2] * (2 * i - 1) * beside - s[2])));
         const reach = body.reach * h;
         if (d > reach) {
           // a target far below the shoulder (a keyboard on a seated-height desk) cannot be fixed by stepping closer:
