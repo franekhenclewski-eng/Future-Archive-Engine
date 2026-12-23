@@ -195,8 +195,8 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
   const turnInPlace = (target: number) => {
     let h = heading();
     const total = wrapAngle(target - h);
-    if (Math.abs(total) < 8 * DEG) return;
-    const n = Math.ceil(Math.abs(total) / (gait.maxTurnInPlace * DEG));
+    if ((['L', 'R'] as const).every((s) => Math.abs(wrapAngle(target - feet[s].heading)) < 8 * DEG)) return;
+    const n = Math.max(1, Math.ceil(Math.abs(total) / (gait.maxTurnInPlace * DEG)));
     const c = centre();
     for (let i = 1; i <= n; i++) {
       h = heading() + total / n;
@@ -228,14 +228,16 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
     while (total(n) < D - 1e-9) n++;
     // lead with the foot on the outside of the coming turn so the first stride opens toward it; default left
     const lead: Side = wrapAngle(goal.heading - along) < -10 * DEG ? 'R' : 'L';
+    // the last two steps turn to the goal's heading, or the last three where that gets there; what is left is turned in place
+    const last = Math.ceil(Math.abs(wrapAngle(goal.heading - along)) / (gait.maxTurnWalking * DEG) - 1e-9) === 3 ? 3 : 2;
     /** Where m steps set the feet down: they cover D, the remainder spread over them in proportion to their lengths. */
     const landings = (m: number): Array<{ side: Side; to: FootPlacement; pace: number }> => {
       const fit = D / total(m);
       let h = heading(),
         u = 0;
       return Array.from({ length: m }, (_, i) => {
-        // ease the heading toward the path, and over the last two steps toward the goal heading
-        const want = i >= m - 2 ? goal.heading : along;
+        // ease the heading toward the path, and over the last steps toward the goal heading
+        const want = i >= m - last ? goal.heading : along;
         h += clamp(wrapAngle(want - h), -gait.maxTurnWalking * DEG, gait.maxTurnWalking * DEG);
         const side: Side = (i % 2 === 0) === (lead === 'L') ? 'L' : 'R',
           pace = paceOf(i + 1, m);

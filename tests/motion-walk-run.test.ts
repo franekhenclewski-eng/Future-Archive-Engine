@@ -10,7 +10,7 @@ import { neutralStance, stanceParams, type StanceParams } from '../src/engines/m
 import { jointAxes, measureJoint } from '../src/engines/motion/anatomy.js';
 import { jointBone, worldTransforms, type Side, type Skeleton } from '../src/engines/motion/skeleton.js';
 import { footSoles, solePoints, type FootSole } from '../src/engines/motion/balance.js';
-import { add, dist, qAngle, qConj, qMul, scale, sub, xApply, type V3, type Xform } from '../src/engines/motion/math.js';
+import { add, dist, qAngle, qConj, qMul, scale, sub, wrapAngle, xApply, type V3, type Xform } from '../src/engines/motion/math.js';
 import {
   GAITS,
   hipHeights,
@@ -263,13 +263,18 @@ describe.each(BODIES)('the walk of %s', (id) => {
       }
   });
 
-  it('ends with both feet at the heading of the goal, wherever within 40° it comes from', () => {
+  it('ends facing its goal, wherever it comes from', () => {
+    // a foot may stay 8° off, the turn that is not worth two more steps on the spot; the body between the feet is then 4° off
     const b = body(id);
-    for (const degrees of [-40, -30, -10, 0, 10, 30, 40])
-      for (const steps of [0.5, 1, 2, 3, 4, 5]) {
-        const { end } = planFootsteps(b.sp, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: 0 }).feet, longest(steps, degrees), GAITS.walk);
-        for (const s of SIDES) expect((Math.abs(end[s].heading) * 180) / Math.PI, `${degrees}°, ${steps} steps, ${s} foot`).toBeLessThanOrEqual(0.01);
-      }
+    const off = (heading: number) => (Math.abs(wrapAngle(heading)) * 180) / Math.PI;
+    for (const from of [0, 1.4])
+      for (let degrees = -170; degrees <= 170; degrees += 10)
+        for (const steps of [0.5, 1, 2, 3, 4, 5]) {
+          const { end } = planFootsteps(b.sp, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: from }).feet, longest(steps, degrees), GAITS.walk);
+          const where = `${degrees}°, ${steps} steps, from ${from}`;
+          for (const s of SIDES) expect(off(end[s].heading), `${where}, ${s} foot`).toBeLessThanOrEqual(8);
+          expect(off(end.L.heading + wrapAngle(end.R.heading - end.L.heading) / 2), `${where}, body`).toBeLessThanOrEqual(4);
+        }
   });
 
   it('stands on soft knees: 8° bent as asked, where 16–18° were (the feet came under the hips, the hips stayed at the height of a rest pose with feet apart)', () => {
