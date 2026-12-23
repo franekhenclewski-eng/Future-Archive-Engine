@@ -6,8 +6,9 @@
  * | FF→HO  | footprint                                         | β = 0                 | heel, ball (+ tip standing) |
  * | HO→TO  | footprint · R(MTP line, −θ_TO·heelRise)           | β = θ_TO·heelRise (planted) | ball, tip |
  * The active points do not move within their window. The heel of a walk rises as recorded heels do: it doubles its pitch in
- * every equal share of the time (`PitchCurve.rise`), so it is barely up through mid-stance and fast at the lift. Before a step
- * in place, a swing of a run and one to another level it rises with the quintic smootherstep and is at rest at the lift.
+ * every equal share of the time (`PitchCurve.rise`), so it is barely up through mid-stance and fast at the lift, and so does
+ * that before a step in place. Before a swing of a run, one to another level and a step in place that comes too soon for it
+ * (`heelHalfInPlace`, standing.ts), it rises with the quintic smootherstep and is at rest at the lift.
  * A stance with a raised heel (`raise`: a crouch, a kneel on the toes) is posed like HO→TO at the pitch of raiseAt, with
  * the ball and the tip active; a foot can also land raised and leave from there. On a tread that is shorter than the sole
  * (`support`) only the points that the tread holds are active.

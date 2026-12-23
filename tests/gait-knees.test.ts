@@ -15,6 +15,7 @@ import { GRID_DT, sampleAt, type CharacterPlan, type Drawer, type V3 } from '../
 import { SWING_SPEED } from '../src/engines/character/gait/params.js';
 import { leastDrop } from '../src/engines/character/gait/pelvis.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
+import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { straight, synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
 import { RECORDED_STANDING, RECORDED_WALKS, plannedLeg, steadySteps, type Recorded, type WalkMeasure, type WalkStep } from './helpers/recorded-walkers.js';
 
@@ -156,6 +157,31 @@ describe('steady steps lie inside the range of recorded walkers', () => {
         expect(knee, `${d} ${side}`).toBeLessThan(RECORDED_STANDING[3]);
       }
   });
+});
+
+describe('a straight leg is not thrown forward', () => {
+  const to = (deg: number): V3 => [2 * Math.sin(deg * DEG), 1.5, 2 * Math.cos(deg * DEG)];
+  // the largest change of a knee's turn from one frame to the next (degrees, 30 fps). A recorded walker's knee changes by up to 19 at its landing
+  for (const [name, action, most] of [
+    ['a turn', { clip: 'turn', start: 0.5, end: 4, target: to(90) }, 8],
+    ['a turn about', { clip: 'turn', start: 0.5, end: 4, target: to(-150) }, 8],
+    ['a kneel', { clip: 'kneel', start: 0.5, end: 3 }, 12],
+    ['a crouch', { clip: 'crouch-inspect', start: 0.5, end: 3 }, 9],
+    ['a recoil', { clip: 'recoil', start: 0.5, end: 3 }, 23],
+  ] as Array<[string, NonNullable<SyntheticOpts['actions']>[number], number]>)
+    it(`${name}: at most ${most} degrees`, () => {
+      const horizon = 6;
+      const plan = synthetic({ ...BODY, actions: [action], horizon, acting: actingEnvelope([action], horizon, operator.height, 0.3) });
+      expect(plan.issues.filter((x) => x.code !== 'turn-slow')).toEqual([]);
+      for (const d of DRAWERS)
+        for (const side of ['L', 'R'] as const) {
+          const knee = (t: number) => plannedLeg(plan, t, side, d).knee;
+          const at = range(1 / 30, horizon - 1, (horizon - 1) * 120);
+          const change = at.map((t) => Math.abs(knee(t + 1 / 30) - 2 * knee(t) + knee(t - 1 / 30)));
+          const worst = Math.max(...change);
+          expect(worst, `${d} ${side} at ${at[change.indexOf(worst)].toFixed(2)}s`).toBeLessThan(most);
+        }
+    });
 });
 
 describe('the laws of the walk', () => {

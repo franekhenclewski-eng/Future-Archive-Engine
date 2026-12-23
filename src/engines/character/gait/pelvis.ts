@@ -20,7 +20,7 @@ import { DEG, GRID_DT, clamp, dist3, fwd, gridCount, leftOf, onPrint, originAbou
 import { footPoseAt, ownSwing, stanceIndexAt, type FootContext } from './foot.js';
 import { FOREFOOT, HEEL_HALF, LEG_REACH, LOADING, PELVIS_LIST, PELVIS_ROUND, PELVIS_YAW, PLAN_REACH, PLAN_RUN, PLAN_WALK, STAND_REACH, loadingBend, pelvisRise, walkFroude } from './params.js';
 import { runCadence, runLimits } from './run.js';
-import { highestHeel, stepsInPlace } from './standing.js';
+import { heelHalfInPlace, highestHeel } from './standing.js';
 import type { Builder } from './steps.js';
 import type { DrawerGeometry, PelvisCurve, PelvisEnvelope, PitchCurve, PlannedSit, Side, Stance, V3 } from './types.js';
 
@@ -203,11 +203,13 @@ export function pushOffOf(b: Builder, geo: DrawerGeometry, inp: PelvisInputs): P
   });
   const rise = b.heel.map((h, i) => {
     const st = b.stances[i];
-    if (own[i] || stepsInPlace(b, i)) return 0;
+    if (own[i]) return 0;
     const front = h && b.stances.findIndex((s) => s.side !== st.side && s.hs === h.t);
     const at = h ? (h.t - st.ho) / (st.to - st.ho) : 0;
     // the foot turns no faster at its lift than a walker's
     const usual = st.next === null || st.to <= st.ho ? HEEL_HALF.usual : Math.max(HEEL_HALF.usual, (Math.LN2 * (b.stances[st.next].hs - st.to)) / (HEEL_HALF.turn * (st.to - st.ho)));
+    const inPlace = heelHalfInPlace(b, i, toeOff[i]);
+    if (inPlace !== null) return inPlace && Math.max(usual, inPlace);
     if (!h || front === null || front < 0 || at < 0.05 || at > 0.95 || !(toeOff[i] > 0)) return usual;
     const hips = hipsAt(h.t);
     const wanted = height(hips[b.stances[front].side], ankleOn(b.stances[front], geo.foot, heelPivot, b.heelStrike[front]));

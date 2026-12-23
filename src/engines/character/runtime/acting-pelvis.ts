@@ -7,6 +7,7 @@
  * blended by its weight. The reach lean and the seated layer are not part of the envelope (the plan places the seated
  * pelvis itself).
  */
+import { lerp } from '../../../core/math.js';
 import type { CharacterAction } from '../../../core/schema.js';
 import { ACTION_BLEND, actionWeight } from '../gait/params.js';
 import type { PelvisEnvelope } from '../gait/types.js';
@@ -15,6 +16,13 @@ import * as C from './clips.js';
 /** Blend in and out of an action (s), and an action's weight at t (shared with the planner). */
 export const BLEND = ACTION_BLEND;
 export const weightOf = (a: Pick<CharacterAction, 'start' | 'end'>, t: number): number => actionWeight(a, t);
+
+/**
+ * Into these postures and out of them the hips go more slowly at the standing end than the weight of the action: the knee of a straight leg
+ * bends with the square root of the way of the hips, and it would be thrown forward in one frame.
+ */
+const POSTURES: ReadonlySet<CharacterAction['clip']> = new Set(['kneel', 'crouch-inspect'] as const);
+const POSTURE_EASE = 1.5;
 
 /** The clip pose of one action at time t (null: the action has no body clip), as the controller blends it. */
 function clipPose(a: CharacterAction, t: number, seed: number): { pose: C.Pose; scale: number } | null {
@@ -89,7 +97,9 @@ export function actingEnvelope(actions: readonly CharacterAction[], horizon: num
       const w = weightOf(a, i * dt);
       if (w <= 0) continue;
       const c = clipPose(a, i * dt, seed);
-      if (c) o = C.blendOffsets(o, c.pose, w * c.scale);
+      if (!c) continue;
+      const drop = lerp(o.drop, c.pose.drop, POSTURES.has(a.clip) ? Math.pow(w, POSTURE_EASE) : w);
+      o = { ...C.blendOffsets(o, c.pose, w * c.scale), drop };
     }
     env.drop.push(o.drop * H);
     env.back.push(o.back * H);
