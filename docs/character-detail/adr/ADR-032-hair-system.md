@@ -330,7 +330,9 @@ item comes off; those describe 1.7.0 and earlier.
   held back, but not what the length correction hands back: a point at rest has that too. The price is a larger single step
   of some afros while the hood goes up (60 guides: e2e-01 13.2 → 18.4 mm, the test fixture 13.0 → 11.8; helmet, 100
   guides, 6.2 → 8.0); long hair is unchanged. Handing it back only as the wall closes gave 12.7, 14.8 and 7.4 mm and more
-  motion after it.
+  motion after it. No share at all while an item is worn gave 1.7.0's steps again (13.2, 13.0 and 6.2 mm), but under a nod
+  of ±1° the braid in the fixture's hood (400 guides) went round its cycle again, up to 0.97 mm a frame instead of
+  0.20, and single strands of the afro in the helmet slipped by up to 3.7 mm all the same (4.0 with the share).
 - **Release (`release: 'eased'`).** Decision: a hood that goes down and a helmet that comes off leave the way the hood
   goes on, over `containFrames` frames from the hair as it is, and the strands go back at the same pace; where another
   item goes on in that time, the wall is the new item's and the pace stays. The result now depends on the hair at the
@@ -349,9 +351,9 @@ item comes off; those describe 1.7.0 and earlier.
   slips off the shoulder late and goes back at 2 m/s; three of 24 motions have one in or near frame 49 and are worse in
   that frame than 1.7.0. A lock drawn over the shoulder along itself still whips at its end, which the speed limit of the
   pull does not reach because the segment lengths move it: e2e-02 pitched −39° has 150 mm in one frame (1.7.0: 211).
-  Hair wedged without room (a hood made from the cranium that presses into the head, pitched 90°
-  with the body in one frame) keeps moving, now and then up to 21 mm in a frame, and does not come to rest. Hair pressed against a wall is
-  at rest because it is held, not because the solver settles it.
+  Hair wedged without room (a hood made from the cranium that presses into the head, pitched 60° to 90° with the body in
+  one frame) does not come to rest: 30 frames later up to 22 mm in a frame with 100 guides, 54 mm with 400. Hair pressed
+  against a wall is at rest because it is held, not because the solver settles it.
   The look items of the rounds above are unchanged.
 
 ## Review
