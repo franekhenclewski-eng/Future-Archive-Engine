@@ -432,9 +432,9 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
  *
  * No stage moves a vertex of the head (neck, head, jaw, eyes, face).
  *
- * On a track the stack is solved for every pose on its own, and the contact stage then moves deep sliding contact up to
- * about 35 times faster than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'path-envelope'`
- * (temporal-blend.ts) is the opt-in remedy.
+ * Solved for every pose of a track on its own, the contact stage moves deep sliding contact up to about 35 times faster
+ * than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'path-envelope'` (temporal-blend.ts), the default on a
+ * track, keeps that change inside a budget of the skin's own motion (§12).
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
   { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: [...DEFAULT_TENSION_RELAX2.bones, 'clavicle', 'shoulder01', 'upperarm01'] } },

@@ -9,8 +9,8 @@
  *                        pair when it enters or leaves); with `outputPairs` (1.1.0) also the pairs left on the corrected
  *                        output, counted the same way whatever the corrective stack, and with `outputContact` (1.2.0) how
  *                        deep the corrected skin lies inside itself (contact-depth.ts) and its folded faces (the C10
- *                        measure). A blended configuration (`temporal: 'key-blend'`) is measured through its own track
- *                        function (temporal-blend.ts).
+ *                        measure). The correction is the one of the configuration's mode over time (`temporal`,
+ *                        temporal-blend.ts): the path envelope unless it says otherwise.
  * - `bisectStep`         halves a time interval, keeping the half where the correction changes most: a continuous
  *                        correction shrinks with the interval, a discontinuity keeps a finite jump.
  * - `subStepPath`        splits an interval into k sub-steps: per sub-step maximum, and per vertex the path length of

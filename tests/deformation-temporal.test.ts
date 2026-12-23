@@ -214,7 +214,7 @@ describe('H1: the default correctives are continuous in the pose', () => {
     }).toEqual({ contact: 'e877c82bc8e624660d6fbddf', tension: '8924c9bc0c8610f67e056523' });
   });
 
-  it('the default stack and the two opt-in modes over time give the recorded bits, every stage at work (determinism pin)', () => {
+  it('the default stack, alone, on a track and blended over time, gives the recorded bits, every stage at work (determinism pin)', () => {
     // As above, for the whole default stack of engine 0.6.0, for a pose and blended over time: a forearm in contact with
     // the trunk, and the hip, shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded
     // on x86-64 with Node 22, and the same with Node 24, without AVX and FMA, and in V8's interpreter; another CPU
@@ -234,7 +234,7 @@ describe('H1: the default correctives are continuous in the pose', () => {
     // The path envelope, on the same motion bent by 4° a frame instead of 15°: there the thumb ring has squeezed skin as well, so the
     // option that engine 0.7.0 gave the thumb stage shows (`strain: 'stretch'`; the bits of the pose above did not change with it).
     const gentle = (t: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), 4 * t);
-    const own = deformationConfig({ temporal: 'path-envelope' });
+    const own = deformationConfig({});
     const both = structuredClone(own);
     both.correctives[1].options.strain = 'both';
     const envelope = trackDeformer(body, own, { first: 0, last: 8, bonesAt: gentle });

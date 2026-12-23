@@ -1,6 +1,6 @@
 /**
  * The correction of a moving body (temporal-blend.ts; docs/deformation/TEMPORAL.md §11 and §12): the two ways to make it
- * from the corrections of whole frames, the blend and the path envelope, both opt-in. The fixture brings a forearm
+ * from the corrections of whole frames, the path envelope (the default) and the opt-in blend. The fixture brings a forearm
  * against the trunk, slides it along itself and takes it away again: deep sliding contact, on which a correction solved
  * for every pose changes much faster than the skin moves (the cause of H1 on the motion tracks, §9.1). The numbers beside
  * the limits were measured on this fixture.
@@ -69,12 +69,18 @@ const largest = (a: ArrayLike<number>, b?: ArrayLike<number>): number => {
 };
 
 describe('H1: the correction of a moving body inside a budget of the motion of the skin (path envelope)', () => {
-  /** the default stack, solved for every pose on its own, and under the envelope */
+  /** the default stack, solved for every pose on its own, and as it is by default */
   const own = deformationConfig({ temporal: 'per-pose' }),
-    envelope = deformationConfig({ temporal: 'path-envelope' });
+    envelope = deformationConfig({});
   /** the same motion, held for six frames in the middle of the contact */
   const HELD = [9, 15] as const;
   const holding: PoseTrack = { first: 0, last: LAST + HELD[1] - HELD[0], bonesAt: (t) => press.bonesAt(t <= HELD[0] ? t : Math.max(HELD[0], t - (HELD[1] - HELD[0]))) };
+
+  it('is the default on a track, and the other modes change nothing but time', () => {
+    expect(envelope.temporal).toBe('path-envelope');
+    expect(own.correctives).toEqual(envelope.correctives);
+    expect(config.correctives).toEqual(envelope.correctives);
+  });
 
   it('passes the H1 criterion where the same corrections, solved for every pose, fail it', () => {
     for (const f of [10, 11]) {
@@ -184,12 +190,6 @@ describe('the thumb stage of the default stack', () => {
 });
 
 describe('H1: the correction of a moving body, blended over time', () => {
-  it('is opt-in, as the path envelope: by default every pose is solved on its own', () => {
-    expect(deformationConfig({}).temporal).toBe('per-pose');
-    expect(config.temporal).toBe('key-blend');
-    expect(config.correctives).toEqual(deformationConfig({}).correctives);
-  });
-
   it('passes the H1 criterion where the default of engine 0.5.0 fails it', () => {
     const step = (c: DeformationConfig, f: number) => {
       const d = trackDeformer(body, c, press);

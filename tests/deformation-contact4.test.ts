@@ -51,7 +51,8 @@ import { legsIn, thighBody } from './deformation-thigh-fixture.js';
 
 const body = thighBody();
 const prepared = prepareBody(body);
-const v4 = deformationConfig({ correctives: [{ id: 'skin-contact', version: CONTACT4_VERSION }] });
+/** solved for every pose: these tests are about the solver, not about its correction over time */
+const v4 = deformationConfig({ temporal: 'per-pose', correctives: [{ id: 'skin-contact', version: CONTACT4_VERSION }] });
 const at = (deg: number): CorrectionSample => correctionAt(prepared, v4, legsIn(deg));
 
 /**

@@ -62,9 +62,9 @@
  *
  * h1       the H1 criterion (docs/deformation/TEMPORAL.md §10.1) at the named frame steps.
  *
- * --temporal says how the correction behaves in time on a track (track, bisect, substep, gain, h1): per-pose (default)
- * solves it at every instant, path-envelope solves it at whole frames and keeps its change from frame to frame inside a budget
- * of the skin's own motion, key-blend solves it at whole frames and blends those.
+ * --temporal says how the correction behaves in time on a track (track, bisect, substep, gain, h1): path-envelope (default)
+ * solves it at whole frames and keeps its change from frame to frame inside a budget of the skin's own motion, per-pose
+ * solves it at every instant, key-blend solves it at whole frames and blends those.
  * --correctives takes ids or id@version (e.g. tension-relax,skin-contact@3.0.0); --options is a JSON object
  * {"<id>": {…options}} merged into the named correctives' options.
  */

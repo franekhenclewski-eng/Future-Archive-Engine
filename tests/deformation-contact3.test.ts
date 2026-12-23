@@ -28,7 +28,8 @@ import { legsIn, thighBody } from './deformation-thigh-fixture.js';
 
 const body = thighBody();
 const prepared = prepareBody(body);
-const v3 = deformationConfig({ correctives: [{ id: 'skin-contact', version: CONTACT3_VERSION }] });
+/** solved for every pose: these tests are about the solver, not about its correction over time */
+const v3 = deformationConfig({ temporal: 'per-pose', correctives: [{ id: 'skin-contact', version: CONTACT3_VERSION }] });
 const at = (deg: number): CorrectionSample => correctionAt(prepared, v3, legsIn(deg));
 
 /** Largest per-step correction change of a sweep of n steps over [a, b] degrees. */

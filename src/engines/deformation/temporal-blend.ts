@@ -5,7 +5,7 @@
  * (docs/deformation/TEMPORAL.md §9.1), so a correction solved afresh at every instant changes faster than the skin and
  * reads as jumps. Two modes solve at whole film frames only and make the correction between and beside them from those:
  *
- * `temporal: 'path-envelope'` (src/core/path-envelope.ts, TEMPORAL.md §12). A frame keeps its own correction bit for bit
+ * `temporal: 'path-envelope'`, the default (src/core/path-envelope.ts, TEMPORAL.md §12). A frame keeps its own correction bit for bit
  * unless the correction would have to change by more than 0.8 of the largest motion of the skin in the step, or by more
  * than 8 mm. Only there, and only at the vertices concerned, the longer correction of a neighbouring frame is led in and
  * out along the path that the skin itself moves. So no step changes a correction by more than that, a pose that is held
