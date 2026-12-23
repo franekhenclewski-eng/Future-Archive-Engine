@@ -331,7 +331,7 @@ def hang_width(rig, clear=0.02, widest=0.5):
             bone = names[own.group] if own else held
             if bone.startswith(('lowerarm', 'wrist', 'metacarpal', 'finger')):
                 arms.setdefault(bone, []).append(ev.matrix_world @ v.co)
-            elif bone.startswith(('root', 'spine', 'pelvis', 'upperleg', 'lowerleg')):
+            elif bone.startswith(('root', 'spine', 'pelvis', 'breast', 'upperleg', 'lowerleg')):
                 body[v.index] = len(verts)
                 verts.append(ev.matrix_world @ v.co)
         faces += [tuple(body[i] for i in t.vertices) for t in me.loop_triangles if all(i in body for i in t.vertices)]
@@ -554,17 +554,23 @@ def aim_index(rig, s, target, max_dev=35.0, iters=5):
     return pointing_error_deg(rig, s, target)
 
 
-# how far out the pointing arm swings, at most, on its way up (degrees): straight up, the glove went through the hip and
-# the chest of the suit
-POINT_SWING = 18.0
+# how far out an arm swings, at most, on its way to a target (degrees): straight there, the glove and the forearm went
+# through the hip and the chest of the suit. A press goes a short way, so it swings less and stays slow
+POINT_SWING, TOUCH_SWING = 12.0, 6.0
+
+
+def swing_out(rig, s, degrees, w):
+    """The upper arm away from the body on the way of an action: nothing at its two ends."""
+    pose.rot(rig, f'upperarm01.{s}', (0, 1, 0), (-1 if s == 'L' else 1) * degrees * 4 * w * (1 - w))
 
 
 def point_at(rig, s, target, w):
     """Point hand `s` at a world target with weight w (0..1): the wrist at POINT_REACH of the arm's length along the
     shoulder-target line (extended, never locked straight), the hand in the pointing shape and the wrist bent so the
     index finger lies on the line to the target. The gesture is always solved whole and every joint goes to it by its
-    weight, so the arm swings up from where it hung, past the trunk (POINT_SWING). (Solved for a wrist on its way at every weight, the
-    elbow and the turn of the forearm changed over in a single frame: the hand of testbed-hybrid-control S03 went 23 cm.)
+    weight, so the arm swings up from where it hung, around the trunk (POINT_SWING). (Solved for a wrist on its way at
+    every weight, the elbow and the turn of the forearm changed over in a single frame: the hand of
+    testbed-hybrid-control S03 went 23 cm.)
     Returns the arm extension of the whole gesture (shoulder-to-wrist over arm length)."""
     k = 1 if s == 'L' else -1
     before = legs.pose_locals(rig)
@@ -575,7 +581,7 @@ def point_at(rig, s, target, w):
     extension = arm_extension(rig, s)
     if w < 1.0:
         legs.apply_locals(rig, before, legs.pose_locals(rig), w)
-        pose.rot(rig, f'upperarm01.{s}', (0, 1, 0), -k * POINT_SWING * 4 * w * (1 - w))
+        swing_out(rig, s, POINT_SWING, w)
     return extension
 
 

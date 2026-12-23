@@ -236,7 +236,7 @@ def surfaces():
             g = max((g for g in v.groups if g.group in names), key=lambda g: g.weight, default=None)
             bone = names[g.group] if g else held
             arm = bone.startswith(('lowerarm', 'wrist', 'metacarpal', 'finger'))
-            body = bone.startswith(('root', 'spine', 'pelvis', 'upperleg'))
+            body = bone.startswith(('root', 'spine', 'pelvis', 'breast', 'upperleg'))
             part.append('helmet' if helmet else bone[-1] if arm else 'body' if body else None)
         for key, (vs, fs) in parts.items():
             tris = [t.vertices for t in me.loop_triangles if all(part[i] == key for i in t.vertices)]
@@ -266,7 +266,7 @@ def hands_clear():
             locomotion.walk_upper(RIG, 0.0, phase, speed)
             arms_off_body(f'phase {phase:.2f} of the walk at {speed} of its speed')
     # and on the way up to a target and at it
-    for name, action, frames in (('point', target(-1.4, 2.2, 4.0)[0], range(6, 24)), ('press', target(0.0, 0.815, 0.38)[0], range(6, 30, 2))):
+    for name, action, frames in (('point', target(-1.4, 2.2, 4.0)[0], range(6, 24)), ('press', target(0.0, 0.815, 0.38)[0], range(6, 30))):
         shot(1.0, [{'type': name, 'start': 0.2, 'target': action}])
         for f in frames:
             at(f)
