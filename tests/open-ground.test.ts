@@ -275,9 +275,18 @@ describe('a prop on open ground', () => {
       ).toEqual([0, 0, 0, 0, 0, 0, 1]);
     }
     const { scene } = await builtShot('lab-interior', 1001, { props: [tipped] });
-    const box = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1], true);
+    const chair = scene.children[scene.children.length - 1];
+    const box = new THREE.Box3().setFromObject(chair, true);
     expect(box.min.y).toBeCloseTo(0, 6);
-    expect(box.max.y).toBeLessThan(0.62); // upright it is 1.02 m high
+    expect(box.max.y).toBeLessThan(0.65); // upright it is 1.02 m high
+    // it rests on a foot and on the edge of its back: on the foot alone, the rest hung 5 to 6 cm over the floor
+    const parts: number[] = [];
+    chair.traverse((o) => o instanceof THREE.Mesh && parts.push(new THREE.Box3().setFromObject(o, true).min.y));
+    const [seat, back, , ...feet] = parts;
+    expect(feet).toHaveLength(5);
+    expect(Math.min(...feet)).toBeLessThan(0.003);
+    expect(back).toBeLessThan(0.003);
+    expect(seat).toBeLessThan(0.03);
   });
 });
 

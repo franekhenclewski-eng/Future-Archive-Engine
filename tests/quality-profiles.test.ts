@@ -99,12 +99,13 @@ describe('quality profiles: cache keys', () => {
     const { hashJson } = await import('../src/pipeline/production.js');
     const before = visualShotKey(spec, 'S03', 'rt', 'final');
     // the key as it was computed before tier versions existed (Part 3): no profile field; since locomotion 2.0.0 (design
-    // D10) a production pinned to legacy locomotion, as ARCHIVE 001 is, carries `loco: { v: '1.0.0' }`
+    // D10) with the plans that the runtime draws, for ARCHIVE 001 too
     const { buildTimeline } = await import('../src/core/timeline.js');
     const idx = spec.shots.findIndex((s) => s.id === 'S03');
     const visual: Record<string, unknown> = { ...spec.shots[idx] };
     for (const k of ['beat', 'description', 'narration', 'audio', 'overlays', 'story', 'transitionOut']) delete visual[k];
-    const { characters } = await import('../src/engines/character/index.js');
+    const { characters, planShot } = await import('../src/engines/character/index.js');
+    const plan = planShot(spec, idx);
     const cast = spec.shots[idx].characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''] ?? c.cast);
     const legacy = hashJson({
       v: 2,
@@ -116,7 +117,7 @@ describe('quality profiles: cache keys', () => {
       fps: spec.format.fps,
       seed: spec.seed,
       idx,
-      loco: { v: '1.0.0' },
+      loco: { v: '2.0.0', plans: plan.mode === 'plan' && hashJson(plan.plans) },
     });
     expect(before).toBe(legacy);
     vi.resetModules();

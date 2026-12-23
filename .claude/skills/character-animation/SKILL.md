@@ -138,7 +138,7 @@ bend until it is in reach and look at the key. Contact numbers are in the Cycles
 Status table. What matters when staging:
 
 - A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
-  too short for its speed and arrives later.
+  too short for its speed and arrives later. One that the end of the shot cuts on its way keeps its speed.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
   band).
 - A run is a walk action with `"gait": "run"`, from the top of the walking band to 3 m/s: `{ "clip": "walk", "start": 0,

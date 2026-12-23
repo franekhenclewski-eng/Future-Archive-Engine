@@ -474,18 +474,12 @@ describe('locomotion validation: unpinned productions are planned', () => {
 });
 
 describe('locomotion validation: the protected productions', () => {
-  // Appendix B of the design: the cruise changes that unpinning them made, and nothing else
+  // the cruise change that unpinning them made, and nothing else: the walks of 001 S03 and 003 S01 are cut before they
+  // arrive, and keep their speed
   const NOTES: Record<string, string[]> = {
-    'archive-001-the-last-signal': [
-      'S03 lead: walk at 0s cruises at 1.04 m/s, 9.9 % from its authored 0.95 m/s, to keep its arrival',
-      'S03 tech: walk at 0.3s cruises at 1.23 m/s, 11.9 % from its authored 1.10 m/s, to keep its arrival',
-      'S06 lead: walk at 0s cruises at 0.88 m/s, 14.9 % from its authored 0.77 m/s, to keep its arrival',
-    ],
+    'archive-001-the-last-signal': ['S06 lead: walk at 0s cruises at 0.88 m/s, 14.9 % from its authored 0.77 m/s, to keep its arrival'],
     'archive-002-the-unsent-reply': [],
-    'archive-003-the-third-signature': [
-      'S01 lead: walk at 0s cruises at 1.14 m/s, 8.9 % from its authored 1.05 m/s, to keep its arrival',
-      'S01 tech: walk at 0.35s cruises at 1.08 m/s, 8.3 % from its authored 1.00 m/s, to keep its arrival',
-    ],
+    'archive-003-the-third-signature': [],
   };
 
   for (const id of PROTECTED_PRODUCTIONS)

@@ -170,6 +170,7 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, horizon: number): 
       points,
       targets,
       shotDuration: shot.duration,
+      shotEnd: shotEndSeconds(spec, shotIndex),
       acting: actingEnvelope(placement.actions, horizon, def.height, castSeed(hashString(c.cast))),
       initialHeading,
       horizon,

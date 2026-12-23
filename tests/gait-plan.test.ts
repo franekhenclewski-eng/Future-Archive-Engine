@@ -21,6 +21,7 @@ import {
   footPoseAt,
   footstepEvents,
   lowestAt,
+  planCharacter,
   rootAt,
   sampleAt,
   speedBand,
@@ -222,6 +223,19 @@ describe('start and stop', () => {
     expect(short.walks[0].arrivalShift).toBeGreaterThan(0);
     expect(short.walks[0].cruiseRatio).toBeCloseTo(PLAN_WALK.arrivalScale[1], 9);
     expect(short.issues.map((i) => i.code)).toContain('arrival-shift');
+  });
+
+  // regression: the cruise was raised to keep an arrival that nobody sees, so in ARCHIVE 003 S01 the lead was 0.3 m further
+  // at the cut than when the shot was framed, and walked out of the picture
+  it('a walk that the end of the shot cuts keeps its authored speed: at the cut it is where the shot was framed for', () => {
+    const cut = (shotEnd?: number) => planCharacter({ ...syntheticInput({ actions: [{ clip: 'walk', start: 0.5, speed: 1.0, path: [[0, 0, 4]] }] }), shotEnd });
+    const [w] = cut(3.4).walks;
+    expect([w.cruiseRatio, w.arrivalShift]).toEqual([1, 0]);
+    expect(w.asked).toBeCloseTo(4.75, 9);
+    // legacy at the cut: v·(t − 0.25)
+    expect(Math.abs(rootAt(cut(3.4), 3.4).position[2] - 2.65)).toBeLessThan(0.15);
+    // one that arrives in the shot, on its last frame too, keeps its arrival
+    for (const end of [4.75, 6, undefined]) expect(cut(end).walks[0].tArrive).toBeCloseTo(4.75, 9);
   });
 });
 
