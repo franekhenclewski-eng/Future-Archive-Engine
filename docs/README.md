@@ -32,7 +32,7 @@ same commit.
 | [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) | how colour travels from a material to the delivered file |
 | [RENDERER_COMPATIBILITY.md](RENDERER_COMPATIBILITY.md) | what each look component does in Three.js and in Cycles |
 | [AUDIO.md](AUDIO.md) | sounds, acoustics, music cues, narration providers and models |
-| [TABLET_GRIP.md](TABLET_GRIP.md), [FOOT_CONTACT.md](FOOT_CONTACT.md) | the tablet grip contract; locomotion, foot-contact limits and metrics, the QC check, legacy contact models |
+| [TABLET_GRIP.md](TABLET_GRIP.md), [FOOT_CONTACT.md](FOOT_CONTACT.md) | the tablet grip contract; locomotion, foot-contact limits and metrics, the QC check, how the walk slid before |
 
 ## Rendering, QC and performance
 

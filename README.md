@@ -247,7 +247,7 @@ See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status
 - [docs/REFERENCE_LIBRARY.md](docs/REFERENCE_LIBRARY.md) — the master reference scenes: coverage, versions, traceable changes, regression check
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)
-- [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — locomotion 2.0.0, foot-contact limits and metrics, the QC check, the legacy pin
+- [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — locomotion 2.0.0, foot-contact limits and metrics, the QC check, how the walk slid before
 - [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) — the nine global stages, their status and the mapping to the
   internal stages; resources audited for them: [docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)

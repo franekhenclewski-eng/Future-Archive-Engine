@@ -314,7 +314,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     humanReview: true,
     inspection: 'feet and hands in sequence frames of walking and pressing shots, recorded in the visual evidence register',
     reason:
-      'the feet are decided by foot-contact: every shot with characters, on either backend, must carry the measurement of its render, judged against the limits of docs/FOOT_CONTACT.md (a production pinned to legacy locomotion only warns); for hands, Cycles measures fingertip contact and production QC measures nothing on a Three.js film',
+      'the feet are decided by foot-contact: every shot with characters, on either backend, must carry the measurement of its render, judged against the limits of docs/FOOT_CONTACT.md; for hands, Cycles measures fingertip contact and production QC measures nothing on a Three.js film',
   },
   {
     id: 'camera-discontinuities',

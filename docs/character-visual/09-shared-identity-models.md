@@ -418,8 +418,7 @@ leg chain, and its soles sank 10 mm into the floor):
 Spec: `{ "clip": "sit", "start": 0, "target": <seat point> }`; `at` is the floor point under the seat, or in front of
 it. A sit that starts or ends inside a shot is a planned movement since locomotion 2.0.0: both feet keep their footprints
 while the pelvis goes between standing and the seat, and steps to and from the seat are planned steps
-(`src/engines/character/gait/sitting.ts`). A production pinned to legacy locomotion cuts between the two poses, and the
-validator warns about it. Seats in the catalog declare their sitting surface (`seatHeight`: stool 0.65 m, office chair
+(`src/engines/character/gait/sitting.ts`). Seats in the catalog declare their sitting surface (`seatHeight`: stool 0.65 m, office chair
 0.51 m). Staging (`src/pipeline/staging.ts`) uses the seated shoulder for reach and checks: legs vs seat height,
 sit target vs the seat prop under it, sit without target. The plan refuses a sit without the room or the time for it.
 

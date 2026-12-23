@@ -1,7 +1,7 @@
 /**
  * Locomotion scenarios of the runtime tests (design §7.1, the node-harness column): small placements on the flat part
- * of lab-interior (x −3…3, z −1…5; the receiver platform is behind z −1.1), one copy of ARCHIVE 001 S06 with the pin
- * lifted, walks over the steps of three sets, and runs. Each scenario is evaluated in the node harness with the drawn rig and
+ * of lab-interior (x −3…3, z −1…5; the receiver platform is behind z −1.1), one copy of ARCHIVE 001 S06,
+ * walks over the steps of three sets, and runs. Each scenario is evaluated in the node harness with the drawn rig and
  * measured by contact-metrics.ts.
  */
 import type { CharacterPlacement, Vec3 } from '../../src/core/schema.js';
