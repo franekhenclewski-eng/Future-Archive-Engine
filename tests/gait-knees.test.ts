@@ -2,11 +2,17 @@
  * The planned walk stands up: the knees, the feet, the pelvis and the timing of steady steps inside the range of recorded walkers
  * (helpers/recorded-walkers.ts), and the laws that carry it (gait/params.ts, foot.ts, `leastDrop` in pelvis.ts).
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { characters } from '../src/engines/character/characters.js';
-import { heelRise, swingShare } from '../src/engines/character/gait/foot.js';
+import { paths } from '../src/core/paths.js';
+import { parseProductionSpec } from '../src/core/schema.js';
+import { castCharacter } from '../src/engines/character/cast.js';
+import { characters, type CharacterDef } from '../src/engines/character/characters.js';
+import { heelRise, pitchLeft, swingShare } from '../src/engines/character/gait/foot.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { GRID_DT, sampleAt, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
+import { SWING_SPEED } from '../src/engines/character/gait/params.js';
 import { leastDrop } from '../src/engines/character/gait/pelvis.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { straight, synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
@@ -20,11 +26,12 @@ const BODY: Partial<SyntheticOpts> = { height: operator.height, identity: measur
 /** The walk that goes at a recorded speed between its start and its stop: its length, the speed a spec writes, the end of the shot. */
 const WALKS: Record<number, [number, number, number]> = { 0.3: [3, 0.29, 13], 1: [7, 0.94, 11], 1.4: [7, 1.255, 9], 1.75: [7, 1.52, 8] };
 
-/**
- * What stays outside, and may not go further (docs/KNOWN_LIMITATIONS.md): on a fast walk the knee of an identity model, whose boot is longer, folds most
- * at 76 to 77 % of the cycle. On the synthetic body its loaded knee is also 8 degrees/s slower than the slowest of 98 legs (the figures: 331 and more).
- */
-const BEYOND: Record<string, Partial<Record<WalkMeasure, [number, number]>>> = { '1.75 m/s, identity': { swingAt: [69, 76.5], floorRate: [278, 609] } };
+/** The figures of the library, and the bodies generated for the two members of a cast: each on every leg that a renderer draws it on. */
+const generated = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds/testbed-generated-body/project.json'), 'utf8')));
+const FIGURES: Array<[string, CharacterDef, Drawer[]]> = [
+  ...Object.values(characters).map((c): [string, CharacterDef, Drawer[]] => [c.id, c, c.cinematic ? DRAWERS : ['procedural']]),
+  ...generated.cast.filter((m) => m.body).map((m): [string, CharacterDef, Drawer[]] => [`${m.character}, generated body`, castCharacter(generated, m.id)!, ['identity']]),
+];
 
 const range = (a: number, b: number, n = 40): number[] => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 const median = (v: number[]): number => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
@@ -37,9 +44,16 @@ function measured(plan: CharacterPlan, { side, at, length }: WalkStep, d: Drawer
   const hips = range(at.land, at.next, 400)
     .map((t) => sampleAt(plan, t, d))
     .map((s) => s.root[1] + s.pelvis.offset[1]);
-  // as the recorded cycles: central differences over 1 % of the cycle, on the floor up to 60 % of it
+  // as the recorded cycles: 101 points from one landing to the next, differences on both sides of a point and at the ends on the one inside; on
+  // the floor up to 60 % of the cycle
+  const cycle = range(at.land, at.next, 100).map(knee);
   const part = (at.next - at.land) / 100;
-  const rate = range(at.land, at.next, 100).map((t) => Math.abs(knee(t + part) - knee(t - part)) / (2 * part));
+  const rate = cycle.map((_, i) => {
+    const [a, b] = [Math.max(0, i - 1), Math.min(100, i + 1)];
+    return Math.abs(cycle[b] - cycle[a]) / ((b - a) * part);
+  });
+  /** the largest change of the knee's turn between two frames, wherever the frames fall */
+  const turn = (fps: number) => Math.max(...range(at.land, at.next, 400).map((t) => Math.abs(knee(t - 1 / fps) - 2 * knee(t) + knee(t + 1 / fps))));
   const half = hips.slice(0, 201);
   return {
     land: knee(at.land),
@@ -57,38 +71,55 @@ function measured(plan: CharacterPlan, { side, at, length }: WalkStep, d: Drawer
     rise: (Math.max(...hips) - Math.min(...hips)) * 1000,
     rate: Math.max(...rate),
     floorRate: Math.max(...rate.slice(0, 60)),
+    turn60: turn(60),
+    turn30: turn(30),
     step: length,
     cadence: 60 / (at.other - at.land),
     double: (at.lift - at.other) / (at.other - at.land),
   };
 }
 
+/** What of the steady steps of a plan no recorded walker did at that speed. */
+function outside(plan: CharacterPlan, values: Partial<Record<WalkMeasure, Recorded>>, d: Drawer): string[] {
+  const steps = steadySteps(plan);
+  const got = steps.map((s) => measured(plan, s, d));
+  const beyond = (Object.entries(values) as Array<[WalkMeasure, Recorded]>).flatMap(([k, r]) => {
+    const v = median(got.map((g) => g[k]));
+    return v >= r[0] && v <= r[4] ? [] : [`${k} ${v.toFixed(2)}, recorded ${r[0]} to ${r[4]}`];
+  });
+  // from its largest bend on the knee straightens in one go: it does not stop half way and bend again
+  const again = steps.flatMap(({ side, at }) => {
+    const swing = range(at.lift, at.next).map((t) => plannedLeg(plan, t, side, d).knee);
+    const after = swing.slice(swing.indexOf(Math.max(...swing)));
+    const bend = Math.max(...after.map((v, i) => v - Math.min(...after.slice(0, i + 1))));
+    return bend < 0.5 ? [] : [`${side} bends again by ${bend.toFixed(2)} before it lands at ${at.next.toFixed(2)} s`];
+  });
+  return [...(steps.length > 1 ? [] : ['no steady steps']), ...beyond, ...again];
+}
+
 describe('steady steps lie inside the range of recorded walkers', () => {
   for (const { speed, values } of RECORDED_WALKS) {
     const [metres, written, horizon] = WALKS[speed];
     const plan = straight(metres, written, 0, { ...BODY, horizon });
-    for (const d of DRAWERS) {
-      const name = `${speed} m/s, ${d}`;
-      it(name, () => {
+    for (const d of DRAWERS)
+      it(`${speed} m/s, ${d}`, () => {
         expect(Math.abs(plan.walks[0].cruise - speed)).toBeLessThan(0.02);
-        const steps = steadySteps(plan);
-        expect(steps.length).toBeGreaterThan(2);
-        const got = steps.map((s) => measured(plan, s, d));
-        const outside = (Object.entries(values) as Array<[WalkMeasure, Recorded]>).flatMap(([k, r]) => {
-          const [lo, hi] = BEYOND[name]?.[k] ?? [r[0], r[4]];
-          const v = median(got.map((g) => g[k]));
-          return v >= lo && v <= hi ? [] : [`${k} ${v.toFixed(2)}, recorded ${lo} to ${hi}`];
-        });
-        expect(outside).toEqual([]);
-        for (const { side, at } of steps) {
-          // from its largest bend on the knee straightens in one go: it does not stop half way and bend again
-          const swing = range(at.lift, at.next).map((t) => plannedLeg(plan, t, side, d).knee);
-          const after = swing.slice(swing.indexOf(Math.max(...swing)));
-          expect(Math.max(...after.map((v, i) => v - Math.min(...after.slice(0, i + 1))))).toBeLessThan(0.5);
-        }
+        expect(steadySteps(plan).length).toBeGreaterThan(2);
+        expect(outside(plan, values, d)).toEqual([]);
       });
-    }
   }
+
+  // the synthetic body is one of many: a longer boot, shorter legs or a wider hip move every number of the table
+  it.each(FIGURES)('%s at every recorded speed', (_, figure, drawers) => {
+    if (drawers.includes('identity')) expect(measuredLegFor(figure)).not.toBeNull();
+    const off = RECORDED_WALKS.flatMap(({ speed, values }) => {
+      const [metres, written, horizon] = WALKS[speed];
+      const plan = straight(metres, written, 0, { figure, horizon });
+      expect(Math.abs(plan.walks[0].cruise - speed)).toBeLessThan(0.02);
+      return drawers.flatMap((d) => outside(plan, values, d).map((x) => `${speed} m/s, ${d}: ${x}`));
+    });
+    expect(off).toEqual([]);
+  });
 
   it('both knees of every landing from the start over a corner to the stop, too', () => {
     // nobody recorded starts and corners: the range is that of people who walk straight on at 1 m/s
@@ -158,8 +189,14 @@ describe('the laws of the walk', () => {
     expect(drop[0]).toBeLessThan(1e-3);
   });
 
-  it('the toe joint and the heel go all their way, never back', () => {
-    for (const f of [swingShare, (u: number) => heelRise(u, 0.09), (u: number) => heelRise(u, 0.35)]) {
+  it('the toe joint, the heel and the turning foot go all their way, never back', () => {
+    for (const f of [
+      (u: number) => swingShare(u),
+      (u: number) => swingShare(u, SWING_SPEED.first),
+      (u: number) => 1 - pitchLeft(u),
+      (u: number) => heelRise(u, 0.09),
+      (u: number) => heelRise(u, 0.35),
+    ]) {
       expect(f(0)).toBeCloseTo(0, 9);
       expect(f(1)).toBeCloseTo(1, 9);
       const way = range(0, 1).map(f);

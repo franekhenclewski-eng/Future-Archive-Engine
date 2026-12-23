@@ -15,7 +15,8 @@
  * difference over 1 % of the cycle; the cycle lasts as long as in the same person's trials, or, where no event was measured (treadmill, third to
  * eighth speed), as long as the plan's own step length law gives. Step length and cadence come from the heel markers of the trials over the
  * ground, the height of the pelvis from the mean of its four markers. Standing: both legs of the 42 static trials. One leg length, 1.91 m
- * in the file, was read as 0.91.
+ * in the file, was read as 0.91. How suddenly a knee turns: hip, knee and ankle markers of the trials over the ground, 150 times a second (at
+ * 1, 1.4 and 1.75 m/s 132, 114 and 62 legs), each trial for itself; its largest value anywhere in the trial.
  */
 import type { FootContactSample } from '../../src/engines/character/contact-metrics.js';
 import { DEG } from '../../src/engines/character/gait/frame.js';
@@ -28,11 +29,31 @@ export type Recorded = readonly [number, number, number, number, number];
  * Of one step. Knee bend, degrees (0 is straight): as the foot lands, largest in the first 30 % of the cycle, in the middle of single support,
  * straightest in single support, as the other foot lands, as the foot lifts, largest in the swing. Foot, degrees: toes up at the landing, heel up as
  * the other foot lands and as the foot lifts. Share of the cycle, %: when the swinging knee is bent most, when the pelvis is highest. Speed of
- * the knee, degrees/s: anywhere, and in the first 60 % of the cycle. Rise of the pelvis over a step, mm; step length, m; steps per minute;
- * double support, share of a step.
+ * the knee, degrees/s: anywhere, and in the first 60 % of the cycle. How suddenly the knee turns: the largest change of its bend from one
+ * frame to the next against the change before, degrees, at 60 and at 30 frames per second. Rise of the pelvis over a step, mm; step length, m;
+ * steps per minute; double support, share of a step.
  */
 export type WalkMeasure =
-  'land' | 'load' | 'middle' | 'least' | 'other' | 'lift' | 'swing' | 'strike' | 'heel' | 'off' | 'swingAt' | 'top' | 'rate' | 'floorRate' | 'rise' | 'step' | 'cadence' | 'double';
+  | 'land'
+  | 'load'
+  | 'middle'
+  | 'least'
+  | 'other'
+  | 'lift'
+  | 'swing'
+  | 'strike'
+  | 'heel'
+  | 'off'
+  | 'swingAt'
+  | 'top'
+  | 'rate'
+  | 'floorRate'
+  | 'turn60'
+  | 'turn30'
+  | 'rise'
+  | 'step'
+  | 'cadence'
+  | 'double';
 
 // prettier-ignore
 export const RECORDED_WALKS: ReadonlyArray<{ speed: number; recorded: string; values: Partial<Record<WalkMeasure, Recorded>> }> = [
@@ -73,6 +94,8 @@ export const RECORDED_WALKS: ReadonlyArray<{ speed: number; recorded: string; va
       swingAt: [71, 72, 74, 77, 78],
       rate: [267, 297, 378, 471, 585],
       floorRate: [135, 190, 272, 349, 391],
+      turn60: [1.1, 1.6, 2.6, 6.4, 11],
+      turn30: [3.5, 4.8, 7.7, 13.7, 20.4],
       top: [29.4, 29.6, 31.7, 34.3, 36.5],
       rise: [15.6, 21.5, 28, 36.1, 40.2],
       step: [0.491, 0.518, 0.567, 0.63, 0.705],
@@ -97,6 +120,8 @@ export const RECORDED_WALKS: ReadonlyArray<{ speed: number; recorded: string; va
       swingAt: [70, 72, 74, 75, 77],
       rate: [291, 376, 450, 525, 623],
       floorRate: [210, 275, 357, 436, 455],
+      turn60: [1.5, 2.5, 3.8, 8.5, 12.9],
+      turn30: [4.7, 7, 10.4, 16.8, 24.4],
       top: [29.7, 30, 31.6, 33.5, 34.5],
       rise: [27.7, 29.2, 40.2, 51.8, 56.6],
       step: [0.57, 0.576, 0.667, 0.756, 0.791],
@@ -121,6 +146,8 @@ export const RECORDED_WALKS: ReadonlyArray<{ speed: number; recorded: string; va
       swingAt: [69, 71.8, 73, 75, 75],
       rate: [390, 408, 473, 578, 704],
       floorRate: [288, 336, 412, 518, 609],
+      turn60: [2.2, 2.7, 4.1, 7.1, 9.6],
+      turn30: [6, 7.1, 10.2, 17.4, 19.3],
       top: [29.8, 30.5, 32, 34.5, 34.9],
       rise: [32.7, 35.4, 50.7, 69.5, 76.6],
       step: [0.666, 0.684, 0.776, 0.845, 0.935],

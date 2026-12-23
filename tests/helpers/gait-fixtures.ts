@@ -3,6 +3,8 @@
  * a procedural body and an identity drawer, and a placement built from short action lists.
  */
 import type { CharacterPlacement } from '../../src/core/schema.js';
+import type { CharacterDef } from '../../src/engines/character/characters.js';
+import { measuredLegFor } from '../../src/engines/character/measurements.js';
 import {
   GRID_DT,
   footPointsOf,
@@ -26,6 +28,8 @@ export const flatFloor: FloorSampler = () => ({ y: 0, level: 'floor', single: tr
 export const noActing: PelvisEnvelope = { t0: 0, dt: GRID_DT, drop: [], back: [], side: [], bob: [] };
 
 export interface SyntheticOpts {
+  /** a figure of the library in place of the synthetic body: its height, gait, procedural geometry and measured leg */
+  figure?: CharacterDef;
   height?: number;
   gait?: number;
   at?: V3;
@@ -43,12 +47,18 @@ export interface SyntheticOpts {
 
 /** PlanInput for one synthetic character. */
 export function syntheticInput(o: SyntheticOpts): PlanInput {
-  const H = o.height ?? 1.75;
-  const gait = o.gait ?? 1;
+  const who = o.figure;
+  const H = who?.height ?? o.height ?? 1.75;
+  const gait = who?.gait ?? o.gait ?? 1;
   const at = o.at ?? [0, 0, 0];
-  const procedural = proceduralGeometry({ height: H, frame: 0.5, build: 0.3, outfitBase: 'tech-uniform' });
+  const procedural = proceduralGeometry(
+    who
+      ? { height: H, frame: who.frame, build: who.build, outfitBase: who.outfit.base, kneePads: who.outfit.gear?.includes('knee-pads') }
+      : { height: H, frame: 0.5, build: 0.3, outfitBase: 'tech-uniform' },
+  );
+  const measured = who ? measuredLegFor(who) : o.identity;
   // the identity body of these fixtures is measured: without an own leg it is the procedural figure, its sole and knees too
-  const identity = o.identity ? identityGeometry(procedural, o.identity) : { ...procedural, foot: { ...procedural.foot, source: 'procedural-fallback' as const } };
+  const identity = measured ? identityGeometry(procedural, measured) : { ...procedural, foot: { ...procedural.foot, source: 'procedural-fallback' as const } };
   const placement = { cast: 'c', at, rotationY: o.rotationY ?? 0, holding: 'none', expression: 'neutral', actions: o.actions } as CharacterPlacement;
   const points: Record<string, V3> = { [pointKey(at)]: at };
   for (const a of o.actions) for (const p of a.path ?? []) points[pointKey(p)] = p as V3;
@@ -86,7 +96,7 @@ export function synthetic(o: SyntheticOpts): CharacterPlan {
 
 /** A straight walk of `length` m at `speed` (m/s) starting at `start` along +z. */
 export function straight(length: number, speed: number, start = 0, extra: Partial<SyntheticOpts> = {}): CharacterPlan {
-  return synthetic({ actions: [{ clip: 'walk', start, speed, path: [[0, 0, length]] }], ...extra });
+  return synthetic({ actions: [{ clip: 'walk', start, speed: speed / (extra.figure?.gait ?? 1), path: [[0, 0, length]] }], ...extra });
 }
 
 /** Fastest rise (m/s) of the heel over the planted toes before a step of each kind, on the feet that `drawer` draws. */

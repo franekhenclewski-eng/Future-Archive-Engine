@@ -386,10 +386,11 @@ export const PLAN_REACH = 0.999;
 /**
  * The knee of a walker takes the load after the landing (recorded, 860 legs: 16 to 18 degrees around Froude 0.2, 8.8 at 0.02, 22 at 0.33). The plan
  * bends it 2 degrees further than the median: the pelvis then rises and falls as far as that of walkers. Most at `peak` of the stance, straight
- * again at `end` of it; it begins to give before the landing (`start`), so that the swinging leg is not stretched and stopped.
+ * again at `end` of it; it begins to give before the landing (`start`), so that the swinging leg is not stretched and stopped, and the knee
+ * goes over from straightening to bending without a snap.
  */
 export const loadingBend = (fr: number): number => 19.5 * Math.pow(Math.max(fr, 0) / 0.2, 0.48);
-export const LOADING = { start: -0.12, peak: 0.21, end: 0.7 } as const;
+export const LOADING = { start: -0.15, peak: 0.26, end: 0.66 } as const;
 /** The pelvis is turned upward with at most this acceleration (m/s²): recorded 2.9 (Froude 0.07) to 6.5 (0.35). */
 export const pelvisRise = (fr: number): number => 4.8 * Math.sqrt(Math.max(fr, 0.07) / 0.2);
 /** Standing still, a leg is this share of its chain long (knee 10 degrees). */
@@ -411,11 +412,12 @@ export const pushOffPitch = (fr: number): number => 49 * Math.pow(Math.max(fr, 0
 /** Clearance of the steps that are no walker's low swing (turning, kneeling and sitting down, to another level, into a run), share of the leg length: that of the clip. */
 export const STEP_CLEARANCE = GAITS.walk.clearance;
 /**
- * Speed of the toe joint through a swing: its largest from `up` to `down` (shares of the swing), and `end` of it at the landing. The way it makes is that
- * of the quicker walkers of the recordings: a boot is longer than a foot, and on the median way the knee folds late. A foot slower than the body
- * at its landing (`end` under 0.3) waits ahead of it, and the hips dip for the stretched leg.
+ * Speed of the toe joint through a swing: its largest from `up` to `down` (shares of the swing), and `end` of it at the landing, a good three
+ * quarters of the speed of the walk. Recorded heels are slower still (median 0.25 to 0.5 of it), but a foot that comes to rest before it lands waits ahead
+ * of the body: the hips dip for the stretched leg and the knee bends again. A faster one is stopped by the floor in one frame, and the knee with it.
+ * The `first` step from standing is half as long and takes as long: the same speed at its landing is twice the share.
  */
-export const SWING_SPEED = { up: 0.51, down: 0.64, end: 0.3 } as const;
+export const SWING_SPEED = { up: 0.36, down: 0.6, end: 0.24, first: 0.48 } as const;
 /**
  * A swinging foot is lifted over the first millimetre of its way and set down over the last three (m): no part of its turning sole
  * goes 5 mm within 1 mm of the floor (swing drag).
@@ -432,10 +434,12 @@ export const CLEARANCE_POWER = { up: 3, down: 1 } as const;
  * `down` 2 to 2.5 steps over the same heights as before; which places of a path are refused moves with the footfall.
  */
 export const STEP_OVER_POWER = { up: 4, down: 2.5 } as const;
-/** The foot has its landing pitch at this share of the swing (recorded 0.9 to 0.95): later, the knee folds late; earlier, it stops half way and bends again before the landing. */
-export const PITCH_READY = 0.84;
+/** The foot has its landing pitch at this share of the swing (recorded 0.9 to 0.95): later, the knee folds late. */
+export const PITCH_READY = 0.86;
+/** How early it turns to it (`pitchLeft` in foot.ts): with 2, evenly, the knee of a long boot folds most 1.5 % of the cycle too late; with 4 the knee of a short one is slower than any recorded. */
+export const SWING_PITCH = 3;
 /** The toes of a swinging foot are back in line over this share of the swing (the motion engine has its own, `TOE_RELEASE`): longer, a long boot hangs from its toe and the knee folds late. */
-export const TOE_BACK = 0.3;
+export const TOE_BACK = 0.27;
 /** Share of its rise in which a heel doubles its pitch (recorded 0.06 to 0.24; `least` and `most` are its bounds), and the rate of its turn at the lift, push-offs per swing. */
 export const HEEL_HALF = { least: 0.09, usual: 0.16, most: 0.35, turn: 4.7 } as const;
 /** The heel begins to rise this share of the stance before the toe leaves the floor. */

@@ -31,7 +31,7 @@
  */
 import { FIT } from './ground.js';
 import { DEG, add3, glide, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
-import { CLEARANCE_POWER, FOOT_ROUND, LIP, PITCH_READY, PLAN_RUN, STEP_OVER_POWER, SWING_SPEED, TOE_BACK, TOE_RELEASE } from './params.js';
+import { CLEARANCE_POWER, FOOT_ROUND, LIP, PITCH_READY, PLAN_RUN, STEP_OVER_POWER, SWING_PITCH, SWING_SPEED, TOE_BACK, TOE_RELEASE } from './params.js';
 import { LEVEL_EPS } from './sweep.js';
 import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
 
@@ -125,19 +125,13 @@ export function envelopeLow(g: FootGeometry, origin: V3, theta: number, toe: num
   return -softMax(-low, -rear, round);
 }
 
-/** Cubic from (0, a) with slope m0 to (1, b) with slope m1. */
-const hermite = (a: number, m0: number, b: number, m1: number, u: number): number => {
-  const v = 1 - u;
-  return a * (1 + 2 * u) * v * v + m0 * u * v * v + b * u * u * (3 - 2 * u) - m1 * u * u * v;
-};
-
 /**
- * Share of its way that the toe joint of a swinging foot has made at u. Its speed is the recorded one (Froude 0.07 to 0.32 alike): up along
- * a sine over the first part, steady, and down along a cosine to `end` of the largest speed, which is about the speed of the
+ * Share of its way that the toe joint of a swinging foot has made at u. Its speed has the recorded shape (Froude 0.07 to 0.32 alike): up along
+ * a sine over the first part, steady, and down along a cosine to `end` of the largest speed, which is a little under the speed of the
  * walk: the foot is carried by the body when it lands, it does not wait in the air for it.
  */
-export function swingShare(u: number): number {
-  const { up, down, end } = SWING_SPEED;
+export function swingShare(u: number, end: number = SWING_SPEED.end): number {
+  const { up, down } = SWING_SPEED;
   const phi = Math.acos(end);
   const way = (y: number): number => {
     const rise = ((2 * up) / Math.PI) * (1 - Math.cos((Math.PI / 2) * Math.min(1, y / up)));
@@ -147,6 +141,9 @@ export function swingShare(u: number): number {
   };
   return way(Math.min(1, Math.max(0, u))) / way(1);
 }
+
+/** Share of its turn from the push-off to the landing that a swinging foot has still to make at u of the time it takes: most of it early, the end slowly. */
+export const pitchLeft = (u: number): number => Math.pow(1 - u, SWING_PITCH) * (1 + SWING_PITCH * u);
 
 /**
  * Share of its push-off that a heel has made at u of its rise: recorded heels double their pitch every `half` of it, from the
@@ -235,7 +232,7 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   // a foot that lands on its toes lands with the heel up
   const up = raiseAt(nx, nx.hs);
   const thHS = up > 0 ? -up : pitch.heelStrike[j];
-  const q = ownSwing(st, nx) ? smoother(u) : swingShare(u);
+  const q = ownSwing(st, nx) ? smoother(u) : swingShare(u, nx.kind === 'start' ? SWING_SPEED.first : SWING_SPEED.end);
   const yaw = lerp(st.footprint.yaw, unwrapNear(nx.footprint.yaw, st.footprint.yaw), q);
   // (on open ground the plane under the foot turns from the one print's into the other's)
   const [a, b] = [st.footprint.tilt, nx.footprint.tilt];
@@ -272,7 +269,8 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   // the toe joint is carried from its place on the floor to its place at the landing; the foot turns about it as it did before the lift
   const half = pitch.rise[i];
   const rate = st.to > st.ho && half > 0 ? (-thTO * Math.LN2 * (nx.hs - st.to)) / (half * (1 - Math.pow(2, -1 / half)) * (st.to - st.ho)) : 0;
-  const theta = u < PITCH_READY ? hermite(-thTO, rate * PITCH_READY, thHS, 0, u / PITCH_READY) : thHS;
+  const y = Math.min(1, u / PITCH_READY);
+  const theta = lerp(thHS, -thTO, pitchLeft(y)) + rate * PITCH_READY * y * (1 - y) ** 2;
   // (the toe stays level at first, as it stood)
   const toe = Math.max(0, -theta) * (1 - smoother(Math.min(1, u / TOE_BACK))) + (up > 0 ? up * smoother((u - 1 + TOE_BACK) / TOE_BACK) : 0);
   const mTO = onPrint(st.footprint, g.mtp[0], g.mtp[1]);
