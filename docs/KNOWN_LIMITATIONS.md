@@ -138,6 +138,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 - Three.js glass has no refraction of objects behind other glass and no caustics.
 - No subsurface scattering in either path (glTF has none): organic materials use sheen.
+- The default visor (`glass-visor@1.0.0`) lets 4 % of the light on a face through. `glass-visor@1.1.0` lets 81 % through and
+  is opt-in; making it the default changes every helmeted film and is the owner's look decision
+  ([MATERIALS.md](MATERIALS.md)).
 - Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js whose brightness in profiles
   1.0.0 does not depend on the light's intensity.
 - Three.js has no in-scattering: the fog colour is a constant. Dense media differ most between the renderers (S08
