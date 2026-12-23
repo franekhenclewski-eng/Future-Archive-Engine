@@ -1178,7 +1178,7 @@
       "stages": [
         "I"
       ],
-      "contract": "1.1.0",
+      "contract": "1.2.0",
       "required": true,
       "dependsOn": {
         "audio": "^1.0.0",
@@ -1200,7 +1200,7 @@
       "stages": [
         "I"
       ],
-      "contract": "1.6.0",
+      "contract": "1.7.0",
       "required": true,
       "dependsOn": {
         "character": "^2.0.0"
