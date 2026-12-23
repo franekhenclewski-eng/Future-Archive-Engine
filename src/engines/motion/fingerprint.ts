@@ -23,7 +23,8 @@ import {
   EXTRA_ROLL_ITERATIONS,
   GAITS,
   HEEL_RISE,
-  HIP_SPEED_WINDOW,
+  HIP_PLAN_RATE,
+  HIP_TURN,
   HIP_VERTICAL_SPEED,
   LEG_REACH,
   MAX_STANCE_PIVOT,
@@ -35,7 +36,9 @@ import {
   STANCE_PIVOT_PITCH,
   SWING_REACH_SOFTNESS,
   TOE_RELEASE,
+  WALK_LEGS,
 } from './locomotion.js';
+import { STANDING_KNEE } from './stance.js';
 import { MOTION_QC_THRESHOLDS } from './qc.js';
 import { MOTION_CUP } from './objects.js';
 import { GRASP_TOLERANCES, MOTION_GRASP_VERSION, OPEN_HAND, SUPPORT_ADDUCTION_MAX_DEG } from './grasp.js';
@@ -60,6 +63,7 @@ export function cupScenarioConstants(): Record<string, unknown> {
     ratios: CUP_SCENARIO_RATIOS,
     gaits: GAITS,
     locomotion: {
+      STANDING_KNEE,
       LEG_REACH,
       SWING_REACH_SOFTNESS,
       PELVIS_DROP_WINDOW,
@@ -70,8 +74,10 @@ export function cupScenarioConstants(): Record<string, unknown> {
       STANCE_PIVOT_PITCH,
       PIVOT_HOLD_ITERATIONS,
       HIP_VERTICAL_SPEED,
-      HIP_SPEED_WINDOW,
+      HIP_TURN,
+      HIP_PLAN_RATE,
       HEEL_RISE,
+      WALK_LEGS,
       RUN_LANDING_AHEAD,
       RUN_STANCE_DORSIFLEXION,
     },

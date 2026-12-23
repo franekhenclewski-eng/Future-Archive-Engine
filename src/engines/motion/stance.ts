@@ -7,7 +7,7 @@
  * heading (the character's heading; the rig's own toe-out is kept as an offset). Foot transforms are derived from the
  * rest skeleton, so they scale with the body.
  */
-import { DEG, add, lerp3, normalize, qHeading, qMul, qRotate, sub, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
+import { DEG, add, dist, lerp3, normalize, qHeading, qMul, qRotate, sub, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
 import { hasJoint, jointBone, restPose, worldTransforms, type CanonicalJoint, type MotionPose, type Side, type Skeleton } from './skeleton.js';
 import { jointAxes, setJoint, type JointAxes } from './anatomy.js';
 import { plantFeet, rotateRootAbout } from './ik.js';
@@ -69,10 +69,20 @@ export function rotateAbout(x: Xform, pivot: V3, axis: V3, angle: number): Xform
 /** Character's left for a heading (the axis a foot pitches about). */
 export const leftOf = (h: number): V3 => [Math.cos(h), Math.sin(h), 0];
 
+/**
+ * Knee flexion (degrees) of a standing body, and of the straightest leg a walk stands on: soft, not locked. 42 people
+ * walking keep at least 2.5 degrees (median; at most 18) in the second half of a stance (docs/motion/README.md, "Locomotion").
+ */
+export const STANDING_KNEE = 8;
+
+/** Distance from the hip to the ankle of a leg whose knee is bent by `flex` degrees. */
+export const legSpan = (thigh: number, shank: number, flex: number): number => Math.sqrt(thigh * thigh + shank * shank + 2 * thigh * shank * Math.cos(flex * DEG));
+
 export interface NeutralOptions {
   /** arm abduction from hanging, degrees */
   armAbduction?: number;
   elbowFlex?: number;
+  /** knee flexion, degrees (default STANDING_KNEE) */
   kneeFlex?: number;
   /** relaxed finger curl per joint, degrees */
   fingerCurl?: number;
@@ -101,7 +111,7 @@ export function setFingerCurl(skel: Skeleton, pose: MotionPose, a: JointAxes, an
 }
 
 /**
- * The neutral standing pose for a heading at a floor position: pelvis at its rest height (lowered by the knee bend),
+ * The neutral standing pose for a heading at a floor position: hips as high as knees bent by `kneeFlex` let them be,
  * feet under the hips at `stanceHalfWidth`, arms hanging slightly out, elbows and knees soft, hands relaxed.
  * Returns the pose and the foot placements it stands on.
  */
@@ -118,8 +128,17 @@ export function neutralStance(
   // centre goes to (x, y, floor)
   const w0 = worldTransforms(skel, pose);
   const hipC = lerp3(w0[jointBone(skel, 'thigh.L')].t, w0[jointBone(skel, 'thigh.R')].t, 0.5);
-  const kneeDrop = sp.legLength * (1 - Math.cos((o.kneeFlex ?? 6) * DEG)) * 0.5;
-  pose.root = { q: pose.root.q, t: sub(pose.root.t, [hipC[0], hipC[1], sp.ground - floor + kneeDrop]) };
+  // the hips come to the height at which the knees bend by `kneeFlex` over feet under the hips. (The rest pose stands
+  // with its feet apart: keeping its height bent the knees to 16-18 degrees once the feet were under the hips)
+  const flex = o.kneeFlex ?? STANDING_KNEE;
+  const ankleOut = sp.stanceHalfWidth - sp.hipHalfWidth;
+  const hipZ = Math.min(
+    ...(['L', 'R'] as const).map((s) => {
+      const [hip, knee, ankle] = (['thigh', 'shin', 'foot'] as const).map((j) => w0[jointBone(skel, `${j}.${s}`)].t);
+      return ankle[2] + Math.sqrt(legSpan(dist(hip, knee), dist(knee, ankle), flex) ** 2 - ankleOut ** 2) - (hip[2] - hipC[2]);
+    }),
+  );
+  pose.root = { q: pose.root.q, t: sub(pose.root.t, [hipC[0], hipC[1], hipC[2] - hipZ + sp.ground - floor]) };
   rotateRootAbout(pose, [0, 0, floor], qHeading(at.heading));
   pose.root = { q: pose.root.q, t: add(pose.root.t, [at.x, at.y, 0]) };
   // arms

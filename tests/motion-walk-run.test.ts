@@ -13,7 +13,7 @@ import { footSoles, solePoints, type FootSole } from '../src/engines/motion/bala
 import { add, dist, qAngle, qConj, qMul, scale, sub, xApply, type V3, type Xform } from '../src/engines/motion/math.js';
 import {
   GAITS,
-  calmHips,
+  hipHeights,
   planFootsteps,
   rootTrajectory,
   solePivots,
@@ -23,9 +23,15 @@ import {
   type GaitKind,
   type LocomotionFrame,
 } from '../src/engines/motion/locomotion.js';
+import { MOTION_QC_THRESHOLDS } from '../src/engines/motion/qc.js';
 
 const SIDES: Side[] = ['L', 'R'];
 const FPS = 30;
+const median = (v: number[]): number => {
+  const o = [...v].sort((a, b) => a - b),
+    m = o.length >> 1;
+  return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2;
+};
 /** Statures of the bodies, m (docs/character-system/END_TO_END_VALIDATION.md). */
 const STATURE: Record<RigFixtureId, number> = { 'e2e-01-standard': 1.75, 'e2e-02-tall-heavy': 1.93, 'e2e-03-senior-petite': 1.53 };
 const BODIES = Object.keys(STATURE) as RigFixtureId[];
@@ -129,16 +135,38 @@ const WALKERS = {
   heelStrike: [12.8, 29.2],
   /** largest knee flexion at 62 % of the cycle, degrees */
   stanceKnee: 51.0,
+  /** largest knee flexion as the foot lands (median 0.6), and at 50 %, as the other foot lands (median 8.1), degrees */
+  landingKnee: 15.8,
+  otherLandingKnee: 19.6,
+  /** largest knee flexion of the first 30 % of the cycle, as the knee takes the weight, degrees */
+  loadingKnee: 30.1,
+  /** largest dorsiflexion of the ankle of a planted foot, degrees */
+  stanceAnkle: [5.7, 21.9],
+  /** heel over ball at 50 % of the cycle, degrees */
+  otherLandingPitch: [3.7, 20.1],
+  /** height of the pelvis (mean of the four markers on the iliac spines) in 423 steps, one mean step a leg: highest minus
+   * lowest point of a step and height at the landing against standing, shares of the leg; when it is lowest and highest,
+   * share of the step after the landing */
+  hipRange: [0.022, 0.065],
+  hipLanding: [-0.054, -0.003],
+  hipLowest: [0.083, 0.181],
+  hipHighest: [0.586, 0.712],
 } as const;
 
 describe.each(BODIES)('the walk of %s', (id) => {
-  // straight ahead, to the table of the reference scenario (the body passes obliquely over the foot that turned least)
-  // and to a goal at 40°
-  const walks: Record<string, () => Go> = {
-    straight: () => go(body(id), 'walk', { x: 0, y: -4, heading: 0 }),
-    'to the table': () => go(body(id), 'walk', { x: 0.294, y: -1.001, heading: 0 }, { x: -0.6, y: 0.4, heading: 0 }),
-    diagonal: () => go(body(id), 'walk', { x: 1.6, y: -1.9, heading: 0 }),
+  // straight ahead, to the table of the reference scenario (the body passes obliquely over the foot that turned least),
+  // to a goal at 40°, on a curve, from the table to the counter (three turn-in-place pairs, then three steps), and one
+  // whose first step leaves with the foot that turned last, 0.12 s after it landed
+  const walks: Record<string, (fps?: number) => Go> = {
+    straight: (fps) => go(body(id), 'walk', { x: 0, y: -4, heading: 0 }, undefined, fps),
+    'to the table': (fps) => go(body(id), 'walk', { x: 0.294, y: -1.001, heading: 0 }, { x: -0.6, y: 0.4, heading: 0 }, fps),
+    diagonal: (fps) => go(body(id), 'walk', { x: 1.6, y: -1.9, heading: 0 }, undefined, fps),
+    'on a curve': (fps) => go(body(id), 'walk', { x: 1.2, y: -3, heading: 0.9 }, undefined, fps),
+    'after turning in place': (fps) => go(body(id), 'walk', { x: 0.951, y: -0.606, heading: Math.PI / 2 }, { x: 0.294, y: -1.001, heading: 0 }, fps),
+    'off the foot that turned last': (fps) => go(body(id), 'walk', { x: 0.35, y: 0.7, heading: 1.37 }, { x: -0.8, y: -0.5, heading: 0.4 }, fps),
   };
+  /** joints and hips of a walk between the frames of a track */
+  const FINE = 120;
   it.each(Object.keys(walks))(
     '%s: the loaded pivot stays, a landed ball only comes down, the hips move at most 12 mm and the knees turn at most 15° a frame, no sole is 5 mm under the floor',
     (which) => {
@@ -157,6 +185,65 @@ describe.each(BODIES)('the walk of %s', (id) => {
     },
     120_000,
   );
+
+  it.each(Object.keys(walks))(
+    '%s: both knees are as straight as a foot lands as those of 42 walkers, from the first step to the last, and wherever the frames fall no knee turns more than 15° in one or pops',
+    (which) => {
+      const b = body(id);
+      const g = walks[which](FINE);
+      const axes = jointAxes(b.skel);
+      const knee = (t: number, s: Side) => {
+        const f = Math.floor(t * FINE),
+          [a, z] = [f, f + 1].map((k) => measureJoint(b.skel, g.world[k], axes.get(`shin.${s}`)!).flex);
+        return a + (z - a) * (t * FINE - f);
+      };
+      for (const { index, side, land } of g.plan.steps) {
+        expect(knee(land, side), `landing knee, step ${index}`).toBeLessThanOrEqual(WALKERS.landingKnee);
+        expect(knee(land, side === 'L' ? 'R' : 'L'), `standing knee, step ${index}`).toBeLessThanOrEqual(WALKERS.otherLandingKnee);
+      }
+      // the turn over 1/30 s that ends at every sample, and the pop rule of motion QC over the frames that hold it: whether
+      // a frame of a 30 fps track shows the fastest turn is luck
+      const N = FINE / FPS,
+        { popMinDeg, popRatio } = MOTION_QC_THRESHOLDS;
+      for (const s of SIDES) {
+        const shin = jointBone(b.skel, `shin.${s}`);
+        const turn = g.frames.map((x, f) => (f < N ? 0 : (qAngle(qMul(qConj(g.frames[f - N].pose.local[shin]), x.pose.local[shin])) * 180) / Math.PI));
+        turn.forEach((v, f) => {
+          expect(v, `${s} knee at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(15);
+          const around = [f - 2 * N, f - N, f + N, f + 2 * N].filter((k) => k >= N && k < turn.length).map((k) => turn[k]);
+          if (v > popMinDeg) expect(v, `${s} knee pops at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(popRatio * median(around));
+        });
+      }
+    },
+    240_000,
+  );
+
+  it('stands on soft knees: 8° bent as asked, where 16–18° were (the feet came under the hips, the hips stayed at the height of a rest pose with feet apart)', () => {
+    const b = body(id);
+    const w = worldTransforms(b.skel, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: 0 }).pose);
+    for (const s of SIDES) expect(Math.abs(measureJoint(b.skel, w, jointAxes(b.skel).get(`shin.${s}`)!).flex - 8), `${s} knee`).toBeLessThanOrEqual(1);
+  });
+
+  it('straight on, the hips rise and fall as far as those of 42 walkers, are lowest and highest when theirs are, and the standing heel is as high as the other foot lands', () => {
+    const b = body(id);
+    const g = walks.straight(FINE);
+    const hips = (w: Xform[]) => (w[jointBone(b.skel, 'thigh.L')].t[2] + w[jointBone(b.skel, 'thigh.R')].t[2]) / 2 / b.sp.legLength;
+    const standing = hips(g.world[0]);
+    for (const { on, other } of stances(g.plan)) {
+      const [from, to] = [on.land, other.land].map((t) => Math.ceil(t * FINE));
+      const z = g.world.slice(from, to + 1).map((w) => hips(w) - standing);
+      const when = (v: number) => z.indexOf(v) / (z.length - 1);
+      const within = (v: number, [lo, hi]: readonly [number, number], what: string) => {
+        expect(v, `${what}, step ${on.index}`).toBeGreaterThanOrEqual(lo);
+        expect(v, `${what}, step ${on.index}`).toBeLessThanOrEqual(hi);
+      };
+      within(Math.max(...z) - Math.min(...z), WALKERS.hipRange, 'range of the hips');
+      within(z[0], WALKERS.hipLanding, 'hips at the landing');
+      within(when(Math.min(...z)), WALKERS.hipLowest, 'lowest place of the hips');
+      within(when(Math.max(...z)), WALKERS.hipHighest, 'highest place of the hips');
+      within(footPitch(b, g.world[to], on.side), WALKERS.otherLandingPitch, 'heel as the other foot lands');
+    }
+  }, 240_000);
 
   it('straight on, a foot lands as far ahead, tilts as far at both ends and bends the planted knee no more than 42 walkers do', () => {
     const b = body(id);
@@ -180,7 +267,13 @@ describe.each(BODIES)('the walk of %s', (id) => {
       expect(lift, `step ${on.index}`).toBeGreaterThanOrEqual(WALKERS.toeOff[0]);
       expect(lift, `step ${on.index}`).toBeLessThanOrEqual(WALKERS.toeOff[1]);
       const planted = g.world.filter((_, f) => f >= on.land * FPS && f <= off.lift * FPS);
-      expect(Math.max(...planted.map((q) => measureJoint(b.skel, q, axes.get(`shin.${on.side}`)!).flex)), `stance knee after step ${on.index}`).toBeLessThanOrEqual(WALKERS.stanceKnee);
+      const flex = (q: Xform[], j: 'shin' | 'foot') => measureJoint(b.skel, q, axes.get(`${j}.${on.side}`)!).flex;
+      expect(Math.max(...planted.map((q) => flex(q, 'shin'))), `stance knee after step ${on.index}`).toBeLessThanOrEqual(WALKERS.stanceKnee);
+      const loading = g.world.filter((_, f) => f >= on.land * FPS && f <= (on.land + 0.6 * g.plan.stepTime) * FPS).map((q) => flex(q, 'shin'));
+      expect(Math.max(...loading), `knee taking the weight, step ${on.index}`).toBeLessThanOrEqual(WALKERS.loadingKnee);
+      const ankle = Math.max(...planted.map((q) => flex(q, 'foot')));
+      expect(ankle, `stance ankle, step ${on.index}`).toBeGreaterThanOrEqual(WALKERS.stanceAnkle[0]);
+      expect(ankle, `stance ankle, step ${on.index}`).toBeLessThanOrEqual(WALKERS.stanceAnkle[1]);
     }
   }, 120_000);
 });
@@ -230,21 +323,41 @@ describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the
 });
 
 describe('the height of the hips in the plan', () => {
-  it('a curve inside the bound is left alone', () => {
-    const z = Array.from({ length: 60 }, (_, f) => [0.9 + 0.01 * Math.sin(f / 5), 0.9 + 0.01 * Math.sin(f / 5)]);
-    expect(calmHips(z, 0.012, 7).every((d) => d === 0)).toBe(true);
+  const plain = (z: number[]) => z.map((top, at) => ({ at, top }));
+  const steps = (z: number[]) => z.slice(1).map((v, i) => v - z[i]);
+
+  it('a curve that changes by no more than fall/turn a sample is left alone, a steeper one passed at most s²·turn/(4·fall) lower', () => {
+    const [fall, turn] = [0.012, 7];
+    for (const [period, lower] of [
+      [8, 0],
+      [5, 0.002 ** 2 * (turn / (4 * fall))],
+    ]) {
+      const z = Array.from({ length: 60 }, (_, f) => 0.9 + 0.01 * Math.sin(f / period));
+      expect(Math.max(...steps(z).map(Math.abs)) <= fall / turn, `sin(f/${period})`).toBe(lower === 0);
+      hipHeights(plain(z), 60, { fall, rise: fall }, turn).forEach((v, f) => {
+        expect(v, `sample ${f}`).toBeLessThanOrEqual(z[f] + 1e-12);
+        expect(v, `sample ${f}`).toBeGreaterThanOrEqual(z[f] - lower - 1e-12);
+      });
+    }
   });
 
-  it('a faster one is lowered to the bound, never raised, and keeps its ends', () => {
-    // still, seven rises of a step each, still; one hip lower than the other
-    const rise = (f: number) => (f < 7 || f > 56 ? 0 : 0.03 * Math.sin((Math.PI * (f - 7)) / 7) ** 2);
-    const z = Array.from({ length: 64 }, (_, f) => [0.9 + rise(f), 0.88 + rise(f)]);
-    const steps = (c: number[][]) => c.slice(1).flatMap((v, i) => v.map((x, k) => Math.abs(x - c[i][k])));
-    expect(Math.max(...steps(z))).toBeGreaterThan(0.012);
-    const d = calmHips(z, 0.01, 7);
-    expect(Math.min(...d)).toBeGreaterThanOrEqual(-1e-12);
-    expect([d[0], d[63]]).toEqual([0, 0]);
-    expect(Math.max(...steps(z.map((v, f) => v.map((x) => x - d[f]))))).toBeLessThanOrEqual(0.01 + 1e-9);
+  it('a faster one is lowered to the bounds, never raised, and keeps its ends', () => {
+    // still, seven rises of a step each, still
+    const z = Array.from({ length: 64 }, (_, f) => 0.9 + (f < 7 || f > 56 ? 0 : 0.03 * Math.sin((Math.PI * (f - 7)) / 7) ** 2));
+    expect(Math.max(...steps(z).map(Math.abs))).toBeGreaterThan(0.012);
+    const h = hipHeights(plain(z), 64, { fall: 0.01, rise: 0.004 }, 7);
+    h.forEach((v, f) => expect(v).toBeLessThanOrEqual(z[f] + 1e-12));
+    expect([h[0], h[63]]).toEqual([z[0], z[63]]);
+    expect(Math.min(...steps(h))).toBeGreaterThanOrEqual(-0.01 - 1e-9);
+    expect(Math.max(...steps(h))).toBeLessThanOrEqual(0.004 + 1e-9);
+    expect(Math.max(...steps(steps(h)))).toBeLessThanOrEqual(0.02 / 7 + 1e-9);
+  });
+
+  it('after a landing the hips go on down to their lowest place', () => {
+    const h = hipHeights([...plain(Array.from({ length: 40 }, () => 1)), { at: 10, top: 0.97, lowest: 6, drop: 0.005 }], 40, { fall: 0.003, rise: 0.0015 }, 12);
+    expect(h[10]).toBeCloseTo(0.97, 12);
+    expect(h.indexOf(Math.min(...h))).toBe(16);
+    expect(h[16]).toBeCloseTo(0.965, 12);
   });
 });
 
