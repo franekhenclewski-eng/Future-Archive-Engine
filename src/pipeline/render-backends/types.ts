@@ -133,6 +133,15 @@ export interface BackendRenderOutput {
   record?: BackendRecord;
 }
 
+/** What of a shot a backend's key salt can depend on. */
+export interface KeySaltInput {
+  shot: Pick<ShotSpec, 'look' | 'tracks'>;
+  /** the look of the whole production, which every shot is drawn with */
+  look?: ProductionSpec['look'];
+  /** the shared models that draw its characters (a backend with `models`) */
+  models?: Record<string, string>;
+}
+
 /**
  * A render backend. Pure members (`capabilities`, `frames`, `job`, `models`, `settings`, `blockers`, `keySalt`,
  * `checks`) describe it; `prepare` probes the machine once per run; `render` draws one shot.
@@ -157,7 +166,7 @@ export interface RenderBackend<P extends ShotPlan = ShotPlan> {
   /** availability on this machine and the backend's part of the plan, once per run, for the shots that asked for it */
   prepare(input: BackendPrepareInput): Promise<BackendPreparation<P>>;
   /** what the backend adds to a shot's render key (visualShotKey); undefined adds nothing, so existing keys stay */
-  keySalt(plan: P, extra: { models?: Record<string, string> }): Record<string, unknown> | undefined;
+  keySalt(plan: P, extra: KeySaltInput): Record<string, unknown> | undefined;
   /** render one shot into `request.outFile` */
   render(request: ShotRenderRequest, plan: P): Promise<BackendRenderOutput>;
   /**

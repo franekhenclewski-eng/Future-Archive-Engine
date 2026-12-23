@@ -220,7 +220,8 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const models = prep.models;
   const modelsOf = (id: string) => (backendOfShot(id).models ? shotModels(spec, id, models) : undefined);
   // what the shot's backend adds to its key (Three.js: its models, if any; Cycles: its salt)
-  const keyOf = (id: string) => visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { models: modelsOf(id) }));
+  const keyOf = (id: string) =>
+    visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { shot: spec.shots.find((s) => s.id === id)!, look: spec.look, models: modelsOf(id) }));
   const qShots = (state.shots[opts.quality] ??= {});
   const shots = runShots({ spec, timeline, backends }, opts);
   const files = shots.map((id) => shotFile(dirs.shots, opts.quality, id));

@@ -24,7 +24,7 @@ import { ATMOSPHERE_PROFILES } from '../src/core/look/index.js';
 import { outDir, paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
-import { cyclesAssetPinsHash, cyclesSourceHash, profileFor, renderSize } from '../src/engines/cycles/index.js';
+import { GRADE_SOURCES, cyclesAssetPinsHash, cyclesSourceHash, gradeSourceHash, profileFor, renderSize } from '../src/engines/cycles/index.js';
 import type { CheckResult } from '../src/engines/qc/index.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash, type QualityName } from '../src/engines/render/index.js';
 import type { RenderShotResult, RuntimeSession } from '../src/engines/render/host/index.js';
@@ -216,12 +216,14 @@ describe('the registry', () => {
 describe('what the stage and the planner get from a backend is what they computed before the interface', () => {
   it('Three.js adds nothing to a key without shared models (keys unchanged), the models with them', () => {
     const spec = testbedSpec();
-    expect(threejsBackend.keySalt({ backend: 'threejs' }, {})).toBeUndefined();
+    expect(threejsBackend.keySalt({ backend: 'threejs' }, { shot: spec.shots[0] })).toBeUndefined();
     const models = { lead: 'lead-0123456789abcdef.glb' };
-    expect(threejsBackend.keySalt({ backend: 'threejs' }, { models })).toEqual({ models });
+    expect(threejsBackend.keySalt({ backend: 'threejs' }, { shot: spec.shots[0], models })).toEqual({ models });
     for (const s of spec.shots) {
-      expect(visualShotKey(spec, s.id, RUNTIME, 'draft', threejsBackend.keySalt({ backend: 'threejs' }, {}))).toBe(visualShotKey(spec, s.id, RUNTIME, 'draft'));
-      expect(visualShotKey(spec, s.id, RUNTIME, 'draft', threejsBackend.keySalt({ backend: 'threejs' }, { models }))).toBe(visualShotKey(spec, s.id, RUNTIME, 'draft', { models }));
+      expect(visualShotKey(spec, s.id, RUNTIME, 'draft', threejsBackend.keySalt({ backend: 'threejs' }, { shot: spec.shots[0] }))).toBe(visualShotKey(spec, s.id, RUNTIME, 'draft'));
+      expect(visualShotKey(spec, s.id, RUNTIME, 'draft', threejsBackend.keySalt({ backend: 'threejs' }, { shot: spec.shots[0], models }))).toBe(
+        visualShotKey(spec, s.id, RUNTIME, 'draft', { models }),
+      );
     }
   });
 
@@ -230,7 +232,48 @@ describe('what the stage and the planner get from a backend is what they compute
     const salt = cyclesSalt(profile, '5.0.1');
     expect(salt).toEqual({ backend: 'cycles', source: cyclesSourceHash(), assets: cyclesAssetPinsHash(), profile, blender: '5.0' });
     const plan = { backend: 'cycles' as const, blender: { path: '/opt/blender-under-test/blender', version: '5.0.1' } as never, device: 'gpu', profile, salt };
-    expect(cyclesBackend.keySalt(plan, { models: { lead: 'ignored.glb' } })).toBe(salt);
+    expect(cyclesBackend.keySalt(plan, { shot: { tracks: {} }, models: { lead: 'ignored.glb' } })).toBe(salt);
+  });
+
+  // regression: the shared post stage writes the file of such a shot, and a change of it reused the old file
+  it('a Cycles shot with a look or a post track also has the post stage in its key', () => {
+    const profile = profileFor(loadRenderConfig(), 'draft');
+    const salt = cyclesSalt(profile, '5.0.1');
+    const plan = { backend: 'cycles' as const, blender: { path: '/opt/blender-under-test/blender', version: '5.0.1' } as never, device: 'cpu', profile, salt };
+    const graded = { ...salt, grade: gradeSourceHash() };
+    const flash: Array<[number, number]> = [
+      [0, 0],
+      [0.5, 1],
+      [0.6, 0],
+    ];
+    expect(cyclesBackend.keySalt(plan, { shot: { tracks: { 'post.flash': flash } } })).toEqual(graded);
+    expect(cyclesBackend.keySalt(plan, { shot: { tracks: {}, look: { grade: 'any@1.0.0' } } })).toEqual(graded);
+    expect(cyclesBackend.keySalt(plan, { shot: { tracks: {} }, look: { grade: 'any@1.0.0' } })).toEqual(graded);
+    expect(cyclesBackend.keySalt(plan, { shot: { tracks: { 'screen.on': flash } } })).toBe(salt);
+    // the hash reads the two files of the stage
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-grade-'));
+    try {
+      for (const f of GRADE_SOURCES) {
+        fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+        fs.copyFileSync(f, path.join(root, f));
+      }
+      expect(gradeSourceHash(root)).toBe(gradeSourceHash());
+      for (const f of GRADE_SOURCES) {
+        const before = gradeSourceHash(root);
+        fs.appendFileSync(path.join(root, f), '\n');
+        expect(gradeSourceHash(root), f).not.toBe(before);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // regression: the look of the whole production was in no key, so a film with another look reused the shots of the old one
+  it('the look of the production is in the key of every shot, and a production without one keeps its keys', () => {
+    const spec = testbedSpec();
+    const key = (look?: (typeof spec)['look']) => visualShotKey({ ...spec, look }, spec.shots[0].id, RUNTIME, 'draft');
+    expect(spec.look).toBeUndefined();
+    expect(new Set([key(), key({ grade: 'one@1.0.0' }), key({ grade: 'two@1.0.0' })]).size).toBe(3);
   });
 
   it('a job holds the slots and memory, and is tried as often, as the planner had it', () => {
