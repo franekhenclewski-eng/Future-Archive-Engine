@@ -178,7 +178,7 @@ export interface Stance {
   ff: number;
   ho: number;
   to: number;
-  kind: 'walk' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
+  kind: 'walk' | 'run' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
   contact: 'sole' | 'toes';
   /**
    * Stepping foot of a turn / balance / kneel / sit step only: carried by the swing into this stance and its landing (to
@@ -195,9 +195,9 @@ export interface Stance {
   /**
    * Swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it
    * (m). To another level it also has its own timing over the ground: the foot is at rest there until the share `xzFrom` of
-   * the swing, and from the share `xzTo` on (absent: 0 and 1).
+   * the swing, and from the share `xzTo` on (absent: 0 and 1). `run`: how far it is the swing of a run (1), absent for a walk.
    */
-  swing?: { clearance: number; floorMax: number; xzFrom?: number; xzTo?: number };
+  swing?: { clearance: number; floorMax: number; xzFrom?: number; xzTo?: number; run?: number };
   /** heel raised about the MTP line while planted (a crouch, or a kneel on the toes): foot.ts poses it, so both renderers draw it */
   raise?: HeelRaise[];
 }
@@ -300,12 +300,37 @@ export interface Climb {
   dy: number;
 }
 
+/** A change of gait during a walk: the body goes from the one to the other from t0 to t1 (s). */
+export interface GaitChange {
+  t0: number;
+  t1: number;
+  to: 'walk' | 'run';
+}
+
+/** The run in a walk (gait/run.ts): its changes of gait and its flights, from toe off to heel strike (s), in time order. */
+export interface PlannedRun {
+  changes: GaitChange[];
+  flights: Array<[number, number]>;
+}
+
+/** Per footprint of a walk with a run in it: the share of a step both feet are down before it lands (< 0: a flight), and 1 for a running step. */
+export interface RunSteps extends PlannedRun {
+  support: number[];
+  run: number[];
+  /** the run has its flights, and walking steps before and after them */
+  room: boolean;
+  /** height of the pelvis (m) at time t over the mean one of the lift-offs and landings of the run */
+  bob: (t: number) => number;
+}
+
 export interface PlannedWalk {
   start: number;
   tGo: number;
   tArrive: number;
   arrivalTarget: number;
   arrivalShift: number;
+  /** a walk over steps, or with a run in it, without an authored `end`: when its speeds alone would have it at rest (s) */
+  asked?: number;
   cruise: number;
   cruiseRatio: number;
   /** duration of the start turn steps (s) */
@@ -328,6 +353,8 @@ export interface PlannedWalk {
   climb?: Climb[];
   /** open ground: root height over the path length (t0 and dt in metres); absent on a level floor (gait/ground.ts) */
   ground?: GridCurve;
+  /** the run in this walk (`gait: 'run'`); absent when nothing of it is run */
+  run?: PlannedRun;
   /** first lift, cadence scale of the step fit, number of footprints */
   tLift: number;
   cadenceScale: number;
@@ -356,6 +383,9 @@ export interface PlanIssue {
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */
     | 'pace-shift'
     | 'pace-room'
+    /** a run without room for its flights between the walking steps before and after it (value: the path length, metres), or on steps or open ground */
+    | 'run-room'
+    | 'run-ground'
     /** a kneel or crouch that overlaps a walk, a sit, or another kneel or crouch; a recoil that begins during a kneel (value: seconds) */
     | 'acting-walk'
     /** the body moves back over its heels and no level floor behind it takes a balance step (value: metres) */
@@ -430,6 +460,10 @@ export interface PlanSample {
   lean?: number;
   /** the pelvis rests on the seat (`seat` is 1) */
   seated?: true;
+  /** how far the character runs: 0 (absent) a walk, 1 a run, between them over the two steps of a change of gait */
+  pace?: number;
+  /** a flight of a run: neither foot is on the ground, and the plan has it so (PlannedRun.flights) */
+  flight?: true;
 }
 
 export interface RootState {
@@ -444,6 +478,8 @@ export interface FootstepEvent {
   t: number;
   side: Side;
   kind: 'heel-strike' | 'scuff';
+  /** a running step */
+  gait?: 'run';
   stance: number;
   reason?: ReasonCode;
 }

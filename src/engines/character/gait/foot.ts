@@ -15,10 +15,13 @@
  * swing, floor.ts): up, the foot rises before it goes over the step; down, it is over its place before it comes down to it. Vertically the origin is lerped, a C1 soft-max correction (zero width at both
  * ends) raises the path until every envelope point (foot and toe segments) is at or above the floor, and on top of that
  * the whole foot is lifted by the clearance bump 16u²(1−u)²: the clearance is the height of the lowest point of the
- * drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel, and the toe drags.)
+ * drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel, and the toe drags.) In a run
+ * the same bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot follows it. Over
+ * the ground a running foot sets off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between:
+ * with the quintic it would lie behind and then wait in front of a body that covers a metre meanwhile.
  */
-import { add3, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
-import { TOE_RELEASE } from './params.js';
+import { DEG, add3, glide, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
+import { PLAN_RUN, TOE_RELEASE } from './params.js';
 import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
 
 export interface FootContext {
@@ -155,13 +158,15 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const oTO = pivoted(st, g.mtp, -thTO);
   const oHS = pivoted(nx, up > 0 ? g.mtp : g.heelPivot, thHS);
   const yaw = lerp(st.footprint.yaw, unwrapNear(nx.footprint.yaw, st.footprint.yaw), q);
-  const theta = lerp(-thTO, thHS, q);
-  const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
   const bump = 16 * u * u * (1 - u) * (1 - u);
+  const run = nx.swing?.run ?? 0;
+  const theta = lerp(-thTO, thHS, q) - run * PLAN_RUN.tuck * DEG * bump;
+  const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
   const clearance = nx.swing?.clearance ?? 0;
   const { xzFrom = 0, xzTo = 1 } = nx.swing ?? {};
-  const over = xzFrom > 0 || xzTo < 1 ? smoother((u - xzFrom) / (xzTo - xzFrom)) : q;
-  const origin: V3 = [lerp(oTO[0], oHS[0], over), lerp(oTO[1], oHS[1], q) + clearance * bump, lerp(oTO[2], oHS[2], over)];
+  const over = xzFrom > 0 || xzTo < 1 ? smoother((u - xzFrom) / (xzTo - xzFrom)) : run > 0 ? lerp(q, glide(u, ...PLAN_RUN.swingEase), run) : q;
+  const above = run * (nx.hs - st.to) * (PLAN_RUN.liftSpeed * u * (1 - u) ** 3 + PLAN_RUN.landingSpeed * u ** 3 * (1 - u));
+  const origin: V3 = [lerp(oTO[0], oHS[0], over), lerp(oTO[1], oHS[1], q) + clearance * bump + above, lerp(oTO[2], oHS[2], over)];
   // (on open ground the plane under the foot turns from the one print's into the other's)
   const floor = lerp(printHeight(st.footprint, oTO[0], oTO[2]), printHeight(nx.footprint, oHS[0], oHS[2]), q);
   const [a, b] = [st.footprint.tilt, nx.footprint.tilt];

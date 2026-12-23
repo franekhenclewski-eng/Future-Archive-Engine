@@ -27,6 +27,18 @@ export function unwrapNear(a: number, ref: number): number {
 }
 
 export const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
+/**
+ * From 0 to 1 with a steady middle: the speed rises over the first share `start` of the way in time and falls over the last
+ * share `stop`, with no jump of speed or acceleration.
+ */
+export function glide(u: number, start: number, stop: number): number {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  const eased = (x: number, r: number) => (x >= r ? x - r / 2 : r * ((x / r) ** 3 - (x / r) ** 4 / 2));
+  const whole = 1 - (start + stop) / 2;
+  return u <= 1 - stop ? eased(u, start) / whole : 1 - eased(1 - u, stop) / whole;
+}
+
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Quintic smootherstep on [0, 1]: zero velocity and acceleration at both ends. */

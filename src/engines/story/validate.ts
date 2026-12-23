@@ -248,6 +248,7 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
       if (a.start > shot.duration + handle) warn(`${cast} action ${a.clip} starts after the shot ends`, S);
       if (a.end !== undefined && a.end <= a.start) err(`${cast} action ${a.clip} ends before it starts`, S);
       if (a.clip === 'walk' && !a.path?.length) err(`${cast} walk has no path`, S);
+      if (a.gait && a.clip !== 'walk') err(`${cast} ${a.clip} has a "gait" (only a walk has one)`, S);
       if (a.pace && a.clip !== 'walk') err(`${cast} ${a.clip} has a "pace" (only a walk changes its speed)`, S);
       if (a.pace && a.clip === 'walk') {
         const last = (a.path?.length ?? 0) - 1;

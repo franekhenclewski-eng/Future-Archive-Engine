@@ -16,6 +16,8 @@
  * of steps (flight.ts), or a corner tighter than the walk's speed allows (path.ts). The walk slows down before it and speeds
  * up after it, on the faster side of its border; where there is no room to reach a speed and leave it again, that stretch of
  * the walk has the highest speed there is room for. The walk's speed itself is not lowered.
+ *
+ * A run (gait/run.ts) is a level like any other: the profile only keeps which of its stretches were given as one (`runs`).
  */
 import { PLAN_WALK, rampTime, type PlanWalkParams } from './params.js';
 import type { SpeedRamp } from './types.js';
@@ -34,12 +36,15 @@ export interface SpeedProfile {
   ramps?: SpeedRamp[];
   /** the levels that were asked for and how they fit: metres the ramps had to move from their points, null = no room */
   levelShift?: number | null;
+  /** which stretches are given as a run: the one after the start ramp, then the one after each of `ramps` (absent: none) */
+  runs?: boolean[];
 }
 
 /** A further speed of a walk: from path length `s` (m) on, `v` m/s. */
 export interface SpeedLevel {
   s: number;
   v: number;
+  run?: boolean;
 }
 
 /** A part of the path, `s0` to `s1` (m), that is walked at most at `v` m/s. */
@@ -48,6 +53,9 @@ export interface SpeedZone {
   s1: number;
   v: number;
 }
+
+/** The runs of a profile, or nothing when it has none. */
+const runsOf = (runs: ReadonlyArray<boolean | undefined>): Pick<SpeedProfile, 'runs'> => (runs.some(Boolean) ? { runs: runs.map(Boolean) } : {});
 
 /** Path length covered by a ramp. */
 const rampLength = (r: Pick<SpeedRamp, 'T' | 'from' | 'to'>): number => ((r.from + r.to) / 2) * r.T;
@@ -62,6 +70,11 @@ export function levelAt(p: SpeedProfile, s: number): number {
   return v;
 }
 
+/** The speed level at time t: on a ramp the one before it in its first half, the one after it in its second. */
+export function levelNow(p: SpeedProfile, t: number): number {
+  return (p.ramps ?? []).reduce((v, r) => (t >= r.t + r.T / 2 ? r.to : v), p.vp);
+}
+
 /** The mean speed between the start ramp and the stop ramp (the cruise of a walk with one speed). */
 export function meanCruise(p: SpeedProfile, cruise: number): number {
   if (!p.ramps?.length) return cruise;
@@ -70,21 +83,30 @@ export function meanCruise(p: SpeedProfile, cruise: number): number {
 
 /**
  * The profile of a walk of D m; `stretch` ≥ 1 lengthens the start and stop ramps (a short walk taken more slowly). Levels
- * that do not fit between those two ramps are left out (levelShift null).
+ * that do not fit between those two ramps are left out (levelShift null). `run`: the cruise is a run.
  */
-export function makeProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams = PLAN_WALK, stretch = 1, levels: readonly SpeedLevel[] = [], zones: readonly SpeedZone[] = []): SpeedProfile {
-  if (zones.some((z) => z.v < Math.max(cruise, ...levels.map((l) => l.v)))) return zonedProfile(tGo, D, cruise, gait, stretch, levels, zones);
-  if (levels.length) return levelProfile(tGo, D, cruise, gait, stretch, levels) ?? { ...makeProfile(tGo, D, cruise, gait, stretch), levelShift: null };
+export function makeProfile(
+  tGo: number,
+  D: number,
+  cruise: number,
+  gait: PlanWalkParams = PLAN_WALK,
+  stretch = 1,
+  levels: readonly SpeedLevel[] = [],
+  zones: readonly SpeedZone[] = [],
+  run = false,
+): SpeedProfile {
+  if (zones.some((z) => z.v < Math.max(cruise, ...levels.map((l) => l.v)))) return zonedProfile(tGo, D, cruise, gait, stretch, levels, zones, run);
+  if (levels.length) return levelProfile(tGo, D, cruise, gait, stretch, levels, run) ?? { ...makeProfile(tGo, D, cruise, gait, stretch, [], [], run), levelShift: null };
   const Ta = rampTime(cruise, gait) * stretch;
   const Td = Ta;
   if (D <= 0) return { tGo, Ta, Td, vp: 0, D: 0, tRest: tGo };
-  if (D >= (cruise * (Ta + Td)) / 2) return { tGo, Ta, Td, vp: cruise, D, tRest: tGo + Ta + (D - (cruise * (Ta + Td)) / 2) / cruise + Td };
+  if (D >= (cruise * (Ta + Td)) / 2) return { tGo, Ta, Td, vp: cruise, D, tRest: tGo + Ta + (D - (cruise * (Ta + Td)) / 2) / cruise + Td, ...runsOf([run]) };
   const vp = (2 * D) / (Ta + Td);
-  return { tGo, Ta, Td, vp, D, tRest: tGo + Ta + Td };
+  return { tGo, Ta, Td, vp, D, tRest: tGo + Ta + Td, ...runsOf([run]) };
 }
 
 /** The profile with its levels, or null when their ramps do not fit between the start ramp and the stop ramp. */
-function levelProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[]): SpeedProfile | null {
+function levelProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[], run: boolean): SpeedProfile | null {
   const Ta = rampTime(cruise, gait) * stretch;
   const vEnd = levels[levels.length - 1].v;
   const Td = rampTime(vEnd, gait) * stretch;
@@ -115,14 +137,24 @@ function levelProfile(tGo: number, D: number, cruise: number, gait: PlanWalkPara
     t += r.T;
     s = r.s + rampLength(r);
   }
-  return { tGo, Ta, Td, vp: cruise, D, tRest: t + (sEnd - s) / vEnd + Td, ramps, levelShift: Math.max(...ramps.map((r, i) => Math.abs(r.s - centred[i]))) };
+  return {
+    tGo,
+    Ta,
+    Td,
+    vp: cruise,
+    D,
+    tRest: t + (sEnd - s) / vEnd + Td,
+    ramps,
+    levelShift: Math.max(...ramps.map((r, i) => Math.abs(r.s - centred[i]))),
+    ...runsOf([run, ...levels.map((l) => l.run)]),
+  };
 }
 
-/** A stretch of the path, `s0` to `s1` (m), that is walked at one speed `v`. */
-type Section = SpeedZone;
+/** A stretch of the path, `s0` to `s1` (m), that is walked at one speed `v`, or run. */
+type Section = SpeedZone & { run: boolean };
 
 /** The path cut at the borders of its speed levels and zones; a level starts half its ramp into the slower side, as without zones. */
-function sectionsOf(D: number, cruise: number, gait: PlanWalkParams, levels: readonly SpeedLevel[], zones: readonly SpeedZone[]): Section[] {
+function sectionsOf(D: number, cruise: number, gait: PlanWalkParams, levels: readonly SpeedLevel[], zones: readonly SpeedZone[], run: boolean): Section[] {
   const starts = levels.map((l, i) => {
     const from = i === 0 ? cruise : levels[i - 1].v;
     const half = rampLength({ T: rampTime(Math.max(from, l.v), gait), from, to: l.v }) / 2;
@@ -133,30 +165,30 @@ function sectionsOf(D: number, cruise: number, gait: PlanWalkParams, levels: rea
   for (let i = 1; i < cuts.length; i++) {
     const [s0, s1] = [cuts[i - 1], cuts[i]];
     const mid = (s0 + s1) / 2;
-    const walk = levels.reduce((v, l, k) => (starts[k] <= mid ? l.v : v), cruise);
-    out.push({ s0, s1, v: zones.reduce((v, z) => (z.s0 <= mid && z.s1 >= mid ? Math.min(v, z.v) : v), walk) });
+    const at = levels.reduce<{ v: number; run?: boolean }>((v, l, k) => (starts[k] <= mid ? l : v), { v: cruise, run });
+    out.push({ s0, s1, v: zones.reduce((v, z) => (z.s0 <= mid && z.s1 >= mid ? Math.min(v, z.v) : v), at.v), run: at.run ?? false });
   }
   return out;
 }
 
-/** Neighbours with one speed are one stretch. */
+/** Neighbours with one speed and one gait are one stretch. */
 function joined(list: readonly Section[]): Section[] {
   const out: Section[] = [];
   for (const x of list) {
     const p = out[out.length - 1];
-    if (p && Math.abs(p.v - x.v) < 1e-9) p.s1 = x.s1;
+    if (p && Math.abs(p.v - x.v) < 1e-9 && p.run === x.run) p.s1 = x.s1;
     else out.push({ ...x });
   }
   return out;
 }
 
 /** The profile of a walk with slow stretches: every stretch at the highest speed that its ramps leave room for. */
-function zonedProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[], zones: readonly SpeedZone[]): SpeedProfile {
+function zonedProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[], zones: readonly SpeedZone[], run: boolean): SpeedProfile {
   const T = (v: number) => rampTime(v, gait);
   // what the ramps of a stretch walked at v take of it, from the speed before it and to the one after it (0: standing)
   const start = (v: number) => (v * T(v) * stretch) / 2;
   const between = (u: number, v: number) => (u < v ? ((u + v) / 2) * T(v) : 0);
-  let list = joined(sectionsOf(D, cruise, gait, levels, zones));
+  let list = joined(sectionsOf(D, cruise, gait, levels, zones, run));
   const need = (i: number, v: number) => (i === 0 ? start(v) : between(list[i - 1].v, v)) + (i === list.length - 1 ? start(v) : between(list[i + 1].v, v));
   for (let changed = true; changed;) {
     changed = false;
@@ -197,7 +229,7 @@ function zonedProfile(tGo: number, D: number, cruise: number, gait: PlanWalkPara
     t = r.t + r.T;
     s = r.s + rampLength(r);
   }
-  return { tGo, Ta, Td, vp: first.v, D, tRest: t + (D - start(last.v) - s) / last.v + Td, ...(ramps.length ? { ramps } : {}) };
+  return { tGo, Ta, Td, vp: first.v, D, tRest: t + (D - start(last.v) - s) / last.v + Td, ...(ramps.length ? { ramps } : {}), ...runsOf(list.map((x) => x.run)) };
 }
 
 /** Arc length travelled at time t. */
@@ -259,12 +291,12 @@ export function solveArrival<T>(
   tArr: number,
   lo: number,
   hi: number,
-  build: (v: number) => { D: number; levels?: readonly SpeedLevel[]; zones?: readonly SpeedZone[]; extra: T },
+  build: (v: number) => { D: number; levels?: readonly SpeedLevel[]; zones?: readonly SpeedZone[]; run?: boolean; extra: T },
   gait: PlanWalkParams = PLAN_WALK,
 ): ArrivalSolve<T> {
   const at = (v: number) => {
     const b = build(v);
-    return { v, b, prof: makeProfile(tGo, b.D, v, gait, 1, b.levels, b.zones) };
+    return { v, b, prof: makeProfile(tGo, b.D, v, gait, 1, b.levels, b.zones, b.run) };
   };
   const top = at(hi);
   if (top.prof.tRest >= tArr || hi <= lo) return { cruise: hi, profile: top.prof, extra: top.b.extra, shift: top.prof.tRest - tArr };

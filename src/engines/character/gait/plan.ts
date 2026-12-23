@@ -14,6 +14,7 @@ import { froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
 import { rootOn } from './path.js';
 import { buildPelvis, raisePushOff, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
+import { paceAt } from './run.js';
 import { sitsOf } from './sitting.js';
 import { facing, issueMovingTargets, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
@@ -210,6 +211,8 @@ export function sampleAt(plan: CharacterPlan, t: number, drawer: Drawer): PlanSa
   const ctx: FootContext = { stances: plan.stances, foot: plan.drawers[drawer].foot, pitch: plan.pushOff[drawer] };
   const feet = { L: footPoseAt(ctx, 'L', t), R: footPoseAt(ctx, 'R', t) };
   const seat = (plan.sits && seatAt(plan.sits, t)?.weight) ?? 0;
+  const run = r.walking ? plan.walks.find((w) => t > w.tGo && t < w.tArrive)?.run : undefined;
+  const pace = run ? paceAt(run.changes, t) : 0;
   return {
     t,
     root: r.position,
@@ -221,6 +224,8 @@ export function sampleAt(plan: CharacterPlan, t: number, drawer: Drawer): PlanSa
     feet,
     ...(seat > 0 ? { seat, lean: SIT_LEAN * 4 * seat * (1 - seat) } : {}),
     ...(seat === 1 ? { seated: true as const } : {}),
+    ...(pace > 0 ? { pace } : {}),
+    ...(run?.flights.some(([t0, t1]) => t > t0 && t < t1) ? { flight: true as const } : {}),
   };
 }
 
@@ -236,7 +241,7 @@ export function footstepEvents(plan: CharacterPlan): FootstepEvent[] {
     const prev = prevOf.get(i);
     const moved = prev === undefined ? Infinity : Math.hypot(s.footprint.origin[0] - plan.stances[prev].footprint.origin[0], s.footprint.origin[2] - plan.stances[prev].footprint.origin[2]);
     const scuff = s.kind === 'turn' && moved < PLAN_WALK.scuffBelow;
-    out.push({ t: s.hs, side: s.side, kind: scuff ? 'scuff' : 'heel-strike', stance: i, ...(s.reason ? { reason: s.reason } : {}) });
+    out.push({ t: s.hs, side: s.side, kind: scuff ? 'scuff' : 'heel-strike', ...(s.kind === 'run' ? { gait: 'run' as const } : {}), stance: i, ...(s.reason ? { reason: s.reason } : {}) });
   });
   return out.sort((a, b) => a.t - b.t || (a.side < b.side ? -1 : 1));
 }

@@ -5,6 +5,7 @@
 export * from './types.js';
 export {
   GAITS,
+  PLAN_RUN,
   PLAN_WALK,
   ACTION_BLEND,
   NON_TURNING_CLIPS,
@@ -30,4 +31,5 @@ export { chooseVertices, RIGID, type ChosenVertices, type RestVertex } from './s
 export { hipJoints, buildReach } from './pelvis.js';
 export { contactSchedule, footstepEvents, planCharacter, planShotCharacters, reachReport, rootAt, sampleAt, speedBand } from './plan.js';
 export { PLAN_DEFAULT_WALK_SPEED } from './walks.js';
+export { paceAt, runCadence, runLimits, runSupport } from './run.js';
 export { GRID_DT, fwd, leftOf, qRotate, soleQuat, gridAt } from './frame.js';

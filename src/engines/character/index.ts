@@ -9,7 +9,7 @@ export { evaluateLocomotion, footstepTimes, legacyContactSchedule, legacyHeading
 export { planShot, planInputs, floorSampler, type ShotPlans, type PlanShotOptions } from './locomotion-shot.js';
 /** The gait parameters and timing of the plan (motion's planFootsteps re-exports them). */
 export * as gaitParams from './gait/params.js';
-export { planShotCharacters, sampleAt, rootAt, footstepEvents, contactSchedule, speedBand, type CharacterPlan, type PlanSample } from './gait/index.js';
+export { planShotCharacters, sampleAt, rootAt, footstepEvents, contactSchedule, speedBand, runLimits, PLAN_DEFAULT_WALK_SPEED, type CharacterPlan, type PlanSample } from './gait/index.js';
 /** The measured leg and foot a drawer gives the plan, the plan's foot reference points (Cycles draws and measures them) and the outline of a planned foot. */
 export { footOutline, footPointsOf, type MeasuredLeg } from './gait/index.js';
 /** The foot-contact metrics: the owner's limits, the summary a shot record carries, the primitives motion QC shares. */

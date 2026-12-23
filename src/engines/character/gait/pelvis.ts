@@ -11,10 +11,14 @@
  * Sitting (sitting.ts), the pelvis rests level on the seat, the hip centre at its seated height (posture.ts
  * HIP_ABOVE_SEAT), without gait, acting or reach drop; on the way there and back it is a blend of the two by the seat
  * weight. A seat from which a leg cannot reach its footprint is unreachable.
+ *
+ * In a run (run.ts) the bob is the flight and the spring of the stances, and the drop is planned over a whole step on both
+ * sides, so that it is the same through a flight: the pelvis falls as a free body.
  */
 import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, onPrint, originAboutPivot, pitchPoint, r6, smoother } from './frame.js';
 import { footPoseAt, type FootContext } from './foot.js';
-import { LEG_REACH, PELVIS_DROP_WINDOW, PLAN_WALK } from './params.js';
+import { LEG_REACH, PELVIS_DROP_WINDOW, PLAN_RUN, PLAN_WALK } from './params.js';
+import { runCadence, runLimits } from './run.js';
 import type { Builder } from './steps.js';
 import type { DrawerGeometry, PelvisCurve, PelvisEnvelope, PlannedSit, Side, V3 } from './types.js';
 
@@ -34,6 +38,8 @@ export interface PelvisInputs {
   root: (t: number) => V3;
   speed: (t: number) => number;
   cycle: (t: number) => CycleState | null;
+  /** with a run in a walk: how far the character runs (0 a walk, 1 a run), and the height of the pelvis in a run (run.ts runBob) */
+  run?: { pace: (t: number) => number; bob: (t: number) => number };
   acting: PelvisEnvelope;
   kneels?: Kneel[];
   sits?: readonly PlannedSit[];
@@ -76,6 +82,9 @@ export interface PelvisResult {
 
 /** Leg reach used to build the pelvis (a hair inside LEG_REACH so that interpolation between grid points stays inside). */
 export const buildReach = (leg: DrawerGeometry['leg']): number => LEG_REACH * (leg.thigh + leg.shin) * (1 - 2e-4);
+
+/** How much further a leg may reach in a run than in a walk. */
+const reachScale = (pace: number): number => 1 + pace * (PLAN_RUN.reach / LEG_REACH - 1);
 
 export function envAt(e: PelvisEnvelope, ch: 'drop' | 'back' | 'side' | 'bob', t: number): number {
   const a = e[ch];
@@ -170,17 +179,20 @@ interface HipState {
 
 /** The hips at time t (heading h): where the gait and the acting want them and how high the legs let them be. */
 function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t: number, h: number, falls: readonly number[] = []): HipState {
-  const reach = buildReach(geo.leg);
+  const pace = inp.run?.pace(t) ?? 0;
+  const reach = buildReach(geo.leg) * reachScale(pace);
   const h0 = standingHeight(geo, inp.stanceHalfWidth);
   const root = inp.root(t);
   const w = smoother(inp.speed(t) / 0.5);
   const sit = inp.sits?.length ? seatAt(inp.sits, t) : null;
   const seat = sit?.weight ?? 0;
   const cy = inp.cycle(t);
-  const bob = cy ? ((-PLAN_WALK.bob * inp.L) / 2) * w * Math.cos(2 * Math.PI * (cy.phi + cy.ds / 2)) : 0;
-  const sway = cy ? ((PLAN_WALK.sway * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-  const yaw = cy ? (PLAN_WALK.pelvisRotation / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
-  const list = cy ? (PLAN_WALK.pelvisList / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
+  const of = (k: 'sway' | 'pelvisRotation' | 'pelvisList') => (pace > 0 ? (1 - pace) * PLAN_WALK[k] + pace * PLAN_RUN[k] : PLAN_WALK[k]);
+  const walkBob = cy ? ((-PLAN_WALK.bob * inp.L) / 2) * w * Math.cos(2 * Math.PI * (cy.phi + cy.ds / 2)) : 0;
+  const bob = pace > 0 ? (1 - pace) * walkBob + pace * (PLAN_RUN.rise * inp.L + inp.run!.bob(t)) : walkBob;
+  const sway = cy ? ((of('sway') * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
+  const yaw = cy ? (of('pelvisRotation') / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
+  const list = cy ? (of('pelvisList') / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
   let back = envAt(inp.acting, 'back', t);
   let fall = 0;
   inp.kneels?.forEach((k, i) => {
@@ -248,6 +260,25 @@ export function reachDrop(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCont
   return drop;
 }
 
+/** The drop for `excess` planned over ±`window` s: a running maximum, then a Hann average over the same window: ≥ the excess everywhere, C1 in time. */
+function smoothDrop(excess: readonly number[], window: number): number[] {
+  const n = excess.length;
+  const W = Math.round(window / GRID_DT);
+  const dil = excess.map((_, i) => {
+    let m = 0;
+    for (let k = Math.max(0, i - W); k <= Math.min(n - 1, i + W); k++) m = Math.max(m, excess[k]);
+    return m;
+  });
+  const hann: number[] = [];
+  for (let k = -W; k <= W; k++) hann.push(0.5 * (1 + Math.cos((Math.PI * k) / (W + 1))));
+  const hs = hann.reduce((a, b) => a + b, 0);
+  return excess.map((_, i) => {
+    let s = 0;
+    for (let k = -W; k <= W; k++) s += hann[k + W] * dil[Math.min(n - 1, Math.max(0, i + k))];
+    return s / hs;
+  });
+}
+
 export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext): PelvisResult {
   const n = gridCount(inp.horizon);
   // (on the way down and up, the pose of the first and of the last complete instant)
@@ -276,29 +307,21 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
     excess.push(s.seat === 1 ? 0 : Math.max(0, s.want - s.reachable));
     ankles.push(s.ankles);
   }
-  // dilation, then a Hann average over the same window: ≥ the excess everywhere, C1 in time
-  const W = Math.round(PELVIS_DROP_WINDOW / GRID_DT);
-  const dil = excess.map((_, i) => {
-    let m = 0;
-    for (let k = Math.max(0, i - W); k <= Math.min(n - 1, i + W); k++) m = Math.max(m, excess[k]);
-    return m;
-  });
-  const hann: number[] = [];
-  for (let k = -W; k <= W; k++) hann.push(0.5 * (1 + Math.cos((Math.PI * k) / (W + 1))));
-  const hs = hann.reduce((a, b) => a + b, 0);
+  const drops = smoothDrop(excess, PELVIS_DROP_WINDOW);
+  // (through a run: over the longest running step on both sides)
+  const slow = inp.run && smoothDrop(excess, 1 / runCadence(runLimits(inp.L).min, inp.L));
   let maxDrop = 0;
   for (let i = 0; i < n; i++) {
-    let s = 0;
-    for (let k = -W; k <= W; k++) s += hann[k + W] * dil[Math.min(n - 1, Math.max(0, i + k))];
-    const drop = s / hs;
+    const pace = slow ? inp.run!.pace(i * GRID_DT) : 0;
+    const drop = pace > 0 ? (1 - pace) * drops[i] + pace * slow![i] : drops[i];
     maxDrop = Math.max(maxDrop, drop);
     y.push(target[i] - drop);
   }
   // reach margin with the final pelvis
   let minMargin = Infinity;
-  const fullReach = LEG_REACH * (geo.leg.thigh + geo.leg.shin);
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
+    const fullReach = LEG_REACH * (geo.leg.thigh + geo.leg.shin) * reachScale(inp.run?.pace(t) ?? 0);
     const root = inp.root(t);
     const hips = hipJoints([root[0] + x[i], root[1] + y[i], root[2] + z[i]], inp.heading(t), yaw[i], list[i], geo.leg.hipHalfWidth);
     for (const s of ['L', 'R'] as const) {

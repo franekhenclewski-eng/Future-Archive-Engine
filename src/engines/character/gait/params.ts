@@ -252,6 +252,81 @@ export const PLAN_STEPS = {
   fall: [-0.75, 0.25],
 } as const;
 
+/**
+ * The run of the plan (gait/run.ts, ADR-050). Speeds as v/√(gL) and cadences as f·√(L/g), so that a tall and a short person
+ * run alike; L is the leg of this plan, 0.535 of the height (the leg of the sources, 0.478, is measured lower). Cadence and
+ * contact time are fitted to people who run on level ground:
+ *   Patoz et al. 2022, Front. Physiol. 13:1044363 (115 runners; 9, 11, 13 km/h): contact 279, 250, 228 ms, duty factor
+ *   0.377, 0.347, 0.326, step frequency 0.80, 0.82, 0.84 (× √(g/leg)), so 2.70 steps/s at 2.5 m/s for a height of 1.80 m;
+ *   Fukuchi et al. 2017, PeerJ 5:e3298 (28 runners, 2.5 m/s): 2.69 ± 0.15 steps/s; stance 39 % of the cycle in the median
+ *   (33 to 42 %, 5th to 95th percentile of 62 legs) by the ground reaction force of its published curves;
+ *   Van der Meulen et al. 2024, J. Hum. Kinet. 94:37 (59 runners, 2.30 m/s): duty factor 0.41 (0.36 to 0.47).
+ * The foot and the height of the pelvis are fitted to the joint angles of the same curves of Fukuchi et al. (62 legs, 5th,
+ * 50th and 95th percentile): knee at the landing 3, 11, 18°, at its most bent in the stance 36, 43, 52°, at the lift-off 8,
+ * 15, 23° and in the swing 78, 92, 107°; most dorsiflexion 18, 23, 27°.
+ * Between a walk and a run people change at 1.93 ± 0.14 m/s, and back at 1.85 ± 0.10 m/s (PMC3778697): Froude number 0.42.
+ */
+export const PLAN_RUN = {
+  /** cadence: f·√(L/g) = c0 + c1 · v/√(gL) */
+  cadence: [0.745, 0.115],
+  /** share of the cycle one foot is on the ground: d0 + d1 · v/√(gL), at most `dutyMax` (below 0.5: every step has a flight) */
+  duty: [0.518, -0.16],
+  dutyMax: 0.45,
+  /** the slowest run (Froude number) and the fastest (m/s) */
+  minFroude: 0.22,
+  maxSpeed: 3.0,
+  /** the gait changes where a change of speed passes this Froude number, at least `inside` of the change away from both its ends */
+  changeFroude: 0.42,
+  changeInside: 0.2,
+  /** the last step before the first flight has this share of the walk's double support, and the first flight this share of the run's (and back) */
+  lastSupport: 0.3,
+  firstFlight: 0.6,
+  /** fewest flights of a run, and the walking footprints that must be left after the last one: a run does not end in a standstill */
+  minFlights: 2,
+  stepsAfter: 2,
+  /** seconds over which the cadence goes from the one gait's to the other's, about the change */
+  cadenceBlend: 0.6,
+  /**
+   * Height of the pelvis over its standing height, mean of a flight's lift-off and landing (share of the leg length; the legs
+   * then take from it what they cannot reach), and how much lower it lands than it leaves the ground: 1 is a flight that
+   * only falls, 0 one that lands as high as it left.
+   */
+  rise: 0.01,
+  landingBelow: 0.9,
+  /** fraction of stance at which the root passes over the footprint origin */
+  footUnderHip: 0.345,
+  /** the foot is flat after this share of the stance, and its heel rises after `heelOff` of it (slowly at first) */
+  footFlat: 0.22,
+  heelOff: 0.4,
+  /** heel-off pitch (degrees) at the slowest and the fastest run, and heel-strike pitch */
+  toeOff: [20, 55],
+  heelStrike: 15,
+  /** the swing: lowest point of the foot over the floor in the middle (share of the leg length), and how far the heel is pulled up there, beyond the push-off (degrees) */
+  clearance: 0.05,
+  tuck: 55,
+  /** the foot reaches its speed over the ground in the first of these shares of the swing, and stops in the last */
+  swingEase: [0.2, 0.1],
+  /**
+   * Speed (m/s) at which a running foot leaves the floor, and at which it still goes down when it lands: it does not graze
+   * the floor while it moves over it, and the leg is less stretched at both ends of the swing.
+   */
+  liftSpeed: 1.5,
+  landingSpeed: 1.2,
+  /** a leg reaches this fraction of its length (a walk: LEG_REACH): a runner's knee is about 9° from straight just before the foot lands */
+  reach: 0.997,
+  /** distance of the footprints from the path, share of the walk's */
+  track: 0.6,
+  /** pelvis sway (share of the leg length), rotation and list (degrees), as GAITS.run */
+  sway: GAITS.run.sway,
+  pelvisRotation: GAITS.run.pelvisRotation,
+  pelvisList: GAITS.run.pelvisList,
+  /** largest change of heading per step (degrees): a tighter corner is walked */
+  maxTurn: GAITS.run.maxTurnWalking,
+  /** the ramps of a walk with a run in it: clamp(rampScale · √v, rampMin, rampMax) (s) */
+  rampScale: 0.9,
+  rampMax: 1.6,
+} as const;
+
 /** Froude number of speed v for leg length L. */
 export function froude(v: number, L: number): number {
   return (v * v) / (G * L);

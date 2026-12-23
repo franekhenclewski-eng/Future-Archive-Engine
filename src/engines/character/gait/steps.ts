@@ -10,13 +10,14 @@
  */
 import { DEG, clamp, fwd, leftOf, unwrapNear, wrap } from './frame.js';
 import { layOnGround, type SoleExtent } from './ground.js';
-import { PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
+import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { LEVEL_EPS } from './sweep.js';
 import type { Lock, PlacedFlight } from './flight.js';
 import type { Kneel } from './pelvis.js';
-import type { CharacterPlan, FloorSampler, Footprint, PlanIssue, PlannedPathPiece, PlannedSit, Side, Stance, V3 } from './types.js';
+import { runSteps, runToeOff } from './run.js';
+import type { CharacterPlan, FloorSampler, Footprint, PlanIssue, PlannedPathPiece, PlannedSit, RunSteps, Side, Stance, V3 } from './types.js';
 
 /**
  * Steps between the closing foot's heel strike and the root's rest: 0, the closing foot lands as the root comes to rest
@@ -86,12 +87,12 @@ export function issue(b: Builder, i: PlanIssue): void {
 
 /**
  * A footprint at `pos` for `side` with yaw `yaw`, at the floor's height (floor.ts checks the floor under the whole sole), or on the plane
- * of open ground. `foot`: the yaw of the foot, when it stands beside a root of another one.
+ * of open ground. `foot`: the yaw of the foot, when it stands beside a root of another one. `half`: its distance from the path.
  */
-export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number, foot = yaw): Footprint {
+export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number, foot = yaw, half = b.hw): Footprint {
   const l = leftOf(yaw);
-  const x = pos[0] + l[0] * b.hw * sideSign(side);
-  const z = pos[2] + l[2] * b.hw * sideSign(side);
+  const x = pos[0] + l[0] * half * sideSign(side);
+  const z = pos[2] + l[2] * half * sideSign(side);
   const f = b.floor(x, z);
   const print: Footprint = { side, origin: [x, f.y ?? pos[1], z], yaw: foot, level: f.level };
   return f.slope ? layOnGround(b.floor, print, b.sole) : print;
@@ -159,6 +160,8 @@ export interface WalkPhase {
   phi: (t: number) => number;
   /** the time of phase φ */
   tOf: (phi: number) => number;
+  /** the run in this walk */
+  run?: RunSteps;
 }
 
 /** Seconds of phase integrated past the rest. */
@@ -175,17 +178,17 @@ export interface StepFit {
   kappa: (steps: number) => number;
 }
 
-/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `speeds`: the speeds it is given, not those of a corner or of steps, where it is slow for another reason. */
-export function fitSteps(p: SpeedProfile, speeds: readonly number[], ds: number, L: number): StepFit {
+/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `speeds`: the speeds it is given, not those of a corner or of steps, where it is slow for another reason. `at`: the cadence of a walk with a run in it (run.ts). */
+export function fitSteps(p: SpeedProfile, speeds: readonly number[], ds: number, L: number, at = (t: number) => cadence(vAt(p, t), L)): StepFit {
   const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
   const cmin = Math.min(PLAN_WALK.minCadence, ...speeds.map((v) => cadence(v, L)));
   const dt = 1e-3;
   // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
   const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);
   const phi1 = [0];
-  let prev = Math.max(cadence(vAt(p, tLift), L), cmin);
+  let prev = Math.max(at(tLift), cmin);
   for (let i = 1; i < n; i++) {
-    const cur = Math.max(cadence(vAt(p, tLift + i * dt), L), cmin);
+    const cur = Math.max(at(tLift + i * dt), cmin);
     phi1.push(phi1[i - 1] + ((prev + cur) / 2) * dt);
     prev = cur;
   }
@@ -225,7 +228,10 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
     const f = (target - phi1[lo]) / (phi1[hi] - phi1[lo]);
     return tLift + (lo + f) * dt;
   };
-  const ds = geom.ds;
+  // (one double support for every step of a walk; with a run in it, one for each)
+  const run = p.runs ? runSteps(p, L, phi, tOf, steps) : undefined;
+  const dsOf = (k: number): number => run?.support[k] ?? geom.ds;
+  const runs = (k: number): boolean => run?.run[k] === 1;
   const s1 = geom.firstSide;
   const s2 = other(s1);
   const end = pathAt(geom.pieces, p.D);
@@ -253,7 +259,7 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
       prints.push({ pos: [placed.a[0] + F[0] * x, placed.flight.y[j], placed.a[2] + F[2] * x], yaw, lock });
       prevYaw = yaw;
     } else if (k <= steps - 2) {
-      const tu = tOf(k - ds + PLAN_WALK.footUnderHip * (1 + ds));
+      const tu = tOf(k - dsOf(k) + (runs(k) ? PLAN_RUN : PLAN_WALK).footUnderHip * (1 + dsOf(k)));
       let s = sAt(p, tu);
       if (k === 1) s = Math.max(s, Math.min(p.D, PLAN_WALK.firstStepMin * L));
       const at = pathAt(geom.pieces, s);
@@ -275,14 +281,16 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
   for (let k = 1; k <= steps; k++) {
     const side = k % 2 === 1 ? s1 : s2;
     const closing = k > steps - 2;
-    const hs = tOf(k - ds);
+    const hs = tOf(k - dsOf(k));
     const to = closing ? never(b) : tOf(k + 1);
-    const stepT = Math.max(1e-3, tOf(k + 1 - ds) - hs);
-    const roll = Math.min(ROLL_WINDOW.max, ROLL_WINDOW.ofStep * stepT);
-    const ho = closing ? never(b) : Math.max(hs + roll, to - Math.max(roll, 0.45 * (to - hs)));
+    const stepT = Math.max(1e-3, tOf(k + 1 - dsOf(k)) - hs);
+    const roll = runs(k) ? PLAN_RUN.footFlat * (to - hs) : Math.min(ROLL_WINDOW.max, ROLL_WINDOW.ofStep * stepT);
+    const ho = closing ? never(b) : runs(k) ? hs + PLAN_RUN.heelOff * (to - hs) : Math.max(hs + roll, to - Math.max(roll, 0.45 * (to - hs)));
+    // the swing into this footprint: of a run, or half of one from or into a walking step
+    const ran = run ? (run.run[k] + (run.run[k - 2] ?? 0)) / 2 : 0;
     const pr = prints[k - 1];
     const lateral = closing ? (prints[steps - 2].yaw + unwrapNear(prints[steps - 1].yaw, prints[steps - 2].yaw)) / 2 : pr.yaw;
-    const fp = footprintAt(b, side, pr.pos, lateral, pr.yaw);
+    const fp = footprintAt(b, side, pr.pos, lateral, pr.yaw, runs(k) ? PLAN_RUN.track * b.hw : b.hw);
     // (the floor under the sole's origin may still be the step before: the print has the level its ball stands on)
     if (pr.lock) Object.assign(fp, { origin: [fp.origin[0], pr.lock.placed.flight.y[pr.lock.j], fp.origin[2]], level: pr.lock.placed.flight.level[pr.lock.j] });
     // over steps the foot lands flat on a higher level, and on its ball on a lower one
@@ -298,16 +306,16 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
         ff,
         ho,
         to,
-        kind: k === 1 ? 'start' : closing ? 'closing' : 'walk',
+        kind: k === 1 ? 'start' : closing ? 'closing' : runs(k) ? 'run' : 'walk',
         contact: 'sole',
-        swing: { clearance, floorMax: fp.origin[1] },
+        swing: ran > 0 ? { clearance: (1 - ran) * clearance + ran * PLAN_RUN.clearance * L, floorMax: fp.origin[1], run: ran } : { clearance, floorMax: fp.origin[1] },
         // (floor.ts finds which of its points the tread holds)
         ...(pr.lock && pr.lock.j > 0 && pr.lock.j < pr.lock.placed.flight.y.length - 1 ? { support: { heel: true, ball: true, tip: true } } : {}),
         ...(dy < 0 && !level ? { raise: [{ t0: hs, t1: hs, t2: hs, t3: hs + roll, pitch: PLAN_STEPS.landing * DEG }] } : {}),
       },
-      level ? thHS : 0,
+      level ? (runs(k) ? PLAN_RUN.heelStrike * DEG : thHS) : 0,
     );
-    if (!closing) b.toeOff[i] = thTO;
+    if (!closing) b.toeOff[i] = runs(k) ? runToeOff(vAt(p, to), L) : thTO;
   }
-  return { tLift, kappa, steps, phi, tOf };
+  return { tLift, kappa, steps, phi, tOf, ...(run ? { run } : {}) };
 }

@@ -43,7 +43,10 @@ the validator's warning, every generated story, and the feet and legs of every c
 - 2.7.0 — Stage III Part VI (global stage 4), P0 locomotion. Contract unchanged.
   - `locomotion.ts`: the validator plans every shot of an unpinned production and reports what the plan cannot do as
     asked: speeds outside the character's band, an `end` it cannot meet, a later arrival, a cut corner, a turn toward a
-    moving target ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports)).
+    moving target ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports)). A walk may run (`gait: "run"`):
+    its speed has a band of its own, from the top of the walk to 3 m/s; a run on steps or open ground, or without room for
+    two flights, is refused. A run and a walk over steps take the time they take, so one that arrives after the shot
+    although its speeds alone would not is an error that names both times.
   - `ground.ts`: a point given as a fixed `@` target is checked like an anchor. In a planned production every point of a
     walk is on the floor there, a tread included, and the way between them has a floor. What steps on the way ask of the
     legs is the plan's to say, with its reason: a riser above 200 mm, a tread that does not hold the ball of the foot, steps
