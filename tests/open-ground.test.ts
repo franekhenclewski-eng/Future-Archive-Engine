@@ -24,6 +24,7 @@ import { FIT, MAX_TILT } from '../src/engines/character/gait/ground.js';
 import { sampleAt, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { environments, floorAt, resolveTarget } from '../src/engines/render/index.js';
 import { groundAt, stationTerrain } from '../src/engines/render/library/terrain.js';
+import { propBuilders } from '../src/engines/render/runtime/props.js';
 import { groundIssues } from '../src/engines/story/ground.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { buildShot } from './helpers/character-harness.js';
@@ -259,6 +260,24 @@ describe('a prop on open ground', () => {
     };
     expect(await at('lab-interior', false, prop('crate', [0, 0.12, -2.6]))).toEqual([0, 0.12, -2.6, 0, expect.closeTo(0.7, 9), 0]);
     expect(await at(SET, true, prop('crate', [24, 0, 18]))).toEqual([24, 0, 18, 0, expect.closeTo(0.7, 9), 0]);
+  });
+
+  // regression: the tipped chair of ARCHIVE 001 S10 tilted and lifted the group that placeProp then placed. The lift was always lost
+  // (it lay 28 cm deep in the floor), and the tilt since a prop lies along its ground: the chair stood upright.
+  it('is placed by its group, which no builder moves: a chair on its side lies on the floor', async () => {
+    const tipped = { ...prop('office-chair', [1.25, 0, -1.2]), params: { tipped: true } };
+    const ctx = await builtShot('lab-interior', 1001);
+    for (const p of [...Object.keys(propBuilders).map((asset) => prop(asset, [0, 0, 0])), tipped]) {
+      const o = propBuilders[p.asset](ctx, p);
+      expect(
+        [...o.position.toArray(), ...o.quaternion.toArray()].map((x) => x + 0),
+        p.asset,
+      ).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    }
+    const { scene } = await builtShot('lab-interior', 1001, { props: [tipped] });
+    const box = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1], true);
+    expect(box.min.y).toBeCloseTo(0, 6);
+    expect(box.max.y).toBeLessThan(0.62); // upright it is 1.02 m high
   });
 });
 
