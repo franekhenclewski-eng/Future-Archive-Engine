@@ -228,8 +228,17 @@ describe('the metrics on a tread that is shorter than the sole', () => {
     return measureFootContact({ samples: [s], schedules: { [plan.cast]: contactSchedule(plan) }, floor: (x, z) => floor(x, z).y, fps: FPS });
   };
 
-  it('the part of the boot that hangs over the edge is not a lifted heel', () => {
-    // regression (metrics 2.4.0): the heel over the edge of the tread was compared with the floor 200 mm below it
+  it('the toes that hang over the edge on the way down are not lifted', () => {
+    // regression (metrics 2.4.0): they were compared with the floor 200 mm below them
+    const down = walk([0, 0.6, 1.62], [[0, 0, 4.6]], floor);
+    const r = measureFootContact({
+      samples: planSamples(down, FPS, 'procedural'),
+      schedules: { [down.cast]: contactSchedule(down) },
+      floor: (x, z) => floor(x, z).y,
+      fps: FPS,
+    });
+    expect(r.lift.max).toBeLessThan(1e-3);
+    expect(r.lockLoss.unexplained).toEqual([]);
     expect(moved(0).lift.max).toBeLessThan(1e-3);
     expect(moved(0).lockLoss.unexplained).toEqual([]);
   });

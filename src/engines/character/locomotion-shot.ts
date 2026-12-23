@@ -37,7 +37,7 @@ export interface PlanShotOptions {
   pins?: readonly string[];
 }
 
-/** The floor of a set as the plan reads it: height, level name, and false on stairs (a range of heights). */
+/** The floor of a set as the plan reads it: height, level name, and false at the edge between two levels (a range of heights). */
 export function floorSampler(envId: string): FloorSampler {
   return (x, z) => {
     const f = floorAt(envId, x, z);
