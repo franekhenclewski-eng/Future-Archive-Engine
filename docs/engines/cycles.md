@@ -310,10 +310,10 @@ docs/character-visual/07-production-integration.md.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
   out-of-reach miss, measurement, the vertices the probe follows, also of boots that are drawn beside their legs, and seven
-  ways to hide the boots, after which nothing is measured), and four bake-only runs of `render_contract.py`
+  ways to hide the boots, after which nothing is measured), and five bake-only runs of `render_contract.py`
   (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
-  look (the head against its target and against the Three.js controller), a character that sits down and gets up again and
-  a seated shot. Each is measured with the foot-contact metrics against every P0 limit, and the tread that touches the
+  look (the head against its target and against the Three.js controller), a character that sits down and gets up again,
+  a seated shot and a press from a stool (the fingertip against the key). Each is measured with the foot-contact metrics against every P0 limit, and the tread that touches the
   floor may not travel more than 5 mm.
 - `tests/sole-rule.test.ts` (python3 with numpy, no Blender; skipped without them): `chooseVertices`
   (`character/gait/sole.ts`, for the Three.js runtime and `identity-sole.ts`) and `sole_vertices` of `contact_probe.py`
@@ -337,7 +337,10 @@ docs/character-visual/07-production-integration.md.
   envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance is
   followed by; a frame without a sample fails, and so does a boot that Cycles does not draw. The record of a shot keeps `footContact`. The tread of the boots bends
   behind the toe line instead of on it (`costume.flex_sole`). Generated bodies are drawn on their own measured leg and
-  foot. `measurements.json` of an identity asset has `knee`, the outline that a kneel rests on.
+  foot. `measurements.json` of an identity asset has `knee`, the outline that a kneel rests on. A pressing or reaching hand
+  meets its target from a seat too: the reach is measured with the hand as it is posed (`acting.hand_reach`; a hand that
+  rested on the thigh is bent back and reaches 7 cm less), so the torso leans far enough, and `acting.contact` learns from
+  each of its steps instead of moving the wrist by the whole error every time, which swung to and fro near a straight arm.
   **Contract 1.2.0** (additive): `measureKeptCyclesFeet` measures the feet of a finished shot again from its report, and
   `footContactWarning` is the shot's warning in the words of QC (a value over its limit is never printed as the limit).
   The name of an identity build (`identityAssetName`, `identitySourceHash`, `IDENTITY_SOURCES`) is the character engine's

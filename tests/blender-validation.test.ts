@@ -92,9 +92,9 @@ describe('the list of what is validated', () => {
     }
     expect(items.filter((i) => i.step === 'V4').map((i) => i.id.slice(3))).toEqual(B.BODY_SPECS.map(B.bodyId));
     expect(items.filter((i) => i.step === 'V5')).toHaveLength(4 * 3);
-    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 24
+    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 25
     for (const g of B.GATED_FILES) expect(Object.keys(SKIP_HINTS)).toContain(g.file);
-    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(24);
+    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(25);
     const poc = fs.readFileSync(B.POC_TESTS, 'utf8');
     expect(poc.match(/^def test_\w+\(\):/gm)).toHaveLength(B.POC_COUNT);
   });
