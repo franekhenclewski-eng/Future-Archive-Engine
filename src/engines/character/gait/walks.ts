@@ -16,11 +16,11 @@
  *
  * A walk with a run in it (run.ts) is fitted in the same way, with the speeds, corners and cadence of a run where it runs.
  */
-import { DEG, clamp, headingTo, smoother, wrap } from './frame.js';
+import { DEG, clamp, headingTo, leftOf, smoother, wrap } from './frame.js';
 import { FLIGHT_PACES, climbAt, climbsOf, flightFits, flightZones, flightsOn, reachOf, type FlightFit, type PlacedFlight, type StepsAhead } from './flight.js';
 import { placeSwings } from './floor.js';
 import type { FootContext } from './foot.js';
-import { groundCurve } from './ground.js';
+import { groundCurve, isLevel } from './ground.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_RUN, PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength, type PlanWalkParams } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
@@ -634,11 +634,21 @@ function stepsOn(pts: readonly V3[], d: Draft): { steps: StepsAhead[]; room: num
   return { steps, room, refused };
 }
 
-/** What is on the way of a run that it cannot be run over: steps, or open ground (the plan has their contacts for a walk). */
-function noRunOver(flights: number, pts: readonly V3[], b: Builder): string | null {
+/** Spacing of the points along a run at which its ground is looked at (m), half the length of a sole. */
+const RUN_SAMPLE = 0.15;
+
+/** What is on the way of a run that it cannot be run over: steps, or open ground that is not level under either foot (the plan has their contacts for a walk). */
+function noRunOver(flights: number, pts: readonly V3[], b: Builder, half: number): string | null {
   if (flights) return 'steps';
-  for (let i = 1; i < pts.length; i++)
-    for (let k = 0; k <= 20; k++) if (b.floor(pts[i - 1][0] + ((pts[i][0] - pts[i - 1][0]) * k) / 20, pts[i - 1][2] + ((pts[i][2] - pts[i - 1][2]) * k) / 20).slope) return 'open ground';
+  for (let i = 1; i < pts.length; i++) {
+    const [a, c] = [pts[i - 1], pts[i]];
+    const Lv = leftOf(headingTo(a, c));
+    const n = Math.max(1, Math.ceil(polylineLength([a, c]) / RUN_SAMPLE));
+    const edge = b.hw + half;
+    for (let k = 0; k <= n; k++)
+      for (const off of [-edge, 0, edge])
+        if (!isLevel(b.floor(a[0] + ((c[0] - a[0]) * k) / n + Lv[0] * off, a[2] + ((c[2] - a[2]) * k) / n + Lv[2] * off).slope)) return 'open ground that is not level';
+  }
   return null;
 }
 
@@ -681,7 +691,7 @@ export function planWalks(d: Draft, repair: boolean): void {
     const legacyLength = polylineLength(authored);
     const { steps, room, refused } = stepsOn(authored, d);
     for (const r of refused) issue(b, { code: 'stairs', t: w.start, detail: `walk at ${w.start}s ${r.why}`, value: r.value });
-    const ground = run || pace.some((p) => p.run) ? noRunOver(steps.length, authored, b) : null;
+    const ground = run || pace.some((p) => p.run) ? noRunOver(steps.length, authored, b, reachOf(input.drawers).half) : null;
     if (ground) issue(b, { code: 'run-ground', t: w.start, detail: `walk at ${w.start}s runs over ${ground}: a run needs a level floor`, value: 0 });
     const travel = pace.length ? authored.slice(1).reduce((t, p, i) => t + polylineLength([authored[i], p]) / speedAt(i), 0) : legacyLength / speed;
     const asked = w.start + travel + 0.25;

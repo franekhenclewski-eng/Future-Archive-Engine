@@ -23,7 +23,9 @@ import {
   type Drawer,
   type FloorSampler,
   type Stance,
+  type V3,
 } from '../src/engines/character/gait/index.js';
+import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { planSample, planSamples, synthetic, unmeasuredBody } from './helpers/gait-fixtures.js';
 
 type Action = CharacterPlacement['actions'][number];
@@ -247,12 +249,30 @@ describe('where a run fits', () => {
     const hill: FloorSampler = (_x, z) => ({ y: Math.max(0, z - 3) * 0.05, level: 'ground', single: true, ...(z > 3 ? { slope: [0, 0.05] as [number, number] } : {}) });
     for (const [floor, end, what] of [
       [stairs, 0.34, 'steps'],
-      [hill, 0.25, 'open ground'],
+      [hill, 0.25, 'open ground that is not level'],
     ] as const) {
       const p = plan([run([[0, end, 8]])], 1.75, floor);
       expect(p.issues.filter((i) => i.code === 'run-ground').map((i) => i.detail)).toEqual([`walk at 0.5s runs over ${what}: a run needs a level floor`]);
       expect(p.stances.some((s) => s.kind === 'run')).toBe(false);
     }
+  });
+
+  // regression: open ground has a slope at every point, also where it is [0, 0], and every run on it was refused
+  it('runs on the level pad of the station, and not off it into the dunes', () => {
+    const floor = floorSampler('station-exterior', 7001);
+    expect(floor(0, -4.5).slope).toEqual([0, 0]);
+    const over = (to: V3) => {
+      const at: V3 = [-3, 0, -4.5];
+      const heading = Math.atan2(to[0] - at[0], to[2] - at[2]);
+      return synthetic({ at, actions: [run([to], 2.4)], horizon: 16, floor, rotationY: heading, initialHeading: heading });
+    };
+    const onPad = over([4, 0, -4.5]);
+    expect(onPad.issues).toEqual([]);
+    expect(onPad.stances.some((s) => s.kind === 'run')).toBe(true);
+    const off = over([-3, 0, 14]);
+    expect(floor(-3, 14).slope).not.toEqual([0, 0]);
+    expect(off.issues.filter((i) => i.code === 'run-ground').map((i) => i.detail)).toEqual(['walk at 0.5s runs over open ground that is not level: a run needs a level floor']);
+    expect(off.stances.some((s) => s.kind === 'run')).toBe(false);
   });
 
   it('refuses a speed outside the band of its gait', () => {
