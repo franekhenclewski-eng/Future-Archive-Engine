@@ -362,7 +362,8 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     detectors: [
       rule('src/engines/story/validate.ts', 'has overlapping walk actions'),
       rule('src/engines/story/validate.ts', 'recoils while still walking'),
-      rule('src/pipeline/staging.ts', 'sit and walk in the same shot'),
+      rule('src/engines/character/gait/sitting.ts', 'is over before the character stands'),
+      rule('src/engines/character/gait/acting.ts', 'overlaps a walk'),
       shotQc('popping'),
     ],
     automated: 'partial',
