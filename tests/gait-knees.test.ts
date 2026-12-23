@@ -184,6 +184,21 @@ describe('a straight leg is not thrown forward', () => {
     });
 });
 
+it('a kneel and a crouch put the hips where they were before the legs stood straight', () => {
+  // the acting of the arms and of the gaze was fitted to these postures; hung from the straighter legs, both were 13 mm higher (operator, 1.79 m)
+  for (const [clip, height] of [
+    ['kneel', { procedural: 0.4938, identity: 0.5082 }],
+    ['crouch-inspect', { procedural: 0.5028, identity: 0.539 }],
+  ] as Array<['kneel' | 'crouch-inspect', Record<Drawer, number>]>) {
+    const actions: SyntheticOpts['actions'] = [{ clip, start: 0.5, end: 3 }];
+    const plan = synthetic({ ...BODY, actions, horizon: 5, acting: actingEnvelope(actions, 5, operator.height, 0.3) });
+    for (const d of DRAWERS) {
+      const hips = sampleAt(plan, 2, d).pelvis.offset[1];
+      expect(Math.abs(hips - height[d]), `${clip}, ${d}: the hips ${hips} m high`).toBeLessThan(0.002);
+    }
+  }
+});
+
 describe('the laws of the walk', () => {
   it('the least drop covers the excess and turns upward no faster than allowed', () => {
     // two legs that ask for a lower pelvis for a moment, one of them suddenly

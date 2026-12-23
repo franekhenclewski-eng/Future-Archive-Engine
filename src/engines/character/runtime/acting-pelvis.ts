@@ -65,6 +65,11 @@ function clipPose(a: CharacterAction, t: number, seed: number): { pose: C.Pose; 
  */
 const POSTURES: ReadonlySet<CharacterAction['clip']> = new Set(['kneel', 'crouch-inspect']);
 const POSTURE_EASE = 1.5;
+/**
+ * How much further than in their clips the hips go down into them (share of the height). The clips were made for a body that stands with 22 degrees
+ * in its knees; the plan stands it on straighter legs (gait/params.ts STAND_REACH), 12 to 14 mm higher, and it kneels and crouches as low as before.
+ */
+const POSTURE_DEEPER = 0.0073;
 
 /** The casts whose idle offsets are kept: every plan of a cast member samples the same ones, and they took half of its time. */
 const IDLE_KEPT = 64;
@@ -104,7 +109,7 @@ export function actingEnvelope(actions: readonly CharacterAction[], horizon: num
       if (!c) continue;
       const own = POSTURES.has(a.clip);
       const part = w * c.scale * (own || a.clip === 'recoil' ? 1 : 1 - held);
-      const drop = lerp(o.drop, c.pose.drop, own ? Math.pow(w, POSTURE_EASE) : part);
+      const drop = own ? lerp(o.drop, c.pose.drop + POSTURE_DEEPER, Math.pow(w, POSTURE_EASE)) : lerp(o.drop, c.pose.drop, part);
       o = { ...C.blendOffsets(o, c.pose, part), drop };
       if (own) held = Math.max(held, w);
     }
