@@ -191,9 +191,9 @@ def a_stretched_vertex_strays():
     return f"suit {s['strayStep'] * 1000:.1f} mm, its bone gives {s['strayCarried'] * 1000:.1f} mm"
 
 
-def misweighted(weight):
-    """Three bones in a chain, of which the last turns 10 degrees; a small suit beside the first one has `weight` of its
-    skin weight on the last. The statistics of the step between the two frames."""
+def weighted(turns, weight, at=0.5):
+    """Three bones in a chain, a, b and c, of which `turns` turns 10 degrees; a small suit `at` metres up the chain has
+    `weight` of its skin weight on that bone and the rest on the first. The statistics of the step between the two frames."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     arm = bpy.data.armatures.new('RigData')
     rig = bpy.data.objects.new('Rig', arm)
@@ -207,9 +207,9 @@ def misweighted(weight):
         last = b
     bpy.ops.object.mode_set(mode='OBJECT')
     suit = cube('Suit')
-    suit.location = (0, 0, 0.5)
+    suit.location = (0, 0, at)
     suit.parent = rig
-    for name, w in (('a', 1 - weight), ('c', weight)):
+    for name, w in (('a', 1 - weight), (turns, weight)):
         if w > 0:
             suit.vertex_groups.new(name=name).add(list(range(8)), w, 'REPLACE')
     suit.modifiers.new('Armature', 'ARMATURE').object = rig
@@ -218,7 +218,7 @@ def misweighted(weight):
     boot.location = (0, 0, 0.2)
     boot.vertex_groups.new(name='a').add(list(range(8)), 1.0, 'REPLACE')
     boot.modifiers.new('Armature', 'ARMATURE').object = rig
-    pb = rig.pose.bones['c']
+    pb = rig.pose.bones[turns]
     pb.rotation_mode = 'XYZ'
     for f, deg in ((1, 0), (2, 10)):
         pb.rotation_euler = (math.radians(deg), 0, 0)
@@ -233,11 +233,22 @@ def misweighted(weight):
 def a_weight_on_a_wrong_bone_strays():
     out = []
     for weight in (0.4, 0.6, 1.0):
-        s = misweighted(weight)
+        s = weighted('c', weight)
         # the suit follows a bone it does not lie at, by less than that bone turns it: the bone it lies at stands still
         assert s['strayAt'] is not None and s['strayAt'][0] == 'Suit', (weight, s)
         assert s['strayStep'] > 0.09 and s['strayCarried'] < 1e-6, (weight, s)
         out.append(f"{weight:.0%}: {s['strayStep'] * 1000:.1f} mm")
+    return ', '.join(out)
+
+
+@test
+def skin_at_a_joint_is_carried():
+    out = []
+    for weight in (0.3, 0.7):
+        # above the joint of the first two bones, weighted to both: it moves further than the one that stands still gives it
+        s = weighted('b', weight, at=1.3)
+        assert s['vertexStep'] > 0.02 and s['strayStep'] == 0, (weight, s)
+        out.append(f"{weight:.0%}: {s['vertexStep'] * 1000:.1f} mm, carried {s['vertexCarried'] * 1000:.1f} mm")
     return ', '.join(out)
 
 

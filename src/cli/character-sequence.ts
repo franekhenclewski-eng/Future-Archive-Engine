@@ -54,9 +54,10 @@ export interface ProbeCharacter {
     rootStep: number[];
     helmetStep: number[];
     /**
-     * Probe 2.0.0: the step the vertex of `vertexStep` would make as a rigid part of the one bone it belongs to (the bone
-     * with most of its weight, if the vertex lies at it or at a joined one, else the nearest); the largest step of a vertex
-     * that moved further than its bone carries it (0: every vertex was carried), with the vertex and what its bone gave it;
+     * Probe 2.0.0: the step that the bones of the vertex of `vertexStep` give it by its weights (its own bone, which is the
+     * one with most of its weight if the vertex lies at it or at a joined one, else the nearest, and the bones joined to
+     * it); the largest step of a vertex that moved further than that (0: every vertex was carried), with the vertex and
+     * what its bones gave it;
      * the largest turn of a swinging part's hinge against its bone (degrees; belt pouches, secondary.py); and the bone point
      * of `boneStep`. Absent in older reports: then every step counts as not carried.
      */
@@ -120,7 +121,7 @@ const mm = (m: number): number => Math.round(m * 1e6) / 1000;
  * The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md): PASS when the three passes agree bit for bit at
  * every frame and no adjacent-frame vertex step is larger than the largest bone step of that frame by a factor above
  * the one measured on a rigid part of the same character (its helmet: the largest helmet step / bone step of the
- * shot), unless the vertex was carried: it moved no further than the one bone it belongs to gives it as a rigid part (CF11:
+ * shot), unless the vertex was carried: it moved no further than the bones it belongs to give it by its weights (CF11:
  * bone steps are read at heads and tails, and a sole or a knee guard beyond the last of them turns on a longer lever than
  * the helmet; a weight on a bone the vertex does not lie at never excuses a step). A part that swings on a hinge (a belt
  * pouch, secondary.py) is not carried by bones alone: its hinge may turn by at most what a swing of its amplitude at its
@@ -223,7 +224,7 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
       return {
         ...base,
         status: 'FAIL',
-        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm${v.carriedMm === undefined ? '' : ` (its bone carries it ${v.carriedMm} mm)`}`,
+        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm${v.carriedMm === undefined ? '' : ` (its bones carry it ${v.carriedMm} mm)`}`,
       };
     }
     if (swingViolations.length)
