@@ -63,6 +63,10 @@ export const HEEL_RISE = { walk: 1.7, run: 1 } as const;
  * (stance.ts STANDING_KNEE) and straightens on after the middle of its step; the hips are as high as that lets them be.
  */
 export const WALK_LEGS = {
+  /** a way that leaves the body's heading by more than this (degrees) starts with a turn in place (a run: `maxTurnInPlace`):
+   * the ankle of the foot the body passes sideways over is at the end of its range from here on, and one edge of the sole
+   * goes under the floor (e2e-03, 7 mm at 49°) */
+  turnFirst: 41,
   /** the shortest step of the 42 walkers: a shorter one (after a turn in place) lifts and lands with less pitch in proportion */
   shortestStep: 0.664,
   /** the heel rises with this power of the time, so it is low as the other foot lands (theirs 4–20° up) and rises on through the lift */
@@ -208,7 +212,7 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
   const dist = Math.hypot(gx - c0[0], gy - c0[1]);
   if (dist > 0.12) {
     const pathHeading = Math.atan2(gx - c0[0], -(gy - c0[1]));
-    if (Math.abs(wrapAngle(pathHeading - heading())) > gait.maxTurnInPlace * DEG) turnInPlace(pathHeading);
+    if (Math.abs(wrapAngle(pathHeading - heading())) > (gait.kind === 'walk' ? WALK_LEGS.turnFirst : gait.maxTurnInPlace) * DEG) turnInPlace(pathHeading);
     const cs = centre();
     const D = Math.hypot(gx - cs[0], gy - cs[1]);
     const dir: [number, number] = [(gx - cs[0]) / D, (gy - cs[1]) / D];

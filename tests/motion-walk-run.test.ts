@@ -170,6 +170,7 @@ describe.each(BODIES)('the walk of %s', (id) => {
     'one shorter step': (fps) => go(body(id), 'walk', longest(0.86), undefined, fps),
     'three of the longest': (fps) => go(body(id), 'walk', longest(3), undefined, fps),
     'as far as four of the longest, diagonal': (fps) => go(body(id), 'walk', longest(4, 40), undefined, fps),
+    'to the side, 49° off the way the body faces': (fps) => go(body(id), 'walk', longest(4.3, 49), undefined, fps),
   };
   const longest = (steps: number, degrees = 0) => {
     const d = steps * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6,
