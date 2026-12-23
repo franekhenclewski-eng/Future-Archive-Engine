@@ -5,9 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { measureFootContact, plannedSample, type ContactReport } from '../src/engines/character/contact-metrics.js';
-import { DEG } from '../src/engines/character/gait/frame.js';
+import { MAX_DORSIFLEXION } from '../src/engines/character/gait/acting.js';
+import { DEG, qRotate } from '../src/engines/character/gait/frame.js';
 import { PLAN_STEPS, PLAN_WALK } from '../src/engines/character/gait/params.js';
-import { contactSchedule, footOutline, rootAt, sampleAt, type CharacterPlan, type Drawer, type FloorSampler, type V3 } from '../src/engines/character/gait/index.js';
+import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
+import { contactSchedule, footOutline, rootAt, sampleAt, type CharacterPlan, type Drawer, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { FLOORS } from '../src/engines/render/library/floors.js';
 import { planSample, planSamples, straight, synthetic, unmeasuredBody } from './helpers/gait-fixtures.js';
@@ -114,12 +116,52 @@ describe('walks over the steps of the sets', () => {
     const landed = down.stances.filter((s) => s.footprint.origin[1] > 0.1 && s.footprint.origin[1] < 0.5);
     for (const s of landed) {
       expect(s.support!.ball).toBe(true);
-      expect(s.raise![0].pitch).toBeCloseTo(PLAN_STEPS.landing * DEG, 9);
+      expect(s.raise![0].pitch).toBeCloseTo(PLAN_STEPS.landing.down.pitch * DEG, 9);
       const touch = sampleAt(down, s.hs + 1e-6, 'procedural').feet[s.side];
       expect(touch.contact).not.toContain('heel');
-      const flat = sampleAt(down, (s.ff + s.ho) / 2, 'procedural').feet[s.side];
+      const [onTread, off] = [s.raise![0].t3, s.ho];
+      expect(off - onTread).toBeGreaterThan(0.05);
+      const flat = sampleAt(down, (onTread + off) / 2, 'procedural').feet[s.side];
       expect(flat.contact).toContain('heel');
     }
+  });
+
+  /** How far the ankle of a foot is bent up at t (degrees): the shin, as both renderers solve the leg, against the sole. */
+  const bend = (plan: CharacterPlan, t: number, side: Side): number => {
+    const s = sampleAt(plan, t, 'procedural');
+    const { leg } = plan.drawers.procedural;
+    const [root, o] = [s.root, s.pelvis.offset];
+    const hip = hipJoints([root[0] + o[0], root[1] + o[1], root[2] + o[2]], s.heading, s.pelvis.yaw, s.pelvis.list, leg.hipHalfWidth)[side];
+    const { ankleTarget: a, sole } = s.feet[side];
+    const ahead = qRotate(sole.quat, [0, 0, 1]);
+    const up = qRotate(sole.quat, [0, 1, 0]);
+    const knee = kneeOf(hip, a, Math.atan2(ahead[0], ahead[2]), leg.thigh, leg.shin);
+    const along = (v: V3) => (knee[0] - a[0]) * v[0] + (knee[1] - a[1]) * v[1] + (knee[2] - a[2]) * v[2];
+    return Math.atan2(along(ahead), along(up)) / DEG;
+  };
+
+  // regression: with the foot of a level walk the planted ankle bent by 34 to 39 degrees going up and 45 to 50 going down,
+  // the one in the air by up to 55
+  it('no ankle over steps bends further than people bend it', { timeout: 120_000 }, () => {
+    // Lewis et al. 2015, J. Electromyogr. Kinesiol. 25:982: most dorsiflexion of a stance on steps of 200 by 255 mm, 30 people:
+    // 18.5 ± 3.8 degrees going up, 30.6 ± 7.3 going down. Two standard deviations, and never more than this gait's own limit
+    const most = { up: 18.5 + 2 * 3.8, down: Math.min(30.6 + 2 * 7.3, MAX_DORSIFLEXION) };
+    for (const [name, env, at, path] of SETS.filter(([, , , , risers]) => risers <= 4))
+      for (const height of [1.6, 1.75, 1.9]) {
+        const plan = walk(at, path, floorSampler(env), { height });
+        const way = path[0][1] > at[1] ? 'up' : 'down';
+        const got = { planted: 0, air: 0 };
+        for (const [i, s] of plan.stances.entries()) {
+          const next = s.next === null ? null : plan.stances[s.next];
+          const before = plan.stances.find((x) => x.next === i);
+          const leaves = next !== null && Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
+          const landed = before !== undefined && Math.abs(before.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
+          if (leaves || landed) for (let t = Math.max(0, s.hs); t < Math.min(s.to, plan.walks[0].tArrive); t += 1 / 60) got.planted = Math.max(got.planted, bend(plan, t, s.side));
+          if (leaves) for (let t = s.to; t < next.hs; t += 1 / 60) got.air = Math.max(got.air, bend(plan, t, s.side));
+        }
+        expect(got.planted, `${name}, ${height} m, planted`).toBeLessThan(most[way]);
+        expect(got.air, `${name}, ${height} m, in the air`).toBeLessThan(most[way]);
+      }
   });
 
   it('the feet clear every edge by more than the drawn feet differ from the plan, 240 times a second', () => {

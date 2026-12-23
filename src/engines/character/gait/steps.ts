@@ -293,9 +293,13 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
     const fp = footprintAt(b, side, pr.pos, lateral, pr.yaw, runs(k) ? PLAN_RUN.track * b.hw : b.hw);
     // (the floor under the sole's origin may still be the step before: the print has the level its ball stands on)
     if (pr.lock) Object.assign(fp, { origin: [fp.origin[0], pr.lock.placed.flight.y[pr.lock.j], fp.origin[2]], level: pr.lock.placed.flight.level[pr.lock.j] });
-    // over steps the foot lands flat on a higher level, and on its ball on a lower one
-    const dy = geom.flights ? fp.origin[1] - b.stances[b.last[side]].footprint.origin[1] : 0;
+    // over steps the foot lands on its ball, and has left the level before with its heel high (params.ts PLAN_STEPS)
+    const from = b.last[side];
+    const dy = geom.flights ? fp.origin[1] - b.stances[from].footprint.origin[1] : 0;
     const level = Math.abs(dy) <= LEVEL_EPS;
+    const way = dy > 0 ? 'up' : 'down';
+    if (!level && from !== stand1) leaveStep(b, from, way, from === stand2 ? tLift : null);
+    const landing = PLAN_STEPS.landing[way];
     const ff = level ? hs + roll : hs;
     const i = addStance(
       b,
@@ -308,14 +312,29 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
         to,
         kind: k === 1 ? 'start' : closing ? 'closing' : runs(k) ? 'run' : 'walk',
         contact: 'sole',
-        swing: ran > 0 ? { clearance: (1 - ran) * clearance + ran * PLAN_RUN.clearance * L, floorMax: fp.origin[1], run: ran } : { clearance, floorMax: fp.origin[1] },
+        swing:
+          ran > 0
+            ? { clearance: (1 - ran) * clearance + ran * PLAN_RUN.clearance * L, floorMax: fp.origin[1], run: ran }
+            : { clearance, floorMax: fp.origin[1], ...(!level && { tuck: PLAN_STEPS.tuck[way] * DEG }) },
         // (floor.ts finds which of its points the tread holds)
         ...(pr.lock && pr.lock.j > 0 && pr.lock.j < pr.lock.placed.flight.y.length - 1 ? { support: { heel: true, ball: true, tip: true } } : {}),
-        ...(dy < 0 && !level ? { raise: [{ t0: hs, t1: hs, t2: hs, t3: hs + roll, pitch: PLAN_STEPS.landing * DEG }] } : {}),
+        ...(!level && { raise: [{ t0: hs, t1: hs, t2: hs, t3: hs + landing.times * roll, pitch: landing.pitch * DEG }] }),
       },
       level ? (runs(k) ? PLAN_RUN.heelStrike * DEG : thHS) : 0,
     );
     if (!closing) b.toeOff[i] = runs(k) ? runToeOff(vAt(p, to), L) : thTO;
   }
   return { tLift, kappa, steps, phi, tOf, ...(run ? { run } : {}) };
+}
+
+/**
+ * Stance i leaves its level for the next one up or down: with its heel higher than on level floor, and earlier; a standing
+ * foot from the time `alone` on, when the other one has lifted.
+ */
+function leaveStep(b: Builder, i: number, way: 'up' | 'down', alone: number | null): void {
+  const st = b.stances[i];
+  const { pitch, share } = PLAN_STEPS.pushOff[way];
+  const flat = Math.max(st.ff, ...(st.raise ?? []).map((r) => r.t3));
+  st.ho = Math.max(flat, Math.min(st.ho, alone ?? st.to - share * (st.to - st.hs)));
+  b.toeOff[i] = pitch * DEG;
 }

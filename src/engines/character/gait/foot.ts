@@ -17,8 +17,9 @@
  * the whole foot is lifted by the clearance bump 16u²(1−u)²: the clearance is the height of the lowest point of the
  * drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel, and the toe drags.) In a run
  * the same bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot follows it. Over
- * the ground a running foot sets off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between:
- * with the quintic it would lie behind and then wait in front of a body that covers a metre meanwhile.
+ * steps the toes hang down in mid swing (PLAN_STEPS.tuck), because the shin leans far over the foot there. Over the ground a
+ * running foot sets off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between: with the
+ * quintic it would lie behind and then wait in front of a body that covers a metre meanwhile.
  */
 import { DEG, add3, glide, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
 import { PLAN_RUN, TOE_RELEASE } from './params.js';
@@ -168,7 +169,8 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const yaw = lerp(st.footprint.yaw, unwrapNear(nx.footprint.yaw, st.footprint.yaw), q);
   const bump = 16 * u * u * (1 - u) * (1 - u);
   const run = nx.swing?.run ?? 0;
-  const theta = lerp(-thTO, thHS, q) - run * PLAN_RUN.tuck * DEG * bump;
+  // (the toes hang down while the foot is well over the floor: turned close to it they would brush it)
+  const theta = lerp(-thTO, thHS, q) - run * PLAN_RUN.tuck * DEG * bump - (nx.swing?.tuck ?? 0) * bump * 4 * u * (1 - u);
   const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
   const clearance = nx.swing?.clearance ?? 0;
   const { xzFrom = 0, xzTo = 1 } = nx.swing ?? {};

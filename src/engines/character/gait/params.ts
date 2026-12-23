@@ -233,22 +233,32 @@ export const PLAN_WALK: PlanWalkParams = {
  * Steps (gait/flight.ts): one print per tread. Going up its tip is `tipGap` before the next riser, going down its heel is
  * `heelGap` in front of the riser behind it, as far as the whole foot is kept from a riser before and after the steps. Speed
  * and landing are design values, chosen so that knee bend, pelvis drop and swing height stay inside the walk's own limits
- * for boots of 285 to 343 mm on treads of 0.27 to 0.3 m: one tread takes `treadTime`, the foot lands flat going up and on
- * its ball, the heel `landing` degrees up, going down.
+ * for boots of 285 to 343 mm on treads of 0.27 to 0.3 m: one tread takes `treadTime`.
+ *
+ * A shin leans far forward over steps: on the way down over the foot that is left behind, on the way up over the foot that
+ * lands ahead of the body and over the one that is lifted past the riser. With the foot of a level walk these ankles would
+ * bend by up to 50° planted and 55° in the air, more than an ankle bends. So a foot lands on its ball, the heel `landing.pitch`
+ * degrees up, and lowers it in `times` a roll; the heel leaves the level early, `pushOff.share` of the stance before the foot
+ * does, and rises to `pitch` degrees; the toes hang down by up to `tuck` degrees while the foot is in the air; and the body is
+ * on its way up before the foot lands (`rise`). The planted ankles then bend as far as people's: Lewis et al. 2015,
+ * J. Electromyogr. Kinesiol. 25:982 (30 people, steps of 200 by 255 mm, at their own speed): most dorsiflexion of a stance
+ * 18.5 ± 3.8° going up and 30.6 ± 7.3° going down (tests/gait-steps.test.ts).
  */
 export const PLAN_STEPS = {
   tipGap: 0.015,
   heelGap: 0.012,
   treadTime: 0.58,
-  landing: 12,
+  landing: { up: { pitch: 24, times: 2.1 }, down: { pitch: 12, times: 1 } },
+  pushOff: { up: { pitch: 35, share: 0.45 }, down: { pitch: 52, share: 0.65 } },
+  tuck: { up: 40, down: 25 },
   /** the highest riser (m), the largest angle (degrees) between the walk and the way up, the least share of a sole on its tread */
   maxRiser: 0.2,
   maxSkew: 15,
   minShare: 0.6,
   /** a print before or after the steps may be further from them than its nearest place, up to a step this many times the longest of the flight */
   reach: 1.25,
-  /** the body rises over the step after a foot landed on a higher tread, and goes down before one lands on a lower tread (steps from its heel strike) */
-  rise: [0, 1],
+  /** the body rises around the landing of a foot on a higher tread, and goes down before one lands on a lower tread (steps from its heel strike) */
+  rise: [-0.2, 0.8],
   fall: [-0.75, 0.25],
 } as const;
 

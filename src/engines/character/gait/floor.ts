@@ -259,9 +259,9 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn, report = true):
   if (Math.abs(to.origin[1] - from.origin[1]) <= LEVEL_EPS || nx.swing.xzFrom !== undefined || nx.swing.xzTo !== undefined) ok = clear(fine, nx.swing);
   if (!ok && Math.abs(to.origin[1] - from.origin[1]) > LEVEL_EPS) {
     // to another level: the timing over the ground that needs the least clearance, found on fewer instants
-    const least = nx.swing.clearance;
+    const { clearance: least, tuck } = nx.swing;
     const tried = (to.origin[1] > from.origin[1] ? RISING : FALLING).flatMap((timing) => {
-      nx.swing = { clearance: least, floorMax: top, ...timing };
+      nx.swing = { clearance: least, floorMax: top, ...(tuck && { tuck }), ...timing };
       return clear(Math.ceil(fine / 4), nx.swing) ? [nx.swing] : [];
     });
     tried.sort((x, y) => x.clearance - y.clearance);
