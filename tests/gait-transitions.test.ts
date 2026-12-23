@@ -227,20 +227,31 @@ describe('changing the walking speed', () => {
     }
   });
 
-  it('every committed spec: a pace that repeats the speed of its walk leaves each plan byte-identical', () => {
+  it('every committed spec: a pace that repeats at every point what already holds there leaves each plan byte-identical', () => {
+    interface Entry {
+      from: number;
+      speed: number;
+      gait?: 'run';
+    }
     let walks = 0;
+    let runs = 0;
     for (const raw of SPECS) {
       const same = JSON.parse(JSON.stringify(raw));
       for (const shot of same.shots)
         for (const c of shot.characters ?? [])
           for (const a of c.actions ?? [])
             if (a.clip === 'walk' && a.path?.length) {
-              a.pace = a.path.map((_: unknown, i: number) => ({ from: i, speed: a.speed ?? 1 }));
+              // the speed and the gait of the walk, until an entry of its own changes them
+              const own: Entry[] = a.pace ?? [];
+              const holds = (i: number): Entry => own.filter((p) => p.from <= i).at(-1) ?? { from: i, speed: a.speed ?? 1, ...(a.gait ? { gait: a.gait } : {}) };
+              a.pace = a.path.map((_: unknown, i: number) => ({ ...holds(i), from: i }));
               walks++;
+              if (a.pace.some((p: Entry) => p.gait)) runs++;
             }
       expect(plansOf(parseProductionSpec(same)).map((p) => JSON.stringify(p))).toEqual(plansOf(parseProductionSpec(raw)).map((p) => JSON.stringify(p)));
     }
     expect(walks).toBeGreaterThanOrEqual(9);
+    expect(runs).toBeGreaterThanOrEqual(2);
   });
 });
 
