@@ -6,7 +6,6 @@
  * Wrist twist: palm up = L +π/2 / R −π/2, palm down = L −π/2 / R +π/2 (neutral: palms face the body).
  */
 import { clamp, fbm1, smoothstep } from '../../../core/math.js';
-import { PLAN_RUN } from '../gait/params.js';
 import { GRIPS, blendHand, type HandPose } from './hand-poses.js';
 
 export type JointName =
@@ -172,9 +171,10 @@ export function walkClip(phase: number, speed: number, t: number, seed = 0): Pos
  * The arms of a walk (degrees), in both renderers: locomotion.py WALK_UPPER has the same numbers
  * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the vertical, opposite to the leg, and
  * `elbow`: its bend with the arm at the back and at the front, both at `speed` (m/s) and less below it: a quarter of the swing
- * and the elbow of `still` at a standstill.
+ * and the elbow of `still` at a standstill. `chest`: turn of the chest to each side of the way it walks, with the arm in front, at `speed`
+ * and above, and in proportion to a lower speed. It follows the arms and not the pelvis, whose turn comes an eighth of a cycle later (PELVIS_YAW).
  */
-export const WALK_UPPER = { speed: 1.25, arm: 17, still: 16, elbow: [28, 44] } as const;
+export const WALK_UPPER = { speed: 1.25, arm: 17, still: 16, elbow: [28, 44], chest: 11.5 } as const;
 
 /**
  * The walk of a planned character at cycle phase `phase` of the plan (0 = left heel strike). The clip's own chest sine passes zero
@@ -197,17 +197,23 @@ export function planWalkClip(phase: number, speed: number, t: number, seed = 0):
   p.r.shoulderR = R.shoulder;
   p.r.elbowL = L.elbow;
   p.r.elbowR = R.elbow;
+  // the head keeps the share of the clip against the chest
+  const chest = W.chest * deg * Math.min(1, share) * Math.cos(Math.PI * 2 * phase);
+  p.r.neck[1] -= 0.6 * (chest - p.r.chest[1]);
+  p.r.head[1] -= 0.3 * (chest - p.r.chest[1]);
+  p.r.chest[1] = chest;
   return p;
 }
 
 /**
  * The upper body of a run (degrees), in both renderers: locomotion.py RUN_UPPER has the same numbers
  * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the line of the trunk, opposite to
- * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front.
+ * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front;
+ * `chest`: its turn to each side of the way it runs, with the arm in front.
  * The hands stay as they hang in a walk: closed fingers beside a thumb that cannot lie down on them (hand.ts) are a thumbs-up
  * on an arm that is held up.
  */
-export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12 } as const;
+export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12, chest: 12.8 } as const;
 
 /**
  * The upper body of a run at cycle phase `phase` of the plan (0 = left heel strike, where the right arm is in front). The
@@ -219,8 +225,7 @@ export function runClip(phase: number, t: number, seed = 0): Pose {
   const deg = Math.PI / 180;
   const a = Math.PI * 2 * phase;
   p.r.spine[0] = R.lean * deg;
-  // (against the pelvis, 1.6 times its turn: as Blender draws it from the pelvis of the plan)
-  p.r.chest[1] = 1.6 * PLAN_RUN.pelvisRotation * deg * Math.cos(a);
+  p.r.chest[1] = R.chest * deg * Math.cos(a);
   const arm = (side: 1 | -1) => {
     /** 1: in front, -1: at the back */
     const front = -side * Math.cos(a);

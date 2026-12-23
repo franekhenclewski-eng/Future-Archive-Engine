@@ -9,8 +9,8 @@ feet and toes exactly there. What stays here is the upper body the plan does not
   speed        swing amplitude and elbow flex (WALK_UPPER) and the forward lean grow with the speed
   acceleration lean into speeding up, back when slowing down
   turn         lean into the turn ahead; the head leads it
-  pelvis       the plan's pelvis yaw and list are carried by the armature object (legs.place); the chest counter-rotates
-               the yaw (shoulders opposite to the hips) and stays upright over the list
+  pelvis       the plan's pelvis yaw and list are carried by the armature object (legs.place); the trunk takes both back,
+               and the chest turns with the arms (shoulders opposite to the hips)
   pace         0 a walk, 1 a run: the arms, elbows, lean and hands go over to those of a run (RUN_UPPER)
   prop arm     one hand can carry a prop: the reading grip keeps its solved posture, the carrying arm swings little
 
@@ -21,9 +21,9 @@ import math
 import pose
 
 # The arms of a walk (degrees), the numbers of the Three.js rig (character/runtime/clips.ts WALK_UPPER: what each is)
-WALK_UPPER = {'speed': 1.25, 'arm': 17, 'still': 16, 'elbow': [28, 44]}
+WALK_UPPER = {'speed': 1.25, 'arm': 17, 'still': 16, 'elbow': [28, 44], 'chest': 11.5}
 # The upper body of a run (degrees), the numbers of the Three.js rig (character/runtime/clips.ts RUN_UPPER: what each is)
-RUN_UPPER = {'lean': 8, 'arm': 30, 'elbow': [70, 95], 'inward': 12}
+RUN_UPPER = {'lean': 8, 'arm': 30, 'elbow': [70, 95], 'inward': 12, 'chest': 12.8}
 
 
 def walk_upper(rig, t, phase, speed, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None,
@@ -42,21 +42,22 @@ def walk_upper(rig, t, phase, speed, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis
     lean_fwd = walk * 2.5 * vn + pace * RUN_UPPER['lean'] + 3.0 * max(-1.0, min(1.0, accel / 1.2))
     lean_turn = -math.degrees(turn) * 0.12 * vn
     breath = math.sin(2 * math.pi * t / (4.0 if vn < 0.25 else 2.6))
-    # the chest: back to the travel direction over the pelvis yaw, then a counter-rotation (shoulders opposite to the
-    # hips); upright over the pelvis list (the object rolls by -list about Y)
+    # the chest: back to the travel direction over the pelvis yaw, then its own turn with the arms (the right shoulder in
+    # front at a left heel strike); upright over the pelvis list (the object rolls by -list about Y)
+    chest = (walk * WALK_UPPER['chest'] * min(1.0, vn) + pace * RUN_UPPER['chest']) * math.cos(math.pi * gp)
     pose.rot(rig, 'spine04', (0, 0, 1), -yaw)
-    pose.rot(rig, 'spine02', (0, 0, 1), -0.6 * yaw)
+    pose.rot(rig, 'spine02', (0, 0, 1), chest)
     pose.rot(rig, 'spine04', (0, 1, 0), lst)
     pose.rot(rig, 'spine04', (1, 0, 0), lean_fwd * 0.6)
     pose.rot(rig, 'spine03', (0, 1, 0), lean_turn)
     pose.rot(rig, 'spine02', (1, 0, 0), lean_fwd * 0.4 - 0.7 * breath)
     pose.rot(rig, 'clavicle.L', (0, 1, 0), 0.5 * breath)
     pose.rot(rig, 'clavicle.R', (0, 1, 0), -0.5 * breath)
-    # head: leads the turn and keeps facing the travel direction against the chest counter-rotation; a target takes it
-    # over by the weight of its action, in world space: the rig's frame carries the pelvis yaw, the chest its counterpart
+    # head: leads the turn and keeps facing the travel direction against the turn of the chest; a target takes it over by
+    # the weight of its action, in world space: the rig's frame carries the pelvis yaw, the trunk its counterpart
     gaze_yaw, gaze_pitch, held = gaze
     free = 1.0 - held
-    look_yaw = math.degrees(turn) * 0.45 * free + 0.6 * yaw
+    look_yaw = math.degrees(turn) * 0.45 * free - chest
     pose.rot(rig, 'neck01', (0, 0, 1), look_yaw * 0.5)
     pose.rot(rig, 'head', (0, 0, 1), look_yaw * 0.5)
     pose.rot(rig, 'neck01', (1, 0, 0), (-2.5 - lean_fwd * 0.5) * free - lean_fwd * held)

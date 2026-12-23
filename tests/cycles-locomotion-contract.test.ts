@@ -19,7 +19,7 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
 import { castCharacter, characters, contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
-import { PLAN_RUN, PLAN_WALK } from '../src/engines/character/gait/index.js';
+import { PLAN_WALK } from '../src/engines/character/gait/index.js';
 import { RUN_UPPER, WALK_UPPER, planWalkClip, runClip } from '../src/engines/character/runtime/clips.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { add3, qRotate } from '../src/engines/character/gait/frame.js';
@@ -217,10 +217,26 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     const py = fs.readFileSync(path.join(PY_DIR, 'locomotion.py'), 'utf8');
     const table = /^RUN_UPPER = (\{.*\})$/m.exec(py)![1];
     expect(JSON.parse(table.replaceAll("'", '"'))).toEqual(RUN_UPPER);
-    // its chest turns 1.6 times the pelvis against it (1 back to the front, 0.6 over it), as runClip
+    expect(runClip(0, 0).r.chest[1]).toBeCloseTo((RUN_UPPER.chest * Math.PI) / 180, 9);
+  });
+
+  it('Blender turns the chest of a walk and of a run with the arms, as the Three.js rig, and not with the pelvis', () => {
+    // regression: 0.6 times the turn of the pelvis in Blender, which comes an eighth of a cycle after the arms in a walk, against a turn of its
+    // own in Three.js, where the trunk takes the turn of the pelvis back first (applyPlanPose): the wrists were 41 mm apart in a walk
+    const py = fs.readFileSync(path.join(PY_DIR, 'locomotion.py'), 'utf8');
+    expect(py).toMatch(/chest = \(walk \* WALK_UPPER\['chest'\] \* min\(1\.0, vn\) \+ pace \* RUN_UPPER\['chest'\]\) \* math\.cos\(math\.pi \* gp\)/);
     expect(py).toMatch(/'spine04', \(0, 0, 1\), -yaw\)/);
-    expect(py).toMatch(/'spine02', \(0, 0, 1\), -0\.6 \* yaw\)/);
-    expect(runClip(0, 0).r.chest[1]).toBeCloseTo((1.6 * PLAN_RUN.pelvisRotation * Math.PI) / 180, 9);
+    expect(py).toMatch(/'spine02', \(0, 0, 1\), chest\)/);
+    const deg = 180 / Math.PI;
+    for (const [speed, share] of [
+      [0, 0],
+      [WALK_UPPER.speed / 2, 0.5],
+      [WALK_UPPER.speed, 1],
+      [2, 1],
+    ]) {
+      expect(planWalkClip(0, speed, 0).r.chest[1] * deg).toBeCloseTo(WALK_UPPER.chest * share, 6); // the right arm in front
+      expect(planWalkClip(0.5, speed, 0).r.chest[1] * deg).toBeCloseTo(-WALK_UPPER.chest * share, 6);
+    }
   });
 
   it('Blender walks with the arms of the Three.js rig', () => {
