@@ -32,6 +32,7 @@ import { drawnFoot } from './helpers/drawn-sole.js';
 import { straight, synthetic } from './helpers/gait-fixtures.js';
 import { runRuntime } from './helpers/runtime-foot-samples.js';
 import { SKINNED_LEG, skinnedModel } from './helpers/skinned-rig.js';
+import { pinned } from './helpers/pinned.js';
 
 const SET = 'station-exterior';
 const SEEDS = [1001, 7001, 42001];
@@ -299,6 +300,6 @@ describe('a production with a character in the dunes', () => {
   });
 
   it('is refused for a production pinned to legacy locomotion, which draws a character at the height of its point', () => {
-    expect(groundIssues(production('ridge', [], 'archive-001-the-last-signal')).map((i) => i.message)[0]).toMatch(/stands outside the set's floor/);
+    expect(pinned('archive-001-the-last-signal', () => groundIssues(production('ridge', [], 'archive-001-the-last-signal'))).map((i) => i.message)[0]).toMatch(/stands outside the set's floor/);
   });
 });

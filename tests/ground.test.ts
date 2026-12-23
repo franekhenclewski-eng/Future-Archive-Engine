@@ -6,6 +6,7 @@ import { groundIssues } from '../src/engines/story/ground.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { floorAt } from '../src/engines/render/library/floors.js';
 import { CONTROL_TIERS } from '../src/engines/render/library/floors.js';
+import { pinned } from './helpers/pinned.js';
 
 const suite = () => JSON.parse(fs.readFileSync('testbeds/testbed-reference-suite/project.json', 'utf8'));
 
@@ -143,7 +144,7 @@ describe('ground validation', () => {
       const shot = raw.shots.find((s: any) => s.id === 'S01');
       expect(shot.environment.template).toBe('control-center');
       edit(shot.characters[0]);
-      return groundIssues(parseProductionSpec(raw)).filter((i) => i.shot === 'S01');
+      return pinned('archive-003-the-third-signature', () => groundIssues(parseProductionSpec(raw))).filter((i) => i.shot === 'S01');
     };
     const stairs = (c: any) => {
       c.at = [7.2, 0.35, -3.0];
@@ -182,7 +183,7 @@ describe('ground validation', () => {
       raw.id = id;
       raw.shots[1].props = [...(raw.shots[1].props ?? []), { id: 'note9', asset: 'teleprinter-note', at: [0, 0, 1.85] }];
       Object.assign(raw.shots[1].characters[0], { at: '@note9', actions: [] });
-      return groundIssues(parseProductionSpec(raw));
+      return pinned('archive-001-the-last-signal', () => groundIssues(parseProductionSpec(raw)));
     };
     expect(placed('a-new-film')[0].message).toMatch(/0\.70 m inside the tier C/);
     expect(placed('archive-001-the-last-signal')).toEqual([]);

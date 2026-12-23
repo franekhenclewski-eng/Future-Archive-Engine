@@ -11,6 +11,7 @@ import { characters, footstepEvents, footstepTimes, planShot } from '../src/engi
 import { mix } from '../src/core/style.js';
 import { footstepSound, shotFootsteps } from '../src/engines/audio/footsteps.js';
 import { loadArchive001 } from './helpers.js';
+import { pinned } from './helpers/pinned.js';
 
 const testbed = (id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(`testbeds/${id}/project.json`, 'utf8')));
 const legacyTimes = (spec: ProductionSpec, i: number, cast: string, until: number) => {
@@ -46,9 +47,8 @@ describe('audio footsteps (RC-29)', () => {
     const spec = loadArchive001();
     const i = spec.shots.findIndex((s) => s.audio.footsteps && s.characters.length > 0);
     expect(i).toBeGreaterThanOrEqual(0);
-    expect(planShot(spec, i).mode).toBe('legacy');
     const ts = buildTimeline(spec).shots[i];
-    const steps = shotFootsteps(spec, i, ts.duration + ts.handle);
+    const steps = pinned(spec.id, () => shotFootsteps(spec, i, ts.duration + ts.handle));
     for (const ch of spec.shots[i].characters) expect(steps[ch.cast]).toEqual(legacyTimes(spec, i, ch.cast, ts.duration + ts.handle).map((t) => ({ t })));
   });
 

@@ -34,6 +34,7 @@ import {
   plannedValues,
   productionPlan,
 } from '../src/pipeline/production-plan.js';
+import { pinned } from './helpers/pinned.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 type Raw = Record<string, any>;
@@ -213,9 +214,9 @@ describe('scene keys', () => {
     const keys = (r: Raw) => plan(r).scenes.map((s) => s.sceneKey);
     expect(keys({ ...structuredClone(raw), animation: { contact: 3 } })).toEqual(keys(raw));
     const archive = read('projects/archive-001-the-last-signal/project.json');
-    const pinned = keys(archive);
-    const plan2 = keys({ ...structuredClone(archive), id: 'archive-copy-unpinned' });
-    pinned.forEach((k, i) => expect(plan2[i]).not.toBe(k));
+    const legacy = pinned(archive.id, () => keys(archive));
+    const plan2 = keys(archive);
+    legacy.forEach((k, i) => expect(plan2[i]).not.toBe(k));
   });
 
   it('a scene key does not depend on the output folder (where a generated body file lies)', () => {
@@ -370,7 +371,9 @@ describe('locomotion', () => {
     expect(Object.keys(animation)).not.toContain('contact');
     raw.animation = { contact: 3 };
     expect(plan(raw).shots[0].animation.value.locomotion.value).toBe('locomotion 2.0.0 (plan)');
-    for (const s of plan(read(ARCHIVE_001)).shots) expect(s.animation.value.locomotion.value).toBe('legacy 1.0.0 (pinned)');
+    const archive = read(ARCHIVE_001);
+    for (const s of plan(archive).shots) expect(s.animation.value.locomotion.value).toBe('locomotion 2.0.0 (plan)');
+    for (const s of pinned(archive.id, () => plan(archive)).shots) expect(s.animation.value.locomotion.value).toBe('legacy 1.0.0 (pinned)');
   });
 });
 

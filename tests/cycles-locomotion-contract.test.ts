@@ -25,6 +25,7 @@ import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { add3, qRotate } from '../src/engines/character/gait/frame.js';
 import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 import { kneeOf } from '../src/engines/character/gait/pelvis.js';
+import { pinned } from './helpers/pinned.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -189,12 +190,12 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(cyclesBlockers(spec, moving).join(' ')).toMatch(/moving targets are runtime-only/);
   });
 
-  it('refuses a production pinned to legacy locomotion (ARCHIVE 001)', () => {
+  it('refuses a production pinned to legacy locomotion (as ARCHIVE 001 was)', () => {
     const spec = load('projects', 'archive-001-the-last-signal');
     const shot = spec.shots.find((s) => s.characters.length)!;
-    expect(cyclesBlockers(spec, shot)).toContain(`${spec.id}: pinned to legacy locomotion; Cycles draws locomotion 2 only`);
-    expect(() => resolveCharacters(spec, shot, 3)).toThrow(UnsupportedShotError);
-    expect(planShot(spec, spec.shots.indexOf(shot)).mode).toBe('legacy');
+    expect(pinned(spec.id, () => cyclesBlockers(spec, shot))).toContain(`${spec.id}: pinned to legacy locomotion; Cycles draws locomotion 2 only`);
+    expect(() => pinned(spec.id, () => resolveCharacters(spec, shot, 3))).toThrow(UnsupportedShotError);
+    expect(pinned(spec.id, () => planShot(spec, spec.shots.indexOf(shot))).mode).toBe('legacy');
   });
 
   it('a run is in the frames as `pace`, and a walk has no such field (contract 2.1.0)', () => {

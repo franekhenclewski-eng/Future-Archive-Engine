@@ -1,17 +1,15 @@
 /**
- * The locomotion pin (docs/FOOT_CONTACT.md, "Locomotion 2.0.0"): the productions that keep legacy locomotion 1.0.0,
- * byte-identical to the films that were made. The protected productions keep the pipeline they were made with until
- * the locomotion extension unpins them. Every other production uses the contact-space locomotion plan 2.0.0.
+ * The locomotion pin (docs/FOOT_CONTACT.md, "Locomotion 2.0.0"): the productions that keep legacy locomotion 1.0.0. There
+ * are none since 2026-12-23: ARCHIVE 001 to 003, the last ones, walk on the contact-space locomotion plan 2.0.0 as every
+ * other production does. Their finished films stay as they are until someone renders a new final.
  *
  * These are the only readers of the pin: the payload, the shot keys, Cycles, audio, QC, the validator and the
  * reports call them. No environment variable or config key selects legacy.
  */
-import { PROTECTED_PRODUCTIONS } from './delivery.js';
-
 export const LOCOMOTION_PLAN_VERSION = '2.0.0';
 export const LOCOMOTION_LEGACY_VERSION = '1.0.0';
 
-export const LEGACY_LOCOMOTION_PRODUCTIONS: readonly string[] = [...PROTECTED_PRODUCTIONS];
+export const LEGACY_LOCOMOTION_PRODUCTIONS: readonly string[] = [];
 
 export function locomotionVersionFor(specId: string, pins: readonly string[] = LEGACY_LOCOMOTION_PRODUCTIONS): '2.0.0' | '1.0.0' {
   return pins.includes(specId) ? LOCOMOTION_LEGACY_VERSION : LOCOMOTION_PLAN_VERSION;

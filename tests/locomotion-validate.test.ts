@@ -12,6 +12,7 @@ import { validateSpec } from '../src/engines/story/validate.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { resolveTarget } from '../src/engines/render/index.js';
 import { CAST_TARGET_PARTS, ENV_TARGETS, PROP_TARGETS } from '../src/engines/render/library/catalog.js';
+import { pinned } from './helpers/pinned.js';
 
 const raw = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
 const FILM = 'testbeds/testbed-production-film';
@@ -204,7 +205,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
       const a = raw('projects/archive-001-the-last-signal');
       const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
       w.pace = [{ from: 0, speed: 1.1 }];
-      expect(locomotionIssues(parseProductionSpec(a)).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
+      expect(locomotionIssues(parseProductionSpec(a), { pins: [a.id] }).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
         'error S03 lead walks with "pace" in a production pinned to legacy locomotion 1.0.0 (legacy walks at one speed)',
       ]);
     });
@@ -327,7 +328,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
       const a = raw('projects/archive-001-the-last-signal');
       const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
       w.gait = 'run';
-      expect(locomotionIssues(parseProductionSpec(a)).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
+      expect(locomotionIssues(parseProductionSpec(a), { pins: [a.id] }).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
         'error S03 lead has a "gait" in a production pinned to legacy locomotion 1.0.0 (legacy only walks)',
       ]);
     });
@@ -468,13 +469,13 @@ describe('locomotion validation: unpinned productions are planned', () => {
     ]);
     const a = raw('projects/archive-001-the-last-signal');
     a.animation = { contact: 3 };
-    expect(errors(parseProductionSpec(a)).map((i) => i.message)).toEqual(['animation.contact 3 in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)']);
+    expect(pinned(a.id, () => errors(parseProductionSpec(a))).map((i) => i.message)).toEqual(['animation.contact 3 in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)']);
   });
 });
 
-describe('locomotion validation: the pinned productions', () => {
-  // Appendix B of the design: the cruise changes unpinning would make, and nothing else
-  const UNPINNED_NOTES: Record<string, string[]> = {
+describe('locomotion validation: the protected productions', () => {
+  // Appendix B of the design: the cruise changes that unpinning them made, and nothing else
+  const NOTES: Record<string, string[]> = {
     'archive-001-the-last-signal': [
       'S03 lead: walk at 0s cruises at 1.04 m/s, 9.9 % from its authored 0.95 m/s, to keep its arrival',
       'S03 tech: walk at 0.3s cruises at 1.23 m/s, 11.9 % from its authored 1.10 m/s, to keep its arrival',
@@ -488,13 +489,13 @@ describe('locomotion validation: the pinned productions', () => {
   };
 
   for (const id of PROTECTED_PRODUCTIONS)
-    it(`${id}: pinned, no locomotion rule runs; with pins [] it has no errors or warnings, only cruise notes`, () => {
+    it(`${id}: no errors or warnings, only cruise notes; on the pin no locomotion rule would run`, () => {
       const spec = parseProductionSpec(raw(path.join('projects', id)));
-      expect(locomotionIssues(spec)).toEqual([]);
       expect(errors(spec)).toEqual([]);
-      const unpinned = locomotionIssues(spec, { pins: [] });
-      expect(unpinned.filter((i) => i.severity !== 'note')).toEqual([]);
-      expect(unpinned.map((i) => `${i.shot} ${i.message}`)).toEqual(UNPINNED_NOTES[id]);
+      const issues = locomotionIssues(spec);
+      expect(issues.filter((i) => i.severity !== 'note')).toEqual([]);
+      expect(issues.map((i) => `${i.shot} ${i.message}`)).toEqual(NOTES[id]);
+      expect(locomotionIssues(spec, { pins: [id] })).toEqual([]);
     });
 });
 
