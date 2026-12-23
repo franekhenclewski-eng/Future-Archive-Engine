@@ -217,7 +217,7 @@ function* solutions(first: Course, lowest: number, L: number, build: (cruise: nu
 
 interface Leg {
   points: V3[];
-  /** the authored walk: its start, length, effective speed and arrival target (null: a walk over steps, or with a run in it, takes the time it takes without an `end`) */
+  /** the authored walk: its start, length, effective speed and arrival target (null: a walk over steps, with a run in it, or cut on its way, takes the time it takes without an `end`) */
   walkStart: number;
   legacyLength: number;
   authoredSpeed: number;
@@ -695,7 +695,9 @@ export function planWalks(d: Draft, repair: boolean): void {
     if (ground) issue(b, { code: 'run-ground', t: w.start, detail: `walk at ${w.start}s runs over ${ground}: a run needs a level floor`, value: 0 });
     const travel = pace.length ? authored.slice(1).reduce((t, p, i) => t + polylineLength([authored[i], p]) / speedAt(i), 0) : legacyLength / speed;
     const asked = w.start + travel + 0.25;
-    const arrival = w.end ?? (steps.length || run || pace.some((p) => p.run) ? null : asked);
+    // nobody sees the arrival of a walk that is cut on its way: it keeps its speed, and with it its place at the cut
+    const cut = asked > (input.shotEnd ?? Infinity) + 1e-3;
+    const arrival = w.end ?? (steps.length || run || cut || pace.some((p) => p.run) ? null : asked);
     const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
     const legs = splitAtStops(authored, b.L, room);
     let first = 0;

@@ -155,6 +155,8 @@ export interface PlanInput {
   horizon: number;
   /** the shot's duration (s): a sit whose `end` is not before it lasts through the tail of the shot's transition too */
   shotDuration?: number;
+  /** when its last picture is shown (s): its duration and the tail of its transition. A walk that arrives later is cut on its way */
+  shotEnd?: number;
 }
 /** An action of the placement a plan is made for. */
 export type Action = PlanInput['placement']['actions'][number];
@@ -332,7 +334,7 @@ export interface PlannedWalk {
   tArrive: number;
   arrivalTarget: number;
   arrivalShift: number;
-  /** a walk over steps, or with a run in it, without an authored `end`: when its speeds alone would have it at rest (s) */
+  /** a walk over steps, with a run in it, or cut by the end of the shot, without an authored `end`: when its speeds alone would have it at rest (s) */
   asked?: number;
   cruise: number;
   cruiseRatio: number;
