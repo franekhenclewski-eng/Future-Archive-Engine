@@ -39,7 +39,7 @@
       }
     },
     "render": {
-      "contract": "1.6.0",
+      "contract": "1.7.0",
       "entries": {
         "src/engines/render/host/index.ts": [
           "CHROMIUM_ARGS",
@@ -97,6 +97,7 @@
           "ladderIssues",
           "manifest",
           "objectAt",
+          "objectsIn",
           "profileHash",
           "props",
           "qualityLadderIssues",

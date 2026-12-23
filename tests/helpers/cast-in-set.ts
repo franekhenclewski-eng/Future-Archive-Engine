@@ -80,7 +80,7 @@ export async function castInSet(spec: ProductionSpec, index: number, opts: { pin
   const shot = spec.shots[index];
   const envId = shot.environment.template;
   const { plans } = planShot(spec, index, opts);
-  const set = await drawnSet(envId, spec.seed * 1000 + index + 1, { props: shot.props });
+  const set = await drawnSet(envId, spec.seed * 1000 + index + 1, { props: shot.props, characters: shot.characters });
   const targets: Record<string, Vec3> = {};
   for (const ref of shot.characters.flatMap((c) => c.actions.flatMap((a) => [a.target, ...(a.path ?? [])]))) {
     if (typeof ref !== 'string' || !ref.startsWith('@')) continue;

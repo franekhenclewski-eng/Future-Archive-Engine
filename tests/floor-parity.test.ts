@@ -38,7 +38,6 @@ const EXTENT: Record<string, [number, number, number, number]> = {
 /** The approach behind a sliding door, where characters wait out of the picture: nothing is drawn there. */
 const UNDRAWN: Record<string, (x: number, z: number) => boolean> = {
   'biotech-lab': (_x, z) => z > 5,
-  'control-center': (_x, z) => z > 6,
 };
 
 /** Points along lines through the area in both directions: `lines` lines each way, a point every `step` metres. */

@@ -5,11 +5,11 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { CharacterPlacement } from '../src/core/schema.js';
+import type { CharacterPlacement, PropPlacement } from '../src/core/schema.js';
 import { builtSet } from './helpers/drawn-sets.js';
 
 type V = [number, number, number];
-const walker = (at: V, path?: V[]) => ({ cast: 'a', at, rotationY: 0, actions: path ? [{ clip: 'walk', start: 0, path }] : [] }) as unknown as CharacterPlacement;
+const walker = (at: V, path?: Array<V | string>) => ({ cast: 'a', at, rotationY: 0, actions: path ? [{ clip: 'walk', start: 0, path }] : [] }) as unknown as CharacterPlacement;
 
 const spots = (scene: THREE.Scene) => {
   const out: THREE.SpotLight[] = [];
@@ -49,6 +49,15 @@ describe('shadow maps of a set go to the lamps over the action', () => {
     const best = Math.max(...spots(scene).map(lit));
     expect(best).toBeGreaterThan(0);
     expect(lit(caster)).toBeGreaterThan(0.95 * best);
+  });
+
+  it('a walk to a prop of the shot counts to where the prop stands, one to another character does not', async () => {
+    const unit = { id: 'unit7', asset: 'unit7', at: [0, 0, -11], rotationY: 0, scale: 1, visible: true, params: {} } as unknown as PropPlacement;
+    const [strip] = casters(await builtSet('service-corridor', 7001, { props: [unit], characters: [walker([0, 0, -10], ['@unit7.core'])] }));
+    expect(Math.abs(strip.position.z + 11)).toBeLessThanOrEqual(1.7);
+    const other = { ...walker([0, 0, -11]), cast: 'b' };
+    const [there] = casters(await builtSet('service-corridor', 7001, { characters: [walker([0, 0, -11.5], ['@b']), other] }));
+    expect(Math.abs(there.position.z + 11)).toBeLessThanOrEqual(1.7);
   });
 
   it('a shot without characters and a pinned set keep the lamps they had', async () => {

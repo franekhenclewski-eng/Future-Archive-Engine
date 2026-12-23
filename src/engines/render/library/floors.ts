@@ -25,7 +25,7 @@
  *   ground   open terrain around `area`, drawn from the shot's seed (terrain.ts): with the seed the whole of it is floor,
  *            with a height and a slope at every point; without one only `area` is, which is level whatever the seed
  */
-import type { Vec3 } from '../../../core/schema.js';
+import type { CharacterPlacement, Vec3 } from '../../../core/schema.js';
 import { flightLength, stairTreads, type Flight } from './stairs.js';
 import { groundAt, stationTerrain, type Terrain } from './terrain.js';
 
@@ -51,6 +51,8 @@ export interface Stairs {
 export interface SetObject {
   name: string;
   shape: Shape;
+  /** a stool nobody has to sit on: how far (m) it has been pushed in a shot where someone stands in its place (objectsIn) */
+  aside?: [dx: number, dz: number];
 }
 
 export interface SetFloor {
@@ -65,7 +67,7 @@ const box = (name: string, ...b: [x0: number, z0: number, x1: number, z1: number
 const disc = (name: string, ...d: [cx: number, cz: number, r: number]): SetObject => ({ name, shape: { disc: d } });
 const turned = (name: string, ...t: [cx: number, cz: number, w: number, d: number, turn: number]): SetObject => ({ name, shape: { turned: t } });
 /** kit/equipment.ts stool(): five feet of 27 cm, turned as the set likes */
-const stool = (x: number, z: number): SetObject => disc('stool', x, z, 0.27);
+const stool = (x: number, z: number, aside?: [dx: number, dz: number]): SetObject => ({ ...disc('stool', x, z, 0.27), ...(aside && { aside }) });
 /** kit/equipment.ts controlDesk(): two sides and a back panel, room for the feet between them */
 function desk(cx: number, cz: number, len: number, turn = 0): SetObject[] {
   const at = (x: number, z: number, w: number, d: number) => turned('desk', cx + x * Math.cos(turn) + z * Math.sin(turn), cz - x * Math.sin(turn) + z * Math.cos(turn), w, d, turn);
@@ -80,6 +82,11 @@ export const CONTROL_TIERS: Array<{ z: number; y: number }> = [
 ];
 /** a tier platform starts this far in front of its desk row (control.ts) */
 export const CONTROL_TIER_LEAD = 1.4;
+
+/** The middles of the three desks of each row (x), 3.2 m long; in row C the outer two stand further apart. */
+export const CONTROL_DESKS = CONTROL_TIERS.map((_, row) => (row === 2 ? [-4.75, 0, 4.75] : [-4.4, 0, 4.4]));
+/** The two stools of a desk, from its middle (m). */
+const DESK_STOOLS = { x: 0.8, z: 0.85, aside: 0.65 };
 
 /** The aisles beside the desk rows (x of their middle), and the width of the steps in them. */
 export const CONTROL_AISLES = [-7.2, 7.2];
@@ -114,7 +121,9 @@ const controlFloor = (): SetFloor => {
     // steps in both aisles, two risers in front of each tier edge
     stairs: tiers.flatMap(({ y }, i) => controlSteps(i + 1).map((f) => ({ name: `steps to +${y}`, treads: stairTreads(f) }))),
     objects: [
-      ...CONTROL_TIERS.flatMap(({ z }) => [-4.4, 0, 4.4].flatMap((x) => [...desk(x, z, 3.2), stool(x - 0.8, z + 0.85), stool(x + 0.8, z + 0.85)])),
+      ...CONTROL_TIERS.flatMap(({ z }, row) =>
+        CONTROL_DESKS[row].flatMap((x) => [...desk(x, z, 3.2), ...[-1, 1].map((side) => stool(x + side * DESK_STOOLS.x, z + DESK_STOOLS.z, [side * DESK_STOOLS.aside, 0]))]),
+      ),
       ...tiers.map(({ z }) => box('railing', -6.63, z - CONTROL_TIER_LEAD + 0.055, 6.63, z - CONTROL_TIER_LEAD + 0.105)),
       box('racks', -7.95, -8.9, -7.15, -5.05),
     ],
@@ -151,6 +160,9 @@ function stilts(cx: number, cz: number, w: number, d: number, turn: number): Set
   );
 }
 
+/** lab.ts: how far the door in the back wall stands open (rad, as rotation.y) */
+export const LAB_DOOR = -1.5;
+
 export const FLOORS: Record<string, SetFloor> = {
   // lab.ts: room x ∈ [-5,5], z ∈ [-8,6], back-wall door at x = −2.4 (1.2 wide) with its approach; receiver platform
   // (top r 1.45, foot r 1.5, 0.12 high) at the `platform` anchor (0, 0, −2.6), its slanted side in rings of 5 mm, each at
@@ -169,8 +181,8 @@ export const FLOORS: Record<string, SetFloor> = {
       box('console', -4.38, 0.65, -3.63, 1.15),
       box('filing cabinets', -4.9, -6.9, -4.4, -5.2),
       box('shelf', 2.6, 5.375, 4.2, 5.825),
-      // hinged at (-1.8, -8.05), ajar: it swings into the approach
-      turned('open door', -2.037, -8.579, 1.16, 0.07, -1.15),
+      // hinged at (-1.8, -8.05): it swings into the approach and stands open beside it, clear of who comes through
+      turned('open door', -1.8 - 0.58 * Math.cos(LAB_DOOR), -8.05 + 0.58 * Math.sin(LAB_DOOR), 1.16, 0.07, LAB_DOOR),
     ],
   },
   // biotech.ts: room x ∈ [-6,6], z ∈ [-9,5], south-wall door at x = −3 (1.2 wide) with its approach; tank plinth
@@ -286,6 +298,25 @@ export const FLOORS: Record<string, SetFloor> = {
     ],
   },
 };
+
+/** Someone whose middle is this close to the rim of a stool stands in it (m): the feet are under the body. */
+const STANCE = 0.1;
+
+/**
+ * What stands on the floor of a set in a shot. A stool waits at its desk for someone to sit on it; where a character of the
+ * shot stands in its place, and nobody sits on it, it has been pushed aside. `at` resolves a point of the spec (null: not
+ * known before the shot runs).
+ */
+export function objectsIn(envId: string, characters: readonly CharacterPlacement[], at: (ref: Vec3 | string) => Vec3 | null): SetObject[] {
+  const stands = characters.map((c) => at(c.at));
+  const seats = characters.flatMap((c) => c.actions.flatMap((a) => (a.clip === 'sit' && a.target ? [at(a.target)] : [])));
+  return (FLOORS[envId]?.objects ?? []).map((o) => {
+    if (!o.aside || !('disc' in o.shape)) return o;
+    const [x, z, r] = o.shape.disc;
+    const here = (p: Vec3 | null) => p !== null && Math.hypot(p[0] - x, p[2] - z) < r + STANCE;
+    return stands.some(here) && !seats.some(here) ? { ...o, shape: { disc: [x + o.aside[0], z + o.aside[1], r] } } : o;
+  });
+}
 
 /** The planner asks this for every point of every foot: plain reads and squares, no destructuring and no hypot. */
 export function inShape(s: Shape, x: number, z: number): boolean {

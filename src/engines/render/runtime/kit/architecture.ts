@@ -131,22 +131,6 @@ export function room(ctx: BuildContext, r: RoomSpec) {
   return g;
 }
 
-/** World position of a point on a wall (same frame convention as room()). */
-export function wallPoint(r: Pick<RoomSpec, 'x' | 'z'>, wall: Wall, along: number, y: number, inset = 0): THREE.Vector3 {
-  const [x0, x1] = r.x;
-  const [z0, z1] = r.z;
-  switch (wall) {
-    case 'n':
-      return new THREE.Vector3(x0 + along, y, z0 + inset);
-    case 's':
-      return new THREE.Vector3(x1 - along, y, z1 - inset);
-    case 'w':
-      return new THREE.Vector3(x0 + inset, y, z1 - along);
-    case 'e':
-      return new THREE.Vector3(x1 - inset, y, z0 + along);
-  }
-}
-
 export function pillar(ctx: BuildContext, mat: THREE.Material, pos: [number, number], h: number, size = 0.4) {
   const m = bbox(size, h, size, mat, [pos[0], h / 2, pos[1]], 0.02);
   ctx.shadows(m);
