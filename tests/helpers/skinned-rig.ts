@@ -230,9 +230,8 @@ const read = identitySole('model.glb', skinnedGlb(skinnedModel()), { ...LEG.foot
 export const SKINNED_LEG: MeasuredLeg = {
   ...LEG,
   foot: { ...LEG.foot!, sole: read.sole },
-  kneeOut: { L: (read.kneeOut.L * Math.PI) / 180, R: (read.kneeOut.R * Math.PI) / 180 },
 };
 
-const { ankleHeight: _ankle, foot: { ankle: ankleSole, ...foot } = {} as never, knee, kneeOut: _out, ...restLeg } = LEG;
+const { ankleHeight: _ankle, foot: { ankle: ankleSole, ...foot } = {} as never, knee, ...restLeg } = LEG;
 /** The same as `measurements` of the asset's measurements.json (identity_asset.py), as far as the plan reads it. */
 export const SKINNED_MEASUREMENTS = { hipHeight: 1, thigh: 0.44, ankleHeight: 0.1083, foot: { ...foot, ankleSole }, restLeg, knee, ...read };

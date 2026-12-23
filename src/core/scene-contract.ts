@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '2.0.0';
+export const SCENE_CONTRACT_VERSION = '2.1.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -161,6 +161,8 @@ export const LocomotionFrame = z.object({
   cyclePhase: z.number(),
   speed: z.number().min(0),
   walking: z.boolean(),
+  /** Since 2.1.0: how much of the upper body's motion is that of a run (0 to 1, smooth over a change of gait; absent: a walk) */
+  pace: z.number().min(0).max(1).optional(),
   /** the character sits: its pelvis rests on the seat, its feet are on the seated footprints (absent: it does not) */
   seated: z.literal(true).optional(),
   /** how much of the body the seat carries (1: it sits; less while it sits down or gets up; absent: none) */

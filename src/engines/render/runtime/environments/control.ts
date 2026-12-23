@@ -4,24 +4,27 @@
  * Layout (metres): x ∈ [-8,8], z ∈ [-10,6], ceiling 4.5.
  *  - north wall (z=-10): curved monitor wall (6×3 panels) around a large central map display
  *  - three tiers of operator desks facing north: row A z=-5 (floor), row B z=-2 (+0.35), row C z=1 (+0.7)
- *  - entrance south-east (x=6, z=6), supervisor position on row C centre
+ *  - entrance in the south wall (x=2, z=6, on the top tier), supervisor position on row C centre
  * Light: dim recessed downlights, desk task lights, the monitor wall as the key light; red alert wash.
  */
 import * as THREE from 'three';
 import type { BuildContext } from '../context.js';
 import { palette } from '../../../../core/style.js';
+import type { Vec3 } from '../../../../core/schema.js';
 import { clockLines } from '../../../../core/clock.js';
 import { fbm1, prng } from '../../../../core/math.js';
-import { bbox, mesh } from '../geometry.js';
+import { bbox, mesh, worldPlane } from '../geometry.js';
 import { particleField } from '../atmosphere.js';
-import { ceilingRig, doorway, practicalLamp, railing, room, stairs, wallPoint } from '../kit/architecture.js';
+import { ceilingRig, doorway, practicalLamp, railing, room, stairs } from '../kit/architecture.js';
 import { controlDesk, drawMonitors, ledField, monitor, monitorWall, place, serverRack, sign, stool, toWorld, type MonitorHandle } from '../kit/equipment.js';
 import { createScreen } from '../screens.js';
-import { CONTROL_TIERS, CONTROL_TIER_LEAD } from '../../library/floors.js';
+import { CONTROL_DESKS, CONTROL_EDGES, CONTROL_TIERS, CONTROL_TIER_LEAD, controlSteps } from '../../library/floors.js';
 
 const X: [number, number] = [-8, 8];
 const Z: [number, number] = [-10, 6];
 const H = 4.5;
+/** The entrance in the south wall, on the top tier, and behind it the passage people come from (floors.ts, "entrance landing"). */
+const DOOR = { x: 2, y: CONTROL_TIERS[CONTROL_TIERS.length - 1].y, width: 1.6, height: 2.1 };
 // the tiers are floor data shared with the validator (library/floors.ts)
 export { CONTROL_TIERS };
 
@@ -55,11 +58,24 @@ export function buildControlCenter(ctx: BuildContext) {
     ceiling: M.surface('ceiling', { key: 'ctlCeil', color: '#55585a' }),
     wall: acoustic,
     lower: { material: M.surface('facadePanel', { key: 'ctlLower', color: '#3b4146' }), height: 1.1, rail: M.plain('ctlRail', { color: '#1b1e21', roughness: 0.4, metalness: 0.6 }) },
-    openings: [{ wall: 's', at: 2, width: 1.6, height: 2.4 }],
+    openings: [{ wall: 's', at: X[1] - DOOR.x, width: DOOR.width, height: DOOR.height, sill: DOOR.y }],
     floorTile: 4,
   });
-  const door = doorway(ctx, M.surface('brushedSteel'), M.surface('paintedMetal', { key: 'ctlDoor', color: '#4a5258' }), wallPoint({ x: X, z: Z }, 's', 2, 0, 0), Math.PI, 1.6, 2.4, { sliding: true });
-  door.set(0);
+  // the entrance on the top tier; it stands open in a shot in which someone comes through it
+  const leaf = M.surface('paintedMetal', { key: 'ctlDoor', color: '#4a5258' });
+  const door = doorway(ctx, M.surface('brushedSteel'), leaf, new THREE.Vector3(DOOR.x, DOOR.y, Z[1]), Math.PI, DOOR.width, DOOR.height, { sliding: true });
+  door.set(ctx.action.some((p) => Math.abs(p.x - DOOR.x) < 1 && p.z > Z[1] - 1) ? 1 : 0);
+  for (const [pos, rot, w, h] of [
+    [[0, 0, 2.1], [-Math.PI / 2, 0, 0], DOOR.width, 3.8],
+    [[0, DOOR.height, 2.1], [Math.PI / 2, 0, 0], DOOR.width, 3.8],
+    [[-DOOR.width / 2, DOOR.height / 2, 2.1], [0, Math.PI / 2, 0], 3.8, DOOR.height],
+    [[DOOR.width / 2, DOOR.height / 2, 2.1], [0, -Math.PI / 2, 0], 3.8, DOOR.height],
+    [[0, DOOR.height / 2, 4], [0, Math.PI, 0], DOOR.width, DOOR.height],
+  ] as Array<[Vec3, Vec3, number, number]>) {
+    const side = mesh(worldPlane(w, h, 2), acoustic, [DOOR.x + pos[0], DOOR.y + pos[1], Z[1] + pos[2]], rot);
+    side.receiveShadow = true;
+    scene.add(side);
+  }
 
   // tiers: raised floor platforms with edge strips, railings and steps
   const tierMat = M.surface('carpetTile', { key: 'tier' });
@@ -72,10 +88,11 @@ export function buildControlCenter(ctx: BuildContext) {
     const plat = mesh(new THREE.BoxGeometry(16, y, depth), tierMat, [0, y / 2, z0 + depth / 2]);
     plat.receiveShadow = true;
     scene.add(plat);
-    scene.add(bbox(16, 0.04, 0.06, edgeMat, [0, y, z0 + 0.03], 0.004));
+    // (the sets of the pinned films, ctx.pinnedSet, have the edge across the aisles too, and steps 27 cm deep that end 5 cm in front of it)
+    for (const [x0, x1] of ctx.pinnedSet ? [[-8, 8]] : CONTROL_EDGES) scene.add(bbox(x1 - x0, 0.04, 0.06, edgeMat, [(x0 + x1) / 2, y, z0 + 0.03], 0.004));
     scene.add(mesh(new THREE.BoxGeometry(16, 0.015, 0.01), stripMat, [0, y - 0.06, z0 - 0.002]));
     // steps at both aisles
-    for (const sx of [-7.2, 7.2]) stairs(ctx, edgeMat, [sx, y - 0.35, z0 - 0.6], 0, 0.35, 0.9);
+    for (const f of controlSteps(i)) stairs(ctx, edgeMat, ctx.pinnedSet ? { ...f, pinned: true } : f);
     railing(
       ctx,
       M.plain('ctlRailing', { color: '#2b2f33', roughness: 0.35, metalness: 0.7 }),
@@ -118,13 +135,14 @@ export function buildControlCenter(ctx: BuildContext) {
     ['terminal', 'scope', 'telemetry'],
   ];
   const taskLights: THREE.SpotLight[] = [];
+  const stools = ctx.objects.flatMap(({ name, shape }) => (name === 'stool' && 'disc' in shape ? [shape.disc] : [])); // two of each desk, in this order
   CONTROL_TIERS.forEach(({ z, y }, row) => {
-    [-4.4, 0, 4.4].forEach((cx, i) => {
+    CONTROL_DESKS[row].forEach((cx, i) => {
       const d = controlDesk(ctx, 3.2, deskKinds[(row + i) % 3], text, { rand });
       // desk front (local +Z, operator side) faces south: operators sit south of the desk looking north
       place(ctx, d.group, [cx, y, z], 0);
       monitors.push(...d.monitors);
-      for (const ox of [-0.8, 0.8]) place(ctx, stool(ctx), [cx + ox, y, z + 0.85], Math.PI + (rand() - 0.5) * 0.6);
+      for (const [sx, sz] of stools.splice(0, 2)) place(ctx, stool(ctx), [sx, y, sz], Math.PI + (rand() - 0.5) * 0.6);
       if (cx === 0 || row === 1) {
         const l = new THREE.SpotLight('#ffd7a3', 0, 4, 0.8, 0.9, 2);
         l.position.set(cx, y + 2.3, z + 0.3);
@@ -157,7 +175,7 @@ export function buildControlCenter(ctx: BuildContext) {
   const emergency = [
     practicalLamp(ctx, [X[0] + 0.12, 3.2, 3], palette.sodiumAmber, { range: 9 }),
     practicalLamp(ctx, [X[1] - 0.12, 3.2, -2], palette.sodiumAmber, { range: 9 }),
-    practicalLamp(ctx, [2, 2.8, Z[1] - 0.12], palette.sodiumAmber, { range: 7 }),
+    practicalLamp(ctx, [DOOR.x, 3.1, Z[1] - 0.12], palette.sodiumAmber, { range: 7 }),
   ];
   const alertLights = [-6, 6].map((x) => {
     const l = new THREE.PointLight(palette.alarmRed, 0, 14, 1.5);

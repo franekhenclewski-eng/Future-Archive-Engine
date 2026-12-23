@@ -1,7 +1,7 @@
 /**
  * What of the drawn set and props goes through the feet and legs of a shot's cast: the feet of the plan (their drawn
  * outline, stances and swings alike) and the posed legs of the procedural rig, over the whole shot. And how close two
- * characters of the shot come to each other, with what they hold.
+ * characters of the shot come to each other, with what they hold, and when one of them reaches into the other.
  */
 import * as THREE from 'three';
 import type { ProductionSpec, Vec3 } from '../../src/core/schema.js';
@@ -31,12 +31,15 @@ export interface CastInSet {
   at: [x: number, z: number];
 }
 
+/** A mesh that is a body; the light of a flashlight, which is added to the picture, is none. */
+const solid = (o: THREE.Object3D): o is THREE.Mesh => o instanceof THREE.Mesh && ![o.material].flat().some((m: THREE.Material) => m.blending === THREE.AdditiveBlending);
+
 /** The drawn vertices of what hangs on `joint`, without what hangs on the joint `below` it, in the world. */
 function skinOf(joint: THREE.Object3D, below?: THREE.Object3D): THREE.Vector3[] {
   const out: THREE.Vector3[] = [];
   const visit = (o: THREE.Object3D) => {
     if (o === below) return;
-    if (o instanceof THREE.Mesh) {
+    if (solid(o)) {
       const at = o.geometry.getAttribute('position');
       o.updateWorldMatrix(true, false);
       for (let i = 0; i < at.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld));
@@ -50,12 +53,38 @@ function skinOf(joint: THREE.Object3D, below?: THREE.Object3D): THREE.Vector3[] 
 /** Two characters this far apart are clear of each other (m); a smaller distance is measured. */
 const CLEAR = 0.1;
 
-/** The smallest distance between the drawn vertices of two characters (m), `CLEAR` at the most. */
+/** Three directions along no axis: a ray that runs along a face or an edge counts it by chance. */
+const RAYS = [
+  [1, 0.013, 0.021],
+  [-0.017, 1, 0.011],
+  [0.012, 0.015, -1],
+].map(([x, y, z]) => new THREE.Vector3(x, y, z).normalize());
+/** What the rays look for: both sides of every face, whatever its material shows. */
+const BOTH_SIDES = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+
+/** Is one of these points inside a part of `o` (every ray from it goes through the part's skin an odd number of times)? */
+function reachesInto(points: THREE.Vector3[], o: THREE.Object3D): boolean {
+  const ray = new THREE.Raycaster();
+  let into = false;
+  o.traverse((part) => {
+    if (into || !solid(part)) return;
+    const box = new THREE.Box3().setFromObject(part, true);
+    const near = points.filter((v) => box.containsPoint(v));
+    if (!near.length) return;
+    const skin = new THREE.Mesh(part.geometry, BOTH_SIDES);
+    skin.matrixWorld.copy(part.matrixWorld);
+    into = near.some((v) => RAYS.every((way) => (ray.set(v, way), ray.intersectObject(skin, false).length % 2 === 1)));
+  });
+  return into;
+}
+
+/** The smallest distance between the drawn vertices of two characters (m), `CLEAR` at the most; 0 where one reaches into the other. */
 function gapBetween(a: THREE.Object3D, b: THREE.Object3D): number {
   const [boxA, boxB] = [a, b].map((o) => new THREE.Box3().setFromObject(o, true).expandByScalar(CLEAR));
   if (!boxA.intersectsBox(boxB)) return CLEAR;
   const shared = boxA.intersect(boxB);
   const vertices = (o: THREE.Object3D) => skinOf(o).filter((v) => shared.containsPoint(v));
+  if (reachesInto(vertices(a), b) || reachesInto(vertices(b), a)) return 0;
   const cell = (v: THREE.Vector3) => [v.x, v.y, v.z].map((c) => Math.floor(c / CLEAR));
   const cells = new Map<string, THREE.Vector3[]>();
   for (const v of vertices(a)) {
@@ -74,13 +103,13 @@ function gapBetween(a: THREE.Object3D, b: THREE.Object3D): number {
 
 /**
  * Every material in the feet and legs of the cast of shot `index`; `looks`: how many poses were looked at; `gap`: the
- * closest two of the cast come to each other (m, 0.1 at the most).
+ * closest two of the cast come to each other (m, 0.1 at the most, 0 when one reaches into the other); `touching`: the times of that (s).
  */
-export async function castInSet(spec: ProductionSpec, index: number, opts: { pins?: readonly string[] } = {}): Promise<{ hits: CastInSet[]; looks: number; gap: number }> {
+export async function castInSet(spec: ProductionSpec, index: number, opts: { pins?: readonly string[] } = {}): Promise<{ hits: CastInSet[]; looks: number; gap: number; touching: number[] }> {
   const shot = spec.shots[index];
   const envId = shot.environment.template;
   const { plans } = planShot(spec, index, opts);
-  const set = await drawnSet(envId, spec.seed * 1000 + index + 1, { props: shot.props });
+  const set = await drawnSet(envId, spec.seed * 1000 + index + 1, { props: shot.props, characters: shot.characters });
   const targets: Record<string, Vec3> = {};
   for (const ref of shot.characters.flatMap((c) => c.actions.flatMap((a) => [a.target, ...(a.path ?? [])]))) {
     if (typeof ref !== 'string' || !ref.startsWith('@')) continue;
@@ -95,10 +124,13 @@ export async function castInSet(spec: ProductionSpec, index: number, opts: { pin
   const planted = new Set<string>();
   let looks = 0;
   let gap = CLEAR;
+  const touching: number[] = [];
   const end = shotEndSeconds(spec, index);
   for (let t = 0; t <= end + 1e-9; t += STEP) {
     drawn.step(t);
-    drawn.rigs.forEach((a, n) => drawn.rigs.slice(n + 1).forEach((b) => (gap = Math.min(gap, gapBetween(a.root, b.root)))));
+    const now = Math.min(CLEAR, ...drawn.rigs.flatMap((a, n) => drawn.rigs.slice(n + 1).map((b) => gapBetween(a.root, b.root))));
+    gap = Math.min(gap, now);
+    if (now === 0) touching.push(+t.toFixed(2));
     shot.characters.forEach(({ cast }, n) => {
       const see = (part: CastInSet['part'], x: number, z: number, material: string | null | undefined) => {
         if (!material) return;
@@ -130,5 +162,5 @@ export async function castInSet(spec: ProductionSpec, index: number, opts: { pin
       }
     });
   }
-  return { hits: [...hits.values()], looks, gap };
+  return { hits: [...hits.values()], looks, gap, touching };
 }

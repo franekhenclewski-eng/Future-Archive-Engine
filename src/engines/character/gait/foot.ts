@@ -5,20 +5,33 @@
  * | HS→FF  | footprint · R(heel line through heelPivot, θ_HS·(1 − u)²(1 + u)) | β = 0  | heel           |
  * | FF→HO  | footprint                                         | β = 0                 | heel, ball (+ tip standing) |
  * | HO→TO  | footprint · R(MTP line, −θ_TO·heelRise)           | β = θ_TO·heelRise (planted) | ball, tip |
- * The active points do not move within their window. The heel rises as recorded heels do: it doubles its pitch in every
- * equal share of the time (`PitchCurve.rise`), so it is barely up through mid-stance and fast at the lift.
+ * The active points do not move within their window. The heel of a walk rises as recorded heels do: it doubles its pitch in
+ * every equal share of the time (`PitchCurve.rise`), so it is barely up through mid-stance and fast at the lift. Before a step
+ * in place, a swing of a run and one to another level it rises with the quintic smootherstep and is at rest at the lift.
  * A stance with a raised heel (`raise`: a crouch, a kneel on the toes) is posed like HO→TO at the pitch of raiseAt, with
- * the ball and the tip active; a foot can also land raised and leave from there.
+ * the ball and the tip active; a foot can also land raised and leave from there. On a tread that is shorter than the sole
+ * (`support`) only the points that the tread holds are active.
  *
- * Swing (u ∈ [0, 1] from toe off to the next heel strike): the toe joint is carried from its place on the floor to its place at
- * the landing with the recorded speed (`swingShare`); the foot turns about it, on from the rate of its lift to the pitch of its
- * landing, which it has at `PITCH_READY`; the toe is released over the first third. Vertically the joint is lerped, and a C1
- * soft-max correction (zero width at both ends) raises the path until every envelope point (foot and toe segments) is at least
- * `swingHeight` over the floor: the clearance is the height of the lowest point of the drawn foot, whatever its pitch. (A bump
- * of the origin alone is used up by a raised heel, and the toe drags.)
+ * Swing of a walk on one level or on open ground, and of a step in place (u ∈ [0, 1] from toe off to the next heel strike):
+ * the toe joint is carried from its place on the floor to its place at the landing with the recorded speed (`swingShare`); the
+ * foot turns about it, on from the rate of its lift to the pitch of its landing, which it has at `PITCH_READY`; the toe is
+ * released over the first third. Vertically the joint is lerped, and a C1 soft-max correction (zero width at both ends) raises
+ * the path until every envelope point (foot and toe segments) is the clearance and `swingLip` over the floor: the clearance is
+ * the height of the lowest point of the drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel,
+ * and the toe drags.)
+ *
+ * Swing of a run, and to another level (`ownSwing`): nobody's recorded walk has them, so they are made of quintics (q), and the
+ * heel before them rises with one (`PitchCurve.rise` 0). The sole origin, pitch and yaw are lerped, the toe is released over the
+ * first half, and the correction and the clearance bump 16u²(1−u)² are as above. To another level the horizontal lerp has its
+ * own time (`xzFrom` to `xzTo` of the swing, floor.ts): up, the foot rises before it goes over the step; down, it is over its
+ * place before it comes down to it; and the toes hang down in mid swing (PLAN_STEPS.tuck), because the shin leans far over the
+ * foot there. In a run the bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot
+ * follows it. A running foot sets off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between:
+ * with the quintic it would lie behind and then wait in front of a body that covers a metre meanwhile.
  */
-import { add3, originAboutPivot, pitchPoint, qMulXyzw, qPitch, qRotate, smoother, soleQuat, softMax, unwrapNear, worldOf, lerp } from './frame.js';
-import { CLEARANCE_POWER, FOOT_ROUND, LIP, PITCH_READY, STEP_OVER_POWER, SWING_SPEED, TOE_BACK } from './params.js';
+import { FIT } from './ground.js';
+import { DEG, add3, glide, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
+import { CLEARANCE_POWER, FOOT_ROUND, LIP, PITCH_READY, PLAN_RUN, STEP_OVER_POWER, SWING_SPEED, TOE_BACK, TOE_RELEASE } from './params.js';
 import { LEVEL_EPS } from './sweep.js';
 import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
 
@@ -45,6 +58,14 @@ const STAND_KINDS: ReadonlySet<Stance['kind']> = new Set(['stand', 'closing', 't
 /** Whether the flat window of a stance is a whole-sole standing window (heel, ball and tip) rather than a walking FF. */
 export const isStandKind = (k: Stance['kind']): boolean => STAND_KINDS.has(k);
 
+/** The points that hold while the whole sole is down: on a tread that does not hold the heel, the ball and the tip. Of any points, those that `st.support` has. */
+export function heldBy(st: Pick<Stance, 'kind' | 'support'>, points?: readonly ContactPoint[]): ContactPoint[] {
+  const flat: readonly ContactPoint[] = isStandKind(st.kind) ? ['heel', 'ball', 'tip'] : st.support?.heel === false ? ['ball', 'tip'] : ['heel', 'ball'];
+  return (points ?? flat).filter((p) => st.support?.[p] ?? true);
+}
+
+const pick = (planned: Record<ContactPoint, V3>, points: readonly ContactPoint[]): FootPose['planned'] => Object.fromEntries(points.map((p) => [p, planned[p]]));
+
 /** Heel raise (rad, ≥ 0) of a planted stance at t (types.ts HeelRaise). */
 export function raiseAt(st: Stance, t: number): number {
   let up = 0;
@@ -57,32 +78,37 @@ export function raiseAt(st: Stance, t: number): number {
   return up;
 }
 
+/**
+ * Whether a stance stands on its ball and tip at t, as contactSchedule (plan.ts) says: from the instant the heel begins to
+ * rise, where its pitch is still 0, up to the instant it is down again. A heel that stays up until the foot lifts (a kneel on
+ * the toes) is up at that instant too: the swing begins from there.
+ */
+const isRaised = (st: Stance, t: number): boolean => (st.raise ?? []).some((r) => t >= r.t0 && (t < r.t3 || (t === r.t3 && r.t3 >= st.to)));
+
 /** Planned world positions of the contact points of a footprint. */
 export function plannedPoints(st: Stance, g: FootGeometry): Record<ContactPoint, V3> {
   const fp = st.footprint;
   return {
-    heel: worldOf(fp.origin, fp.yaw, g.heelPivot[0], g.heelPivot[1]),
-    ball: worldOf(fp.origin, fp.yaw, g.ball[0], g.ball[1]),
-    tip: worldOf(fp.origin, fp.yaw, g.tip[0], g.tip[1]),
+    heel: onPrint(fp, g.heelPivot[0], g.heelPivot[1]),
+    ball: onPrint(fp, g.ball[0], g.ball[1]),
+    tip: onPrint(fp, g.tip[0], g.tip[1]),
   };
 }
 
-interface Posed {
-  origin: V3;
-  yaw: number;
+interface Posed extends Print {
   theta: number;
   toe: number;
 }
 
 function poseFrom(p: Posed, g: FootGeometry): Pick<FootPose, 'sole' | 'toe' | 'ankleTarget'> {
   const [az, ay] = pitchPoint(0, g.ankle, p.theta);
-  return { sole: { origin: p.origin, quat: soleQuat(p.yaw, p.theta) }, toe: p.toe, ankleTarget: worldOf(p.origin, p.yaw, az, ay) };
+  return { sole: { origin: p.origin, quat: printQuat(p, p.theta) }, toe: p.toe, ankleTarget: onPrint(p, az, ay) };
 }
 
 /** World sole origin of a footprint pivoted by θ about the sole-frame point `pivot`. */
 function pivoted(st: Stance, pivot: [number, number], theta: number): V3 {
   const [oz, oy] = originAboutPivot(pivot, theta);
-  return worldOf(st.footprint.origin, st.footprint.yaw, oz, oy);
+  return onPrint(st.footprint, oz, oy);
 }
 
 /** Lowest world height of the foot's envelope (foot and toe segments) at a pose. */
@@ -131,20 +157,30 @@ export function heelRise(u: number, half: number): number {
   return (Math.pow(2, (u - 1) / half) - start) / (1 - start);
 }
 
-/** The clearance bump of a swing: high early, so that a foot is over a raised floor soon after it leaves its own, and down again in time for the knee to straighten. */
-export function swingBump(u: number, over: boolean): number {
-  const { up, down } = over ? STEP_OVER_POWER : CLEARANCE_POWER;
-  return 1 - Math.pow(1 - 16 * u * u * (1 - u) * (1 - u), u < 0.5 ? up : down);
-}
+/** A swing that is no recorded walk's: of a run, and to another level (on open ground every print has its own height, and a level of its own none). */
+export const ownSwing = (st: Stance, nx: Stance): boolean =>
+  (nx.swing?.run ?? 0) > 0 || (!st.footprint.tilt && !nx.footprint.tilt && Math.abs(nx.footprint.origin[1] - st.footprint.origin[1]) > LEVEL_EPS);
 
 /** A swing that meets a floor higher than both its footprints. */
-export const stepsOver = (st: Stance, nx: Stance): boolean => (nx.swing?.floorMax ?? -Infinity) > Math.max(st.footprint.origin[1], nx.footprint.origin[1]) + LEVEL_EPS;
+export const stepsOver = (st: Stance, nx: Stance): boolean =>
+  !st.footprint.tilt && !nx.footprint.tilt && (nx.swing?.floorMax ?? -Infinity) > Math.max(st.footprint.origin[1], nx.footprint.origin[1]) + LEVEL_EPS;
 
-/** Height of the lowest point of a swinging foot over the floor (m), after `made` and before `left` metres of its way. */
-export function swingHeight(u: number, made: number, left: number, clearance: number, over: boolean): number {
-  const lip = (1 - Math.exp(-made / LIP.up)) * (1 - Math.exp(-left / LIP.down));
-  return clearance * swingBump(u, over) + LIP.height * lip;
+/**
+ * The clearance bump of the swing from `st` to `nx` at u: high early, so that a foot is over a raised floor soon after it leaves
+ * its own, and down again in time for the knee to straighten.
+ */
+export function swingBump(st: Stance, nx: Stance, u: number): number {
+  const bump = 16 * u * u * (1 - u) * (1 - u);
+  if (ownSwing(st, nx)) return bump;
+  const { up, down } = stepsOver(st, nx) ? STEP_OVER_POWER : CLEARANCE_POWER;
+  return 1 - Math.pow(1 - bump, u < 0.5 ? up : down);
 }
+
+/**
+ * What a swinging foot is lifted over the floor besides its clearance (m), after `made` and before `left` metres of its way.
+ * `into`: how far the ground may rise into the prints it goes between (open ground, ground.ts FIT).
+ */
+export const swingLip = (made: number, left: number, into = 0): number => (LIP.height + into) * (1 - Math.exp(-made / LIP.up)) * (1 - Math.exp(-left / LIP.down));
 
 /** The pose of one foot at time t. */
 export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
@@ -154,64 +190,104 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const planned = plannedPoints(st, g);
   const inStance = t <= st.to || st.next === null || t < st.hs;
   if (inStance) {
+    const onToes = heldBy(st, ['ball', 'tip']);
     const fp = st.footprint;
     if (t < st.ff && st.ff > st.hs) {
       const u = (t - st.hs) / (st.ff - st.hs);
       const theta = pitch.heelStrike[i] * (1 - u) * (1 - u) * (1 + u);
-      return { ...poseFrom({ origin: pivoted(st, g.heelPivot, theta), yaw: fp.yaw, theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
+      return { ...poseFrom({ ...fp, origin: pivoted(st, g.heelPivot, theta), theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
     }
-    const up = raiseAt(st, t);
-    if (up > 0 && (t < st.ho || st.to <= st.ho))
+    if (isRaised(st, t) && (t < st.ho || st.to <= st.ho)) {
+      const up = raiseAt(st, t);
       return {
-        ...poseFrom({ origin: pivoted(st, g.mtp, -up), yaw: fp.yaw, theta: -up, toe: up }, g),
+        ...poseFrom({ ...fp, origin: pivoted(st, g.mtp, -up), theta: -up, toe: up }, g),
         phase: 'stand',
         stance: i,
-        contact: ['ball', 'tip'],
-        planned: { ball: planned.ball, tip: planned.tip },
+        contact: onToes,
+        planned: pick(planned, onToes),
       };
+    }
     if (t < st.ho || st.to <= st.ho) {
-      const stand = isStandKind(st.kind);
-      const contact: ContactPoint[] = stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'];
-      const pl: FootPose['planned'] = stand ? planned : { heel: planned.heel, ball: planned.ball };
-      return { ...poseFrom({ origin: [...fp.origin] as V3, yaw: fp.yaw, theta: 0, toe: 0 }, g), phase: stand ? 'stand' : 'FF', stance: i, contact, planned: pl };
+      const contact = heldBy(st);
+      return {
+        ...poseFrom({ ...fp, origin: [...fp.origin] as V3, theta: 0, toe: 0 }, g),
+        phase: isStandKind(st.kind) ? 'stand' : 'FF',
+        stance: i,
+        contact,
+        planned: pick(planned, contact),
+      };
     }
     const u = Math.min(1, (t - st.ho) / (st.to - st.ho));
-    const theta = -pitch.toeOff[i] * heelRise(u, pitch.rise[i]);
+    const theta = -pitch.toeOff[i] * (pitch.rise[i] > 0 ? heelRise(u, pitch.rise[i]) : smoother(u));
     return {
-      ...poseFrom({ origin: pivoted(st, g.mtp, theta), yaw: fp.yaw, theta, toe: -theta }, g),
+      ...poseFrom({ ...fp, origin: pivoted(st, g.mtp, theta), theta, toe: -theta }, g),
       phase: 'HO',
       stance: i,
-      contact: ['ball', 'tip'],
-      planned: { ball: planned.ball, tip: planned.tip },
+      contact: onToes,
+      planned: pick(planned, onToes),
     };
   }
   // swing from st (toe off) to its next stance (heel strike)
   const j = st.next!;
   const nx = stances[j];
   const u = Math.min(1, Math.max(0, (t - st.to) / (nx.hs - st.to)));
-  const over = stepsOver(st, nx);
-  const q = swingShare(u);
   const thTO = pitch.toeOff[i];
   // a foot that lands on its toes lands with the heel up
   const up = raiseAt(nx, nx.hs);
   const thHS = up > 0 ? -up : pitch.heelStrike[j];
-  // the toe joint is carried from its place on the floor to its place at the landing; the foot turns about it as it did before the lift
-  const joint = (o: V3, yaw: number, th: number): V3 => worldOf(o, yaw, ...pitchPoint(g.mtp[0], g.mtp[1], th));
-  const mTO = joint(st.footprint.origin, st.footprint.yaw, 0);
-  const mHS = joint(pivoted(nx, up > 0 ? g.mtp : g.heelPivot, thHS), nx.footprint.yaw, thHS);
+  const q = ownSwing(st, nx) ? smoother(u) : swingShare(u);
   const yaw = lerp(st.footprint.yaw, unwrapNear(nx.footprint.yaw, st.footprint.yaw), q);
-  const rate = st.to > st.ho ? (-thTO * Math.LN2 * (nx.hs - st.to)) / (pitch.rise[i] * (1 - Math.pow(2, -1 / pitch.rise[i])) * (st.to - st.ho)) : 0;
+  // (on open ground the plane under the foot turns from the one print's into the other's)
+  const [a, b] = [st.footprint.tilt, nx.footprint.tilt];
+  const tilt = a || b ? { tilt: [lerp(a?.[0] ?? 0, b?.[0] ?? 0, q), lerp(a?.[1] ?? 0, b?.[1] ?? 0, q)] as const } : {};
+  const swung = (origin: V3, theta: number, toe: number): FootPose => ({
+    ...poseFrom({ origin, yaw, ...tilt, theta, toe }, g),
+    phase: 'swing',
+    stance: null,
+    contact: [],
+    reason: nx.reason,
+    planned: {},
+  });
+  const clearance = nx.swing?.clearance ?? 0;
+  const bump = swingBump(st, nx, u);
+  const oHS = pivoted(nx, up > 0 ? g.mtp : g.heelPivot, thHS);
+
+  if (ownSwing(st, nx)) {
+    const oTO = pivoted(st, g.mtp, -thTO);
+    const run = nx.swing?.run ?? 0;
+    // (the toes hang down while the foot is well over the floor: turned close to it they would brush it)
+    const theta = lerp(-thTO, thHS, q) - run * PLAN_RUN.tuck * DEG * bump - (nx.swing?.tuck ?? 0) * bump * 4 * u * (1 - u);
+    const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
+    const { xzFrom = 0, xzTo = 1 } = nx.swing ?? {};
+    const over = xzFrom > 0 || xzTo < 1 ? smoother((u - xzFrom) / (xzTo - xzFrom)) : run > 0 ? lerp(q, glide(u, ...PLAN_RUN.swingEase), run) : q;
+    const above = run * (nx.hs - st.to) * (PLAN_RUN.liftSpeed * u * (1 - u) ** 3 + PLAN_RUN.landingSpeed * u ** 3 * (1 - u));
+    const origin: V3 = [lerp(oTO[0], oHS[0], over), lerp(oTO[1], oHS[1], q) + clearance * bump + above, lerp(oTO[2], oHS[2], over)];
+    const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
+    const way = Math.hypot(oHS[0] - oTO[0], oHS[2] - oTO[2]);
+    const height = clearance * bump + (1 - run) * swingLip(over * way, (1 - over) * way);
+    const corr = softMax(0, floor + height - envelopeLow(g, origin, theta, toe), 0.004 * bump);
+    return swung(add3(origin, [0, corr, 0]), theta, toe);
+  }
+
+  // the toe joint is carried from its place on the floor to its place at the landing; the foot turns about it as it did before the lift
+  const half = pitch.rise[i];
+  const rate = st.to > st.ho && half > 0 ? (-thTO * Math.LN2 * (nx.hs - st.to)) / (half * (1 - Math.pow(2, -1 / half)) * (st.to - st.ho)) : 0;
   const theta = u < PITCH_READY ? hermite(-thTO, rate * PITCH_READY, thHS, 0, u / PITCH_READY) : thHS;
   // (the toe stays level at first, as it stood)
   const toe = Math.max(0, -theta) * (1 - smoother(Math.min(1, u / TOE_BACK))) + (up > 0 ? up * smoother((u - 1 + TOE_BACK) / TOE_BACK) : 0);
-  const bump = swingBump(u, over);
+  const mTO = onPrint(st.footprint, g.mtp[0], g.mtp[1]);
+  const mHS = onPrint({ ...nx.footprint, origin: oHS }, ...pitchPoint(g.mtp[0], g.mtp[1], thHS));
   const way = Math.hypot(mHS[0] - mTO[0], mHS[2] - mTO[2]);
-  const height = swingHeight(u, q * way, (1 - q) * way, nx.swing?.clearance ?? 0, over);
+  const height = clearance * bump + swingLip(q * way, (1 - q) * way, a || b ? FIT.into : 0);
+  /** the ground under a place on the way: the plane of the one print, then that of the other */
+  const ground = (x: number, z: number) => lerp(printHeight(st.footprint, x, z), printHeight(nx.footprint, x, z), q);
+  const [x, z] = [lerp(mTO[0], mHS[0], q), lerp(mTO[2], mHS[2], q)];
+  const flat = onPrint(nx.footprint, g.mtp[0], g.mtp[1]);
+  const joint = lerp(mTO[1] - printHeight(st.footprint, mTO[0], mTO[2]), flat[1] - printHeight(nx.footprint, flat[0], flat[2]), q);
   const [jz, jy] = pitchPoint(g.mtp[0], g.mtp[1], theta);
-  const origin = worldOf([lerp(mTO[0], mHS[0], q), lerp(mTO[1], nx.footprint.origin[1] + g.mtp[1], q) + height, lerp(mTO[2], mHS[2], q)], yaw, -jz, -jy);
-  const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
-  const corr = softMax(0, floor + height - envelopeLow(g, origin, theta, toe, FOOT_ROUND * bump), 0.004 * bump);
-  return { ...poseFrom({ origin: add3(origin, [0, corr, 0]), yaw, theta, toe }, g), phase: 'swing', stance: null, contact: [], reason: nx.reason, planned: {} };
+  const origin = onPrint({ origin: [x, ground(x, z) + joint + height, z], yaw, ...tilt }, -jz, -jy);
+  const corr = softMax(0, ground(origin[0], origin[2]) + height - envelopeLow(g, origin, theta, toe, FOOT_ROUND * bump), 0.004 * bump);
+  return swung(add3(origin, [0, corr, 0]), theta, toe);
 }
 
 /**

@@ -13,7 +13,7 @@ import type { Logger } from '../../core/logger.js';
 import { hashString, prng } from '../../core/math.js';
 import { mix as MIX } from '../../core/style.js';
 import { environments } from '../render/index.js';
-import { shotFootsteps } from './footsteps.js';
+import { footstepSound, shotFootsteps } from './footsteps.js';
 import { SR, StereoBuffer, dbToGain, readWav, writeWav } from './buffer.js';
 import { limit, reverb } from './dsp.js';
 import { SFX, renderSfx } from './sfx.js';
@@ -99,13 +99,12 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
       const id = SFX[`footstep-${surface}`] ? `footstep-${surface}` : 'footstep-concrete';
       const steps = shotFootsteps(spec, i, ts.duration + ts.handle);
       for (const ch of shot.characters) {
-        const times = steps[ch.cast];
         const r = prng(hashString(shot.id + ch.cast));
-        times.forEach((t, k) => {
-          const b = renderSfx(id, undefined, spec.seed + i * 1000 + k + hashString(ch.cast));
-          const g = MIX.sfxDb + SFX[id].gainDb + (r() - 0.5) * 3;
-          bus.mix(b, t, dbToGain(g), (r() - 0.5) * 0.4);
-          cues.push({ kind: 'footstep', id, shotId: shot.id, start: ts.start + t, end: ts.start + t + b.duration, gainDb: g });
+        steps[ch.cast].forEach((step, k) => {
+          const s = footstepSound(id, step, spec.seed + i * 1000 + k + hashString(ch.cast));
+          const g = MIX.sfxDb + SFX[id].gainDb + s.gainDb + (r() - 0.5) * 3;
+          bus.mix(s.buffer, step.t, dbToGain(g), (r() - 0.5) * 0.4);
+          cues.push({ kind: 'footstep', id, shotId: shot.id, start: ts.start + step.t, end: ts.start + step.t + s.buffer.duration, gainDb: g });
         });
       }
     }

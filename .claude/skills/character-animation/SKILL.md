@@ -25,8 +25,9 @@ also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-h
 `security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
 `src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
 acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`,
-`type` and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes
-for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same
+`type`, `kneel`, `crouch-inspect`, `recoil` and carries `tablet` only; anything else keeps the shot on Three.js
+(`fae validate` says why). Test scenes for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a
+cinematic identity from the same
 Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
 after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
 `src/engines/character/measurements.json` (standing, seated and reach references per identity, and the foot the
@@ -139,12 +140,30 @@ Status table. What matters when staging:
 - A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
-  band). There is no run, and no walk on stairs or slopes.
+  band).
+- A run is a walk action with `"gait": "run"`, from the top of the walking band to 3 m/s: `{ "clip": "walk", "start": 0,
+  "speed": 2.5, "gait": "run", "path": [[0, 0, -8]] }`. A character starts and stops running as a walk, so give it room:
+  2.5 m is the shortest run, and about 5 m shows more than two or three steps in the air. It comes to rest 1.3 to 1.6 s
+  after path length / speed; `fae validate` refuses a run that arrives after the shot for that reason, and names the time.
+- A change between walk and run is an entry of `pace` with its own `gait`: `"speed": 1.3, "pace": [{ "from": 0, "speed":
+  2.5, "gait": "run" }, { "from": 1, "speed": 1.3 }]` walks, runs from the first path point on and walks again from the
+  second. An entry without `gait` is a walk: it does not take over the run of the action.
+- A run needs a level floor: no steps, no dunes. It takes a corner as a wide arc that cuts it by 0.4 to 0.8 m (`fae validate`
+  warns); give a running corner at least 3 m on both sides. A camera that follows a run at 2.5 m/s has to be a `track` rig.
+- Steps are walked, one foot on each (risers up to 0.2 m, treads that hold the ball of the foot): the aisles of the
+  control centre, the telescope of the observatory, the stairs of the research platform, the edge of the laboratory's
+  platform. Walk straight at them, give the start and the end of the walk at the heights of their floors, and leave about
+  0.5 m of level floor before the first and behind the last step. Each tread takes about 0.6 s, whatever the speed of
+  the walk; give the shot the time (`fae validate` refuses a walk that arrives after it, and names the arrival). A corner, a stop or a second character on the
+  steps does not work.
+- The dunes of `station-exterior` (outside the flat pad, 15 m around the station) carry a character, standing, walking,
+  turning or kneeling, up to 8° steep. Keep `at` and the path points at height 0 there: the ground is drawn from the
+  shot's seed, and the plan puts the feet and the body on it. The slope of the first 90 m is below 6°.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
-  point 1 of `path` on. The change is a ramp of 0.5 to 0.9 s around that point, so leave about 0.6 m on both sides. Two
-  walks one after the other stop between them.
+  the second point of `path` on (`from` counts the listed points from 0). The change is a ramp of 0.5 to 0.9 s around
+  that point, so leave about 0.6 m on both sides. Two walks one after the other stop between them.
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
-  a turn. A tight arc slows the whole leg of the walk: give a corner room.
+  a turn. The walk slows down around a corner without room and is at its own speed again behind it.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps. A body cannot turn toward a moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60°, about 1 s up to 110°,
@@ -156,8 +175,8 @@ Status table. What matters when staging:
   or crouch must not overlap another one, a recoil must not begin during a kneel, and a kneel needs 0.8 s (more right after
   a step or another posture). The validator refuses the rest and names the time that would do.
 - Do not write `animation.contact`: the plan ignores it.
-- ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0, with its foot sliding (`src/core/locomotion-pin.ts`). Never
-  change the pin or work around it: that is the owner's decision.
+- Every production is drawn with locomotion 2.0.0, ARCHIVE 001–003 too. Their finished films were made before that and keep
+  their sliding feet until a new final is rendered. Put no production on the pin (`src/core/locomotion-pin.ts`).
 - Never tune step length, speed or a limit to pass the `foot-contact` check. Find the cause.
 
 **Tablet grip.** `grip: "read" | "carry"` next to `holding: "tablet"` (or clipboard) selects how it is held, in both
@@ -166,8 +185,8 @@ ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the g
 
 **Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
 (`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
-outside the set, or walking through a level change, on stairs or on a slope. Put `at[1]` at the floor height of the
-surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
+or outside the set, and what is wrong with a walk over steps. Put `at[1]` and the y of every path point at the floor
+height of the surface there (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
 "has a foot in the <object> of the set" when a planted or low foot is in a stool, desk, rack or crate of the set
 (`objects` of the same table): move the mark, never the furniture of a shared set. A leg or body against a desk top, the
 props of a shot and two characters closer than 5 cm are only in `tests/cast-clear-of-set.test.ts`, which looks at every
@@ -185,8 +204,8 @@ committed testbed as drawn. A tablet raised to read reaches far ahead of its rea
 | `look` | `target` | head/eyes layer, combines with other clips |
 | `stare` | `target` | frozen attention; use before a reveal |
 | `recoil` | `start` at the impact time | step back + arm raise; must not overlap an active walk (validator) |
-| `crouch-inspect` | target | knees bent, heels up, head down toward target; Three.js only |
-| `kneel` | optional target | right knee on the floor, left foot flat; Three.js only |
+| `crouch-inspect` | target | knees bent, heels up, head down toward target |
+| `kneel` | optional target | right knee on the floor, left foot flat |
 
 Clips blend over 0.4 s. `intensity` scales the pose amplitude. `holding: "flashlight"` adds a working
 spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with `look`.

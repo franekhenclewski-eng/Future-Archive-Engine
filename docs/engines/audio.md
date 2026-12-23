@@ -38,6 +38,8 @@ lower fits are logged per line. Each line is cached by text + voice + chain vers
   strikes and turn scuffs of the shot's locomotion plan (`footsteps.ts`, `footstepEvents` of the character engine), so a step
   is heard on the frame on which the drawn heel lands. A production pinned to legacy locomotion (ARCHIVE 001–003) keeps the
   step times of the legacy walk: its mix does not change. `tests/audio-footsteps.test.ts`.
+  - The step of a run is one contact: louder than a walking step and shorter (`runStepDb`, `runStepLength` in
+    `src/core/style.ts`), at the moment the foot lands. In the air there is no step.
 - 2.0.0 — Kokoro neural narration, recorded takes with Whisper alignment, set acoustics, 39 SFX, 4 music cues.
 - 2.0.0+contract 1.0.0 — public entry; `tts/types.ts`, `tts/voice-files.ts` and `types.ts` split out (two import
   cycles removed); offline handling through `core/config.ts`.

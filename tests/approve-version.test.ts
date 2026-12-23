@@ -32,6 +32,7 @@ import { CommandNotAllowedError, assertCommandAllowed, assertVersionCommandAllow
 import { addReview, fileSha256, loadRecord, loadSpec, recordFile, scriptHash, updateRecord, type HistoryEntry } from '../src/pipeline/production.js';
 import type { QualityName } from '../src/engines/render/index.js';
 import { composeFixture, FIXTURE_PROJECT, type ComposedFixture } from './film-fixtures.js';
+import { pinned } from './helpers/pinned.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 const ID = FIXTURE_PROJECT;
@@ -431,16 +432,16 @@ describe('approve film: QC from before the foot-contact check', () => {
   });
 
   it('does not ask it of a production pinned to legacy locomotion, which the check only warns about', async () => {
-    const pinned = 'archive-001-the-last-signal';
-    fs.mkdirSync(path.join(root, 'projects', pinned), { recursive: true });
-    fs.copyFileSync(path.join(REPO, 'projects', pinned, 'project.json'), path.join(root, 'projects', pinned, 'project.json'));
-    const film = path.join(outDir(pinned).final, `${pinned}.mp4`);
+    const id = 'archive-001-the-last-signal';
+    fs.mkdirSync(path.join(root, 'projects', id), { recursive: true });
+    fs.copyFileSync(path.join(REPO, 'projects', id, 'project.json'), path.join(root, 'projects', id, 'project.json'));
+    const film = path.join(outDir(id).final, `${id}.mp4`);
     fs.mkdirSync(path.dirname(film), { recursive: true });
     fs.copyFileSync(fx.film, film);
     const engine = { engine: '0.16.0', git: 'abc1234', dirty: false, runtime: 'runtimehash', node: 'v22', engines: { qc: '2.5.0' } };
-    const output = { file: `$FAE_OUTPUT_DIR/${pinned}/final/${pinned}.mp4`, sha256: fileSha256(film), bytes: 1, duration: 2 };
-    await updateRecord(pinned, (r) => void r.history.push(runOf('old', 'final', { qc: 'warn', production: { state: 'ready-for-review', blockers: [] }, engine, output })));
-    expect(approveFilm(pinned, by)).toMatchObject({ sha256: fileSha256(film), already: false });
+    const output = { file: `$FAE_OUTPUT_DIR/${id}/final/${id}.mp4`, sha256: fileSha256(film), bytes: 1, duration: 2 };
+    await updateRecord(id, (r) => void r.history.push(runOf('old', 'final', { qc: 'warn', production: { state: 'ready-for-review', blockers: [] }, engine, output })));
+    expect(pinned(id, () => approveFilm(id, by))).toMatchObject({ sha256: fileSha256(film), already: false });
   });
 
   it('does not ask it of a film without characters', async () => {

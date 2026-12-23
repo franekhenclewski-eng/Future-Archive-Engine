@@ -154,6 +154,31 @@ FALLOFF_MODELS.forEach((c) => falloffs.add(c));
 BLOOM_CLAMPS.forEach((c) => bloomClamps.add(c));
 LOOK_PRESETS.forEach((c) => looks.add(c));
 
+/**
+ * glass-visor 1.1.0: a thin sheet the face is seen and lit through. 1.0.0 stays published unchanged; it is drawn as a
+ * solid, and a path tracer lets no lamp light through refractive glass, so a face behind such a visor is dark
+ * (docs/character-detail/VISUAL_VALIDATION.md F14). 6 % a surface: what polycarbonate (n 1.58) reflects, 5 %, and a faint
+ * film. It is here and not in materials.ts because that list is part of the browser runtime, whose bundle hash is in the
+ * key of every Three.js shot: a new preset must not render every film again.
+ */
+materials.add({
+  id: 'glass-visor',
+  version: '1.1.0',
+  kind: 'material',
+  description: 'Helmet visor as a thin sheet: see-through polycarbonate with a faint gold film; the face behind it is seen and lit.',
+  dependencies: [],
+  renderers: { threejs: 'native', cycles: 'native' },
+  notes: 'A sheet without refraction in both renderers; its reflection does not grow towards grazing angles.',
+  status: 'experimental',
+  family: 'glass',
+  base: '#ead09a',
+  metalness: 1,
+  roughness: 0.05,
+  alpha: 'blend',
+  opacity: 0.06,
+  detail: { pattern: 'none', scale: 1, normal: 0 },
+});
+
 export const REGISTRIES = { lighting, material: materials, atmosphere: atmospheres, camera: cameras, grade: grades, falloff: falloffs, bloomClamp: bloomClamps, look: looks } as const;
 
 export function allComponents(): ComponentMeta[] {

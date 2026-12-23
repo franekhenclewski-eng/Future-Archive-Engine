@@ -19,6 +19,7 @@ import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, resolveTarget, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
+import { shotSeed } from '../../core/math.js';
 import { castCharacter, identityHash, planShot, sampleAt, type CharacterPlan, type ShotPlans } from '../character/index.js';
 import { glbContentHash } from './resume.js';
 import { lookPost } from '../../core/look/index.js';
@@ -29,7 +30,7 @@ export class UnsupportedShotError extends Error {}
  * Actions the Blender acting library performs (render_contract.py). Anything else is refused rather than drawn
  * wrongly: the shot stays on Three.js and the validator says why.
  */
-export const SUPPORTED_ACTIONS = ['idle', 'walk', 'turn', 'look', 'look-around', 'point', 'press', 'reach', 'type', 'sit'] as const;
+export const SUPPORTED_ACTIONS = ['idle', 'walk', 'turn', 'look', 'look-around', 'point', 'press', 'reach', 'type', 'sit', 'kneel', 'crouch-inspect', 'recoil'] as const;
 export const SUPPORTED_HOLDING = ['none', 'tablet'] as const;
 /** Plan samples per frame when the shot has motion blur (a profile's motionBlur or a look's shutter): subframe keys. */
 export const MOTION_BLUR_SAMPLES = 4;
@@ -101,6 +102,7 @@ export function locomotionFrames(plan: CharacterPlan, frames: number, fps: numbe
         cyclePhase: r7(s.cyclePhase),
         speed: r7(Math.max(0, s.speed)),
         walking: s.walking,
+        ...(s.pace ? { pace: r7(s.pace) } : {}),
         ...(s.seated ? { seated: true as const } : {}),
         ...(s.seat ? { seat: r7(s.seat) } : {}),
         ...(s.lean ? { lean: r7(s.lean) } : {}),
@@ -127,7 +129,7 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
   if (plans.unresolved.length) throw new UnsupportedShotError(plans.unresolved.map((u) => `${u.cast}: "${u.ref}": ${u.reason}`).join('; '));
   opts.plans?.(plans);
   const spf = Math.max(1, Math.round(opts.samplesPerFrame ?? 1));
-  const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
+  const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: shotSeed(spec.seed, shotIndex) };
   return shot.characters.map((c) => {
     const def = castCharacter(spec, c.cast)!;
     const plan = plans.plans[c.cast];
@@ -245,7 +247,7 @@ export async function buildSceneContract(opts: {
     characters,
     profile: opts.profile,
     device: opts.device,
-    seed: spec.seed * 1000 + shotIndex + 1,
+    seed: shotSeed(spec.seed, shotIndex),
   });
   const file = path.join(dir, 'scene.json');
   fs.writeFileSync(file, JSON.stringify(contract));

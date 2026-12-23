@@ -17,8 +17,9 @@
  *    over the digits the default skeleton has;
  *  - a bare name of a sided bone (`('upperarm01', 'upperarm02')` joined with `.{s}` later) stands for both sides;
  *  - names built entirely at run time (`f'{n}.{s}'`) contribute through the bare literals they are built from.
- * Two tables in costume.py are left out: `ZONE_OF` and `ARM_BONES` hold name prefixes matched with `startswith`
- * (zone of a vertex group, arm exclusion for straps); a missing bone there raises nothing, so the rig needs none of them.
+ * Name prefixes matched with `startswith` are left out: what stands in the call itself (the arms and the trunk that
+ * acting.py keeps apart to find how far out an arm hangs), and two tables in costume.py, `ZONE_OF` and `ARM_BONES` (zone of
+ * a vertex group, arm exclusion for straps). A missing bone there raises nothing, so the rig needs none of them.
  * So are lookups behind a membership test (`OPTIONAL`): identity_asset.py measures the eye height from the first of
  * `eye.L`, `eye01.L`, `eye.R` the rig has.
  */
@@ -109,11 +110,14 @@ export function withoutPrefixTables(costume: string): string {
   return costume.replace(zone, '').replace(arm, '');
 }
 
+/** A Python source without the arguments of its `startswith` calls: prefixes, not names. A call in the arguments stays. */
+export const withoutPrefixCalls = (src: string): string => src.replace(/\.startswith\((?:\([^()]*\)|[^()]*)\)/g, '.startswith()');
+
 /** Every bone the given Python sources address (their optional lookups left out). */
 export function addressedBones(sources: Record<string, string>): string[] {
   const out = new Set<string>();
   for (const [file, src] of Object.entries(sources)) {
-    const text = file === 'costume.py' ? withoutPrefixTables(src) : src;
+    const text = withoutPrefixCalls(file === 'costume.py' ? withoutPrefixTables(src) : src);
     for (const lit of pythonStringLiterals(text)) for (const b of NOT_BONES[file]?.includes(lit) ? [] : boneNamesOf(lit)) if (!OPTIONAL[file]?.includes(b)) out.add(b);
   }
   return [...out].sort();
@@ -161,6 +165,11 @@ describe('character production: the bones the Blender modules address', () => {
     expect(boneNamesOf('spine05')).toEqual(['spine05']);
     expect(boneNamesOf('{n}.{s}')).toEqual([]);
     for (const notABone of ['Tablet', 'torso', 'helmet-visor', 'finger{i}', 'IK', 'L']) expect(boneNamesOf(notABone), notABone).toEqual([]);
+  });
+
+  it('a prefix in a startswith call is no bone, the name the call is made on and one looked up after it are', () => {
+    const module = `if bone.startswith(('root', 'pelvis')) or n.startswith('breast'):\n    b = pb['spine05']\npb['neck01'].name.startswith(pick('head'))`;
+    expect(addressedBones({ 'x.py': module })).toEqual(['head', 'neck01', 'spine05']);
   });
 
   it('negative control: a bone added to a module is caught, whether it exists in the rig or not', () => {

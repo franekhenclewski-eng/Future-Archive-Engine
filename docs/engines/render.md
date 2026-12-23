@@ -85,7 +85,7 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
 
 ## Changelog
 
-- 2.7.0 + contract 1.6.0 — locomotion 2.0.0 (design D1–D10, ADR-050).
+- 2.7.0 + contract 1.7.0 — locomotion 2.0.0 (design D1–D10, ADR-050). Contract 1.7.0 adds `objectsIn`.
   - The runtime payload carries `locomotion: { version, mode, plans }` (`shotLocomotion`, from `planShot` of the
     character engine, with the measured legs of identity models). In `plan` mode `runtime/character.ts` draws each
     planned character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
@@ -121,6 +121,13 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     (`ctx.pinnedSet`) keeps the old geometry, byte for byte. `tests/floor-flush.test.ts` walks across and along every
     one of them within the owner's limits. In the biotech laboratory the desk's stool stands clear of the operator's
     place. Environment versions: array exterior, biotech laboratory, service corridor and research platform 1.1.0.
+  - Steps have one table (`library/stairs.ts`): the control centre's aisles, the telescope's steps and the stairs of the
+    research platform are drawn from the treads that the floor table gives to the feet. Up to here the last tread of the
+    control centre ended 5 cm in front of the tier, whose metal edge went on across the aisle as a 2 cm lip; the last step
+    of the telescope ended 5 cm before the round edge of its platform; the stairs of the research platform came down in the
+    laboratory module's wall and under a railing. The treads of the control centre are 0.30 m deep (0.27 m), because the
+    boots of the two largest identities had their ball on the edge of a shorter one. A pinned production keeps the old
+    geometry (`ctx.pinnedSet`). `tests/floor-parity.test.ts` holds every tread to the picture.
   - The floor table (`library/floors.ts`) has every level that is left: the pad of the station exterior, the chamfers of
     the laboratory's platform and the control centre's tiers, and the ring around the observatory's dome slot. Beyond
     its area a set has no floor: `floorAt` gives null, and the foot metrics report such a foot as not measured.
@@ -130,6 +137,17 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     one of them (`story/furniture.ts`), the story generator stages nobody there, and
     `tests/cast-clear-of-set.test.ts` looks at the feet and legs of every committed testbed on the drawn set and props,
     and at the room between two characters.
+  - What stands on a set's floor gives way to the shot (`objectsIn(envId, characters, at)`: the outlines as the shot has them,
+    one answer for the runtime and for the validator): a stool of the control room that nobody sits on is pushed aside when
+    someone stands in its place. The control room is entered at x = 2 on the top tier, where the shots and the floor table
+    have the entrance: a sliding door with a passage behind it, open when somebody comes through. The laboratory's entrance
+    door stands wide open beside its approach, and the outer desks of the control room's last row stand 35 cm further out.
+    `tests/cast-clear-of-set.test.ts` walks the cast of ARCHIVE 001–003 through all of it.
+  - The shadow maps of a set go to the lamps that light the ground under the action most (`ctx.shadowCasters`), as many as
+    before: the first lamp of a ceiling rig, one floodlight of the platform and one work light of the observatory had them
+    whatever the shot showed, and a runner at the other end of the corridor cast no shadow. `tests/set-shadows.test.ts`.
+  - A prop on open ground stands on the drawn ground and leans with it; its height counts from there, in the runtime and for
+    `@prop` targets (`tests/open-ground.test.ts`). It kept its height over the level of the pad and hovered over a dune.
   - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
     production's keys change once by the constant `loco: { v: '1.0.0' }`.
 - 2.6.1 — Stage III Part VI (global stage 4), WP11 (ADR-037, activation of `frames.persist`). Contract unchanged.

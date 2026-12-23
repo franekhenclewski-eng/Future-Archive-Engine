@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type CharacterPlacement } from '../src/core/schema.js';
-import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
+import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { characters, evaluateLocomotion, legacyContactSchedule, type ContactSchedule } from '../src/engines/character/index.js';
 
@@ -85,9 +85,9 @@ describe('legacyContactSchedule', () => {
     expect(s.windows.filter((w) => w.reason === 'settle')).toHaveLength(1);
   });
 
-  it('every walking character of the pinned productions has a complete schedule', () => {
+  it('every walking character of the productions that legacy drew has a complete schedule', () => {
     let walks = 0;
-    for (const id of LEGACY_LOCOMOTION_PRODUCTIONS) {
+    for (const id of PROTECTED_PRODUCTIONS) {
       const spec = parseProductionSpec(JSON.parse(fs.readFileSync(new URL(`../projects/${id}/project.json`, import.meta.url), 'utf8')));
       const tl = buildTimeline(spec);
       spec.shots.forEach((shot, i) => {

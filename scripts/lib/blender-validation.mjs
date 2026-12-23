@@ -128,7 +128,8 @@ export const GATED_FILES = Object.freeze([
     needs: 'Blender (role generation) and the MakeHuman assets, the shoes06 item included (scripts/fetch-makehuman.sh --appearance)',
     after: ['env'],
   },
-  { file: 'tests/cycles-locomotion-blender.test.ts', gated: 6, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
+  { file: 'tests/cycles-acting-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
+  { file: 'tests/cycles-locomotion-blender.test.ts', gated: 8, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
   { file: 'tests/interaction.test.ts', gated: 1, blender: 'none', needs: 'the MakeHuman skeleton (default.mhskel)', after: ['env'] },
   { file: 'tests/deformation-c10.test.ts', gated: 3, blender: 'reads', needs: 'a rig export under output/_deformation/<id>/rig (made in this run)', after: ['rig.bench-01-athletic-tall'] },
   {

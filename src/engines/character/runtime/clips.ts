@@ -167,6 +167,83 @@ export function walkClip(phase: number, speed: number, t: number, seed = 0): Pos
   return p;
 }
 
+/**
+ * The arms of a walk (degrees), in both renderers: locomotion.py WALK_UPPER has the same numbers
+ * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the vertical, opposite to the leg, and
+ * `elbow`: its bend with the arm at the back and at the front, both at `speed` (m/s) and less below it: a quarter of the swing
+ * and the elbow of `still` at a standstill. `chest`: turn of the chest to each side of the way it walks, with the arm in front, at `speed`
+ * and above, and in proportion to a lower speed. It follows the arms and not the pelvis, whose turn comes an eighth of a cycle later (PELVIS_YAW).
+ */
+export const WALK_UPPER = { speed: 1.25, arm: 17, still: 16, elbow: [28, 44], chest: 11.5 } as const;
+
+/**
+ * The walk of a planned character at cycle phase `phase` of the plan (0 = left heel strike). The clip's own chest sine passes zero
+ * at its phase 0 and peaks a quarter cycle later; at a left heel strike the arm opposite the landing foot is furthest ahead and
+ * the chest turned against the pelvis. The pelvis and legs are the plan's (applyPlanPose).
+ */
+export function planWalkClip(phase: number, speed: number, t: number, seed = 0): Pose {
+  const p = walkClip(phase + 0.25, speed, t, seed);
+  const W = WALK_UPPER;
+  const deg = Math.PI / 180;
+  const share = clamp(speed / W.speed, 0, 1.5);
+  const arm = (side: 1 | -1) => {
+    /** 1: in front, -1: at the back */
+    const front = -side * Math.cos(Math.PI * 2 * phase);
+    const bend = W.still + share * ((W.elbow[0] + W.elbow[1]) / 2 - W.still + ((W.elbow[1] - W.elbow[0]) / 2) * front);
+    return { shoulder: [0.02 - W.arm * deg * (0.25 + 0.75 * share) * front, 0, 0.11 * side] as [number, number, number], elbow: [-bend * deg, 0, 0] as [number, number, number] };
+  };
+  const [L, R] = [arm(1), arm(-1)];
+  p.r.shoulderL = L.shoulder;
+  p.r.shoulderR = R.shoulder;
+  p.r.elbowL = L.elbow;
+  p.r.elbowR = R.elbow;
+  // the head keeps the share of the clip against the chest
+  const chest = W.chest * deg * Math.min(1, share) * Math.cos(Math.PI * 2 * phase);
+  p.r.neck[1] -= 0.6 * (chest - p.r.chest[1]);
+  p.r.head[1] -= 0.3 * (chest - p.r.chest[1]);
+  p.r.chest[1] = chest;
+  return p;
+}
+
+/**
+ * The upper body of a run (degrees), in both renderers: locomotion.py RUN_UPPER has the same numbers
+ * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the line of the trunk, opposite to
+ * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front;
+ * `chest`: its turn to each side of the way it runs, with the arm in front.
+ * The hands stay as they hang in a walk: closed fingers beside a thumb that cannot lie down on them (hand.ts) are a thumbs-up
+ * on an arm that is held up.
+ */
+export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12, chest: 12.8 } as const;
+
+/**
+ * The upper body of a run at cycle phase `phase` of the plan (0 = left heel strike, where the right arm is in front). The
+ * pelvis and legs are the plan's (applyPlanPose), so the clip leaves them alone. Blended with planWalkClip by the plan's `pace`.
+ */
+export function runClip(phase: number, t: number, seed = 0): Pose {
+  const p = restPose();
+  const R = RUN_UPPER;
+  const deg = Math.PI / 180;
+  const a = Math.PI * 2 * phase;
+  p.r.spine[0] = R.lean * deg;
+  p.r.chest[1] = R.chest * deg * Math.cos(a);
+  const arm = (side: 1 | -1) => {
+    /** 1: in front, -1: at the back */
+    const front = -side * Math.cos(a);
+    const bend = (R.elbow[0] + R.elbow[1]) / 2 + ((R.elbow[1] - R.elbow[0]) / 2) * front;
+    return { shoulder: [-R.arm * deg * front, -side * R.inward * deg, 0.11 * side] as [number, number, number], elbow: [-bend * deg, 0, 0] as [number, number, number] };
+  };
+  const [L, Rt] = [arm(1), arm(-1)];
+  p.r.shoulderL = L.shoulder;
+  p.r.shoulderR = Rt.shoulder;
+  p.r.elbowL = L.elbow;
+  p.r.elbowR = Rt.elbow;
+  // the head keeps its direction against the chest, and looks ahead over the lean
+  p.r.neck[1] = -p.r.chest[1] * 0.6;
+  p.r.head[1] = -p.r.chest[1] * 0.3 + fbm1(t * 0.4, seed + 3) * 0.03;
+  p.r.head[0] = -p.r.spine[0] * 0.8;
+  return p;
+}
+
 /** Two-handed keyboard work (IK places the hands; this clip sets posture and finger activity). */
 export function typeClip(t: number): Pose {
   const p = restPose();

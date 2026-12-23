@@ -17,7 +17,7 @@ export {
   type TargetContext,
 } from './library/catalog.js';
 export { LAB_CONSOLE, LAB_LAYOUT_VERSION, labSurfaces, type Surface } from './library/layouts/lab-interior.js';
-export { FLOORS, floorAt, inShape, objectAt, type SetFloor, type SetObject, type Shape, type FloorHere } from './library/floors.js';
+export { FLOORS, floorAt, inShape, objectAt, objectsIn, type SetFloor, type SetObject, type Shape, type FloorHere } from './library/floors.js';
 export {
   QUALITY,
   QUALITY_ORDER,

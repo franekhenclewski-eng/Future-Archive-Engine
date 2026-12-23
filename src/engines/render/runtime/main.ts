@@ -147,12 +147,7 @@ async function load(payload: RuntimeShot) {
   for (const p of shot.props) {
     const build = propBuilders[p.asset];
     if (!build) throw new Error(`Unknown prop asset ${p.asset}`);
-    const obj = build(ctx, p);
-    const at = ctx.anchor(p.at);
-    obj.position.copy(at);
-    obj.rotation.y = p.rotationY;
-    obj.scale.setScalar(p.scale);
-    ctx.scene.add(obj);
+    ctx.placeProp(build(ctx, p), p);
   }
   for (const c of shot.characters) {
     const url = payload.models?.[c.cast];

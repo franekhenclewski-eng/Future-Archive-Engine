@@ -6,16 +6,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
 import { determinismCheck } from '../src/engines/qc/checks.js';
 import { footContactCheck, productionBlockers, type FootContactStates } from '../src/engines/qc/index.js';
+import { pinned } from './helpers/pinned.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')));
 const free = load(paths.testbeds, 'testbed-temporal-reference');
-const pinned = load(paths.projects, LEGACY_LOCOMOTION_PRODUCTIONS[0]);
+const legacy = load(paths.projects, 'archive-001-the-last-signal');
+const checkPinned = (...args: Parameters<typeof footContactCheck>) => pinned(legacy.id, () => footContactCheck(...args));
 const withCharacters = (spec: ProductionSpec) => spec.shots.filter((s) => s.characters.length).map((s) => s.id);
 
 /** A measurement exactly on every limit: the largest one that passes. */
@@ -123,28 +124,28 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
   const slides = onLimit({ locomotion: '1.0.0', pass: false, maxMm: { drift: 153.2, penetration: 14.3, lift: 32.4, ikError: 0, drag: 210.4 }, discontinuities: 4, unexplainedLockLoss: 61 });
 
   it('warns with the measured values and does not block', () => {
-    const r = footContactCheck(pinned, states(pinned, slides));
+    const r = checkPinned(legacy, states(legacy, slides));
     expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
     expect(r.detail).toMatch(/^pinned to legacy locomotion 1\.0\.0 \(its feet slide until it is unpinned\): /);
     expect(r.detail).toContain(
-      `${withCharacters(pinned)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm, swing drag 210.4 mm`,
+      `${withCharacters(legacy)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm, swing drag 210.4 mm`,
     );
     expect(r.detail).not.toContain('IK');
     expect(productionBlockers([r])).toEqual([]);
     // what the record lacks is said, and does not block either
-    const old = footContactCheck(pinned, states(pinned, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
+    const old = checkPinned(legacy, states(legacy, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
     expect(old.detail).toContain(`(metrics 2.1.0, now ${CONTACT_METRICS_VERSION}; not measured: a and 1 more) stance drift`);
     expect(productionBlockers([old])).toEqual([]);
     // a record of metrics before 2.3.0 has no swing drag to give
     const { drag: _drag, ...before } = slides.maxMm;
-    const older = footContactCheck(pinned, states(pinned, { ...slides, version: '2.2.0', maxMm: before as typeof slides.maxMm }));
+    const older = checkPinned(legacy, states(legacy, { ...slides, version: '2.2.0', maxMm: before as typeof slides.maxMm }));
     expect(older.detail).not.toMatch(/swing drag|not a number/);
   });
 
   // regression: a pinned production drawn with the plan was a warning only
   it('fails and blocks when a shot was not drawn with legacy locomotion', () => {
-    const [id] = withCharacters(pinned);
-    const r = footContactCheck(pinned, { ...states(pinned, slides), [id]: { footContact: onLimit() } });
+    const [id] = withCharacters(legacy);
+    const r = checkPinned(legacy, { ...states(legacy, slides), [id]: { footContact: onLimit() } });
     expect(r.status).toBe('fail');
     expect(r.detail).toContain(`${id} drawn with locomotion 2.0.0, this production is pinned to 1.0.0`);
     expect(r.detail).toContain(`(--force=${id})`);
@@ -152,12 +153,12 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
   });
 
   it('says so when a shot was not measured, and still never passes', () => {
-    const r = footContactCheck(pinned, {});
+    const r = checkPinned(legacy, {});
     expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
-    expect(r.detail).toContain(`${withCharacters(pinned)[0]} not measured`);
-    expect(
-      footContactCheck(pinned, states(pinned, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0, drag: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status,
-    ).toBe('warn');
+    expect(r.detail).toContain(`${withCharacters(legacy)[0]} not measured`);
+    expect(checkPinned(legacy, states(legacy, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0, drag: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status).toBe(
+      'warn',
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 # PBR material presets
 
 Look library ([LOOK_LIBRARY.md](LOOK_LIBRARY.md)), `src/core/look/materials.ts`. One renderer-neutral definition per
-surface, published as `id@version` (all 1.0.0, experimental). Existing sets and characters keep their own materials
+surface, published as `id@version` (all 1.0.0 and experimental, except `glass-visor`, which has a 1.0.0 and a 1.1.0). Existing sets and characters keep their own materials
 (`src/engines/render/runtime/textures.ts`, the character builder): presets are opt-in for new props and sets.
 
 ## Definition
@@ -13,6 +13,7 @@ surface, published as `id@version` (all 1.0.0, experimental). Existing sets and 
 | `metalness`, `roughness`, `roughnessVariation` | linear PBR parameters; variation is painted by the detail pattern |
 | `clearcoat`, `clearcoatRoughness` | lacquer / enamel layer |
 | `transmission`, `ior`, `thickness`, `attenuationColor`, `attenuationDistance` | glass body (Beer–Lambert absorption) |
+| `opacity` | a thin sheet: the share its surface answers for; the rest passes straight through, lamp light too |
 | `sheen`, `sheenColor`, `sheenRoughness` | fabric fibres, waxy organics |
 | `specularIntensity`, `anisotropy` | dielectric specular level, brushed-metal highlight |
 | `detail {pattern, scale, normal}` | procedural micro detail: `brushed`, `scratches`, `weave`, `orange-peel`, `pores`, `grain`, `ripstop`, `cells` (repeats per metre, normal strength) |
@@ -21,7 +22,8 @@ surface, published as `id@version` (all 1.0.0, experimental). Existing sets and 
 ## Presets (library 1.0.0)
 
 - **Metals:** `metal-brushed`, `metal-polished`, `metal-anodized`, `metal-painted`, `metal-scratched`, `metal-worn`.
-- **Glass:** `glass-clear`, `glass-tinted`, `glass-visor`, `glass-reflective`, `glass-frosted`, `glass-layered`.
+- **Glass:** `glass-clear`, `glass-tinted`, `glass-visor` (1.0.0 dark from outside, 1.1.0 a see-through thin sheet),
+  `glass-reflective`, `glass-frosted`, `glass-layered`.
 - **Fabrics:** `fabric-suit` (ripstop), `fabric-canvas`.
 - **Rubber / polymers / composites:** `rubber-matte`, `polymer-glossy`, `plastic-matte`, `carbon-fibre`, `composite-panel`.
 - **Mineral / coatings:** `concrete`, `paint-wall`, `ceramic-glazed`, `floor-epoxy`, `equipment-powdercoat`.

@@ -5,12 +5,15 @@
 import type { CharacterPlacement } from '../../src/core/schema.js';
 import {
   GRID_DT,
+  footPointsOf,
   gaitBody,
   identityGeometry,
   planCharacter,
   pointKey,
   proceduralGeometry,
+  sampleAt,
   type CharacterPlan,
+  type Drawer,
   type FloorSampler,
   type MeasuredLeg,
   type PelvisEnvelope,
@@ -86,11 +89,29 @@ export function straight(length: number, speed: number, start = 0, extra: Partia
   return synthetic({ actions: [{ clip: 'walk', start, speed, path: [[0, 0, length]] }], ...extra });
 }
 
+/** Fastest rise (m/s) of the heel over the planted toes before a step of each kind, on the feet that `drawer` draws. */
+export function heelRiseSpeeds(plan: CharacterPlan, drawer: Drawer): Array<{ step: string; at: number; speed: number }> {
+  const foot = plan.drawers[drawer].foot;
+  return plan.stances
+    .filter((s) => s.next !== null && s.to > s.ho && s.to < plan.horizon)
+    .map((s) => {
+      const y = (t: number) => footPointsOf(sampleAt(plan, t, drawer).feet[s.side], foot).heel[1];
+      const n = Math.ceil((s.to - s.ho) * 480);
+      const h = (s.to - s.ho) / n;
+      let speed = 0;
+      for (let k = 0; k < n; k++) speed = Math.max(speed, (y(s.ho + (k + 1) * h) - y(s.ho + k * h)) / h);
+      return { step: `${s.kind}->${plan.stances[s.next!].kind}.${s.side}`, at: s.to, speed };
+    });
+}
+
+/** No heel rises faster than that (m/s) before a step in place: a turn step of the largest foot lifts it at 1.08. */
+export const STEP_HEEL_SPEED = 1.15;
+
 // ---------------------------------------------------------------------------------------------------------------------
 // plan samples as metric input (the plan's own foot: achieved = planned, legs by analytic two-bone IK)
 
 import { plannedSample, type FootContactSample } from '../../src/engines/character/contact-metrics.js';
-import { contactSchedule, type Drawer } from '../../src/engines/character/gait/index.js';
+import { contactSchedule } from '../../src/engines/character/gait/index.js';
 
 /** One metric sample of the plan at time t (frame index `frame`). */
 export function planSample(plan: CharacterPlan, t: number, frame: number, drawer: Drawer): FootContactSample {
@@ -105,9 +126,7 @@ export function planSamples(plan: CharacterPlan, fps: number, drawer: Drawer, un
 }
 
 /** What the metrics cannot measure of a plan's own samples: the drawn boot of a body whose sole nobody measured. */
-export const unmeasuredBody = (plan: CharacterPlan, d: Drawer): string[] => {
-  const { foot, leg } = plan.drawers[d];
-  return foot.sole && leg.kneeOut ? [] : [`${plan.cast}: the ${d} body was measured without its sole and knees (npm run fae -- characters measure)`];
-};
+export const unmeasuredBody = (plan: CharacterPlan, d: Drawer): string[] =>
+  plan.drawers[d].foot.sole ? [] : [`${plan.cast}: the ${d} body was measured without its sole (npm run fae -- characters measure)`];
 
 export { contactSchedule };

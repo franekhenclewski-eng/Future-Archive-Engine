@@ -3,9 +3,10 @@
  * gradeImage, the CPU twin of the Three.js ArchiveGradeShader) applied to the rendered PNG sequence on its way to
  * the intermediate MP4. One decode process, the grade in Node, one encode process; no intermediate files.
  *
- * Used only when the scene contract carries `look.grade` (a spec `look`); production Cycles shots without a look are
- * encoded exactly as before (no grade, docs/COLOR_MANAGEMENT.md). Per-frame post controls (flash, glitch, fade) are
- * not in the contract and therefore not applied here.
+ * Used when the scene contract carries `look.grade` (a spec `look`) or the shot has a post track (`post.flash`,
+ * `post.glitch`, `post.fade`): the tracks are read from the spec here, frame by frame, as the Three.js runtime reads
+ * them, and applied by the same pass. A shot without a look takes them over NO_GRADE, which changes nothing else; a shot
+ * with neither is encoded exactly as before (no grade, docs/COLOR_MANAGEMENT.md).
  *
  * A frame that cannot be graded or written ends both processes, and waits for them, before the error is thrown. A
  * decode that fails is reported with the decoder's own output, an encode that fails with the encoder's.
@@ -13,9 +14,30 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { gradeImage, type GradeParams } from '../../core/look/grade.js';
+import { sampleTrack } from '../../core/math.js';
 import { outputTail } from '../../core/paths.js';
 import { ffmpegBin, ffmpegPipe } from '../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../lib/media/encoding.js';
+import type { ShotSpec } from '../../core/schema.js';
+
+/** The grade that changes no pixel: what a shot without a look takes its post tracks over. */
+export const NO_GRADE: GradeParams = { saturation: 1, contrast: 1, shadowTint: [1, 1, 1], highlightTint: [1, 1, 1], vignette: 0, grain: 0, chromaticAberration: 0, distortion: 0 };
+
+export interface PostControls {
+  flash: number;
+  glitch: number;
+  fade: number;
+}
+
+/**
+ * The post controls of every frame of a shot, at the times the Three.js runtime samples them (frame / fps); undefined
+ * when no frame of the shot has one, so such a shot is encoded as if it had no post track.
+ */
+export function postControls(tracks: ShotSpec['tracks'] = {}, frames: number, fps: number): PostControls[] | undefined {
+  const at = (name: string, frame: number) => (tracks[name] ? sampleTrack(tracks[name], frame / fps) : 0);
+  const out = Array.from({ length: frames }, (_, i) => ({ flash: at('post.flash', i), glitch: at('post.glitch', i), fade: at('post.fade', i) }));
+  return out.some((c) => c.flash || c.glitch || c.fade) ? out : undefined;
+}
 
 export async function encodeGraded(opts: {
   framesDir: string;
@@ -23,6 +45,8 @@ export async function encodeGraded(opts: {
   height: number;
   fps: number;
   grade: GradeParams;
+  /** per frame of the sequence (postControls); absent: none */
+  controls?: PostControls[];
   outFile: string;
   scale: { width: number; height: number };
 }): Promise<{ frames: number; gradeMs: number }> {
@@ -82,7 +106,7 @@ export async function encodeGraded(opts: {
       pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
       while (pending.length >= size) {
         const t = Date.now();
-        const graded = gradeImage(new Uint8Array(pending.buffer, pending.byteOffset, size), w, h, frame, opts.grade);
+        const graded = gradeImage(new Uint8Array(pending.buffer, pending.byteOffset, size), w, h, frame, opts.grade, opts.controls?.[frame]);
         gradeMs += Date.now() - t;
         await enc.write(graded); // rejects with the encoder's own error when the encoder has exited
         pending = pending.subarray(size);

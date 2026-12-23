@@ -234,10 +234,123 @@ export const PLAN_WALK: PlanWalkParams = {
   scuffBelow: 0.15,
 };
 
+/**
+ * Steps (gait/flight.ts): one print per tread. Going up its tip is `tipGap` before the next riser, going down its heel is
+ * `heelGap` in front of the riser behind it, as far as the whole foot is kept from a riser before and after the steps. Speed
+ * and landing are design values, chosen so that knee bend, pelvis drop and swing height stay inside the walk's own limits
+ * for boots of 285 to 343 mm on treads of 0.27 to 0.3 m: one tread takes `treadTime`.
+ *
+ * A shin leans far forward over steps: on the way down over the foot that is left behind, on the way up over the foot that
+ * lands ahead of the body and over the one that is lifted past the riser. With the foot of a level walk these ankles would
+ * bend by up to 50° planted and 55° in the air, more than an ankle bends. So a foot lands on its ball, the heel `landing.pitch`
+ * degrees up, and lowers it in `times` a roll; the heel leaves the level early, `pushOff.share` of the stance before the foot
+ * does, and rises to `pitch` degrees; the toes hang down by up to `tuck` degrees while the foot is in the air; and the body is
+ * on its way up before the foot lands (`rise`). The planted ankles then bend as far as people's: Lewis et al. 2015,
+ * J. Electromyogr. Kinesiol. 25:982 (30 people, steps of 200 by 255 mm, at their own speed): most dorsiflexion of a stance
+ * 18.5 ± 3.8° going up and 30.6 ± 7.3° going down (tests/gait-steps.test.ts).
+ */
+export const PLAN_STEPS = {
+  tipGap: 0.015,
+  heelGap: 0.012,
+  treadTime: 0.58,
+  landing: { up: { pitch: 24, times: 2.1 }, down: { pitch: 12, times: 1 } },
+  pushOff: { up: { pitch: 35, share: 0.45 }, down: { pitch: 52, share: 0.65 } },
+  tuck: { up: 40, down: 25 },
+  /** the highest riser (m), the largest angle (degrees) between the walk and the way up, the least share of a sole on its tread */
+  maxRiser: 0.2,
+  maxSkew: 15,
+  minShare: 0.6,
+  /** a print before or after the steps may be further from them than its nearest place, up to a step this many times the longest of the flight */
+  reach: 1.25,
+  /** the body rises around the landing of a foot on a higher tread, and goes down before one lands on a lower tread (steps from its heel strike) */
+  rise: [-0.2, 0.8],
+  fall: [-0.75, 0.25],
+} as const;
+
+/**
+ * The run of the plan (gait/run.ts, ADR-050). Speeds as v/√(gL) and cadences as f·√(L/g), so that a tall and a short person
+ * run alike; L is the leg of this plan, 0.535 of the height (the leg of the sources, 0.478, is measured lower). Cadence and
+ * contact time are fitted to people who run on level ground:
+ *   Patoz et al. 2022, Front. Physiol. 13:1044363 (115 runners; 9, 11, 13 km/h): contact 279, 250, 228 ms, duty factor
+ *   0.377, 0.347, 0.326, step frequency 0.80, 0.82, 0.84 (× √(g/leg)), so 2.70 steps/s at 2.5 m/s for a height of 1.80 m;
+ *   Fukuchi et al. 2017, PeerJ 5:e3298 (28 runners, 2.5 m/s): 2.69 ± 0.15 steps/s; stance 39 % of the cycle in the median
+ *   (33 to 42 %, 5th to 95th percentile of 62 legs) by the ground reaction force of its published curves;
+ *   Van der Meulen et al. 2024, J. Hum. Kinet. 94:37 (59 runners, 2.30 m/s): duty factor 0.41 (0.36 to 0.47).
+ * The foot and the height of the pelvis are fitted to the joint angles of the same curves of Fukuchi et al. (62 legs, 5th,
+ * 50th and 95th percentile): knee at the landing 3, 11, 18°, at its most bent in the stance 36, 43, 52°, at the lift-off 8,
+ * 15, 23° and in the swing 78, 92, 107°; most dorsiflexion 18, 23, 27°.
+ * Between a walk and a run people change at 1.93 ± 0.14 m/s, and back at 1.85 ± 0.10 m/s (PMC3778697): Froude number 0.42.
+ */
+export const PLAN_RUN = {
+  /** cadence: f·√(L/g) = c0 + c1 · v/√(gL) */
+  cadence: [0.745, 0.115],
+  /** share of the cycle one foot is on the ground: d0 + d1 · v/√(gL), at most `dutyMax` (below 0.5: every step has a flight) */
+  duty: [0.518, -0.16],
+  dutyMax: 0.45,
+  /** the slowest run (Froude number) and the fastest (m/s) */
+  minFroude: 0.22,
+  maxSpeed: 3.0,
+  /** the gait changes where a change of speed passes this Froude number, at least `inside` of the change away from both its ends */
+  changeFroude: 0.42,
+  changeInside: 0.2,
+  /** the last step before the first flight has this share of the walk's double support, and the first flight this share of the run's (and back) */
+  lastSupport: 0.3,
+  firstFlight: 0.6,
+  /** fewest flights of a run, and the walking footprints that must be left after the last one: a run does not end in a standstill */
+  minFlights: 2,
+  stepsAfter: 2,
+  /** seconds over which the cadence goes from the one gait's to the other's, about the change */
+  cadenceBlend: 0.6,
+  /**
+   * Height of the pelvis, mean of a flight's lift-off and landing, over that of a body standing on legs of LEG_REACH (share of
+   * the leg length; the legs then take from it what they cannot reach), and how much lower it lands than it leaves the ground, at most: 1 is a flight
+   * that only falls, 0 one that lands as high as it left. (`runBob` takes less where the ground would have to pull.)
+   */
+  rise: 0.0066,
+  landingBelow: 0.9,
+  /** fraction of stance at which the root passes over the footprint origin */
+  footUnderHip: 0.345,
+  /** the foot is flat after this share of the stance, and its heel rises after `heelOff` of it (slowly at first) */
+  footFlat: 0.22,
+  heelOff: 0.4,
+  /** the heel of a walking foot that leaves into a running swing begins to rise this share of its stance before it lifts */
+  walkHeelOff: 0.45,
+  /** heel-off pitch (degrees) at the slowest and the fastest run, and heel-strike pitch */
+  toeOff: [20, 55],
+  heelStrike: 15,
+  /** the swing: lowest point of the foot over the floor in the middle (share of the leg length), and how far the heel is pulled up there, beyond the push-off (degrees) */
+  clearance: 0.05,
+  tuck: 55,
+  /** the foot reaches its speed over the ground in the first of these shares of the swing, and stops in the last */
+  swingEase: [0.2, 0.1],
+  /**
+   * Speed (m/s) at which a running foot leaves the floor, and at which it still goes down when it lands: it does not graze
+   * the floor while it moves over it, and the leg is less stretched at both ends of the swing.
+   */
+  liftSpeed: 1.5,
+  landingSpeed: 1.2,
+  /** a leg reaches this fraction of its length (a walk: PLAN_REACH): a runner's knee is about 9° from straight just before the foot lands */
+  reach: 0.997,
+  /** distance of the footprints from the path, share of the walk's */
+  track: 0.6,
+  /** pelvis sway (share of the leg length), rotation and list (degrees), as GAITS.run */
+  sway: GAITS.run.sway,
+  pelvisRotation: GAITS.run.pelvisRotation,
+  pelvisList: GAITS.run.pelvisList,
+  /** largest change of heading per step (degrees): a tighter corner is walked */
+  maxTurn: GAITS.run.maxTurnWalking,
+  /** the ramps of a walk with a run in it: clamp(rampScale · √v, rampMin, rampMax) (s) */
+  rampScale: 0.9,
+  rampMax: 1.6,
+} as const;
+
 /** Froude number of speed v for leg length L. */
 export function froude(v: number, L: number): number {
   return (v * v) / (G * L);
 }
+
+/** Froude number for the laws of the recorded walk (below): in a run and in the steps around it, where the recordings end. */
+export const walkFroude = (v: number, L: number): number => Math.min(PLAN_WALK.maxFroude, froude(v, L));
 
 /** Step length (m) at speed v (m/s) for leg length L: the calibrated ratio at the gait's Froude number, Alexander's power law around it. */
 export function stepLength(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
@@ -295,7 +408,7 @@ export const strikePitch = (fr: number): number => 17.3 * Math.pow(Math.max(fr, 
 /** the least pitch of a heel as the other foot lands (the lower edge of the same recordings: 1.6 at Froude 0.11, 5.5 at 0.18, 7.4 at 0.37) */
 export const heelRiseLeast = (fr: number): number => 7.5 * (Math.max(fr, 0) / 0.2) * Math.min(1, Math.max(fr, 0) / 0.18);
 export const pushOffPitch = (fr: number): number => 49 * Math.pow(Math.max(fr, 0) / 0.2, 0.28);
-/** Clearance of the steps that are no walk (turning, kneeling and sitting down), share of the leg length: that of the clip, not of a walker's low swing. */
+/** Clearance of the steps that are no walker's low swing (turning, kneeling and sitting down, to another level, into a run), share of the leg length: that of the clip. */
 export const STEP_CLEARANCE = GAITS.walk.clearance;
 /**
  * Speed of the toe joint through a swing: its largest from `up` to `down` (shares of the swing), and `end` of it at the landing. The way it makes is that

@@ -45,6 +45,11 @@ export interface PbrPreset extends ComponentMeta {
    * smooth transparent surface (the eye's cornea). Absent: opaque.
    */
   alpha?: 'cards' | 'blend';
+  /**
+   * A thin sheet (a visor, a coated film): the share of the light that its surface answers for. The rest passes straight
+   * through, to the camera and from the lamps alike: no refraction and no shadow. Absent: a solid surface.
+   */
+  opacity?: number;
   /** Worn layer revealed in patches: what lies under the surface (bare metal under paint, darker grime is not used). */
   wear?: { amount: number; base: string; metalness: number; roughness: number };
 }

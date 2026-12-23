@@ -50,12 +50,6 @@ export interface LegGeometry {
   shin: number;
   /** height of the knee joint over the floor (m) when the drawn knee rests on it, in a kneel on the toes */
   knee: number;
-  /**
-   * How far the knee of the undeformed leg points outwards of its foot (rad). A renderer that keeps the rest direction of
-   * the knee (Blender, legs.py) draws it there, one that aims it along the sole (Three.js) at 0: a drawn knee outside of
-   * the two is wrong (contact-metrics.ts). Absent: the body was measured before this was.
-   */
-  kneeOut?: Record<Side, number>;
 }
 
 /**
@@ -112,6 +106,10 @@ export interface FloorSample {
   y: number | null;
   level: string;
   single: boolean;
+  /** open ground (dunes, not a built floor): its rise per metre toward +x and toward +z; [0, 0] where it is level */
+  slope?: [number, number];
+  /** on a tread: the middle of its width, its width (m) and the line its steps go along, up or down (rad, 0 = along z) */
+  steps?: { at: [number, number]; width: number; heading: number };
 }
 export type FloorSampler = (x: number, z: number) => FloorSample;
 
@@ -167,6 +165,11 @@ export interface Footprint {
   origin: V3;
   yaw: number;
   level: string;
+  /**
+   * The plane of open ground under the whole sole, as the foot lies on it (rad): pitch (> 0: it rises toward the toes) and
+   * roll (> 0: toward the character's left). Absent on a level floor.
+   */
+  tilt?: [number, number];
 }
 
 export interface Stance {
@@ -177,7 +180,7 @@ export interface Stance {
   ff: number;
   ho: number;
   to: number;
-  kind: 'walk' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
+  kind: 'walk' | 'run' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
   contact: 'sole' | 'toes';
   /**
    * Stepping foot of a turn / balance / kneel / sit step only: carried by the swing into this stance and its landing (to
@@ -186,8 +189,18 @@ export interface Stance {
   reason?: ReasonCode;
   /** index of this side's next stance (the swing after `to` lands there), null when the foot never lifts again */
   next: number | null;
-  /** swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it (m) */
-  swing?: { clearance: number; floorMax: number };
+  /**
+   * A foot on a tread (flight.ts): which of its points have the tread under them. The others hang over its edge: they are no
+   * contact points. Absent: the whole sole is on the floor.
+   */
+  support?: Record<ContactPoint, boolean>;
+  /**
+   * Swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it
+   * (m). To another level it also has its own timing over the ground: the foot is at rest there until the share `xzFrom` of
+   * the swing, and from the share `xzTo` on (absent: 0 and 1), and `tuck`: how far the toes hang down in the middle of it
+   * (rad). `run`: how far it is the swing of a run (1), absent for a walk.
+   */
+  swing?: { clearance: number; floorMax: number; xzFrom?: number; xzTo?: number; tuck?: number; run?: number };
   /** heel raised about the MTP line while planted (a crouch, or a kneel on the toes): foot.ts poses it, so both renderers draw it */
   raise?: HeelRaise[];
 }
@@ -210,6 +223,8 @@ export interface ContactWindow {
   /** every listed point must hold (the 'all' rule) */
   active: ContactPoint[];
   footprint: Footprint | null;
+  /** part of the sole hangs over the edge of the tread it stands on (Stance.support): what does has nothing to hold it */
+  onTread?: true;
   reason?: ReasonCode;
 }
 
@@ -258,7 +273,7 @@ export interface PelvisCurve {
 export interface PitchCurve {
   toeOff: number[];
   heelStrike: number[];
-  /** share of its rise in which the heel doubles its pitch */
+  /** share of its rise in which the heel of a walker doubles its pitch; 0: it rises with the quintic smootherstep (foot.ts) */
   rise: number[];
 }
 
@@ -283,12 +298,44 @@ export interface PlannedSit {
   to: [number, number];
 }
 
+/** A change of the root's height during a walk: `dy` m from t0 to t1. */
+export interface Climb {
+  t0: number;
+  t1: number;
+  dy: number;
+}
+
+/** A change of gait during a walk: the body goes from the one to the other from t0 to t1 (s). */
+export interface GaitChange {
+  t0: number;
+  t1: number;
+  to: 'walk' | 'run';
+}
+
+/** The run in a walk (gait/run.ts): its changes of gait and its flights, from toe off to heel strike (s), in time order. */
+export interface PlannedRun {
+  changes: GaitChange[];
+  flights: Array<[number, number]>;
+}
+
+/** Per footprint of a walk with a run in it: the share of a step both feet are down before it lands (< 0: a flight), and 1 for a running step. */
+export interface RunSteps extends PlannedRun {
+  support: number[];
+  run: number[];
+  /** the run has its flights, and walking steps before and after them */
+  room: boolean;
+  /** height of the pelvis (m) at time t over the mean one of the lift-offs and landings of the run */
+  bob: (t: number) => number;
+}
+
 export interface PlannedWalk {
   start: number;
   tGo: number;
   tArrive: number;
   arrivalTarget: number;
   arrivalShift: number;
+  /** a walk over steps, or with a run in it, without an authored `end`: when its speeds alone would have it at rest (s) */
+  asked?: number;
   cruise: number;
   cruiseRatio: number;
   /** duration of the start turn steps (s) */
@@ -305,8 +352,14 @@ export interface PlannedWalk {
   /** authored (legacy) polyline length and speed */
   legacyLength: number;
   speed: number;
-  /** root height on the walk's level */
+  /** root height on the walk's level, or, with `climb`, on the one it starts from */
   y: number;
+  /** the changes of the root's height on the way over steps, in time order; absent on a walk on one level */
+  climb?: Climb[];
+  /** open ground: root height over the path length (t0 and dt in metres); absent on a level floor (gait/ground.ts) */
+  ground?: GridCurve;
+  /** the run in this walk (`gait: 'run'`); absent when nothing of it is run */
+  run?: PlannedRun;
   /** first lift, cadence scale of the step fit, number of footprints */
   tLift: number;
   cadenceScale: number;
@@ -328,11 +381,16 @@ export interface PlanIssue {
     | 'moving-target'
     /** the floor under the whole sole is not level, or a swing cannot clear what is under it: the foot cannot be placed */
     | 'uneven-floor'
+    /** a footprint on open ground steeper than a foot can lie on (value: degrees) */
+    | 'steep'
     /** a planted foot is twisted more than hipTwistMax away from the root heading */
     | 'hip-twist'
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */
     | 'pace-shift'
     | 'pace-room'
+    /** a run without room for its flights between the walking steps before and after it (value: the path length, metres), or on steps or open ground */
+    | 'run-room'
+    | 'run-ground'
     /** a kneel or crouch that overlaps a walk, a sit, or another kneel or crouch; a recoil that begins during a kneel (value: seconds) */
     | 'acting-walk'
     /** the body moves back over its heels and no level floor behind it takes a balance step (value: metres) */
@@ -407,6 +465,10 @@ export interface PlanSample {
   lean?: number;
   /** the pelvis rests on the seat (`seat` is 1) */
   seated?: true;
+  /** how far the character runs: 0 (absent) a walk, 1 a run, between them over the two steps of a change of gait */
+  pace?: number;
+  /** a flight of a run: neither foot is on the ground, and the plan has it so (PlannedRun.flights) */
+  flight?: true;
 }
 
 export interface RootState {
@@ -421,6 +483,8 @@ export interface FootstepEvent {
   t: number;
   side: Side;
   kind: 'heel-strike' | 'scuff';
+  /** a running step */
+  gait?: 'run';
   stance: number;
   reason?: ReasonCode;
 }

@@ -1,6 +1,6 @@
 /**
- * The soles and the direction of the knees of an identity, read from its model (cycles/identity-sole.ts): what the
- * foot-contact metrics compare the drawn boot and the drawn knee with, in both renderers.
+ * The soles of an identity, read from its model (cycles/identity-sole.ts): what the foot-contact metrics compare the drawn
+ * boot with, in both renderers.
  */
 import { describe, expect, it } from 'vitest';
 import { characters } from '../src/engines/character/characters.js';
@@ -21,7 +21,7 @@ const all = (s: Record<'heel' | 'foot' | 'toe', V[]>) => [...s.heel, ...s.foot, 
 
 describe('identitySole', () => {
   it('is the corners of both segments of the boot in the sole frame, medial before lateral, rear before front', () => {
-    const { sole, kneeOut } = read();
+    const { sole } = read();
     // the boot of helpers/skinned-rig.ts: five columns 18 mm wide from -73 mm to their own toe joint, and on to 216 mm
     const left = {
       heel: [
@@ -54,20 +54,19 @@ describe('identitySole', () => {
       [-1, -0.073],
       [1, -0.073],
     ]);
-    expect(kneeOut).toEqual({ L: 0, R: 0 }); // (its legs are straight at rest)
   });
 
-  it('refuses a model without a leg bone or without a boot', () => {
-    expect(() => read((m) => (m.getObjectByName('lowerleg01R')!.name = 'shin'))).toThrow(/no mesh is bound to lowerleg01\.R/);
+  it('refuses a model without a foot bone or without a boot', () => {
+    expect(() => read((m) => (m.getObjectByName('footR')!.name = 'hoof'))).toThrow(/no mesh is bound to foot\.R/);
     expect(() => read((m) => [1, 2, 3, 4, 5].forEach((i) => (m.getObjectByName(`toe${i}-1R`)!.name = `tip${i}`)))).toThrow(/the R boot has no sole with four corners per segment/);
   });
 
   it('is recorded for every measured body, and what is recorded is a boot under its ankle (else: fae characters measure)', () => {
     const { characters: own, generated } = loadMeasurements();
     for (const [id, { metres: m }] of [...Object.entries(own), ...Object.entries(generated)]) {
-      const { sole, kneeOut } = m;
+      const { sole } = m;
       const f = m.foot!;
-      expect(sole && kneeOut, id).toBeDefined();
+      expect(sole, id).toBeDefined();
       for (const [side, lateral] of [
         ['L', 1],
         ['R', -1],
@@ -92,7 +91,6 @@ describe('identitySole', () => {
         expect(s.toe[2][2], at).toBeGreaterThan(s.toe[0][2] + 0.05);
         // the big toe is the longer end of a boot: left and right are not exchanged
         expect(s.toe[2][2] - s.toe[3][2], at).toBeGreaterThan(0.015);
-        expect(Math.abs(kneeOut![side]), at).toBeLessThan(20);
       }
       // two boots of one pair
       all(sole!.L).forEach((p, i) => {
@@ -111,10 +109,8 @@ describe('the sole of the plan', () => {
     const measured = measuredLegFor(def)!;
     const g = identityGeometry(body, measured);
     expect(g.foot).toMatchObject({ source: 'measured', sole: measured.foot!.sole });
-    expect(g.leg.kneeOut!.L).toBeCloseTo((loadMeasurements().characters[def.id].metres.kneeOut!.L * Math.PI) / 180, 9);
     expect(body.foot.sole).toBeDefined();
     const { foot: _foot, ...leg } = measured;
     for (const other of [identityGeometry(body, leg), identityGeometry(body, null)]) expect(other.foot.sole).toBeUndefined();
-    expect(identityGeometry(body, null).leg.kneeOut).toBeUndefined();
   });
 });

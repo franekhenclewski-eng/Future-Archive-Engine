@@ -4,9 +4,10 @@
  * deterministic randomness and shared material/texture caches.
  */
 import * as THREE from 'three';
-import type { ShotSpec, Track, Vec3 } from '../../../core/schema.js';
+import type { PropPlacement, ShotSpec, Track, Vec3 } from '../../../core/schema.js';
 import { prng, sampleTrack } from '../../../core/math.js';
-import { environments, resolveAnchor } from '../library/catalog.js';
+import { environments, resolveAnchor, resolveTarget } from '../library/catalog.js';
+import { alongSlope, objectsIn, restingPlace, type SetObject } from '../library/floors.js';
 import type { CharacterDef } from '../../character/characters.js';
 import type { CharacterPlan } from '../../character/gait/types.js';
 import { MaterialLibrary } from './materials.js';
@@ -160,8 +161,68 @@ export class BuildContext {
     return new THREE.Vector3(v[0], v[1], v[2]);
   }
 
+  /** Put a prop where the spec places it: on open ground, on the drawn ground and along its slope (library/floors.ts restingPlace). */
+  placeProp(obj: THREE.Object3D, p: PropPlacement): void {
+    const at = this.anchor(p.at);
+    // (a prop at an `@` target stands on something: it is there already)
+    const seed = this.pinnedSet || (typeof p.at === 'string' && p.at.startsWith('@')) ? undefined : this.payload.seed;
+    const rest = restingPlace(this.envId, at.toArray(), seed);
+    obj.position.set(...rest.at);
+    obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...alongSlope([0, 1, 0], rest.slope)));
+    obj.rotateY(p.rotationY);
+    obj.scale.setScalar(p.scale);
+    this.scene.add(obj);
+  }
+
   onUpdate(fn: Updater) {
     this.updaters.push(fn);
+  }
+
+  /** A point of the spec while the set is built, before the props and the characters; null: only the running shot knows it. */
+  private placeOf(ref: Vec3 | string): Vec3 | null {
+    if (typeof ref !== 'string' || !ref.startsWith('@')) return resolveAnchor(this.envId, ref);
+    const target = resolveTarget(this.envId, ref, { props: this.shot.props, cast: this.shot.characters, seed: this.payload.seed });
+    return target.kind === 'static' ? target.position : null;
+  }
+
+  /** What stands on the floor of the set in this shot (library/floors.ts objectsIn). */
+  get objects(): SetObject[] {
+    return objectsIn(this.envId, this.shot.characters, (ref) => this.placeOf(ref));
+  }
+
+  /** Where the characters of the shot stand and walk (m), a point every half metre; none in a shot without characters. */
+  get action(): THREE.Vector3[] {
+    return this.shot.characters.flatMap((c) => {
+      const path = [c.at, ...c.actions.flatMap((a) => (a.clip === 'walk' ? (a.path ?? []) : []))].flatMap((p) => {
+        const at = this.placeOf(p);
+        return at ? [new THREE.Vector3(...at)] : [];
+      });
+      return path.flatMap((p, i) => {
+        const from = path[Math.max(0, i - 1)];
+        const n = Math.max(1, Math.ceil(from.distanceTo(p) / 0.5));
+        return Array.from({ length: i ? n : 1 }, (_, k) => from.clone().lerp(p, (k + 1) / n));
+      });
+    });
+  }
+
+  /**
+   * The `n` of a set's equal lamps that carry the shadow maps: those that light the ground the characters stand and walk on
+   * most, so that their feet have a shadow to stand on. The first ones in a shot without characters, and in a pinned set.
+   */
+  shadowCasters(lamps: readonly THREE.SpotLight[], n: number): THREE.SpotLight[] {
+    const points = this.pinnedSet ? [] : this.action;
+    if (!points.length) return lamps.slice(0, n);
+    const lit = (l: THREE.SpotLight) => {
+      const axis = l.target.position.clone().sub(l.position).normalize();
+      return points.reduce((sum, p) => {
+        const ray = p.clone().sub(l.position);
+        const d = ray.length();
+        const cone = THREE.MathUtils.smoothstep(axis.dot(ray.divideScalar(d)), Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)));
+        return sum + (cone * Math.max(0, -ray.y)) / Math.max(0.1, d) ** l.decay;
+      }, 0);
+    };
+    const light = new Map(lamps.map((l) => [l, lit(l)]));
+    return [...lamps].sort((a, b) => light.get(b)! - light.get(a)!).slice(0, n);
   }
 
   get environment() {

@@ -53,6 +53,20 @@ export interface ProbeCharacter {
     boneStep: number[];
     rootStep: number[];
     helmetStep: number[];
+    /**
+     * Probe 2.0.0: the step that the bones of the vertex of `vertexStep` give it by its weights (its own bone, which is the
+     * one with most of its weight if the vertex lies at it or at a joined one, else the nearest, and the bones joined to
+     * it); the largest step of a vertex that moved further than that (0: every vertex was carried), with the vertex and
+     * what its bones gave it;
+     * the largest turn of a swinging part's hinge against its bone (degrees; belt pouches, secondary.py); and the bone point
+     * of `boneStep`. Absent in older reports: then every step counts as not carried.
+     */
+    vertexCarried?: Array<number | null>;
+    strayStep?: number[];
+    strayAt?: Array<[string, number] | null>;
+    strayCarried?: Array<number | null>;
+    swingDeg?: number[];
+    boneAt?: string[];
     /** objects whose evaluated vertex count differs from the frame before (frame: the later frame); no step exists there */
     topologyChanges?: Array<{ frame: number; object: string; from: number; to: number; modifiers?: string[] }>;
   };
@@ -65,6 +79,8 @@ export interface ProbeReport {
   shot?: string;
   frames: number[];
   seed: number;
+  /** the largest turn per frame a swing of secondary.py can make (its amplitude at its natural frequency), degrees */
+  swingLimitDeg?: number;
   seconds?: Record<string, number>;
   characters: ProbeCharacter[];
 }
@@ -84,7 +100,10 @@ export interface CharacterVerdict {
   largestBoneStepMm: number;
   largestRootStepMm: number;
   /** frames (the later frame of the step) whose vertex step breaks the rule, with the vertex */
-  violations: Array<{ frame: number; vertexStepMm: number; boneStepMm: number; factor: number | null; object: string; vertex: number }>;
+  violations: Array<{ frame: number; vertexStepMm: number; boneStepMm: number; factor: number | null; object: string; vertex: number; carriedMm?: number }>;
+  /** largest turn of a swinging part's hinge between two frames (degrees), and the frames where it is over its limit */
+  largestSwingDeg: number;
+  swingViolations: Array<{ frame: number; deg: number }>;
   /** evaluated vertex count changes between adjacent frames, as the probe found them */
   topologyChanges: NonNullable<ProbeCharacter['steps']['topologyChanges']>;
   status: 'PASS' | 'FAIL' | 'NOT TESTED';
@@ -102,11 +121,17 @@ const mm = (m: number): number => Math.round(m * 1e6) / 1000;
  * The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md): PASS when the three passes agree bit for bit at
  * every frame and no adjacent-frame vertex step is larger than the largest bone step of that frame by a factor above
  * the one measured on a rigid part of the same character (its helmet: the largest helmet step / bone step of the
- * shot). Frames whose bones are at rest (bone step below STILL_STEP_M) need a vertex step below it too. A failure
- * names the frame and the vertex; nothing is smoothed. An object whose evaluated vertex count changes between two
- * frames has no vertex step there, so the step rule cannot hold for it: that is a FAIL naming the frame, the object
- * and both counts. A character without a rigid helmet part has no reference factor: its step rule is NOT TESTED (the
- * digest and topology rules still apply).
+ * shot), unless the vertex was carried: it moved no further than the bones it belongs to give it by its weights (CF11:
+ * bone steps are read at heads and tails, and a sole or a knee guard beyond the last of them turns on a longer lever than
+ * the helmet; a weight on a bone the vertex does not lie at never excuses a step). A part that swings on a hinge (a belt
+ * pouch, secondary.py) is not carried by bones alone: its hinge may turn by at most what a swing of its amplitude at its
+ * natural frequency turns in a frame (CF10).
+ *
+ * Frames whose bones are at rest (bone step below STILL_STEP_M) need a vertex step below it too. A failure names the
+ * frame and the vertex; nothing is smoothed. An object whose evaluated vertex count changes between two frames has no
+ * vertex step there, so the step rule cannot hold for it: that is a FAIL naming the frame, the object and both counts. A
+ * character without a rigid helmet part has no reference factor: its step rule is NOT TESTED (the digest and topology
+ * rules still apply).
  */
 export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
   const characters = report.characters.map((c): CharacterVerdict => {
@@ -116,7 +141,10 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
     // every pass has a digest per frame, and the in-order pass a step between every two adjacent frames: a step the
     // report lacks was never checked, so it cannot pass
     const lengthsOk =
-      inOrder.length === n && randomOrder.length === n && afterReset.length === n && [s.vertexStep, s.vertexAt, s.boneStep, s.rootStep, s.helmetStep].every((a) => a.length === Math.max(0, n - 1));
+      inOrder.length === n &&
+      randomOrder.length === n &&
+      afterReset.length === n &&
+      [s.vertexStep, s.vertexAt, s.boneStep, s.rootStep, s.helmetStep, s.strayStep, s.strayAt, s.strayCarried, s.swingDeg].every((a) => a === undefined || a.length === Math.max(0, n - 1));
     const mismatches = {
       randomOrder: report.frames.filter((_, i) => randomOrder[i] !== inOrder[i]),
       afterReset: report.frames.filter((_, i) => afterReset[i] !== inOrder[i]),
@@ -138,12 +166,27 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
       const moving = b >= STILL_STEP_M;
       const factor = moving ? v / b : null;
       if (factor !== null) largestFactor = Math.max(largestFactor, factor);
-      const broken = moving ? rigid !== null && factor! > rigid : v >= STILL_STEP_M;
+      // what no bone carried (every step, in a report that does not say)
+      const stray = s.strayStep ? s.strayStep[i] : v;
+      const broken = moving ? rigid !== null && stray / b > rigid : stray >= STILL_STEP_M;
       if (broken) {
-        const at = s.vertexAt[i] ?? ['?', -1];
-        violations.push({ frame: report.frames[i + 1], vertexStepMm: mm(v), boneStepMm: mm(b), factor: factor === null ? null : Math.round(factor * 1000) / 1000, object: at[0], vertex: at[1] });
+        const at = (s.strayStep ? s.strayAt?.[i] : s.vertexAt[i]) ?? ['?', -1];
+        const own = s.strayStep ? s.strayCarried?.[i] : undefined;
+        violations.push({
+          frame: report.frames[i + 1],
+          vertexStepMm: mm(stray),
+          boneStepMm: mm(b),
+          factor: moving ? Math.round((stray / b) * 1000) / 1000 : null,
+          object: at[0],
+          vertex: at[1],
+          ...(typeof own === 'number' ? { carriedMm: mm(own) } : {}),
+        });
       }
     }
+    const swing = s.swingDeg ?? [];
+    const swingLimit = report.swingLimitDeg ?? 0;
+    const deg = (x: number): number => Math.round(x * 1000) / 1000;
+    const swingViolations = swing.flatMap((x, i) => (x > swingLimit ? [{ frame: report.frames[i + 1], deg: deg(x) }] : []));
     const base = {
       cast: c.cast,
       identical,
@@ -155,6 +198,8 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
       largestBoneStepMm: mm(Math.max(0, ...s.boneStep)),
       largestRootStepMm: mm(Math.max(0, ...s.rootStep)),
       violations,
+      largestSwingDeg: deg(Math.max(0, ...swing)),
+      swingViolations,
       topologyChanges: s.topologyChanges ?? [],
     };
     if (!identical) {
@@ -179,11 +224,18 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
       return {
         ...base,
         status: 'FAIL',
-        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm`,
+        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm${v.carriedMm === undefined ? '' : ` (its bones carry it ${v.carriedMm} mm)`}`,
       };
     }
+    if (swingViolations.length)
+      return {
+        ...base,
+        status: 'FAIL',
+        reason: `a swinging part turns ${swingViolations[0].deg}° at frame ${swingViolations[0].frame}, more than its swing can in a frame (${deg(swingLimit)}°); ${swingViolations.length} frame(s)`,
+      };
     if (rigid === null) return { ...base, status: 'NOT TESTED', reason: 'identical in all three passes; no rigid helmet part to measure the step rule against' };
-    return { ...base, status: 'PASS', reason: `identical in all three passes; largest factor ${base.largestFactor} within the helmet's ${base.rigidFactor}` };
+    const within = largestFactor <= rigid ? `within the helmet's ${base.rigidFactor}` : `over the helmet's ${base.rigidFactor}, on vertices that their bone carries`;
+    return { ...base, status: 'PASS', reason: `identical in all three passes; largest factor ${base.largestFactor} ${within}` };
   });
   const status = characters.some((c) => c.status === 'FAIL') ? 'FAIL' : characters.length && characters.every((c) => c.status === 'PASS') ? 'PASS' : 'NOT TESTED';
   return { status, characters };

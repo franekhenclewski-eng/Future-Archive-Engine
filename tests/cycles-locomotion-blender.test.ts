@@ -10,7 +10,9 @@
  *     walk with a 90° corner, a steady walk, a walk with a look at a target and a seated character, measured with the CORE metrics
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
  *     drawn rig and mesh, the knees are bent as planned and, on a steady walk, as those of recorded walkers, and the head
- *     turns to the target while the character walks.
+ *     turns to the target while the character walks; so do a kneel, a crouch and a recoil, whose drawn knees never go
+ *     through the floor;
+ *   - the same on a run: its flights are flights, and its arms, trunk and legs are those of the Three.js runtime.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -18,14 +20,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PY_DIR, bakeContract, findBlender } from '../src/engines/cycles/index.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { PY_DIR, bakeContract, ensureIdentityAsset, findBlender } from '../src/engines/cycles/index.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { paths } from '../src/core/paths.js';
+import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
-import { characters } from '../src/engines/character/index.js';
-import { build, THREE } from './helpers/character-harness.js';
+import { castCharacter, characters } from '../src/engines/character/index.js';
+import { footSamplesOf } from '../src/engines/render/runtime/feet.js';
+import { build, buildShot, THREE } from './helpers/character-harness.js';
 import { drawnKnees, kneesOffPlan } from './helpers/recorded-walkers.js';
 
 const cfg = loadRenderConfig();
@@ -47,14 +52,16 @@ function run(args: string[], timeout: number, env: NodeJS.ProcessEnv = {}) {
 interface Drawn {
   sole: Record<'L' | 'R', Array<{ frames: [number, number]; mm05: number; mm2: number }>>;
   lowest: Record<'L' | 'R', number[]>;
+  knee: Record<'L' | 'R', number[]>;
   head: Array<{ yaw: number; pitch: number }>;
+  upper: Array<Record<string, [number, number, number]>>;
 }
 
 describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   for (const identity of ['researcher-hb04', 'security-sec02'])
     it(`solves both legs onto the plan exactly: ${identity}`, () => {
       const { status, out } = run(['--python', path.join(paths.root, 'tests', 'blender', 'legs_selftest.py'), '--', identity], 280_000);
-      for (const t of ['rest_identity', 'ik_exact', 'toe_bend', 'out_of_reach', 'measure', 'sole_samples', 'not_in_picture']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
+      for (const t of ['rest_stance', 'ik_exact', 'toe_bend', 'out_of_reach', 'measure', 'sole_samples', 'not_in_picture']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
       expect(out).toContain('FAE_LEGS_SELFTEST OK 7/7');
       expect(status).toBe(0);
     }, 300_000);
@@ -72,8 +79,8 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
 
   /** render_contract.py without a render, plus the evaluated soles and the head (tests/blender/drawn_probe.py). */
   function bake(spec: ProductionSpec, shotIndex: number) {
-    const shot = spec.shots[shotIndex];
     const { contract, plans } = bakeContract(spec, shotIndex);
+    const shot = spec.shots[shotIndex];
     const { fps, frames, characters: cast } = contract;
     expect(cast.map((c) => c.locomotion.geometry.foot.source)).toEqual(cast.map(() => 'measured'));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cycles-legs-'));
@@ -88,11 +95,12 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(status).toBe(0);
       const report = JSON.parse(fs.readFileSync(at('report.json'), 'utf8')) as {
         warnings: string[];
+        contactMaxMm: number | null;
         motion: Record<string, { legs: { maxMissMm: number; footSource: string; seatedFrames: number } }>;
         footContact: Parameters<typeof cyclesFootContact>[0];
       };
       const drawn = JSON.parse(fs.readFileSync(at('report.json.drawn.json'), 'utf8')) as Record<string, Drawn>;
-      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames) };
+      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames, contract.seed) };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -130,14 +138,117 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     }
   }
 
-  it('the drawn feet of a walk with a corner meet the P0 limits (bake-only, evaluated rig and mesh)', () => {
+  /**
+   * The hips, knees and ankles that Blender drew against those that the Three.js runtime draws from the same plan with the same
+   * body (its identity model). Regression: Blender bent the knee in the plane of the rest knee, 6 to 18 degrees beside
+   * the foot, and drew it 59 mm (the walk below) and 148 mm (the kneel) away from the knee of the plan and of Three.js.
+   */
+  async function expectOneLeg(spec: ProductionSpec, shotIndex: number, b: ReturnType<typeof bake>, each: (frame: number, joint: (name: string) => THREE.Vector3) => void = () => {}) {
+    const c = spec.shots[shotIndex].characters[0];
+    const def = castCharacter(spec, c.cast)!;
+    const { glb } = await ensureIdentityAsset(def, blender!.path);
+    const bytes = new Uint8Array(fs.readFileSync(glb));
+    const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, '');
+    const three = buildShot([{ character: def, placement: c }], { plans: b.plans.plans, models: { [c.cast]: scene }, envId: spec.shots[shotIndex].environment.template, fps: b.fps });
+    const apart = { hip: 0, knee: 0, ankle: 0 };
+    for (const s of b.report.footContact[c.cast]) {
+      three.step(s.t);
+      const [other] = footSamplesOf(three.rigs, s.frame, s.t);
+      expect(other.drawer).toBe('identity');
+      each(s.frame, (name) => three.rigs[0].root.userData.skinned.bone(name)!.getWorldPosition(new THREE.Vector3()));
+      for (const side of ['L', 'R'] as const)
+        for (const j of ['hip', 'knee', 'ankle'] as const) {
+          const [p, q] = [s.feet[side].joints[j], other.feet[side].joints[j]];
+          apart[j] = Math.max(apart[j], Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) * 1000);
+        }
+    }
+    const said = `mm between the renderers: hip ${apart.hip.toFixed(2)}, knee ${apart.knee.toFixed(2)}, ankle ${apart.ankle.toFixed(2)}`;
+    console.log(`${c.cast}: ${said}`);
+    for (const mm of Object.values(apart)) expect(mm, said).toBeLessThanOrEqual(1);
+  }
+
+  /** What the upper body does (the character faces +z): bend of the elbows and lean of the trunk (degrees), how far the right wrist is ahead (m) */
+  const upper = (joint: (name: string) => THREE.Vector3) => {
+    const deg = 180 / Math.PI;
+    const bend = (['L', 'R'] as const).map((s) => {
+      const [shoulder, elbow, wrist] = ['upperarm01', 'lowerarm01', 'wrist'].map((n) => joint(`${n}.${s}`));
+      return elbow.clone().sub(shoulder).angleTo(wrist.clone().sub(elbow)) * deg;
+    });
+    const trunk = joint('neck01').sub(joint('spine05'));
+    return { bend, lean: Math.atan2(trunk.z, trunk.y) * deg, ahead: joint('wrist.R').z - joint('wrist.L').z };
+  };
+
+  it('the drawn feet of a walk with a corner meet the P0 limits (bake-only, evaluated rig and mesh), and its legs are those of Three.js', async () => {
     // the researcher walks 2.2 m, a 90° corner, 1.6 m, at 1.1 m/s: start, turn and stop in one shot
     const path_ = [
       [-0.6, 0, 1.2],
       [1.0, 0, 1.2],
     ];
     const { spec, shotIndex } = lab(4.5, { cast: 'researcher', at: [-0.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.3, speed: 1.1, path: path_ }] });
-    expectContact(bake(spec, shotIndex));
+    const b = bake(spec, shotIndex);
+    // on the way to the corner (it faces +z), at its pace: the arms of both renderers
+    const { frames } = b.characters[0].locomotion;
+    const arms = { bend: 0, ahead: 0, frames: 0 };
+    await expectOneLeg(spec, shotIndex, b, (frame, joint) => {
+      if (frames[frame].speed < 0.9 || Math.abs(frames[frame].heading) > 0.01) return;
+      const [cycles, three] = [upper((n) => new THREE.Vector3(...b.drawn.researcher.upper[frame][n])), upper(joint)];
+      arms.frames++;
+      arms.bend = Math.max(arms.bend, ...cycles.bend.map((v, i) => Math.abs(v - three.bend[i])));
+      arms.ahead = Math.max(arms.ahead, Math.abs(cycles.ahead - three.ahead));
+    });
+    const said = `between the renderers: elbows ${arms.bend.toFixed(1)} degrees, wrists ${(arms.ahead * 1000).toFixed(0)} mm, ${arms.frames} frames`;
+    console.log(said);
+    expect(arms.frames).toBeGreaterThan(15);
+    expect(arms.bend, said).toBeLessThanOrEqual(5);
+    expect(arms.ahead, said).toBeLessThanOrEqual(0.03);
+    expectContact(b);
+  }, 960_000);
+
+  it('a run flies between its steps inside the P0 limits, with the legs, the arms and the trunk of Three.js', async () => {
+    // the researcher runs 5 m at 2.5 m/s, from standing to standing
+    const { spec, shotIndex } = lab(4, { cast: 'researcher', at: [1.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.2, speed: 2.5, gait: 'run', path: [[1.6, 0, 4.0]] }] });
+    const b = bake(spec, shotIndex);
+    const { flights, changes } = b.plans.plans.researcher.walks[0].run!;
+    expect(flights.length).toBeGreaterThanOrEqual(3);
+    expect(b.contact.flights).toEqual({ planned: flights.length, faults: [] });
+    // no vertex of either boot touches the floor in the middle of a flight
+    for (const [from, to] of flights) {
+      const inside = b.drawn.researcher.lowest.L.map((_, f) => f).filter((f) => f / b.fps > from + 0.01 && f / b.fps < to - 0.01);
+      for (const f of inside) for (const side of ['L', 'R'] as const) expect(b.drawn.researcher.lowest[side][f], `${side}, frame ${f}`).toBeGreaterThan(2);
+    }
+    const apart = { bend: 0, lean: 0, ahead: 0 };
+    await expectOneLeg(spec, shotIndex, b, (frame, joint) => {
+      const t = frame / b.fps;
+      if (t < changes[0].t1 || t > changes[1].t0) return;
+      const [cycles, three] = [upper((n) => new THREE.Vector3(...b.drawn.researcher.upper[frame][n])), upper(joint)];
+      apart.bend = Math.max(apart.bend, ...cycles.bend.map((v, i) => Math.abs(v - three.bend[i])));
+      apart.lean = Math.max(apart.lean, Math.abs(cycles.lean - three.lean));
+      apart.ahead = Math.max(apart.ahead, Math.abs(cycles.ahead - three.ahead));
+      for (const v of cycles.bend) expect(v, `an elbow in frame ${frame}`).toBeGreaterThan(50);
+    });
+    const said = `between the renderers: elbows ${apart.bend.toFixed(1)} degrees, trunk ${apart.lean.toFixed(1)} degrees, wrists ${(apart.ahead * 1000).toFixed(0)} mm`;
+    console.log(said);
+    expect(apart.bend, said).toBeLessThanOrEqual(5);
+    expect(apart.lean, said).toBeLessThanOrEqual(5);
+    expect(apart.ahead, said).toBeLessThanOrEqual(0.03);
+    expectContact(b);
+  }, 960_000);
+
+  it('a held kneel rests its knee guard on the floor, on the legs of Three.js', async () => {
+    const { spec, shotIndex } = lab(3.5, { cast: 'researcher', at: [1.6, 0, 1.0], actions: [{ clip: 'kneel', start: 0.3 }] });
+    const b = bake(spec, shotIndex);
+    const plan = b.plans.plans.researcher;
+    await expectOneLeg(spec, shotIndex, b);
+    expectContact(b);
+    const rear = plan.stances.find((s) => s.kind === 'kneel' && s.raise)!;
+    const hips = b.characters[0].locomotion.frames.map((f) => f.pelvis.offset[1]);
+    const low = b.drawn.researcher.knee[rear.side].filter((_, f) => hips[f] < Math.min(...hips) + 0.0005);
+    expect(low.length).toBeGreaterThan(20);
+    // regression: the knee guard hovered 21 mm over the floor
+    const said = `lowest of the kneeling leg: ${Math.min(...low)} to ${Math.max(...low)} mm`;
+    console.log(said);
+    expect(Math.min(...low), said).toBeGreaterThanOrEqual(-2);
+    expect(Math.max(...low), said).toBeLessThanOrEqual(3);
   }, 960_000);
 
   it('the knees of a steady walk at 1 m/s are inside the range of recorded walkers', () => {
@@ -207,5 +318,39 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(b.report.motion[cast].legs.seatedFrames).toBe(b.frames);
       for (const side of ['L', 'R'] as const) expect(Math.max(...d.lowest[side].map(Math.abs)), `${cast}.${side}`).toBeLessThanOrEqual(2);
     }
+  }, 960_000);
+
+  it('the fingertip of a seated operator meets the key in every frame of the press', () => {
+    // testbed-hybrid-control S03: from the stool the arm is all but straight and the hand bends back from the forearm. The
+    // wrist was moved by the whole error of the fingertip every time, which swung to and fro there: 28.4 mm from the key
+    const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-hybrid-control', 'project.json'), 'utf8')));
+    const b = bake(
+      spec,
+      spec.shots.findIndex((s) => s.id === 'S03'),
+    );
+    expectContact(b);
+    expect(b.report.contactMaxMm).not.toBeNull();
+    expect(b.report.contactMaxMm!).toBeLessThanOrEqual(2);
+  }, 960_000);
+
+  it('a kneel, a crouch and a recoil keep the feet on their footprints and the drawn knees out of the floor', () => {
+    const { spec, shotIndex } = lab(8, {
+      cast: 'operator',
+      at: [1.6, 0, 1.0],
+      actions: [
+        { clip: 'kneel', start: 0.4, end: 2.8 },
+        { clip: 'crouch-inspect', start: 3.6, end: 5.4, target: [1.6, 0.1, 2.0] },
+        { clip: 'recoil', start: 6.4 },
+      ],
+    });
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    const { knee } = b.drawn.operator;
+    for (const side of ['L', 'R'] as const) expect(Math.min(...knee[side]), side).toBeGreaterThanOrEqual(-FOOT_CONTACT_LIMITS.penetrationMm);
+    // held, the kneel rests on the right knee and the left one stands (regression: the right guard hovered 5.7 to 9.6 mm over
+    // the floor while Blender bent the knee in the plane of the rest knee)
+    const held = (d: number[]) => d.slice(Math.round(1.6 * b.fps), Math.round(2.4 * b.fps));
+    expect(Math.max(...held(knee.R)), 'right knee, mm above the floor').toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+    expect(Math.min(...held(knee.L)), 'left knee, mm above the floor').toBeGreaterThan(200);
   }, 960_000);
 });

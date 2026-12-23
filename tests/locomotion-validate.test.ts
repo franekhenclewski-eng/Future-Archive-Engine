@@ -12,6 +12,7 @@ import { validateSpec } from '../src/engines/story/validate.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { resolveTarget } from '../src/engines/render/index.js';
 import { CAST_TARGET_PARTS, ENV_TARGETS, PROP_TARGETS } from '../src/engines/render/library/catalog.js';
+import { pinned } from './helpers/pinned.js';
 
 const raw = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
 const FILM = 'testbeds/testbed-production-film';
@@ -34,18 +35,28 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(loco.filter((i) => i.severity === 'note').map((i) => i.message)).toEqual(['researcher: walk at 0s cruises at 1.06 m/s, 15.0 % from its authored 0.92 m/s, to keep its arrival']);
   });
 
-  it('refuses a walk down stairs (no stair gait; RC-15 accepted it before)', () => {
-    const spec = film((s) => {
+  /** the researcher of S02, `dur` seconds long, from `at` through `to` on the floor of the control centre */
+  const aisle = (at: [number, number, number], to: [number, number, number], dur = 9) =>
+    film((s) => {
       const r = researcher(s, 'S02');
-      r.at = [7.2, 0.35, -3.0];
-      r.actions[0].path = [
-        [7.2, 0.35, -3.3],
-        [7.2, 0, -4.6],
-      ];
+      shot(s, 'S02').duration = dur;
+      r.at = at;
+      r.actions = [{ clip: 'walk', start: 0, path: [to] }];
     });
-    expect(errors(spec).some((i) => i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
-    // the plan refuses it too (the validator only plans shots without earlier errors)
-    expect(locomotionIssues(spec).some((i) => i.severity === 'error' && i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
+
+  it('accepts a walk over the steps of an aisle, up and down, and names what it cannot walk', () => {
+    const S02 = (spec: ProductionSpec) =>
+      errors(spec)
+        .filter((i) => i.shot === 'S02')
+        .map((i) => i.message);
+    expect(S02(aisle([7.2, 0.35, -2.2], [7.2, 0, -5]))).toEqual([]);
+    expect(S02(aisle([7.2, 0, -5], [7.2, 0.35, -2.2]))).toEqual([]);
+    // off the front of the tier beside the steps: the reason alone, not what follows from it
+    expect(S02(aisle([5, 0.35, -2.2], [5, 0, -5]))).toEqual(['researcher: walk at 0s has a riser of 350 mm in its way (a step is at most 200 mm)']);
+    // a walk that ends on the steps has no place for both feet
+    expect(S02(aisle([7.2, 0, -5], [7.2, 0.175, -3.8]))).toContainEqual(
+      expect.stringMatching(/^researcher: footprint [LR] at \(7\.\d\d, -3\.80\) is partly inside a floor 175 mm higher \(a level edge under the foot\)$/),
+    );
   });
 
   it('refuses a footprint that is not on the floor with its whole sole (K1: both tips were 120 mm inside a platform, accepted with a warning)', () => {
@@ -63,7 +74,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(S05(lab(-0.8))).toEqual([]);
   });
 
-  it('refuses a walk down from the 0.12 m platform of the laboratory, and up onto it: no gait takes a step (LX-12)', () => {
+  it('accepts a walk down from the 0.12 m platform of the laboratory, and up onto it (LX-12: refused until the gait took steps)', () => {
     const walk = (from: [number, number, number], to: [number, number, number]) => {
       const spec = film((s) => {
         const s5 = shot(s, 'S05');
@@ -74,18 +85,23 @@ describe('locomotion validation: unpinned productions are planned', () => {
         .filter((i) => i.shot === 'S05')
         .map((i) => i.message);
     };
-    const level = [expect.stringMatching(/^character researcher walks through a level change: 0\.\d\d m above /)];
-    expect(walk([0, 0.12, -1.6], [0, 0, 0.4])).toEqual(level);
-    expect(walk([0, 0, 0.4], [0, 0.12, -1.6])).toEqual(level);
+    expect(walk([0, 0.12, -1.5], [0, 0, 1.2])).toEqual([]);
+    expect(walk([0, 0, 1.2], [0, 0.12, -1.6])).toEqual([]);
     expect(walk([0, 0, 0.4], [0, 0, -0.4])).toEqual([]);
+    // off its edge and to a stop 0.4 m behind it: no number of steps fits
+    expect(walk([0, 0.12, -1.5], [0, 0, -0.8])).toEqual([expect.stringMatching(/^researcher: walk at 0s \(0\.70 m\) cannot be stepped: its best fit needs 1\d\d % of the cadence of its speed$/)]);
   });
 
-  it('refuses walk speeds outside the character band: 0.05 m/s (a shuffle) and 2.5 m/s (a run: there is no run gait)', () => {
+  it('refuses walk speeds outside the character band: 0.05 m/s (a shuffle) and 2.5 m/s (a run, which has to be asked for)', () => {
     for (const v of [0.05, 2.5]) {
       const spec = film((s) => (researcher(s, 'S02').actions[0].speed = v / 0.92));
       const e = errors(spec).filter((i) => i.shot === 'S02');
       expect(e.map((i) => i.message)).toEqual([
-        expect.stringMatching(new RegExp(`^researcher walks at ${v.toFixed(2)} m/s \\(walk at 0s\\): outside the walking band 0\\.30–1\\.\\d\\d m/s of this character \\(there is no run gait\\)$`)),
+        expect.stringMatching(
+          new RegExp(
+            `^researcher walks at ${v.toFixed(2)} m/s \\(walk at 0s\\): outside the walking band 0\\.30–1\\.\\d\\d m/s of this character${v > 2 ? '; to run, give the walk "gait": "run"' : ''}$`,
+          ),
+        ),
       ]);
     }
   });
@@ -99,7 +115,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
 
   it('refuses a walk that would arrive after the shot ends where legacy arrived inside it', () => {
     const spec = film((s) => (shot(s, 'S02').duration = 2.2)); // legacy arrival 2.15 s ≤ 2.2 s < planned 2.37 s
-    expect(errors(spec).map((i) => i.message)).toContain('researcher: walk arrives at 2.37s, after the shot ends (2.20s); legacy locomotion arrived at 2.15s');
+    expect(errors(spec).map((i) => i.message)).toContain('researcher: walk arrives at 2.37s, after the shot ends (2.20s), +0.22s from its authored 2.15s');
     // a walk already cut mid-walk in legacy (arrival after the shot end there too) is not an error
     expect(errors(film((s) => (shot(s, 'S02').duration = 2.0)))).toEqual([]);
   });
@@ -147,7 +163,9 @@ describe('locomotion validation: unpinned productions are planned', () => {
     it('refuses a speed outside the band of the character, naming the path point', () => {
       const e = S02(paced(pace([0, 2.6])));
       expect(e.filter((i) => i.severity === 'error').map((i) => i.message)).toEqual([
-        expect.stringMatching(/^researcher walks at 2\.39 m\/s from path point 0 on \(walk at 0s\): outside the walking band 0\.30–1\.\d\d m\/s of this character \(there is no run gait\)$/),
+        expect.stringMatching(
+          /^researcher walks at 2\.39 m\/s from path point 0 on \(walk at 0s\): outside the walking band 0\.30–1\.\d\d m\/s of this character; to run, give the walk "gait": "run"$/,
+        ),
       ]);
     });
 
@@ -179,15 +197,139 @@ describe('locomotion validation: unpinned productions are planned', () => {
           }),
         ),
       ).toEqual(['researcher look has a "pace" (only a walk changes its speed)']);
-      expect(() => paced((w) => (w.pace = [{ from: 0, speed: 1, gait: 'run' }]))).toThrow(/gait/);
+      expect(() => paced((w) => (w.pace = [{ from: 0, speed: 1, gate: 'run' }]))).toThrow(/gate/);
+      expect(() => paced((w) => (w.pace = [{ from: 0, speed: 1, gait: 'trot' }]))).toThrow(/gait/);
     });
 
     it('refuses pace in a production pinned to legacy locomotion', () => {
       const a = raw('projects/archive-001-the-last-signal');
       const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
       w.pace = [{ from: 0, speed: 1.1 }];
-      expect(locomotionIssues(parseProductionSpec(a)).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
+      expect(locomotionIssues(parseProductionSpec(a), { pins: [a.id] }).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
         'error S03 lead walks with "pace" in a production pinned to legacy locomotion 1.0.0 (legacy walks at one speed)',
+      ]);
+    });
+  });
+
+  describe('a run (`gait`)', () => {
+    /** the researcher alone in the service corridor (S05), `at` its south end, changed by `edit` */
+    const corridor = (action: Record<string, unknown>, template = 'service-corridor', at: [number, number, number] = [0, 0, 2.5], duration = 12) =>
+      film((s) => {
+        const s5 = shot(s, 'S05');
+        s5.environment.template = template;
+        s5.duration = duration;
+        if (template === 'service-corridor') s5.lighting.preset = 'normal';
+        s5.characters = [{ ...s5.characters[0], at, rotationY: Math.PI, holding: 'none', grip: undefined, actions: [{ clip: 'walk', start: 0, ...action }] }];
+      });
+    const S05 = (spec: ProductionSpec) => locomotionIssues(spec).flatMap((i) => (i.shot === 'S05' && i.severity !== 'note' ? [`${i.severity}: ${i.message}`] : []));
+    // (the researcher's own gait is 0.92 of the authored speed)
+    const at = (v: number) => v / 0.92;
+    const path = [[0, 0, -12]];
+
+    /** what is said of a run or a walk over steps that arrives inside the shot, later than its speeds alone */
+    const later = (why: string) => expect.stringMatching(new RegExp(`^warning: researcher: walk arrives at \\d+\\.\\d\\ds, \\+\\d+\\.\\d\\ds from the \\d+\\.\\d\\ds of its speeds alone: ${why}$`)); // prettier-ignore
+    const STARTS = 'a run starts and stops as a walk';
+
+    it('accepts 2.5 m/s where the walk says that it runs, and a run between two walks', () => {
+      expect(S05(corridor({ path, speed: at(2.5), gait: 'run' }))).toEqual([later(STARTS)]);
+      const paced = corridor({ path: [[0, 0, -0.5], [0, 0, -9], [0, 0, -14]], speed: at(1.25), pace: [{ from: 0, speed: at(2.5), gait: 'run' }, { from: 1, speed: at(1.25) }] }); // prettier-ignore
+      expect(S05(paced)).toEqual([later(STARTS)]);
+      expect(errors(paced).filter((i) => i.shot === 'S05')).toEqual([]);
+    });
+
+    it('holds a run to the band from the top of the walk of the character to 3 m/s, and says what to write instead', () => {
+      expect(S05(corridor({ path, speed: at(1.2), gait: 'run' }))).toEqual([
+        expect.stringMatching(/^error: researcher runs at 1\.20 m\/s \(walk at 0s\): outside the running band 1\.\d\d–3\.00 m\/s of this character; it walks at this speed, without "gait": "run"$/),
+      ]);
+      expect(S05(corridor({ path, speed: at(3.2), gait: 'run' }))).toEqual([
+        expect.stringMatching(/^error: researcher runs at 3\.20 m\/s \(walk at 0s\): outside the running band 1\.\d\d–3\.00 m\/s of this character$/),
+        later(STARTS),
+      ]);
+      // the band of the run begins where that of the walk ends
+      const band = (m: string) => /band (\d\.\d\d)–(\d\.\d\d)/.exec(m)!.slice(1);
+      const [walk] = S05(corridor({ path, speed: at(2.5) }));
+      const [run] = S05(corridor({ path, speed: at(1.2), gait: 'run' }));
+      expect(band(walk)[1]).toBe(band(run)[0]);
+      // a speed of `pace` without a gait is one of a walk: it does not inherit the run of the action
+      expect(
+        S05(
+          corridor({
+            path: [
+              [0, 0, -6],
+              [0, 0, -12],
+            ],
+            speed: at(2.5),
+            gait: 'run',
+            pace: [{ from: 0, speed: at(2.2) }],
+          }),
+        ),
+      ).toEqual([
+        // prettier-ignore
+        expect.stringMatching(/^error: researcher walks at 2\.20 m\/s from path point 0 on \(walk at 0s\): outside the walking band .*; to run, give the walk "gait": "run"$/),
+        later(STARTS),
+      ]);
+    });
+
+    // regression: a walk that takes the time it takes has no authored arrival, and one that ends after the shot was not reported
+    it('refuses a run, and a walk over steps, that arrive after the shot although their speeds would not', () => {
+      // 14.5 m at 2.5 m/s, and 0.25 s to come to rest: 6.05 s; the start as a walk and the two changes of gait take the rest
+      const run = (duration: number) => S05(corridor({ path, speed: at(2.5), gait: 'run' }, 'service-corridor', [0, 0, 2.5], duration));
+      expect(run(6.3)).toEqual([
+        expect.stringMatching(/^error: researcher: walk arrives at 7\.\d\ds, after the shot ends \(6\.\d\ds\), \+\d\.\d\ds from the 6\.05s of its speeds alone: a run starts and stops as a walk$/),
+      ]);
+      expect(run(8)).toEqual([later(STARTS)]);
+      // out of the picture while it runs: that is authored
+      expect(run(4)).toEqual([]);
+      const steps = (duration: number) => S05(corridor({ path: [[7.2, 0, -5]], speed: at(1.2) }, 'control-center', [7.2, 0.35, -1.6], duration));
+      expect(steps(3.3)).toEqual([
+        expect.stringMatching(
+          /^error: researcher: walk arrives at \d\.\d\ds, after the shot ends \(3\.\d\ds\), \+\d\.\d\ds from the \d\.\d\ds of its speeds alone: steps are walked at their own pace \(0\.\d\d m\/s\)$/,
+        ),
+      ]);
+      expect(steps(12)).toEqual([later('steps are walked at their own pace \\(0\\.\\d\\d m/s\\)')]);
+    });
+
+    // regression: 4 s later than its speeds, standing for two of them in the middle of the run, and nothing was said
+    it('warns when a run or a flight of stairs takes longer than its speeds, and names what a corner costs', () => {
+      const corner = (deg: number, legs: [number, number, number?], v = 2.4) => {
+        let [x, z, h] = [0, 0, 0];
+        const pts = legs.map((l, i) => {
+          if (i) h += (deg * Math.PI) / 180;
+          x += Math.sin(h) * l!;
+          z += Math.cos(h) * l!;
+          return [+x.toFixed(3), 0, +z.toFixed(3)];
+        });
+        // on the open floor of the research platform, which is wide enough for the corner
+        return S05(corridor({ path: pts.map(([px, , pz]) => [px, 0, 2 + pz]), speed: at(v), gait: 'run' }, 'research-platform', [0, 0, 2], 14));
+      };
+      expect(corner(110, [5, 5])).toEqual([later(`${STARTS}, it stands at a corner from 3\\.\\d\\d to 5\\.\\d\\ds`)]);
+      expect(corner(70, [5, 1.2, 3])).toEqual([later(`${STARTS}, it slows down to 0\\.\\d\\d m/s at a corner`)]);
+      // a flight of 18 steps
+      const up = S05(corridor({ path: [[-1.4, 3.17, -7.3]], speed: at(1) }, 'research-platform', [-1.4, 0, -0.4], 15));
+      expect(up).toEqual([later('steps are walked at their own pace \\(0\\.\\d\\d m/s\\)')]);
+      // an authored `end` at the time it needs says that the author knows
+      const [said] = S05(corridor({ path, speed: at(2.5), gait: 'run' }));
+      const arrives = +/arrives at ([\d.]+)s/.exec(said)![1];
+      expect(S05(corridor({ path, speed: at(2.5), gait: 'run', end: arrives + 0.05 }))).toEqual([]);
+    });
+
+    it('refuses a run without room for two flights, and one over steps', () => {
+      expect(S05(corridor({ path: [[0, 0, 0.9]], speed: at(2.5), gait: 'run' }))).toContainEqual(
+        expect.stringMatching(/^error: researcher: walk at 0s \(1\.60 m\) has no room for its run.*; give it a longer path, or let it walk$/),
+      );
+      expect(S05(corridor({ path: [[7.2, 0, -5]], speed: at(2), gait: 'run' }, 'control-center', [7.2, 0.35, -2.2]))).toContainEqual(
+        'error: researcher: walk at 0s runs over steps: a run needs a level floor; let it walk there',
+      );
+    });
+
+    it('refuses `gait` on another action and in a production pinned to legacy locomotion', () => {
+      const spec = film((s) => (researcher(s, 'S02').actions = [{ clip: 'look', start: 0, target: [0, 1, 0], gait: 'run' }]));
+      expect(errors(spec).map((i) => i.message)).toContain('researcher look has a "gait" (only a walk has one)');
+      const a = raw('projects/archive-001-the-last-signal');
+      const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
+      w.gait = 'run';
+      expect(locomotionIssues(parseProductionSpec(a), { pins: [a.id] }).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
+        'error S03 lead has a "gait" in a production pinned to legacy locomotion 1.0.0 (legacy only walks)',
       ]);
     });
   });
@@ -327,13 +469,13 @@ describe('locomotion validation: unpinned productions are planned', () => {
     ]);
     const a = raw('projects/archive-001-the-last-signal');
     a.animation = { contact: 3 };
-    expect(errors(parseProductionSpec(a)).map((i) => i.message)).toEqual(['animation.contact 3 in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)']);
+    expect(pinned(a.id, () => errors(parseProductionSpec(a))).map((i) => i.message)).toEqual(['animation.contact 3 in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)']);
   });
 });
 
-describe('locomotion validation: the pinned productions', () => {
-  // Appendix B of the design: the cruise changes unpinning would make, and nothing else
-  const UNPINNED_NOTES: Record<string, string[]> = {
+describe('locomotion validation: the protected productions', () => {
+  // Appendix B of the design: the cruise changes that unpinning them made, and nothing else
+  const NOTES: Record<string, string[]> = {
     'archive-001-the-last-signal': [
       'S03 lead: walk at 0s cruises at 1.04 m/s, 9.9 % from its authored 0.95 m/s, to keep its arrival',
       'S03 tech: walk at 0.3s cruises at 1.23 m/s, 11.9 % from its authored 1.10 m/s, to keep its arrival',
@@ -347,13 +489,13 @@ describe('locomotion validation: the pinned productions', () => {
   };
 
   for (const id of PROTECTED_PRODUCTIONS)
-    it(`${id}: pinned, no locomotion rule runs; with pins [] it has no errors or warnings, only cruise notes`, () => {
+    it(`${id}: no errors or warnings, only cruise notes; on the pin no locomotion rule would run`, () => {
       const spec = parseProductionSpec(raw(path.join('projects', id)));
-      expect(locomotionIssues(spec)).toEqual([]);
       expect(errors(spec)).toEqual([]);
-      const unpinned = locomotionIssues(spec, { pins: [] });
-      expect(unpinned.filter((i) => i.severity !== 'note')).toEqual([]);
-      expect(unpinned.map((i) => `${i.shot} ${i.message}`)).toEqual(UNPINNED_NOTES[id]);
+      const issues = locomotionIssues(spec);
+      expect(issues.filter((i) => i.severity !== 'note')).toEqual([]);
+      expect(issues.map((i) => `${i.shot} ${i.message}`)).toEqual(NOTES[id]);
+      expect(locomotionIssues(spec, { pins: [id] })).toEqual([]);
     });
 });
 
@@ -420,7 +562,7 @@ describe('@ targets: one table for the validator, the plan and the runtime', () 
     expect(resolveTarget('research-platform', '@probe', { ...at('probe', 'unit7'), cast: [{ cast: 'probe' }] })).toEqual({ kind: 'cast', cast: 'probe' });
     // the order the runtime builds in
     const main = fs.readFileSync('src/engines/render/runtime/main.ts', 'utf8');
-    const order = ['env(ctx);', 'for (const p of shot.props)', 'ctx.anchor(p.at)', 'addCharacter(ctx, c)'].map((x) => main.indexOf(x));
+    const order = ['env(ctx);', 'for (const p of shot.props)', 'ctx.placeProp(', 'addCharacter(ctx, c)'].map((x) => main.indexOf(x));
     expect(Math.min(...order)).toBeGreaterThan(0);
     expect(order).toEqual([...order].sort((x, y) => x - y));
   });

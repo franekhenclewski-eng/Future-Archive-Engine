@@ -15,6 +15,7 @@ import path from 'node:path';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
+import { shotSeed } from '../../core/math.js';
 import { loadRenderConfig } from '../../core/config.js';
 import { outDir, outputTail } from '../../core/paths.js';
 import { encodeShotFromFrames, partialFile } from '../../lib/media/encode-frames.js';
@@ -63,7 +64,7 @@ import {
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
 import { cyclesAdapterFacts } from './fingerprint.js';
-import { encodeGraded } from './grade-stage.js';
+import { encodeGraded, NO_GRADE, postControls } from './grade-stage.js';
 
 export { CYCLES_ENTRY, cyclesSourceFiles, cyclesSourceHash } from './fingerprint.js';
 
@@ -106,9 +107,10 @@ export interface CyclesShotResult extends RenderShotResult {
 /**
  * Measure the feet Blender drew (report.footContact) against the shot's locomotion plans: the planned heel, ball and
  * tip of each frame (footPointsOf the plan's foot pose, identity drawer), the contact windows and the set's floor.
- * `frames`: the frames of the shot, every one of which has to be sampled.
+ * `frames`: the frames of the shot, every one of which has to be sampled. `seed` of the shot: the open ground of a set
+ * is drawn from it (floors.ts).
  */
-export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number, frames: number): ContactReport {
+export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number, frames: number, seed?: number): ContactReport {
   const samples: FootContactSample[] = [];
   for (const [cast, list] of Object.entries(raw)) {
     const plan = plans.plans[cast];
@@ -125,7 +127,7 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
     }
   }
   const schedules = Object.fromEntries(Object.entries(plans.plans).map(([c, p]) => [c, contactSchedule(p)]));
-  const floor = floorSampler(envId);
+  const floor = floorSampler(envId, seed);
   return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y, fps, frames });
 }
 
@@ -133,11 +135,11 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
  * cyclesFootContact, with the full report written next to the frames (`<workDir>/foot-contact.json`) and the summary a
  * shot record carries, which names that file relative to the production's output folder (as the Three.js host does).
  */
-export function measureCyclesFeet(m: { raw: Record<string, FootContactSample[]>; plans: ShotPlans; envId: string; fps: number; frames: number; workDir: string; outputDir: string }): {
+export function measureCyclesFeet(m: { raw: Record<string, FootContactSample[]>; plans: ShotPlans; envId: string; seed?: number; fps: number; frames: number; workDir: string; outputDir: string }): {
   report: ContactReport;
   summary: FootContactSummary;
 } {
-  const report = cyclesFootContact(m.raw, m.plans, m.envId, m.fps, m.frames);
+  const report = cyclesFootContact(m.raw, m.plans, m.envId, m.fps, m.frames, m.seed);
   const file = path.join(m.workDir, 'foot-contact.json');
   fs.mkdirSync(m.workDir, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(report) + '\n');
@@ -171,12 +173,21 @@ export function measureKeptCyclesFeet(m: {
     return { missing: `the report of its render cannot be read (${(e as Error).message.slice(0, 200)})` };
   }
   if (!raw) return { missing: 'the report of its render has no foot samples' };
-  const plans = planShot(
-    m.spec,
-    m.spec.shots.findIndex((s) => s.id === m.shot.id),
-  );
+  const shotIndex = m.spec.shots.findIndex((s) => s.id === m.shot.id);
+  const plans = planShot(m.spec, shotIndex);
   if (plans.mode !== 'plan') return { missing: 'a production pinned to legacy locomotion has no plan to measure the feet against' };
-  return { summary: measureCyclesFeet({ raw, plans, envId: m.shot.environment.template, fps: m.spec.format.fps, frames: m.frames, workDir: m.workDir, outputDir: m.outputDir }).summary };
+  return {
+    summary: measureCyclesFeet({
+      raw,
+      plans,
+      envId: m.shot.environment.template,
+      seed: shotSeed(m.spec.seed, shotIndex),
+      fps: m.spec.format.fps,
+      frames: m.frames,
+      workDir: m.workDir,
+      outputDir: m.outputDir,
+    }).summary,
+  };
 }
 
 /** The report of a shot's last Blender run and the frame key it belongs to. */
@@ -380,6 +391,7 @@ export async function renderShotCycles(opts: {
       raw: report.footContact,
       plans: built.plans,
       envId: shot.environment.template,
+      seed: built.contract.seed,
       fps: spec.format.fps,
       frames: total,
       workDir: opts.workDir,
@@ -420,11 +432,13 @@ export async function renderShotCycles(opts: {
 
   fs.mkdirSync(path.dirname(opts.outFile), { recursive: true });
   const lookGrade = built.contract.look?.grade;
-  if (lookGrade) {
-    // a spec look: the shared post stage grades the display-referred frames like the Three.js shader does
+  const controls = postControls(shot.tracks, total, spec.format.fps);
+  if (lookGrade || controls) {
+    // a spec look, or a flash, glitch or fade: the shared post stage treats the display-referred frames like the
+    // Three.js shader does
     const tmp = partialFile(opts.outFile, runId);
     try {
-      const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade, outFile: tmp, scale: quality });
+      const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade ?? NO_GRADE, controls, outFile: tmp, scale: quality });
       log.info('cycles look grade', { shot: shot.id, frames: g.frames, msPerFrame: Math.round(g.gradeMs / Math.max(1, g.frames)) });
       await opts.verify?.(tmp);
       fs.renameSync(tmp, opts.outFile);

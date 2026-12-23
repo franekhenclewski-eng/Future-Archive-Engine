@@ -10,10 +10,11 @@
  * testbed-hybrid-control S01 stood in the star of an operator's stool.
  */
 import type { ProductionSpec } from '../../core/schema.js';
+import { shotSeed } from '../../core/math.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
 import { footOutline, planShot, sampleAt, type CharacterPlan } from '../character/index.js';
-import { FLOORS, floorAt, inShape, type SetObject } from '../render/index.js';
+import { floorAt, inShape, objectsIn, resolveTarget, type SetObject } from '../render/index.js';
 import type { Issue } from './text.js';
 
 /** Height of a shoe over the floor (m): a foot that swings higher passes over a crate's edge, not through it. */
@@ -51,8 +52,14 @@ export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOption
   const out: Issue[] = [];
   spec.shots.forEach((shot, i) => {
     const envId = shot.environment.template;
-    const objects = FLOORS[envId]?.objects;
-    if (opts.skip?.has(shot.id) || !shot.characters.length || !objects) return;
+    if (opts.skip?.has(shot.id) || !shot.characters.length) return;
+    const seed = shotSeed(spec.seed, i);
+    const objects = objectsIn(envId, shot.characters, (ref) => {
+      if (typeof ref !== 'string') return ref;
+      const target = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters, seed });
+      return target.kind === 'static' ? target.position : null;
+    });
+    if (!objects.length) return;
     let plans: Record<string, CharacterPlan>;
     try {
       plans = opts.plans?.get(i) ?? planShot(spec, i, { pins }).plans;
@@ -76,7 +83,7 @@ export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOption
             for (const [x, y, z] of footOutline(feet[side], plan.drawers[drawer].foot)) {
               const object = around.find((o) => inShape(o.shape, x, z))?.name;
               if (!object || found.has(object)) continue;
-              const floor = floorAt(envId, x, z).range;
+              const floor = floorAt(envId, x, z, seed).range;
               if (!floor || y > floor[1] + SHOE) continue;
               found.add(object);
               out.push({ severity: 'warning', shot: shot.id, message: `character ${cast} has a foot in the ${object} of the set at (${x.toFixed(2)}, ${z.toFixed(2)}), ${t.toFixed(1)}s` });

@@ -9,6 +9,7 @@
  */
 import { add3, fwd, leftOf, qMulXyzw, qPitch, qRotate } from './frame.js';
 import type { FootOutline } from './foot.js';
+import { isLevel } from './ground.js';
 import type { FloorSampler, FootGeometry, FootPose, V3 } from './types.js';
 
 /** Height differences up to this are one level (m). */
@@ -27,6 +28,8 @@ export interface FloorPoint {
   /** null: no floor here */
   y: number | null;
   single: boolean;
+  /** open ground (types.ts FloorSample) */
+  slope?: [number, number];
 }
 
 /** A rectangle of the floor: forward [f0, f1] and left [l0, l1] of the frame at (x, z) with yaw `yaw`. */
@@ -48,7 +51,8 @@ export interface FloorScan {
   edges: FloorPoint[];
 }
 
-const sameLevel = (a: FloorPoint, b: FloorPoint): boolean => a.single === b.single && (a.y === null || b.y === null ? a.y === b.y : Math.abs(a.y - b.y) <= LEVEL_EPS);
+const sameLevel = (a: FloorPoint, b: FloorPoint): boolean =>
+  a.single === b.single && isLevel(a.slope) && isLevel(b.slope) && (a.y === null || b.y === null ? a.y === b.y : Math.abs(a.y - b.y) <= LEVEL_EPS);
 
 export function scanFloor(floor: FloorSampler, r: Region): FloorScan {
   const F = fwd(r.yaw);
@@ -57,14 +61,14 @@ export function scanFloor(floor: FloorSampler, r: Region): FloorScan {
     const x = r.x + F[0] * f + Lv[0] * l;
     const z = r.z + F[2] * f + Lv[2] * l;
     const p = floor(x, z);
-    return { x, z, y: p.y, single: p.single };
+    return { x, z, y: p.y, single: p.single, slope: p.slope };
   };
   const nf = Math.max(1, Math.ceil((r.f1 - r.f0) / SCAN));
   const nl = Math.max(1, Math.ceil((r.l1 - r.l0) / SCAN));
   const df = (r.f1 - r.f0) / nf;
   const dl = (r.l1 - r.l0) / nl;
   const first = at(r.f0, r.l0);
-  let flat = first.y !== null && first.single;
+  let flat = first.y !== null && first.single && isLevel(first.slope);
   for (let i = 0; flat && i <= nf; i++) for (let j = 0; flat && j <= nl; j++) flat = sameLevel(at(r.f0 + i * df, r.l0 + j * dl), first);
   if (flat) return { flat: first.y, nodes: [], edges: [] };
   const nodes: FloorPoint[] = [];
@@ -84,8 +88,8 @@ export function scanFloor(floor: FloorSampler, r: Region): FloorScan {
   for (let i = 0; i < nf; i++)
     for (let j = 0; j < nl; j++) {
       const c = [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)];
-      // stairs and slopes have no edges to follow: their nodes say what they are
-      if (c.every((p) => sameLevel(p, c[0])) || c.some((p) => !p.single)) continue;
+      // stairs and open ground have no edges to follow: their nodes say what they are
+      if (c.every((p) => sameLevel(p, c[0])) || c.some((p) => !p.single || p.slope)) continue;
       const place = (u: number, v: number): [number, number] => [r.f0 + (i + u / REFINE) * df, r.l0 + (j + v / REFINE) * dl];
       const fine: FloorPoint[][] = [];
       for (let u = 0; u <= REFINE; u++) fine.push(Array.from({ length: REFINE + 1 }, (_, v) => at(...place(u, v))));
@@ -98,7 +102,7 @@ export function scanFloor(floor: FloorSampler, r: Region): FloorScan {
   return { flat: null, nodes, edges };
 }
 
-/** The underside of a posed foot: its lowest height at every STEP along the foot (a foot never rolls about its long axis). */
+/** The underside of a posed foot: its lowest height at every STEP along the foot, and its rise across it (only a foot on open ground leans). */
 export interface FootProfile {
   x: number;
   z: number;
@@ -106,6 +110,8 @@ export interface FootProfile {
   forward: [number, number];
   left: [number, number];
   half: number;
+  /** rise per metre to the left; absent for a foot that stands upright */
+  lean?: number;
   /** place along the foot of low[0] (m from the sole origin) */
   start: number;
   low: Float64Array;
@@ -119,6 +125,9 @@ export function footProfile(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeometr
   const q = pose.sole.quat;
   const o = pose.sole.origin;
   const left = qRotate(q, [1, 0, 0]);
+  // (a foot that leans: its directions on the floor, and what one metre of the floor to the left is on the foot)
+  const across = Math.abs(left[1]) > 1e-9 ? Math.hypot(left[0], left[2]) : 1;
+  if (across !== 1) for (const k of [0, 2]) left[k] /= across;
   const forward: [number, number] = [-left[2], left[0]];
   const qt = qMulXyzw(q, qPitch(pose.toe));
   const mtp = qRotate(q, [0, g.mtp[1], g.mtp[0]]);
@@ -147,16 +156,18 @@ export function footProfile(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeometr
         if (y < low[k]) low[k] = y;
       }
     }
-  return { x: o[0], z: o[2], forward, left: [left[0], left[2]], half: g.halfWidth + grow.width, start, low };
+  return { x: o[0], z: o[2], forward, left: [left[0], left[2]], half: g.halfWidth + grow.width, ...(across === 1 ? {} : { lean: left[1] / across }), start, low };
 }
 
 /** Height of the foot's underside over a place of the floor; Infinity where the foot is not over it. */
 export function undersideOver(p: FootProfile, x: number, z: number): number {
   const dx = x - p.x;
   const dz = z - p.z;
-  if (Math.abs(dx * p.left[0] + dz * p.left[1]) > p.half) return Infinity;
+  const l = dx * p.left[0] + dz * p.left[1];
+  if (Math.abs(l) > p.half) return Infinity;
   const k = Math.round((dx * p.forward[0] + dz * p.forward[1] - p.start) / STEP);
-  return k >= 0 && k < p.low.length ? p.low[k] : Infinity;
+  if (!(k >= 0 && k < p.low.length)) return Infinity;
+  return p.lean ? p.low[k] + l * p.lean : p.low[k];
 }
 
 /** Places across the foot under each of its lowest lines (heel, ball, tip): where a level floor is met first. */
@@ -177,6 +188,14 @@ export function lowestPlaces(p: FootProfile): Array<[number, number]> {
       const l = (-1 + (2 * i) / n) * (p.half - 1e-9);
       out.push([p.x + p.forward[0] * f + p.left[0] * l, p.z + p.forward[1] * f + p.left[1] * l]);
     }
+  return out;
+}
+
+/** Places under the whole of a foot, two centimetres apart along it, at both edges and in the middle: where open ground may meet it. */
+export function placesUnder(p: FootProfile): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let k = 0; k < p.low.length; k += 10)
+    for (const l of [-p.half + 1e-9, 0, p.half - 1e-9]) out.push([p.x + p.forward[0] * (p.start + k * STEP) + p.left[0] * l, p.z + p.forward[1] * (p.start + k * STEP) + p.left[1] * l]);
   return out;
 }
 

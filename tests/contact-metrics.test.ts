@@ -8,7 +8,6 @@ import { parseProductionSpec } from '../src/core/schema.js';
 import {
   FOOT_CONTACT_LIMITS,
   distribution,
-  driftFromEntry,
   measureFootContact,
   penetrationOf,
   plannedError,
@@ -125,14 +124,7 @@ function movedMesh(f: FootSampleSide, d: V3): Pick<FootSampleSide, 'regionMin' |
 }
 
 describe('primitives', () => {
-  it('driftFromEntry, skateSeries, penetrationOf and plannedError', () => {
-    expect(
-      driftFromEntry([
-        [0, 0, 0],
-        [0.003, 0, 0.004],
-        [0, 0, 0],
-      ]),
-    ).toEqual([0, 0.005, 0]);
+  it('skateSeries, penetrationOf and plannedError', () => {
     expect(
       skateSeries([
         [0, 0, 0],
@@ -350,7 +342,7 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     const r = measureOwn(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.4.0',
+      version: '2.6.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
@@ -790,7 +782,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       expect(r.discontinuities, plan.cast).toEqual([]);
       // (the sole of a body that nobody measured is not known, which is said)
       const { sole } = plan.drawers.identity.foot;
-      expect(r.unmeasured, plan.cast).toEqual(sole ? [] : [`${plan.cast}: the identity body was measured without its sole and knees (npm run fae -- characters measure)`]);
+      expect(r.unmeasured, plan.cast).toEqual(sole ? [] : [`${plan.cast}: the identity body was measured without its sole (npm run fae -- characters measure)`]);
       expect(r.ikError.max, plan.cast).toBeLessThan(1e-9);
       expect(r.discontinuityCheck, plan.cast).toEqual({ method: 'plan-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'heel', 'ball', 'tip', 'hip', 'knee', 'boot', 'toe-box'] });
       // a drawn boot 5 mm off its bone for a while, over a skeleton that stays on the plan

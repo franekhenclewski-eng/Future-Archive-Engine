@@ -19,6 +19,7 @@ import { lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { labelTexture } from '../textures.js';
 import { cableTray, duct, pipeRun } from '../kit/architecture.js';
 import { LAB_CONSOLE } from '../../library/layouts/lab-interior.js';
+import { LAB_DOOR } from '../../library/floors.js';
 
 const W = 10;
 const D = 14;
@@ -92,14 +93,14 @@ export function buildLab(ctx: BuildContext) {
   addWall(W / 2 - (doorX + doorW / 2), (W / 2 + doorX + doorW / 2) / 2, Z0, 0);
   addWall(doorW, doorX, Z0, 0, doorH, H);
 
-  // door frame + heavy steel door, ajar
+  // door frame + heavy steel door, open
   const steel = M.surface('paintedMetal');
   scene.add(bbox(0.08, doorH + 0.08, 0.18, steel, [doorX - doorW / 2 - 0.04, doorH / 2, Z0], 0.01));
   scene.add(bbox(0.08, doorH + 0.08, 0.18, steel, [doorX + doorW / 2 + 0.04, doorH / 2, Z0], 0.01));
   scene.add(bbox(doorW + 0.16, 0.08, 0.18, steel, [doorX, doorH + 0.04, Z0], 0.01));
   const door = new THREE.Group();
   door.position.set(doorX + doorW / 2, 0, Z0 - 0.05);
-  door.rotation.y = -1.15; // swung outward into the corridor
+  door.rotation.y = LAB_DOOR; // swung outward into the corridor
   const leaf = bbox(doorW - 0.04, doorH - 0.02, 0.07, steel, [-(doorW - 0.04) / 2, doorH / 2, 0], 0.015);
   door.add(leaf);
   door.add(bbox(0.05, 0.3, 0.05, M.plain('handle', { color: '#9a9a92', metalness: 0.9, roughness: 0.3 }), [-doorW + 0.18, 1.05, 0.07], 0.01));

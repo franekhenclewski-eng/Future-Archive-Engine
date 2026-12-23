@@ -239,7 +239,7 @@ export function dress(T: Tailor) {
   }
 }
 
-/** Boots/shoes. Heel + midfoot on the ankle, toe box on the toe joint (so the foot rolls at push-off). */
+/** Boots/shoes. Heel + midfoot on the ankle, toe box on the toe joint (so the foot rolls at push-off), shaft on the shin. */
 export function shoe(T: Tailor, side: 'L' | 'R', ankleH: number) {
   const { H, def, J } = T;
   const o = def.outfit;
@@ -257,17 +257,20 @@ export function shoe(T: Tailor, side: 'L' | 'R', ankleH: number) {
   heel.position.set(0, ankleH * B.heel.yOfAnkle, B.heel.z * H);
   an.add(heel);
   box(an, [w * B.sole.wScale, B.sole.h * H, B.sole.d * H], [0, -ankleH + B.sole.y * H, B.sole.z * H], sole);
+  // the shaft goes with the shin, and a ball on the ankle joint closes it below at every angle of the foot
+  const kn = J[`knee${side}`];
   const shaftH = tall ? B.shaft.tall * H : B.shaft.short * H;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(B.shaft.rTop * H, B.shaft.rBottom * H, shaftH, 16), leather);
-  shaft.position.y = ankleH * B.shaft.yOfAnkle + shaftH / 2;
-  an.add(shaft);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(B.shaft.rTop * H, B.shaft.rBottom * H, shaftH, 24), leather);
+  shaft.position.y = -T.shin + shaftH / 2;
+  kn.add(shaft);
+  an.add(new THREE.Mesh(new THREE.SphereGeometry(B.shaft.rBottom * H, 24, 16), leather));
   const tb = new THREE.Mesh(new THREE.SphereGeometry(w * B.toeCap.radius, 14, 10), leather);
   tb.scale.set(...B.toeCap.scale);
   tb.position.set(0, B.toeCap.y * H, B.toeCap.z * H);
   toe.add(tb);
   box(toe, [w * B.toeSole.wScale, B.toeSole.h * H, B.toeSole.d * H], [0, B.toeSole.y * H, B.toeSole.z * H], sole);
-  if (o.base === 'biosuit') ring(T, J[`knee${side}`], 0.032 * H, 0.008 * H, -T.shin + 0.08 * H, T.mat('accent', o.accent, 'plastic'), 0.9); // taped overboot
-  if (tall && o.base !== 'biosuit') ring(T, an, 0.032 * H, 0.0035 * H, shaftH - ankleH * 0.3, T.mat('bootcuff', darker(o.boots, 1.6), 'leather'), 0.95);
+  if (o.base === 'biosuit') ring(T, kn, 0.032 * H, 0.008 * H, -T.shin + 0.08 * H, T.mat('accent', o.accent, 'plastic'), 0.9); // taped overboot
+  if (tall && o.base !== 'biosuit') ring(T, kn, 0.032 * H, 0.0035 * H, -T.shin + shaftH, T.mat('bootcuff', darker(o.boots, 1.6), 'leather'), 0.95);
 }
 
 /** Headgear. Returns true when the face and hair must not be built (fully covered). */

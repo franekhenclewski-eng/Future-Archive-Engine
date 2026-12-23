@@ -6,14 +6,17 @@
 import { issuePostures } from './acting.js';
 import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
-import { footPoseAt, isStandKind, type FootContext } from './foot.js';
+import { climbAt } from './flight.js';
+import { soleExtent } from './ground.js';
+import { footPoseAt, heldBy, isStandKind, type FootContext } from './foot.js';
 import { HIP_TWIST_MAX, hipTwist } from './heading.js';
 import { froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
-import { pathAt } from './path.js';
+import { rootOn } from './path.js';
 import { buildPelvis, pushOffOf, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
+import { paceAt } from './run.js';
 import { sitsOf } from './sitting.js';
-import { facing, issueMovingTargets, turningActions } from './standing.js';
+import { facing, issueMovingTargets, leadHeels, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
 import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft } from './walks.js';
 import {
@@ -47,6 +50,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
     L: body.legLength,
     hw: body.stanceHalfWidth,
     floor: input.floor,
+    sole: soleExtent(DRAWERS.map((w) => input.drawers[w].foot)),
     stances: [],
     toeOff: [],
     heelStrike: [],
@@ -81,7 +85,6 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   planWalks(d, repair);
   issuePostures(b, input, d.planned);
   const headingAt = (t: number) => headingOf(d, t);
-  const rootAtT = (t: number) => rootOf(d, t);
   const twist = hipTwist(b.stances, headingAt, 0, input.horizon);
   if (twist.angle > HIP_TWIST_MAX + 1e-6)
     issue(b, {
@@ -118,10 +121,12 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const pelvis = {} as CharacterPlan['pelvis'];
   const reach = {} as Record<Drawer, ReachReport>;
   const pushOff = {} as CharacterPlan['pushOff'];
-  for (const w of DRAWERS) {
-    const p = pushOffOf(b, input.drawers[w], headingAt, rootAtT);
-    pushOff[w] = { toeOff: p.toeOff.map(r6), heelStrike: p.heelStrike.map(r6), rise: p.rise.map(r6) };
-  }
+  const pitches = DRAWERS.map((w) => pushOffOf(b, input.drawers[w], pelvisInputs(d)));
+  leadHeels(
+    b,
+    pitches.map((p) => p.toeOff),
+  );
+  DRAWERS.forEach((w, i) => (pushOff[w] = { toeOff: pitches[i].toeOff.map(r6), heelStrike: b.heelStrike.map(r6), rise: pitches[i].rise.map(r6) }));
   placeFeet(b, input.drawers, pushOff);
   const pelvisIn: PelvisInputs = { ...pelvisInputs(d), heading: (t: number) => heading[Math.round(t / GRID_DT)] };
   for (const w of DRAWERS) {
@@ -189,16 +194,16 @@ export function rootAt(plan: CharacterPlan, t: number): RootState {
     if (t < w.start) break;
     const pr = profileOf(w);
     if (t <= w.tGo) {
-      position = pathAt(w.path, 0).p;
+      position = rootOn(w.path, w.ground, 0);
       break;
     }
     if (t < w.tArrive) {
-      position = pathAt(w.path, sAt(pr, t)).p;
+      position = climbAt(rootOn(w.path, w.ground, sAt(pr, t)), w.climb, t);
       speed = vAt(pr, t);
       walking = true;
       break;
     }
-    position = pathAt(w.path, w.length).p;
+    position = climbAt(rootOn(w.path, w.ground, w.length), w.climb, t);
   }
   return { position, heading: gridAt(plan.heading.t0, plan.heading.dt, plan.heading.v, t), walking, speed, cyclePhase: gridAt(plan.cycle.t0, plan.cycle.dt, plan.cycle.v, t) };
 }
@@ -211,6 +216,8 @@ export function sampleAt(plan: CharacterPlan, t: number, drawer: Drawer): PlanSa
   const ctx: FootContext = { stances: plan.stances, foot: plan.drawers[drawer].foot, pitch: plan.pushOff[drawer] };
   const feet = { L: footPoseAt(ctx, 'L', t), R: footPoseAt(ctx, 'R', t) };
   const seat = (plan.sits && seatAt(plan.sits, t)?.weight) ?? 0;
+  const run = r.walking ? plan.walks.find((w) => t > w.tGo && t < w.tArrive)?.run : undefined;
+  const pace = run ? paceAt(run.changes, t) : 0;
   return {
     t,
     root: r.position,
@@ -222,6 +229,8 @@ export function sampleAt(plan: CharacterPlan, t: number, drawer: Drawer): PlanSa
     feet,
     ...(seat > 0 ? { seat, lean: SIT_LEAN * 4 * seat * (1 - seat) } : {}),
     ...(seat === 1 ? { seated: true as const } : {}),
+    ...(pace > 0 ? { pace } : {}),
+    ...(run?.flights.some(([t0, t1]) => t > t0 && t < t1) ? { flight: true as const } : {}),
   };
 }
 
@@ -237,7 +246,7 @@ export function footstepEvents(plan: CharacterPlan): FootstepEvent[] {
     const prev = prevOf.get(i);
     const moved = prev === undefined ? Infinity : Math.hypot(s.footprint.origin[0] - plan.stances[prev].footprint.origin[0], s.footprint.origin[2] - plan.stances[prev].footprint.origin[2]);
     const scuff = s.kind === 'turn' && moved < PLAN_WALK.scuffBelow;
-    out.push({ t: s.hs, side: s.side, kind: scuff ? 'scuff' : 'heel-strike', stance: i, ...(s.reason ? { reason: s.reason } : {}) });
+    out.push({ t: s.hs, side: s.side, kind: scuff ? 'scuff' : 'heel-strike', ...(s.kind === 'run' ? { gait: 'run' as const } : {}), stance: i, ...(s.reason ? { reason: s.reason } : {}) });
   });
   return out.sort((a, b) => a.t - b.t || (a.side < b.side ? -1 : 1));
 }
@@ -253,18 +262,18 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
   };
   plan.stances.forEach((s, i) => {
     if (s.ff > s.hs) push({ side: s.side, t0: s.hs, t1: s.ff, stance: i, kind: 'HS-FF', active: ['heel'], footprint: s.footprint, ...(s.reason ? { reason: s.reason } : {}) });
-    const stand = isStandKind(s.kind);
-    const flat = (t0: number, t1: number) =>
-      push({ side: s.side, t0, t1, stance: i, kind: stand ? 'stand' : 'FF-HO', active: stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'], footprint: s.footprint });
+    const onTread = s.support ? { onTread: true as const } : {};
+    const flat = (t0: number, t1: number) => push({ side: s.side, t0, t1, stance: i, kind: isStandKind(s.kind) ? 'stand' : 'FF-HO', active: heldBy(s), footprint: s.footprint, ...onTread });
+    const onToes = heldBy(s, ['ball', 'tip']);
     // a raised heel is off the floor on purpose: the ball and the tip hold meanwhile
     let from = s.ff;
     for (const r of [...(s.raise ?? [])].sort((a, b) => a.t0 - b.t0)) {
       flat(from, r.t0);
-      push({ side: s.side, t0: r.t0, t1: Math.min(r.t3, s.to), stance: i, kind: 'stand', active: ['ball', 'tip'], footprint: s.footprint });
+      push({ side: s.side, t0: r.t0, t1: Math.min(r.t3, s.to), stance: i, kind: 'stand', active: onToes, footprint: s.footprint, ...onTread });
       from = r.t3;
     }
     flat(from, s.ho);
-    if (s.to > s.ho) push({ side: s.side, t0: s.ho, t1: s.to, stance: i, kind: 'HO-TO', active: ['ball', 'tip'], footprint: s.footprint });
+    if (s.to > s.ho) push({ side: s.side, t0: s.ho, t1: s.to, stance: i, kind: 'HO-TO', active: onToes, footprint: s.footprint, ...onTread });
     if (s.next !== null) {
       const nx = plan.stances[s.next];
       push({ side: s.side, t0: s.to, t1: nx.hs, stance: null, kind: 'swing', active: [], footprint: null, ...(nx.reason ? { reason: nx.reason } : {}) });
@@ -272,11 +281,6 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
   });
   windows.sort((a, b) => a.t0 - b.t0 || (a.side < b.side ? -1 : 1));
   return { cast: plan.cast, version: plan.version, windows, plan };
-}
-
-/** Per drawer: the largest pelvis drop for reach (share of H), the largest push-off pitch (rad), the smallest reach margin (m). */
-export function reachReport(plan: CharacterPlan): Record<Drawer, ReachReport> {
-  return plan.reach;
 }
 
 /** Steady straight-walk speed limit of a body: the fastest walk whose reach drop stays ≤ maxDropFrac·H for both drawers. */

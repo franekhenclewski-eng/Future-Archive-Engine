@@ -277,11 +277,12 @@ const chair: PropBuilder = (ctx, p) => {
     leg.rotation.y = a;
     g.add(leg);
   }
-  if (p.params.tipped) {
-    g.rotation.z = Math.PI / 2;
-    g.position.y = 0.3;
-  }
-  return ctx.shadows(g);
+  ctx.shadows(g);
+  if (!p.params.tipped) return g;
+  // on its side, on its lowest point; the group outside it is the prop, which placeProp puts where the spec has it
+  g.rotation.z = Math.PI / 2;
+  g.position.y = -new THREE.Box3().setFromObject(g, true).min.y;
+  return new THREE.Group().add(g);
 };
 
 // ------------------------------------------------------------------ equipment case
@@ -389,7 +390,7 @@ const kitProps: Record<string, PropBuilder> = {
       { stand: true },
     );
     ctx.onUpdate((t, c) => K.drawMonitors([m.handle], t, c.controls.get(`${p.id}.activity`), c.controls.get(`${p.id}.signal`), c.controls.get('post.glitch')));
-    return m.group;
+    return new THREE.Group().add(m.group); // (the monitor stands 13 cm up in its group, on its stand)
   },
   'wall-sign': (ctx, p) => {
     const g = new THREE.Group();
@@ -399,6 +400,7 @@ const kitProps: Record<string, PropBuilder> = {
   },
 };
 
+/** A builder returns its prop at the origin, upright and unturned: placeProp (context.ts) owns the group it returns. */
 export const propBuilders: Record<string, PropBuilder> = {
   ...kitProps,
   unit7,

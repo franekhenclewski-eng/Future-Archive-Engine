@@ -10,6 +10,7 @@
  * Rotation about Y by θ turns the facing vector (0,0,1) into (sin θ, 0, cos θ).
  */
 import type { Vec3 } from '../../../core/schema.js';
+import { alongSlope, restingPlace } from './floors.js';
 import { LAB_LAYOUT_VERSION, labSurfaces, type Surface } from './layouts/lab-interior.js';
 
 export type FootstepSurface = 'concrete' | 'snow' | 'metal' | 'tile' | 'gravel';
@@ -348,7 +349,7 @@ export const environments: Record<string, EnvironmentEntry> = {
       moduleDoor: [-6, 0, -7.9],
       moduleFront: [-6, 0, -6.6],
       upperWalkway: [-6, 3.17, -7.45],
-      stairsBottom: [-1.4, 0, -4.9],
+      stairsBottom: [-1.4, 0, -1.3],
       crane: [8, 0, -9],
       aFrame: [0, 0, 9.2],
       cradle: [0, 0, 7.6],
@@ -567,6 +568,8 @@ export interface TargetContext {
   props: ReadonlyArray<{ id: string; asset: string; at: Vec3 | string; rotationY?: number; scale?: number }>;
   /** the cast members placed in the shot, with what they hold */
   cast: ReadonlyArray<{ cast: string; holding?: string }>;
+  /** the shot's seed (core/math.ts shotSeed), for the height of a prop on open ground; not of a production pinned to legacy */
+  seed?: number;
 }
 
 const targetName = (id: string, part: string) => (part ? `${id}.${part}` : id);
@@ -618,19 +621,21 @@ export function resolveTarget(envId: string, ref: string, ctx: TargetContext): T
 function propTarget(envId: string, ref: string, ctx: TargetContext, index: number, point: { local?: Vec3; world?: Vec3 }): TargetResolution {
   const prop = ctx.props[index];
   let at: Vec3;
+  let slope: [number, number] = [0, 0];
   if (typeof prop.at === 'string' && prop.at.startsWith('@')) {
     let place: TargetResolution;
     try {
-      place = resolveTarget(envId, prop.at, { props: ctx.props.slice(0, index), cast: [] });
+      place = resolveTarget(envId, prop.at, { ...ctx, props: ctx.props.slice(0, index), cast: [] });
     } catch (e) {
       throw new Error(`"${ref}": prop ${prop.id} cannot be placed at "${prop.at}", which is no target of the set or of a prop listed before it (${(e as Error).message})`);
     }
     if (place.kind !== 'static') return { kind: 'moving', ref }; // placed at a moving target: only the runtime knows where
     at = place.position;
-  } else at = resolveAnchor(envId, prop.at);
+  } else ({ at, slope } = restingPlace(envId, resolveAnchor(envId, prop.at), ctx.seed));
   const s = prop.scale ?? 1;
   const r = prop.rotationY ?? 0;
   if (point.world) return { kind: 'static', position: [at[0] + point.world[0], at[1] + point.world[1], at[2] + point.world[2]] };
   const [x, y, z] = point.local!;
-  return { kind: 'static', position: [at[0] + s * (x * Math.cos(r) + z * Math.sin(r)), at[1] + s * y, at[2] + s * (-x * Math.sin(r) + z * Math.cos(r))] };
+  const [dx, dy, dz] = alongSlope([x * Math.cos(r) + z * Math.sin(r), y, -x * Math.sin(r) + z * Math.cos(r)], slope);
+  return { kind: 'static', position: [at[0] + s * dx, at[1] + s * dy, at[2] + s * dz] };
 }

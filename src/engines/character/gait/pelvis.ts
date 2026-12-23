@@ -12,10 +12,15 @@
  * Sitting (sitting.ts), the pelvis rests level on the seat, the hip centre at its seated height (posture.ts
  * HIP_ABOVE_SEAT), without gait, acting or reach drop; on the way there and back it is a blend of the two by the seat
  * weight. A seat from which a leg cannot reach its footprint is unreachable.
+ *
+ * In a run (run.ts) the bob is the flight and the spring of the stances, and the drop is planned over a whole step on both
+ * sides, so that it is the same through a flight: the pelvis falls as a free body.
  */
-import { DEG, GRID_DT, clamp, dist3, fwd, gridCount, leftOf, originAboutPivot, pitchPoint, r6, smoother, softMax, worldOf } from './frame.js';
-import { footPoseAt, stanceIndexAt, type FootContext } from './foot.js';
-import { FOREFOOT, HEEL_HALF, LOADING, PELVIS_LIST, PELVIS_ROUND, PELVIS_YAW, PLAN_REACH, PLAN_WALK, STAND_REACH, froude, loadingBend, pelvisRise } from './params.js';
+import { DEG, GRID_DT, clamp, dist3, fwd, gridCount, leftOf, onPrint, originAboutPivot, pitchPoint, r6, smoother, softMax } from './frame.js';
+import { footPoseAt, ownSwing, stanceIndexAt, type FootContext } from './foot.js';
+import { FOREFOOT, HEEL_HALF, LEG_REACH, LOADING, PELVIS_LIST, PELVIS_ROUND, PELVIS_YAW, PLAN_REACH, PLAN_RUN, PLAN_WALK, STAND_REACH, loadingBend, pelvisRise, walkFroude } from './params.js';
+import { runCadence, runLimits } from './run.js';
+import { highestHeel, stepsInPlace } from './standing.js';
 import type { Builder } from './steps.js';
 import type { DrawerGeometry, PelvisCurve, PelvisEnvelope, PitchCurve, PlannedSit, Side, Stance, V3 } from './types.js';
 
@@ -35,9 +40,13 @@ export interface PelvisInputs {
   root: (t: number) => V3;
   speed: (t: number) => number;
   cycle: (t: number) => CycleState | null;
+  /** with a run in a walk: how far the character runs (0 a walk, 1 a run), and the height of the pelvis in a run (run.ts runBob) */
+  run?: { pace: (t: number) => number; bob: (t: number) => number };
   acting: PelvisEnvelope;
   kneels?: Kneel[];
   sits?: readonly PlannedSit[];
+  /** height of open ground; null on a built floor, whose level is that of the root */
+  ground?: (x: number, z: number) => number | null;
 }
 
 /**
@@ -75,6 +84,9 @@ export interface PelvisResult {
 
 /** Leg reach used to build the pelvis (a hair inside PLAN_REACH so that interpolation between grid points stays inside). */
 export const buildReach = (leg: DrawerGeometry['leg']): number => PLAN_REACH * (leg.thigh + leg.shin) * (1 - 2e-4);
+
+/** How far a leg may reach in a run, as a share of a walk's reach. */
+const reachScale = (pace: number): number => 1 + pace * (PLAN_RUN.reach / PLAN_REACH - 1);
 
 export function envAt(e: PelvisEnvelope, ch: 'drop' | 'back' | 'side' | 'bob', t: number): number {
   const a = e[ch];
@@ -117,11 +129,24 @@ export function hipJoints(centre: V3, heading: number, yaw: number, list: number
   };
 }
 
+/** Where the hips are off the root (world axes) at t and heading h, `sway` beside where the acting has them, and the sit of that moment. */
+function hipPlace(inp: PelvisInputs, t: number, h: number, sway = 0): { x: number; z: number; sit: ReturnType<typeof seatAt> } {
+  const sit = inp.sits?.length ? seatAt(inp.sits, t) : null;
+  const stands = 1 - (sit?.weight ?? 0);
+  let back = envAt(inp.acting, 'back', t);
+  for (const k of inp.kneels ?? []) back += k.back * k.weight(t);
+  back *= stands;
+  const side = (envAt(inp.acting, 'side', t) + sway) * stands;
+  const F = fwd(h);
+  const l = leftOf(h);
+  return { x: (sit?.x ?? 0) - F[0] * back + l[0] * side, z: (sit?.z ?? 0) - F[2] * back + l[2] * side, sit };
+}
+
 /** World ankle of a foot that stands on footprint `st`, turned by `theta` about the sole-frame point `pivot`. */
 function ankleOn(st: Stance, foot: DrawerGeometry['foot'], pivot: [number, number], theta: number): V3 {
   const [oz, oy] = originAboutPivot(pivot, theta);
   const [az, ay] = pitchPoint(0, foot.ankle, theta);
-  return worldOf(st.footprint.origin, st.footprint.yaw, oz + az, oy + ay);
+  return onPrint(st.footprint, oz + az, oy + ay);
 }
 
 /** The least pitch in [lo, hi] at which `fits` (which grows true with the pitch); hi when none does. */
@@ -139,40 +164,52 @@ function leastPitch(lo: number, hi: number, fits: (theta: number) => boolean): n
 /**
  * Pitch of the feet per drawer. The heel rises about the MTP line to the recorded push-off, less where the forefoot is longer
  * than a walker's (the ankle rises as far), and further, up to the foot's toeLimit, where this leg would else hold the hips
- * lower than the leg that takes over. As the other foot lands the heel is, by the same rule, just high enough, and not lower
- * than recorded: `rise`, the share in which it doubles, takes it through.
+ * (where the seat and the acting have them) lower than the leg that takes over; in a step in place as far as its heel has time
+ * to (standing.ts HEEL_RATE). The pelvis drop takes the rest. A foot in front of the hips is lifted at the gait's own pitch: a
+ * body that steps back does not leave over the toes. As the other foot lands the heel of a walker is, by the same rule, just high
+ * enough, and not lower than recorded: `rise`, the share in which it doubles, takes it through. The push-offs of a run and from a
+ * level to another one are fitted with their own swings and with the quintic (`rise` 0), whatever the forefoot.
  */
-export function pushOffOf(b: Builder, geo: DrawerGeometry, headingAt: (t: number) => number, rootAtT: (t: number) => V3): PitchCurve {
+export function pushOffOf(b: Builder, geo: DrawerGeometry, inp: PelvisInputs): PitchCurve {
   const reach = buildReach(geo.leg);
   const h0 = standingHeight(geo, b.hw);
   const k = Math.min(1, (FOREFOOT * b.L) / geo.foot.mtp[0]);
   const { mtp, heelPivot, toeLimit } = geo.foot;
-  const hipsAt = (t: number, yaw: number) => {
-    const root = rootAtT(t);
-    const seat = seatAt(b.sits, t);
-    return hipJoints([root[0] + (seat?.x ?? 0), root[1] + h0, root[2] + (seat?.z ?? 0)], headingAt(t), yaw, 0, geo.leg.hipHalfWidth);
+  const hipsAt = (t: number) => {
+    const root = inp.root(t);
+    const heading = inp.heading(t);
+    const place = hipPlace(inp, t, heading);
+    return hipJoints([root[0] + place.x, root[1] + h0, root[2] + place.z], heading, 0, 0, geo.leg.hipHalfWidth);
   };
   /** how high a leg lets its hip be */
   const height = (hip: V3, ankle: V3) => ankle[1] + Math.sqrt(Math.max(0, reach * reach - (hip[0] - ankle[0]) ** 2 - (hip[2] - ankle[2]) ** 2));
+  const own = b.stances.map((st) => st.next !== null && ownSwing(st, b.stances[st.next]));
   const toeOff = b.toeOff.map((pitch, i) => {
     const st = b.stances[i];
     // (a foot on its toes leaves at the pitch it stands with)
     if (pitch <= 0 || st.next === null || st.contact === 'toes') return pitch;
     // (from one turn step to the next the foot is lifted flat; the last one pushes off into the walk like any other)
-    if (st.kind === 'turn' && b.stances[st.next].kind === 'turn') return pitch * k;
-    const hips = hipsAt(st.to, 0);
+    const base = own[i] ? pitch : pitch * k;
+    if (st.kind === 'turn' && b.stances[st.next].kind === 'turn') return base;
+    const hips = hipsAt(st.to);
+    const hip = hips[st.side];
+    const ahead = fwd(st.footprint.yaw);
+    if ((hip[0] - st.footprint.origin[0]) * ahead[0] + (hip[2] - st.footprint.origin[2]) * ahead[2] <= 0) return base;
     const front = b.stances[stanceIndexAt(b.stances, st.side === 'L' ? 'R' : 'L', st.to)];
-    const wanted = Math.min(hips[st.side][1], height(hips[front.side], ankleOn(front, geo.foot, heelPivot, 0)));
-    return leastPitch(Math.min(pitch * k, toeLimit), toeLimit, (theta) => height(hips[st.side], ankleOn(st, geo.foot, mtp, -theta)) >= wanted);
+    // (in a flight no foot carries the hips)
+    const wanted = front.to < st.to ? hip[1] : Math.min(hip[1], height(hips[front.side], ankleOn(front, geo.foot, heelPivot, 0)));
+    const most = Math.max(base, Math.min(toeLimit, highestHeel(b, i)));
+    return leastPitch(Math.min(base, toeLimit), most, (theta) => height(hip, ankleOn(st, geo.foot, mtp, -theta)) >= wanted);
   });
   const rise = b.heel.map((h, i) => {
     const st = b.stances[i];
+    if (own[i] || stepsInPlace(b, i)) return 0;
     const front = h && b.stances.findIndex((s) => s.side !== st.side && s.hs === h.t);
     const at = h ? (h.t - st.ho) / (st.to - st.ho) : 0;
     // the foot turns no faster at its lift than a walker's
     const usual = st.next === null || st.to <= st.ho ? HEEL_HALF.usual : Math.max(HEEL_HALF.usual, (Math.LN2 * (b.stances[st.next].hs - st.to)) / (HEEL_HALF.turn * (st.to - st.ho)));
     if (!h || front === null || front < 0 || at < 0.05 || at > 0.95 || !(toeOff[i] > 0)) return usual;
-    const hips = hipsAt(h.t, 0);
+    const hips = hipsAt(h.t);
     const wanted = height(hips[b.stances[front].side], ankleOn(b.stances[front], geo.foot, heelPivot, b.heelStrike[front]));
     const pitch = leastPitch(h.least, toeOff[i], (theta) => height(hips[st.side], ankleOn(st, geo.foot, mtp, -theta)) >= wanted);
     return clamp((1 - at) / Math.log2(toeOff[i] / pitch), HEEL_HALF.least, HEEL_HALF.most);
@@ -200,7 +237,8 @@ interface HipState {
 function legAt(leg: DrawerGeometry['leg'], feet: FootContext, side: Side, t: number, bend: number): number {
   const last = feet.stances[stanceIndexAt(feet.stances, side, t)];
   const st = t > last.to && last.next !== null ? feet.stances[last.next] : last;
-  if ((st.kind !== 'walk' && st.kind !== 'start') || st.next === null) return buildReach(leg);
+  // (nobody recorded the first step on another level: it lands on its ball, with a bent knee already)
+  if ((st.kind !== 'walk' && st.kind !== 'start') || st.next === null || st.raise) return buildReach(leg);
   const x = (t - st.hs) / (st.to - st.hs);
   const { start, peak, end } = LOADING;
   const s = x <= start || x >= end ? 0 : (1 - Math.cos(Math.PI * (x < peak ? (x - start) / (peak - start) : (end - x) / (end - peak)))) / 2;
@@ -210,40 +248,36 @@ function legAt(leg: DrawerGeometry['leg'], feet: FootContext, side: Side, t: num
 
 /** The hips at time t (heading h): where the gait and the acting want them and how high the legs let them be. */
 function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t: number, h: number, falls: readonly number[] = []): HipState {
+  const pace = inp.run?.pace(t) ?? 0;
+  /** of the walk, and of the run (PLAN_RUN) */
+  const mixed = (walk: number, run: number) => (pace > 0 ? (1 - pace) * walk + pace * run : walk);
   const root = inp.root(t);
   const w = smoother(inp.speed(t) / 0.5);
-  const h0 = standingHeight(geo, inp.stanceHalfWidth, STAND_REACH + (PLAN_REACH - STAND_REACH) * w);
-  const sit = inp.sits?.length ? seatAt(inp.sits, t) : null;
-  const seat = sit?.weight ?? 0;
   const cy = inp.cycle(t);
-  const sway = cy ? ((PLAN_WALK.sway * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-  const fr = froude(inp.speed(t), inp.L) / 0.2;
-  const yaw = cy ? PELVIS_YAW.deg * Math.pow(fr, PELVIS_YAW.exp) * DEG * Math.cos(Math.PI * (cy.phi - cy.phiRightHS - 2 * PELVIS_YAW.at)) : 0;
-  const la = cy ? Math.PI * (cy.phi - cy.phiRightHS - 1 - 2 * PELVIS_LIST.at) : 0;
-  const list = cy ? PELVIS_LIST.deg * Math.pow(fr, PELVIS_LIST.exp) * DEG * (Math.cos(la) + PELVIS_LIST.third * Math.cos(3 * la)) : 0;
-  let back = envAt(inp.acting, 'back', t);
-  let fall = 0;
-  inp.kneels?.forEach((k, i) => {
-    back += k.back * k.weight(t);
-    fall += (falls[i] ?? 0) * k.weight(t);
-  });
-  back *= 1 - seat;
-  const side = (envAt(inp.acting, 'side', t) + sway) * (1 - seat);
-  const F = fwd(h);
-  const Lv = leftOf(h);
-  const ox = (sit?.x ?? 0) - F[0] * back + Lv[0] * side;
-  const oz = (sit?.z ?? 0) - F[2] * back + Lv[2] * side;
+  const fr = walkFroude(inp.speed(t), inp.L);
+  const step = cy ? Math.PI * (cy.phi - cy.phiRightHS) : 0;
+  const left = cy ? Math.PI * (cy.phi - cy.phiLeftMid) : 0;
+  const la = step - Math.PI * (1 + 2 * PELVIS_LIST.at);
+  const sway = cy ? ((mixed(PLAN_WALK.sway, PLAN_RUN.sway) * inp.L) / 2) * w * Math.cos(left) : 0;
+  const yaw = cy ? DEG * mixed(PELVIS_YAW.deg * Math.pow(fr / 0.2, PELVIS_YAW.exp) * Math.cos(step - 2 * Math.PI * PELVIS_YAW.at), (PLAN_RUN.pelvisRotation / 2) * w * Math.cos(step)) : 0;
+  const list = cy ? DEG * mixed(PELVIS_LIST.deg * Math.pow(fr / 0.2, PELVIS_LIST.exp) * (Math.cos(la) + PELVIS_LIST.third * Math.cos(3 * la)), (PLAN_RUN.pelvisList / 2) * w * Math.cos(left)) : 0;
+  const { x: ox, z: oz, sit } = hipPlace(inp, t, h, sway);
+  const seat = sit?.weight ?? 0;
+  const fall = (inp.kneels ?? []).reduce((sum, k, i) => sum + (falls[i] ?? 0) * k.weight(t), 0);
+  const h0 = mixed(
+    standingHeight(geo, inp.stanceHalfWidth, STAND_REACH + (PLAN_REACH - STAND_REACH) * w),
+    pace > 0 ? standingHeight(geo, inp.stanceHalfWidth, LEG_REACH) + PLAN_RUN.rise * inp.L + inp.run!.bob(t) : 0,
+  );
   const upright = h0 - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t) - fall;
   const want = sit ? upright + (sit.hipY - root[1] - upright) * seat : upright;
-  const poses = { L: footPoseAt(feet, 'L', t), R: footPoseAt(feet, 'R', t) };
-  const ankles: Record<Side, V3> = { L: poses.L.ankleTarget, R: poses.R.ankleTarget };
-  const bend = loadingBend(froude(inp.speed(t), inp.L)) * DEG;
+  const ankles: Record<Side, V3> = { L: footPoseAt(feet, 'L', t).ankleTarget, R: footPoseAt(feet, 'R', t).ankleTarget };
+  const bend = loadingBend(fr) * DEG;
   const hips = hipJoints([root[0] + ox, 0, root[2] + oz], h, yaw, list, geo.leg.hipHalfWidth);
   let reachable = Infinity;
   let beyond = false;
   for (const s of ['L', 'R'] as const) {
     const a = ankles[s];
-    const reach = legAt(geo.leg, feet, s, t, bend);
+    const reach = legAt(geo.leg, feet, s, t, bend) * reachScale(pace);
     const horiz = Math.hypot(hips[s][0] - a[0], hips[s][2] - a[2]);
     if (horiz >= reach) beyond = true;
     reachable = Math.min(reachable, a[1] - root[1] + (horiz >= reach ? 0 : Math.sqrt(reach * reach - horiz * horiz)) - hips[s][1]);
@@ -264,7 +298,8 @@ function kneelFall(k: Kneel, inp: PelvisInputs, geo: DrawerGeometry, feet: FootC
   const footYaw = feet.stances[foot.stance!].footprint.yaw;
   const over = (y: number): number => {
     const hip = hipJoints([root[0] + s.ox, root[1] + y, root[2] + s.oz], heading, s.yaw, s.list, geo.leg.hipHalfWidth)[k.side];
-    return kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin)[1] - root[1] - geo.leg.knee;
+    const knee = kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin);
+    return knee[1] - (inp.ground?.(knee[0], knee[2]) ?? root[1]) - geo.leg.knee;
   };
   let hi = s.want + 0.2;
   while (hi > 0.05 && over(hi - 0.01) > 0) hi -= 0.01;
@@ -288,6 +323,25 @@ export function reachDrop(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCont
     drop = Math.max(drop, s.want - s.reachable);
   }
   return drop;
+}
+
+/** The drop for `excess` planned over ±`window` s: a running maximum, then a Hann average over the same window: ≥ the excess everywhere, C1 in time. */
+function smoothDrop(excess: readonly number[], window: number): number[] {
+  const n = excess.length;
+  const W = Math.round(window / GRID_DT);
+  const dil = excess.map((_, i) => {
+    let m = 0;
+    for (let k = Math.max(0, i - W); k <= Math.min(n - 1, i + W); k++) m = Math.max(m, excess[k]);
+    return m;
+  });
+  const hann: number[] = [];
+  for (let k = -W; k <= W; k++) hann.push(0.5 * (1 + Math.cos((Math.PI * k) / (W + 1))));
+  const hs = hann.reduce((a, b) => a + b, 0);
+  return excess.map((_, i) => {
+    let s = 0;
+    for (let k = -W; k <= W; k++) s += hann[k + W] * dil[Math.min(n - 1, Math.max(0, i + k))];
+    return s / hs;
+  });
 }
 
 /**
@@ -355,20 +409,31 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
     list.push(s.list);
     target.push(s.want);
     excess.push(s.seat === 1 ? -1 : s.want - s.reachable);
-    rise.push(pelvisRise(froude(inp.speed(t), inp.L)));
+    rise.push(pelvisRise(walkFroude(inp.speed(t), inp.L)));
     ankles.push(s.ankles);
   }
-  // the least drop over the whole plan that takes every leg to its foot and turns the pelvis upward no faster than recorded
-  leastDrop(excess, rise).forEach((drop, i) => y.push(target[i] - drop));
+  // the least drop over the whole plan that takes every leg to its foot and turns the pelvis upward no faster than recorded;
+  // through a run: over the longest running step on both sides, so that it is the same through a flight
+  const drops = leastDrop(excess, rise);
+  const slow =
+    inp.run &&
+    smoothDrop(
+      excess.map((e) => Math.max(0, e)),
+      1 / runCadence(runLimits(inp.L).min, inp.L),
+    );
+  for (let i = 0; i < n; i++) {
+    const pace = slow ? inp.run!.pace(i * GRID_DT) : 0;
+    y.push(target[i] - (pace > 0 ? (1 - pace) * drops[i] + pace * slow![i] : drops[i]));
+  }
   const maxDrop = Math.max(
     0,
     excess.reduce((a, b) => Math.max(a, b)),
   );
   // reach margin with the final pelvis
   let minMargin = Infinity;
-  const fullReach = PLAN_REACH * (geo.leg.thigh + geo.leg.shin);
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
+    const fullReach = PLAN_REACH * (geo.leg.thigh + geo.leg.shin) * reachScale(inp.run?.pace(t) ?? 0);
     const root = inp.root(t);
     const hips = hipJoints([root[0] + x[i], root[1] + y[i], root[2] + z[i]], inp.heading(t), yaw[i], list[i], geo.leg.hipHalfWidth);
     for (const s of ['L', 'R'] as const) {

@@ -122,11 +122,12 @@ settings equal `QUALITY`, the Cycles render size equals `renderSize(profileFor(�
 
 - `lensGrammar`: the allowed focal range of the shot size and whether the lens is inside it (the validator warns outside).
 - `belowFloor`: the fixed end points of the camera (static position; dolly and crane from and to; orbit at both angles,
-  with the runtime's orbit formula) against the floor under them (`floorAt`). Report only: never a QC verdict. `below`
-  covers the tested end points only; `untested` names the end points that have no floor to compare with: one on a
-  runtime target (`@cast…`, an orbit around a character) or one outside the set's walkable area. With no tested end
-  point the fact is `null` with that reason, never "above the floor". A track or POV camera follows a character, so its
-  position is known only per frame in the runtime (`null`, with that reason).
+  with the runtime's orbit formula) against the floor under them (`floorAt`; the dunes of the station exterior are those
+  of the shot's seed). Report only: never a QC verdict. `below` covers the tested end points only; `untested` names the
+  end points that have no floor to compare with: one on a runtime target (`@cast…`, an orbit around a character) or one
+  outside the set's walkable area. With no tested end point the fact is `null` with that reason, never "above the
+  floor". A track or POV camera follows a character, so its position is known only per frame in the runtime (`null`,
+  with that reason).
 
 ## Keys
 

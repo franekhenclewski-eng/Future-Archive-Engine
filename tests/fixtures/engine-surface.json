@@ -2,7 +2,7 @@
   "$comment": "The names each engine's public entries export, per contract version (tests/engine-surface.test.ts, Stage III Part VI (global stage 4) X18). A removed name needs a major contract bump, an added one a minor bump; update this file in the same change as the bump.",
   "engines": {
     "story": {
-      "contract": "1.1.0",
+      "contract": "1.2.0",
       "entries": {
         "src/engines/story/index.ts": [
           "Critique",
@@ -24,6 +24,7 @@
           "generateStory",
           "identityIssues",
           "isLocalUrl",
+          "locomotionIssues",
           "manifest",
           "modelFromEnv",
           "parseProjectId",
@@ -38,7 +39,7 @@
       }
     },
     "render": {
-      "contract": "1.6.0",
+      "contract": "1.7.0",
       "entries": {
         "src/engines/render/host/index.ts": [
           "CHROMIUM_ARGS",
@@ -96,6 +97,7 @@
           "ladderIssues",
           "manifest",
           "objectAt",
+          "objectsIn",
           "profileHash",
           "props",
           "qualityLadderIssues",
@@ -153,6 +155,7 @@
           "MeasurementsFile",
           "OUTFIT_BASES",
           "Outfit",
+          "PLAN_DEFAULT_WALK_SPEED",
           "PRODUCTION_RENDERERS_DRAW_APPEARANCE",
           "PRODUCTION_RIG_BONES",
           "PlanSample",
@@ -183,7 +186,6 @@
           "contactSchedule",
           "contactValueText",
           "digitContact",
-          "driftFromEntry",
           "evaluateLocomotion",
           "floorSampler",
           "footContactIssues",
@@ -222,6 +224,7 @@
           "rigIssues",
           "rigRequirementHash",
           "rootAt",
+          "runLimits",
           "sampleAt",
           "seatedLegs",
           "seatedShoulder",

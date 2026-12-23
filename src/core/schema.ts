@@ -146,6 +146,9 @@ export const HeldProp = z.enum(['none', 'flashlight', 'clipboard', 'tablet', 'sa
 export type HeldProp = z.infer<typeof HeldProp>;
 export type ActionClip = z.infer<typeof ActionClip>;
 
+/** Gait of a walk action, or of a part of it. */
+export const Gait = z.enum(['walk', 'run']);
+
 export const CharacterAction = z.object({
   clip: ActionClip,
   start: z.number().min(0),
@@ -155,12 +158,17 @@ export const CharacterAction = z.object({
   target: PointRef.optional(),
   speed: z.number().positive().optional(),
   /**
+   * walk: "run" to run at `speed` (locomotion 2). The character still starts and stops with walking steps, and its run needs
+   * a level floor. Without it the action is a walk. Optional, no default: existing specs and their hashes are unchanged.
+   */
+  gait: Gait.optional(),
+  /**
    * walk: changes of speed on the way, without a stop (locomotion 2): from path point `from` (an index into `path`) on,
-   * the walk goes `speed` m/s. Indices increase; the last point is the arrival, so no speed starts there. Optional, no
-   * default: existing specs and their hashes are unchanged.
+   * the walk goes `speed` m/s; with `gait` "run" it runs from there on, without it it walks. Indices increase; the last point
+   * is the arrival, so no speed starts there. Optional, no default: existing specs and their hashes are unchanged.
    */
   pace: z
-    .array(z.object({ from: z.number().int().min(0), speed: z.number().positive() }).strict())
+    .array(z.object({ from: z.number().int().min(0), speed: z.number().positive(), gait: Gait.optional() }).strict())
     .min(1)
     .optional(),
   intensity: z.number().min(0).max(1).optional(),

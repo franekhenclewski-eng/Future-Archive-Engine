@@ -765,7 +765,8 @@ def integrity(body, base_P, P, faces, labels=None):
 # not have (some are contact, e.g. a hanging arm against the torso; they are named by bone).
 
 def _arms_down(rig, s, back=0.05):
-    ia.pose.arms_down(rig, s, back=back)
+    # out 0.2 (11 degrees): the fingers bend towards the palm, and at 0.13 the hanging hand lies in the thigh of a body
+    ia.pose.arms_down(rig, s, out=0.2, back=back)
 
 
 def pose_stand(rig):

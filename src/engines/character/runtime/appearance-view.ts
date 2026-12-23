@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { convertAppearanceMaterials, type ConvertedMaterial } from './appearance-materials.js';
+import { castsShadow, convertAppearanceMaterials, type ConvertedMaterial } from './appearance-materials.js';
 import { renderViews, type LightSpec, type ViewResult, type ViewSpec } from './view-stage.js';
 import type { ThreeSurface } from '../system/surfaces.js';
 
@@ -27,7 +27,7 @@ export async function renderAppearance(
   model.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       meshes++;
-      o.castShadow = true;
+      o.castShadow = castsShadow(o as THREE.Mesh);
       o.receiveShadow = true;
       o.frustumCulled = false;
     }

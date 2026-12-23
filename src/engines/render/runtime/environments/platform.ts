@@ -2,7 +2,7 @@
  * Environment: research-platform — offshore research platform deck, night, rain.
  *
  * Layout (metres): main deck y = 0, x ∈ [-12,12], z ∈ [-14,10]; open sea 16 m below.
- *  - lab module (two storeys) at the back: x ∈ [-11,-1], z ∈ [-14,-8], door at x -5, stair to the upper level
+ *  - lab module (two storeys) at the back: x ∈ [-11,-1], z ∈ [-14,-8], door at x -6, stairs along its east end up to the walkway of the upper level
  *  - deck crane on a pedestal at (8, 0, -9), boom over the sea to the east
  *  - deployment A-frame at the south edge (x 0, z 9.2) holding an instrument probe on a winch cable
  *  - comms mast with dish at (-9, 0, 6); railings on all open edges
@@ -19,6 +19,7 @@ import { doorway, pipeRun, railing, stairs } from '../kit/architecture.js';
 import { crate, gasCylinders, place, sign, toolCart } from '../kit/equipment.js';
 import { skyDome } from '../kit/sky.js';
 import { labelTexture } from '../textures.js';
+import { RIG_STAIRS, RIG_WALKWAY } from '../../library/floors.js';
 
 const DX: [number, number] = [-12, 12];
 const DZ: [number, number] = [-14, 10];
@@ -194,12 +195,19 @@ export function buildPlatform(ctx: BuildContext) {
   const modSign = sign(ctx, [`${platform.toUpperCase()}`, 'LAB MODULE 2 · ACCESS'], 1.8, 0.36, 'room');
   modSign.position.set(-8.5, 2.6, -7.94);
   scene.add(modSign);
-  stairs(ctx, M.plain('stair', { color: '#5b5f5c', roughness: 0.6, metalness: 0.5 }), [-1.4, 0, -7.8], Math.PI, 3.1, 0.9);
+  // the walkway of the upper level and the stairs that arrive at its front edge, where its railing is open
+  stairs(ctx, M.plain('stair', { color: '#5b5f5c', roughness: 0.6, metalness: 0.5 }), RIG_STAIRS);
+  const { x: walkX, z: walkZ, y: walkY } = RIG_WALKWAY;
+  scene.add(ctx.shadows(bbox(walkX[1] - walkX[0], 0.08, walkZ[1] - walkZ[0], grey, [(walkX[0] + walkX[1]) / 2, walkY - 0.04, (walkZ[0] + walkZ[1]) / 2], 0.01)));
   railing(ctx, railMat, [
-    [-11, 3.15, -7.85],
-    [-0.8, 3.15, -7.85],
+    [walkX[0] + 0.05, walkY, walkZ[0] + 0.1],
+    [walkX[0] + 0.05, walkY, walkZ[1] - 0.05],
+    [RIG_STAIRS.base[0] - RIG_STAIRS.width / 2 - 0.03, walkY, walkZ[1] - 0.05],
   ]);
-  scene.add(ctx.shadows(bbox(10.3, 0.08, 1.0, grey, [-6, 3.13, -7.45], 0.01)));
+  railing(ctx, railMat, [
+    [walkX[1] - 0.03, walkY, walkZ[1] - 0.05],
+    [walkX[1] - 0.03, walkY, walkZ[0] + 0.1],
+  ]);
   pipeRun(ctx, [M.plain('pipeYellow', { color: '#8a7432', roughness: 0.5, metalness: 0.4 }), rust], [-0.9, 0.4, -13.6], [11.5, 0.4, -13.6], { count: 3, spacing: 0.2, radius: 0.08, valves: 2 });
 
   // ------------------------------------------------------------------ crane
@@ -295,25 +303,17 @@ export function buildPlatform(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ lights
   const floods: Array<{ l: THREE.SpotLight; lamp: THREE.Mesh; cone: THREE.Mesh }> = [];
-  const sms = ctx.payload.quality.shadowMapSize;
-  for (const [x, z, tx, tz, shadow] of [
-    [-11.5, 9.5, -2, 4, true],
-    [11.5, 9.5, 2, 5, false],
-    [11.5, -6, 4, 0, false],
-    [-0.8, -7.8, -2, 2, false],
+  for (const [x, z, tx, tz] of [
+    [-11.5, 9.5, -2, 4],
+    [11.5, 9.5, 2, 5],
+    [11.5, -6, 4, 0],
+    [-0.8, -7.8, -2, 2],
   ] as const) {
     const h = 6;
     scene.add(ctx.shadows(cylinder(0.08, h, mastMat, [x, h / 2, z], 8)));
     const l = new THREE.SpotLight(palette.sodiumAmber, 0, 32, 0.65, 0.7, 1.4);
     l.position.set(x, h, z);
     l.target.position.set(tx, 0, tz);
-    if (shadow) {
-      l.castShadow = true;
-      l.shadow.mapSize.setScalar(sms);
-      l.shadow.bias = -0.0004;
-      l.shadow.normalBias = 0.03;
-      l.shadow.camera.far = 40;
-    }
     scene.add(l, l.target);
     const lamp = mesh(new THREE.BoxGeometry(0.5, 0.35, 0.25), M.emissive(`flood${x}${z}`, '#ffd59a', 0), [x, h, z]);
     lamp.lookAt(tx, 0, tz);
@@ -324,6 +324,16 @@ export function buildPlatform(ctx: BuildContext) {
     cone.rotateX(-Math.PI / 2);
     scene.add(cone);
     floods.push({ l, lamp, cone });
+  }
+  for (const l of ctx.shadowCasters(
+    floods.map((f) => f.l),
+    1,
+  )) {
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.03;
+    l.shadow.camera.far = 40;
   }
   const moon = new THREE.DirectionalLight(palette.coldMoon, 0.6);
   moon.position.set(-30, 40, -20);

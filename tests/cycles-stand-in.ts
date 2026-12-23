@@ -42,6 +42,7 @@ const png = (picture) => {
       raw[o] = (x * 7 + picture * 31) & 255;
       raw[o + 1] = (y * 5 + picture * 17) & 255;
       raw[o + 2] = (picture * 13) & 255;
+      if (ctl.grey !== undefined) raw.fill(ctl.grey, o, o + 3);
     }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
@@ -66,6 +67,8 @@ export interface StandInControl {
   pauseMs?: number;
   /** ignore SIGTERM, so only SIGKILL ends it */
   ignoreTerm?: boolean;
+  /** every pixel of every frame has this grey value (0–255), in place of a pattern that differs per frame */
+  grey?: number;
 }
 
 export interface StandInBlender {

@@ -188,7 +188,7 @@ describe('engine activation (ADR-048)', () => {
     expect(by['character/locomotion']).toEqual({
       id: 'character/locomotion',
       switch: 'production-pin',
-      how: 'runs locomotion 2.0.0; pinned to 1.0.0: archive-001-the-last-signal, archive-002-the-unsent-reply, archive-003-the-third-signature (src/core/locomotion-pin.ts, narrowed by the owner only)',
+      how: 'runs locomotion 2.0.0; pinned to 1.0.0: none (src/core/locomotion-pin.ts, narrowed by the owner only)',
       state: 'on',
       production: true,
     });

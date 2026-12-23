@@ -12,14 +12,14 @@ import { DEG } from '../src/engines/character/gait/frame.js';
 import { makeProfile, sAt, vAt } from '../src/engines/character/gait/profile.js';
 import { MAX_DORSIFLEXION, supportMargin } from '../src/engines/character/gait/acting.js';
 import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
-import { footOutline } from '../src/engines/character/gait/foot.js';
+import { footOutline, footPointsOf } from '../src/engines/character/gait/foot.js';
 import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { characters } from '../src/engines/character/characters.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { solveLeg } from '../src/engines/character/runtime/legs.js';
-import { planSample, planSamples, synthetic, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
+import { STEP_HEEL_SPEED, heelRiseSpeeds, planSample, planSamples, synthetic, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 
@@ -227,20 +227,31 @@ describe('changing the walking speed', () => {
     }
   });
 
-  it('every committed spec: a pace that repeats the speed of its walk leaves each plan byte-identical', () => {
+  it('every committed spec: a pace that repeats at every point what already holds there leaves each plan byte-identical', () => {
+    interface Entry {
+      from: number;
+      speed: number;
+      gait?: 'run';
+    }
     let walks = 0;
+    let runs = 0;
     for (const raw of SPECS) {
       const same = JSON.parse(JSON.stringify(raw));
       for (const shot of same.shots)
         for (const c of shot.characters ?? [])
           for (const a of c.actions ?? [])
             if (a.clip === 'walk' && a.path?.length) {
-              a.pace = a.path.map((_: unknown, i: number) => ({ from: i, speed: a.speed ?? 1 }));
+              // the speed and the gait of the walk, until an entry of its own changes them
+              const own: Entry[] = a.pace ?? [];
+              const holds = (i: number): Entry => own.filter((p) => p.from <= i).at(-1) ?? { from: i, speed: a.speed ?? 1, ...(a.gait ? { gait: a.gait } : {}) };
+              a.pace = a.path.map((_: unknown, i: number) => ({ ...holds(i), from: i }));
               walks++;
+              if (a.pace.some((p: Entry) => p.gait)) runs++;
             }
       expect(plansOf(parseProductionSpec(same)).map((p) => JSON.stringify(p))).toEqual(plansOf(parseProductionSpec(raw)).map((p) => JSON.stringify(p)));
     }
     expect(walks).toBeGreaterThanOrEqual(9);
+    expect(runs).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -531,6 +542,27 @@ describe('a body that moves off its feet', () => {
     }
   });
 
+  // regression: the push-off did not know that the recoil holds the hips 0.35 m back, and the heel had 60 ms to rise as far as it
+  // asked (51°): 154 mm in one frame of 25 fps
+  it('no heel snaps off the floor before a turn step that begins during a recoil, on either body', () => {
+    const steps = new Set<string>();
+    for (const off of [-150, -110, -75, 75, 110, 150])
+      for (let start = 1.9; start < 2.6; start += 0.1) {
+        const actions = [
+          { clip: 'turn', start: 0.3, target: [2 * Math.sin(off * DEG), 1.5, 2 * Math.cos(off * DEG)] },
+          { clip: 'recoil', start, end: start + 1.7 },
+          { clip: 'point', start: start + 2.2, end: start + 4.7, target: [0, 1.5, 2] },
+        ] as SyntheticOpts['actions'];
+        const plan = synthetic({ actions, horizon: 9, acting: actingEnvelope(actions, 9, 1.75, 0.3) });
+        for (const d of DRAWERS)
+          for (const r of heelRiseSpeeds(plan, d)) {
+            steps.add(r.step);
+            expect(r.speed, `${off}°, recoil at ${start.toFixed(1)}s, ${d} ${r.step} at ${r.at.toFixed(2)}s`).toBeLessThan(STEP_HEEL_SPEED);
+          }
+      }
+    expect([...steps]).toEqual(expect.arrayContaining(['turn->balance.R', 'balance->turn.R']));
+  });
+
   it('a walk out of a recoil begins with the foot that stands behind', () => {
     for (const side of [1, -1]) {
       const plan = synthetic(acted([{ clip: 'recoil', start: 0.5, end: 2.2 }, { clip: 'walk', start: 2.1, speed: 1, path: [[0.8 * side, 0, 2.5]] } as SyntheticOpts['actions'][number]]));
@@ -676,6 +708,74 @@ describe('kneeling and crouching', () => {
       ['ball', 'tip'],
     ]);
     expectClean(p, soleOf(p));
+  });
+
+  // regression: at the instant a heel begins to rise the plan still said heel and ball while its own schedule said ball and tip.
+  // A frame on that instant (a crouch that starts on a whole second) had no planned tip, and the check refused the shot
+  it.each(bodies)('%s steps up to a thing in two steps and crouches: the plan and its schedule agree on the points that hold, at every boundary', (body) => {
+    const p = plan(body, [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 0.5]] } as SyntheticOpts['actions'][number], { clip: 'crouch-inspect', start: 4, end: 6 }], 9);
+    // a foot that made the first step of the walk crouches: flat, it holds by the heel and the ball only
+    expect(p.stances.filter((s) => s.raise).map((s) => s.kind)).toEqual(['start', 'closing']);
+    const windows = contactSchedule(p).windows;
+    for (const d of DRAWERS)
+      for (const w of windows)
+        for (const t of [w.t0, w.t1]) {
+          // where two windows meet the later one counts, and a contact before a swing
+          const held = windows.filter((x) => x.side === w.side && t >= x.t0 && t <= x.t1 && x.active.length).at(-1);
+          if (held) expect(Object.keys(sampleAt(p, t, d).feet[w.side].planned).sort(), `${d} ${w.side} ${t}s ${held.kind}`).toEqual([...held.active].sort());
+        }
+    // a frame falls on the instant: 4 s at 24, 25, 30 and 60 fps
+    for (const d of DRAWERS)
+      for (const fps of [24, 25, 30, 60]) {
+        const r = measureFootContact({ samples: planSamples(p, fps, d), schedules: { [p.cast]: contactSchedule(p) }, floor: () => 0, fps, resample: (t) => [planSample(p, t, -1, d)] });
+        expect(r.unmeasured, `${d} ${fps} fps`).toEqual(unmeasuredBody(p, d));
+        expect(r.pass, `${d} ${fps} fps`).toBe(!r.unmeasured.length);
+      }
+  });
+
+  // regression: the heel of a foot that stands on its toes until it lifts was down again at the instant it lifts: the foot lay
+  // flat for that instant (heel 0.21 m lower), and in the picture when a frame fell on it
+  it.each(bodies)('%s: no foot is elsewhere at the instant a phase begins or ends than just before and just after it', (body) => {
+    const cases: Record<string, SyntheticOpts['actions']> = {
+      'kneel, walk': [{ clip: 'kneel', start: 0.5, end: 4 }, { clip: 'walk', start: 4.4, speed: 1.1, path: [[1, 0, 1.5]] } as SyntheticOpts['actions'][number]],
+      'recoil, kneel': [
+        { clip: 'recoil', start: 0.4, end: 1.3 },
+        { clip: 'kneel', start: 1, end: 3.6 },
+        { clip: 'turn', start: 6, target: [2, 1.5, -1] },
+      ],
+      'walk, crouch': [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 0.5]] } as SyntheticOpts['actions'][number], { clip: 'crouch-inspect', start: 4, end: 6 }],
+    };
+    const checked = new Set<string>();
+    for (const [name, actions] of Object.entries(cases)) {
+      const p = plan(body, actions, 9);
+      for (const d of DRAWERS)
+        for (const st of p.stances)
+          for (const [at, t] of Object.entries({
+            hs: st.hs,
+            ff: st.ff,
+            ho: st.ho,
+            to: st.to,
+            ...Object.fromEntries(
+              (st.raise ?? []).flatMap((r) => [
+                ['t0', r.t0],
+                ['t1', r.t1],
+                ['t2', r.t2],
+                ['t3', r.t3],
+              ]),
+            ),
+          })) {
+            if (t < 1e-3 || t > 9 - 1e-3) continue;
+            checked.add(`${st.contact === 'toes' ? 'toes' : st.kind} ${at}`);
+            const points = (x: number) => {
+              const f = footPointsOf(sampleAt(p, x, d).feet[st.side], p.drawers[d].foot);
+              return [f.heel, f.ball, f.tip, f.ankle];
+            };
+            const [before, there, after] = [t - 1e-6, t, t + 1e-6].map(points);
+            const off = Math.max(...there.flatMap((v, k) => [before, after].map((o) => 1000 * Math.hypot(v[0] - o[k][0], v[1] - o[k][1], v[2] - o[k][2]))));
+            expect(off, `${name}, ${d}, ${st.side} ${st.kind} ${at} ${t} s (mm)`).toBeLessThan(0.01);
+          }
+    }
+    expect([...checked]).toEqual(expect.arrayContaining(['toes t3', 'toes to', 'walk ho', 'closing t0', 'closing t3', 'balance to', 'turn ho']));
   });
 
   it('a kneel or crouch that overlaps a walk is reported', () => {

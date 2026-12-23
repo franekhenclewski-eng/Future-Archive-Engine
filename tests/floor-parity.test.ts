@@ -38,7 +38,6 @@ const EXTENT: Record<string, [number, number, number, number]> = {
 /** The approach behind a sliding door, where characters wait out of the picture: nothing is drawn there. */
 const UNDRAWN: Record<string, (x: number, z: number) => boolean> = {
   'biotech-lab': (_x, z) => z > 5,
-  'control-center': (_x, z) => z > 6,
 };
 
 /** Points along lines through the area in both directions: `lines` lines each way, a point every `step` metres. */
@@ -110,6 +109,92 @@ describe('floor table against the drawn ground', () => {
     },
     120_000,
   );
+
+  const flights = Object.keys(EXTENT).flatMap((env) => (FLOORS[env].stairs ?? []).map((_s, i) => [env, i] as const));
+  it.each(flights)('%s, flight %i: every tread is drawn where the table has it, and the last one meets the floor it leads to', async (env, i) => {
+    const set = await drawnSet(env);
+    const { name, treads } = FLOORS[env].stairs![i];
+    const seen: string[] = [];
+    const up: Array<{ y: number; cx: number; cz: number; hx: number; hz: number }> = [];
+    for (const { shape, y } of treads) {
+      const [cx, cz, w, d, turn] = frame(shape);
+      const next = treads.find((t) => t.y > y);
+      if (next) {
+        const [nx, nz] = frame(next.shape);
+        const run = Math.hypot(nx - cx, nz - cz);
+        up.push({ y, cx, cz, hx: (nx - cx) / run, hz: (nz - cz) / run });
+      } else up.push({ ...up[up.length - 1], y, cx, cz });
+      // a grid over the tread, its rounded edges aside
+      for (const u of [-0.45, -0.2, 0, 0.2, 0.45])
+        for (const v of [-0.42, -0.2, 0, 0.2, 0.42]) {
+          const [x, z] = [cx + u * w * Math.cos(turn) + v * d * Math.sin(turn), cz - u * w * Math.sin(turn) + v * d * Math.cos(turn)];
+          const table = floorAt(env, x, z);
+          const drawn = set.hits(x, z, table.y! + HEAD).filter((h) => !LAID_ON_THE_FLOOR.includes(h.material))[0];
+          if (table.y === null || !drawn || Math.abs(drawn.y - table.y) > TOLERANCE)
+            seen.push(`${name} at (${x.toFixed(3)}, ${z.toFixed(3)}): drawn at ${drawn?.y.toFixed(4)}, the table has ${table.y}`);
+        }
+    }
+    expect(seen).toEqual([]);
+    // along the middle of the flight, from in front of it to a pace behind it: the floor rises by one riser at a time and has no hole
+    const top = up[up.length - 1];
+    const [first] = up;
+    const run = Math.hypot(up[1].cx - first.cx, up[1].cz - first.cz);
+    const below = floorAt(env, first.cx - first.hx * run, first.cz - first.hz * run).y!;
+    expect(first.y - below).toBeGreaterThan(0.15);
+    let y = below;
+    for (let s = 0.0021 - run; s < up.length * run + 0.4; s += 0.005) {
+      const [x, z] = [first.cx + first.hx * s, first.cz + first.hz * s];
+      const here = floorAt(env, x, z);
+      expect(here.y).not.toBeNull();
+      expect(here.y! - y).toBeGreaterThan(-1e-9);
+      expect(here.y! - y).toBeLessThan(0.2 + 1e-9);
+      y = here.y!;
+      const drawn = set.hits(x, z, y + 1).filter((h) => h.y < y + OBJECT)[0];
+      // within a rounded edge (1 cm) the drawn surface may be lower, nowhere may it be a gap
+      expect(Math.abs((drawn?.y ?? -9) - y), `${name}: ${s.toFixed(3)} m from the first tread`).toBeLessThan(0.0101);
+    }
+    expect(y).toBeCloseTo(top.y, 9);
+  });
+
+  it('the pinned films keep the steps they were made with, their gap and their lip included', async () => {
+    // [set, x, z, height of the highest surface there]: control.ts and observatory.ts of 4d13283
+    const old: Array<[env: string, x: number, z: number, y: number]> = [
+      // control centre: two treads of 29 cm that begin 1 cm in front of 0 and 27 cm, then a gap, then the metal edge across the aisle
+      ...[-7.2, 7.2].flatMap((x): typeof old => [
+        ['control-center', x, -4 + 0.255, 0.175],
+        ['control-center', x, -4 + 0.27, 0.35],
+        ['control-center', x, -4 + 0.543, 0.35],
+        ['control-center', x, -4 + 0.555, 0],
+        ['control-center', x, -4 + 0.63, 0.37],
+        ['control-center', x, -1 + 0.543, 0.7],
+        ['control-center', x, -1 + 0.555, 0.35],
+      ]),
+      // observatory: three blocks of 30 cm around z = 2.6, 2.3 and 2.0
+      ['observatory', 0, 2.76, 0],
+      ['observatory', 0, 2.74, 0.2],
+      ['observatory', 0, 2.46, 0.2],
+      ['observatory', 0, 2.44, 0.4],
+    ];
+    const pinned = { 'control-center': await drawnSet('control-center', 7001, { pinned: true }), observatory: await drawnSet('observatory', 7001, { pinned: true }) };
+    for (const [env, x, z, y] of old) {
+      const top = pinned[env as keyof typeof pinned].hits(x, z, 1.5)[0];
+      expect(Math.abs(top.y - y), `${env} at (${x}, ${z.toFixed(3)}): drawn at ${top.y.toFixed(4)}, was at ${y}`).toBeLessThan(0.0035);
+    }
+  });
+
+  it('the stairs of the research platform stand clear of its module, and people pass in front of its door', () => {
+    const [module] = FLOORS['research-platform'].objects!.filter((o) => o.name === 'laboratory module').map((o) => (o.shape as { box: number[] }).box);
+    for (const { shape } of FLOORS['research-platform'].stairs![0].treads) {
+      const [cx, cz, w, d] = frame(shape);
+      expect(cx - w / 2 > module[2] || cz - d / 2 > module[3]).toBe(true);
+    }
+    const { stairsBottom, moduleDoor, moduleFront, upperWalkway } = environments['research-platform'].anchors;
+    const first = frame(FLOORS['research-platform'].stairs![0].treads[0].shape);
+    expect(stairsBottom[2] - (first[1] + first[3] / 2)).toBeGreaterThan(0.1);
+    expect(stairsBottom[2] - (first[1] + first[3] / 2)).toBeLessThan(0.3);
+    for (const [x, , z] of [stairsBottom, moduleDoor, moduleFront]) expect(floorAt('research-platform', x, z).y).toBe(0);
+    expect(floorAt('research-platform', -1.4, -7.4)).toMatchObject({ y: upperWalkway[1], surface: 'upper walkway' });
+  });
 
   it('finds the ground at every anchor that stands on the floor', async () => {
     const wrong: string[] = [];

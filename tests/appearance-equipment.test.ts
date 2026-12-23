@@ -90,6 +90,33 @@ describe('visor optics in both conversions', () => {
     // an opaque preset has none of it
     expect(threeSurface(surfacePreset('equipment')).transmission).toBeUndefined();
   });
+
+  it('the thin-sheet visor (1.1.0) passes straight through in both, with no refraction and no shadow; 1.0.0 stays the default as it was', async () => {
+    const v = surfaceAssignment('equipment', { textured: false, preset: 'glass-visor@1.1.0' });
+    expect(v.cycles).toMatchObject({ Alpha: 0.06, Metallic: 1 });
+    expect(v.cycles['Transmission Weight']).toBeUndefined();
+    expect(v.three).toMatchObject({ alpha: 'blend', opacity: 0.06, dropped: [] });
+    expect(v.three.transmission).toBeUndefined();
+    expect(VISOR_DEFAULT_PRESET).toBe('glass-visor@1.0.0');
+    const old = surfaceAssignment('equipment', { textured: false, preset: VISOR_DEFAULT_PRESET });
+    expect(old.cycles.Alpha).toBeUndefined();
+    expect(old.three).toMatchObject({ alpha: 'opaque' });
+    expect(old.three.opacity).toBeUndefined();
+
+    const THREE = await import('three');
+    const { castsShadow, convertAppearanceMaterials } = await import('../src/engines/character/runtime/appearance-materials.js');
+    const mesh = (preset: string) => {
+      const m = new THREE.MeshStandardMaterial({ name: preset });
+      m.userData = { fae_surface: preset, fae_class: 'equipment' };
+      return new THREE.Mesh(new THREE.BoxGeometry(), m);
+    };
+    const root = new THREE.Group().add(mesh('glass-visor@1.1.0'), mesh('glass-visor@1.0.0'));
+    convertAppearanceMaterials(root, { 'glass-visor@1.1.0': v.three, 'glass-visor@1.0.0': old.three });
+    const [sheet, solid] = root.children as Array<InstanceType<typeof THREE.Mesh>>;
+    expect(sheet!.material).toMatchObject({ opacity: 0.06, transparent: true, depthWrite: false, transmission: 0 });
+    expect(solid!.material).toMatchObject({ opacity: 1, transparent: false, transmission: 0.25 });
+    expect([castsShadow(sheet!), castsShadow(solid!)]).toEqual([false, true]);
+  });
 });
 
 describe('equipment checks', () => {

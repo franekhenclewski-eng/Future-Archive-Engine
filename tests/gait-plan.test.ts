@@ -301,6 +301,53 @@ describe('corners and turns', () => {
     expect(w.cruise).toBeGreaterThanOrEqual(PLAN_WALK.minSpeed);
   });
 
+  // regression (LOCO_EXT 2.1): the corner's speed was the speed of the whole walk, 0.27 to 0.42 of the authored one here
+  it('a corner without room slows down the walk there, not on the straights before and after it', () => {
+    const L = synthetic({ actions: [] }).body.legLength;
+    for (const [a, b, deg, speed, straight, late] of [
+      // length of both segments (m), corner, authored speed (m/s); its share at least reached on a straight; rest at most so late (s)
+      [1.5, 3, 90, 1.2, 0.85, 2],
+      [4, 1.2, 80, 1.4, 0.85, 2.2],
+      [1.2, 1.2, 90, 1, 0.75, 2.4],
+    ] as const) {
+      const plan = synthetic({
+        actions: [
+          {
+            clip: 'walk',
+            start: 0,
+            speed,
+            path: [
+              [0, 0, a],
+              [b * Math.sin(deg * DEG), 0, a + b * Math.cos(deg * DEG)],
+            ],
+          },
+        ],
+        horizon: 14,
+      });
+      const name = `${a} + ${b} m, ${deg}° at ${speed} m/s`;
+      expect(plan.walks, name).toHaveLength(1);
+      const [w] = plan.walks;
+      const arc = w.path.find((p) => p.kind === 'arc')!;
+      if (arc.kind !== 'arc') throw new Error('no arc');
+      let top = 0;
+      let round = 0;
+      for (let t = w.tGo; t <= w.tArrive; t += 1 / 60) {
+        const { position: at, speed: v } = rootAt(plan, t);
+        if (Math.abs(Math.hypot(at[0] - arc.center[0], at[2] - arc.center[1]) - arc.radius) < 1e-9) round = Math.max(round, v);
+        else top = Math.max(top, v);
+      }
+      // the arc is walked at ω_max: maxTurnWalking per step
+      expect(stepLength(round, L), name).toBeLessThanOrEqual(arc.radius * PLAN_WALK.maxTurnWalking * DEG * 1.01);
+      expect(top / speed, name).toBeGreaterThanOrEqual(straight);
+      expect(w.arrivalShift, name).toBeLessThanOrEqual(late);
+      expect(
+        plan.issues.filter((i) => !['arrival-shift', 'corner-cut'].includes(i.code)),
+        name,
+      ).toEqual([]);
+      expectClean(plan);
+    }
+  });
+
   it('turning in place: pairs of turn steps of at most maxTurnInPlace, the planted foot never pivots', () => {
     const plan = synthetic(TURN_IN_PLACE);
     const turns = plan.stances.filter((s) => s.kind === 'turn');
@@ -589,9 +636,15 @@ describe('floor heights and levels', () => {
     expectClean(plan, () => 0.4);
   });
 
-  it('a walk across floor levels is reported as stairs; a placement off the floor as off-floor', () => {
-    const stairs = (_x: number, z: number) => (z < 1.5 ? { y: 0, level: 'floor', single: true } : { y: 0.18, level: 'step-1', single: true });
-    expect(synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] }], floor: stairs }).issues.map((i) => i.code)).toContain('stairs');
+  it('a walk over a step has a print before and after it; one too high for a step is reported as stairs, a placement off the floor as off-floor', () => {
+    const step =
+      (dy: number): FloorSampler =>
+      (_x, z) =>
+        z < 1.5 ? { y: 0, level: 'floor', single: true } : { y: dy, level: 'step-1', single: true };
+    const over = (dy: number) => synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, dy, 3]] }], floor: step(dy) });
+    expect(over(0.18).issues.filter((i) => i.code !== 'arrival-shift')).toEqual([]);
+    expect(new Set(over(0.18).stances.map((s) => s.footprint.level))).toEqual(new Set(['floor', 'step-1']));
+    expect(over(0.25).issues.map((i) => i.code)).toContain('stairs');
     const none = () => ({ y: null, level: 'none', single: true });
     expect(synthetic({ actions: [], floor: none as never }).issues.map((i) => i.code)).toContain('off-floor');
   });

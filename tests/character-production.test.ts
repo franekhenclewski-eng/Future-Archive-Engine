@@ -50,6 +50,7 @@ import { ENGINES } from '../src/pipeline/engines.js';
 import type { EngineManifest } from '../src/core/engine.js';
 import { clone, loadArchive001 } from './helpers.js';
 import { writeGeneratedBody } from './helpers/generated-body.js';
+import { pinned } from './helpers/pinned.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 const testbed = (id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(REPO, 'testbeds', id, 'project.json'), 'utf8')));
@@ -490,7 +491,14 @@ describe('character production: multiple configurations', () => {
   });
 
   it('collision.footContact names the locomotion that holds the feet, not the ignored contact model', () => {
-    expect(contractOf(inspectCharacters(loadArchive001(), OFF), 'lead').collision.footContact).toBe('legacy 1.0.0 (pinned)');
+    const archive = loadArchive001();
+    expect(contractOf(inspectCharacters(archive, OFF), 'lead').collision.footContact).toBe('locomotion 2.0.0 (plan)');
+    expect(
+      contractOf(
+        pinned(archive.id, () => inspectCharacters(archive, OFF)),
+        'lead',
+      ).collision.footContact,
+    ).toBe('legacy 1.0.0 (pinned)');
     const spec = testbed('testbed-hybrid-control');
     expect(contractOf(inspectCharacters(spec, OFF), 'operator').collision.footContact).toBe('locomotion 2.0.0 (plan)');
     expect(contractOf(inspectCharacters({ ...spec, animation: { contact: 2 } }, OFF), 'operator').collision.footContact).toBe('locomotion 2.0.0 (plan)');

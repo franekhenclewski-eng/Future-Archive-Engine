@@ -5,6 +5,7 @@ export { manifest } from './manifest.js';
 export { generateStory, conceptMatrix, type StoryCandidate, type StoryResult } from './engine.js';
 export { generateProject, analyzeTopic } from './generator.js';
 export { validateSpec } from './validate.js';
+export { locomotionIssues } from './locomotion.js';
 export { countWords, type Issue } from './text.js';
 export { critiqueSpec, type Critique } from './critique.js';
 export { renderScript } from './script.js';

@@ -12,6 +12,7 @@
  */
 import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';
+import { isStandKind } from './foot.js';
 import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, openTurn, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, STEP_CLEARANCE, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
@@ -24,6 +25,38 @@ export const FACING_LEAD = 0.6;
 export const TURN_TOE_OFF = 8 * DEG;
 export const TURN_HEEL_STRIKE = 5 * DEG;
 export const TURN_ROLL = 0.06;
+
+/**
+ * Fastest mean rate (rad/s) at which a heel rises before a step in place: that of a turn step. A heel that has to rise further
+ * takes longer (leadHeels); it does not snap off the floor. A walk times its own push-offs, as shares of its stances.
+ */
+const HEEL_RATE = TURN_TOE_OFF / TURN_ROLL;
+
+/** Since when stance i stands flat, or down on its heel again, before it lifts; null when it lifts into a walk or never. */
+function flatBeforeStep(b: Builder, i: number): number | null {
+  const st = b.stances[i];
+  const next = st.next === null ? null : b.stances[st.next].kind;
+  if (next === null || !isStandKind(next) || next === 'closing') return null;
+  return Math.min(st.ho, Math.max(st.ff, ...(st.raise ?? []).map((r) => r.t3)));
+}
+
+/** Whether stance i lifts into a step in place: its heel rises with the quintic, from rest to rest (foot.ts). */
+export const stepsInPlace = (b: Builder, i: number): boolean => flatBeforeStep(b, i) !== null;
+
+/** The highest push-off pitch (rad) that the heel of stance i has time to rise to. */
+export function highestHeel(b: Builder, i: number): number {
+  const flat = flatBeforeStep(b, i);
+  return flat === null ? Infinity : HEEL_RATE * (b.stances[i].to - flat);
+}
+
+/** Heels that rise further than the gait lifts them (pelvis.ts pushOffOf; `pitch`: per drawer) begin earlier, for both drawers at once. */
+export function leadHeels(b: Builder, pitch: ReadonlyArray<readonly number[]>): void {
+  b.stances.forEach((st, i) => {
+    const up = Math.max(...pitch.map((p) => p[i]));
+    const flat = flatBeforeStep(b, i);
+    if (flat !== null && up > b.toeOff[i]) st.ho = Math.max(flat, Math.min(st.ho, st.to - up / HEEL_RATE));
+  });
+}
 
 /** Root-turning actions of a placement with a target (sorted by start). */
 export function turningActions(input: PlanInput): Action[] {

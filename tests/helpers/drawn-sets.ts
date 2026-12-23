@@ -16,7 +16,7 @@ import { buildLab } from '../../src/engines/render/runtime/environments/lab.js';
 import { buildObservatory } from '../../src/engines/render/runtime/environments/observatory.js';
 import { buildPlatform } from '../../src/engines/render/runtime/environments/platform.js';
 import { propBuilders } from '../../src/engines/render/runtime/props.js';
-import type { PropPlacement } from '../../src/core/schema.js';
+import type { CharacterPlacement, PropPlacement } from '../../src/core/schema.js';
 
 /** The builder of every set, as runtime/main.ts chooses it. */
 const BUILDERS: Record<string, (ctx: BuildContext) => unknown> = {
@@ -48,6 +48,8 @@ export interface DrawnSet {
   hits(x: number, z: number, from: number): DrawnHit[];
   /** the material of an opaque object with the point inside it; null: the point is in the open */
   inside(x: number, y: number, z: number): string | null;
+  /** the material of the first opaque surface on the straight line from `a` to `b`; null: `b` is seen from `a` */
+  between(a: readonly [number, number, number], b: readonly [number, number, number]): string | null;
 }
 
 /**
@@ -123,6 +125,22 @@ class Triangles {
       }
   }
 
+  /** The material of the first triangle that the line from `a` to `b` crosses. */
+  first(a: THREE.Vector3, b: THREE.Vector3): string | null {
+    const ray = new THREE.Ray(a, b.clone().sub(a).normalize());
+    const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+    const hit = new THREE.Vector3();
+    let near = a.distanceTo(b);
+    let material: string | null = null;
+    for (let id = 0; id < this.material.length; id++) {
+      corners.forEach((c, k) => c.fromArray(this.at, id * 9 + k * 3));
+      if (!ray.intersectTriangle(...corners, false, hit) || a.distanceTo(hit) >= near) continue;
+      near = a.distanceTo(hit);
+      material = this.material[id];
+    }
+    return material;
+  }
+
   /** The surfaces under (x, z), below `from`, the highest first. */
   under(x: number, z: number, from: number): DrawnHit[] {
     const hits: DrawnHit[] = [];
@@ -152,16 +170,16 @@ class Triangles {
 }
 
 /**
- * Build set `envId` for `seed`; its opaque meshes answer the rays. `pinned`: as a production pinned to legacy is drawn;
- * `props`: the props of a shot in it, placed as runtime/main.ts does.
+ * Set `envId` built for `seed`. `pinned`: as a production pinned to legacy is drawn; `props`: the props of a shot in it,
+ * placed as runtime/main.ts does; `characters`: those of the shot (not built: a set may look at where they are).
  */
-export async function drawnSet(envId: string, seed = 7001, { pinned = false, props = [] as PropPlacement[] } = {}): Promise<DrawnSet> {
+export async function builtShot(envId: string, seed = 7001, { pinned = false, props = [] as PropPlacement[], characters = [] as CharacterPlacement[] } = {}): Promise<BuildContext> {
   const preset = Object.keys(environments[envId].lightingPresets)[0];
   const payload = {
     seed,
     fps: 30,
     quality: QUALITY.draft,
-    shot: { environment: { template: envId, params: {} }, lighting: { preset }, tracks: {}, characters: [], props, camera: {} },
+    shot: { environment: { template: envId, params: {} }, lighting: { preset }, tracks: {}, characters, props, camera: {} },
     cast: {},
     locomotion: { mode: pinned ? 'legacy' : 'plan' },
   } as unknown as RuntimeShot;
@@ -170,19 +188,25 @@ export async function drawnSet(envId: string, seed = 7001, { pinned = false, pro
   const material = (name: string, o?: { transparent?: boolean }) => new THREE.MeshStandardMaterial({ name, side: THREE.DoubleSide, transparent: !!o?.transparent });
   (ctx as { materials: unknown }).materials = new Proxy({}, { get: () => material });
   await BUILDERS[envId](ctx);
-  for (const p of props) {
-    const prop = propBuilders[p.asset](ctx, p);
-    prop.position.copy(ctx.anchor(p.at));
-    prop.rotation.y = p.rotationY;
-    prop.scale.setScalar(p.scale);
-    ctx.scene.add(prop);
-  }
+  for (const p of props) ctx.placeProp(propBuilders[p.asset](ctx, p), p);
   ctx.scene.updateMatrixWorld(true);
+  return ctx;
+}
+
+export const builtSet = async (...args: Parameters<typeof builtShot>): Promise<THREE.Scene> => (await builtShot(...args)).scene;
+
+/** The opaque meshes of a built set, which answer the rays. */
+export async function drawnSet(...args: Parameters<typeof builtShot>): Promise<DrawnSet> {
+  const scene = await builtSet(...args);
   const drawn = new Triangles();
-  ctx.scene.traverse((o) => {
+  scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     const materials = [mesh.material].flat();
     if (mesh.isMesh && !materials.every((x) => x.transparent)) drawn.add(mesh, materials[0].name);
   });
-  return { hits: (x, z, from) => drawn.under(x, z, from), inside: (x, y, z) => drawn.inside(x, y, z) };
+  return {
+    hits: (x, z, from) => drawn.under(x, z, from),
+    inside: (x, y, z) => drawn.inside(x, y, z),
+    between: (a, b) => drawn.first(new THREE.Vector3(...a), new THREE.Vector3(...b)),
+  };
 }

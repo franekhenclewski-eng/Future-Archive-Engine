@@ -15,6 +15,7 @@ import type { TimelineShot } from '../../../core/timeline.js';
 import type { Logger } from '../../../core/logger.js';
 import { outDir, paths } from '../../../core/paths.js';
 import { resolveLook } from '../../../core/look/index.js';
+import { shotSeed } from '../../../core/math.js';
 import { hash16 } from '../../../core/generation/artifact.js';
 import { characters, planShot, type CharacterDef, type FootContactSummary } from '../../character/index.js';
 import { footContactSummary, measureShotFeet } from './foot-contact.js';
@@ -226,7 +227,7 @@ export function buildPayload(
     shot,
     cast,
     fps: spec.format.fps,
-    seed: spec.seed * 1000 + shotIndex + 1,
+    seed: shotSeed(spec.seed, shotIndex),
     quality,
     ...(urls ? { models: urls } : {}),
     ...(post && post !== 'full' ? { post } : {}),

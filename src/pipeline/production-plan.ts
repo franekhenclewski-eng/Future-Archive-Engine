@@ -27,6 +27,7 @@ import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { hashOf, sortedJson } from '../core/canonical.js';
+import { shotSeed } from '../core/math.js';
 import { lensGrammar } from '../core/style.js';
 import { locomotionLabel, locomotionVersionFor, type LocomotionLabel } from '../core/locomotion-pin.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
@@ -408,11 +409,11 @@ export function deriveSequences(spec: ProductionSpec, scenes: readonly SceneReco
   return out;
 }
 
-function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
+function point(shot: ShotSpec, field: string, ref: PointRef, seed: number): V3 | null {
   try {
     if (typeof ref === 'string' && ref.startsWith('@')) {
       // a point of a prop or of the set has a fixed place; one on a character or a moving part only the runtime knows
-      const t = resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters });
+      const t = resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters, seed });
       return t.kind === 'static' ? (t.position as V3) : null;
     }
     return resolveAnchor(shot.environment.template, ref as V3 | string) as V3;
@@ -426,12 +427,12 @@ function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
  * those that sit on a runtime target (`@cast…`, known only per frame in the runtime). Null for a camera that follows a
  * character (track, pov).
  */
-function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
+function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
   const rig = shot.camera.rig;
   const points: Array<{ at: string; point: V3 }> = [];
   const runtime: string[] = [];
   const at = (name: string, ref: PointRef) => {
-    const p = point(shot, `camera.rig.${name}`, ref);
+    const p = point(shot, `camera.rig.${name}`, ref, seed);
     if (p) points.push({ at: name, point: p });
     else runtime.push(name);
   };
@@ -445,7 +446,7 @@ function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V
       at('to.position', rig.to.position);
       break;
     case 'orbit': {
-      const c = point(shot, 'camera.rig.center', rig.center);
+      const c = point(shot, 'camera.rig.center', rig.center, seed);
       if (!c) {
         runtime.push('fromAngle, toAngle');
         break;
@@ -463,22 +464,22 @@ function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
-function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | undefined): CameraPlan {
+function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | undefined, seed: number): CameraPlan {
   const S = `shots[${shot.id}].camera`;
   const cam = shot.camera;
   const range = lensGrammar[cam.size];
   if (!range) fail(shot.id, 'camera.size', `no lens grammar for "${cam.size}"`);
-  const ends = cameraEndPoints(shot);
+  const ends = cameraEndPoints(shot, seed);
   let belowFloor: CameraPlan['belowFloor'];
   if (ends === null) belowFloor = none('derived', 'floorAt', `a ${cam.rig.type} camera follows a character: its position is known only per frame in the runtime`);
   else {
     const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
     const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
     for (const { at, point: p } of ends.points) {
-      const f = floorAt(shot.environment.template, p[0], p[2]);
+      const f = floorAt(shot.environment.template, p[0], p[2], seed);
       // outside the walkable area there is no floor to compare with: the point is named, not judged
       if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
-      else points.push({ at, point: p.map(r4) as V3, floor: f.y, surface: f.surface, below: p[1] < f.range[0] });
+      else points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: p[1] < f.range[0] });
     }
     belowFloor = points.length
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
@@ -651,7 +652,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
           note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
         },
       ),
-      camera: planned(cameraPlan(shot, quality, look), 'spec', `${S}.camera`),
+      camera: planned(cameraPlan(shot, quality, look, shotSeed(spec.seed, index)), 'spec', `${S}.camera`),
       lighting: planned(
         {
           preset: shot.lighting.preset,

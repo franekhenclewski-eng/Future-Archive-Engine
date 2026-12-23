@@ -8,7 +8,8 @@
  *           there cannot be measured. Omitted = unbounded
  *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier), and of two
  *           at one height the later; a surface at y = 0 has a name and no height (the corridor's grating)
- *   stairs  footprints where any height between `from` and `to` is a step (a walk changes level here)
+ *   stairs  flights of steps: every tread is a level of its own, at its exact height (stairs.ts, the same table the
+ *           builders draw), and a walk changes level over them (character/gait/flight.ts)
  *
  * The heights are those the pictures show, because the foot-contact limits are millimetres (docs/FOOT_CONTACT.md): the
  * values are the builders' own (cited per set), and tests/floor-parity.test.ts casts rays on every built set and
@@ -21,7 +22,13 @@
  *            whole of its star, a module on stilts with every stilt. The validator warns of a foot in one
  *            (src/engines/story/furniture.ts) and the story generator puts nobody there. Walls, doors in them, and what
  *            is placed by the film's seed (the antennas) or at its props are not here
+ *   ground   open terrain around `area`, drawn from the shot's seed (terrain.ts): with the seed the whole of it is floor,
+ *            with a height and a slope at every point; without one only `area` is, which is level whatever the seed
  */
+import type { CharacterPlacement, Vec3 } from '../../../core/schema.js';
+import { flightLength, stairTreads, type Flight } from './stairs.js';
+import { groundAt, stationTerrain, type Terrain } from './terrain.js';
+
 export type Shape =
   | { box: [x0: number, z0: number, x1: number, z1: number] }
   | { disc: [cx: number, cz: number, r: number] }
@@ -37,14 +44,15 @@ export interface Level {
 
 export interface Stairs {
   name: string;
-  from: number;
-  to: number;
-  shape: Shape;
+  /** from the lowest up */
+  treads: Array<{ y: number; shape: Shape }>;
 }
 
 export interface SetObject {
   name: string;
   shape: Shape;
+  /** a stool nobody has to sit on: how far (m) it has been pushed in a shot where someone stands in its place (objectsIn) */
+  aside?: [dx: number, dz: number];
 }
 
 export interface SetFloor {
@@ -52,13 +60,14 @@ export interface SetFloor {
   levels?: Level[];
   stairs?: Stairs[];
   objects?: SetObject[];
+  ground?: (seed: number) => Terrain;
 }
 
 const box = (name: string, ...b: [x0: number, z0: number, x1: number, z1: number]): SetObject => ({ name, shape: { box: b } });
 const disc = (name: string, ...d: [cx: number, cz: number, r: number]): SetObject => ({ name, shape: { disc: d } });
 const turned = (name: string, ...t: [cx: number, cz: number, w: number, d: number, turn: number]): SetObject => ({ name, shape: { turned: t } });
 /** kit/equipment.ts stool(): five feet of 27 cm, turned as the set likes */
-const stool = (x: number, z: number): SetObject => disc('stool', x, z, 0.27);
+const stool = (x: number, z: number, aside?: [dx: number, dz: number]): SetObject => ({ ...disc('stool', x, z, 0.27), ...(aside && { aside }) });
 /** kit/equipment.ts controlDesk(): two sides and a back panel, room for the feet between them */
 function desk(cx: number, cz: number, len: number, turn = 0): SetObject[] {
   const at = (x: number, z: number, w: number, d: number) => turned('desk', cx + x * Math.cos(turn) + z * Math.sin(turn), cz - x * Math.sin(turn) + z * Math.cos(turn), w, d, turn);
@@ -74,6 +83,27 @@ export const CONTROL_TIERS: Array<{ z: number; y: number }> = [
 /** a tier platform starts this far in front of its desk row (control.ts) */
 export const CONTROL_TIER_LEAD = 1.4;
 
+/** The middles of the three desks of each row (x), 3.2 m long; in row C the outer two stand further apart. */
+export const CONTROL_DESKS = CONTROL_TIERS.map((_, row) => (row === 2 ? [-4.75, 0, 4.75] : [-4.4, 0, 4.4]));
+/** The two stools of a desk, from its middle (m). */
+const DESK_STOOLS = { x: 0.8, z: 0.85, aside: 0.65 };
+
+/** The aisles beside the desk rows (x of their middle), and the width of the steps in them. */
+export const CONTROL_AISLES = [-7.2, 7.2];
+const AISLE_STEPS = 0.9;
+/** The steps in both aisles up to the tier `i` of CONTROL_TIERS: the last tread ends at the edge of the tier (control.ts draws these). */
+export const controlSteps = (i: number): Flight[] => {
+  const [below, { z, y }] = [CONTROL_TIERS[i - 1], CONTROL_TIERS[i]];
+  const rise = y - below.y;
+  return CONTROL_AISLES.map((x) => ({ base: [x, below.y, z - CONTROL_TIER_LEAD - flightLength(rise)], heading: 0, rise, width: AISLE_STEPS }));
+};
+/** The metal edge along the front of a tier, [x from, x to]: it is open where the steps arrive, or everyone would trip over it. */
+export const CONTROL_EDGES: Array<[number, number]> = [
+  [-8, CONTROL_AISLES[0] - AISLE_STEPS / 2],
+  [CONTROL_AISLES[0] + AISLE_STEPS / 2, CONTROL_AISLES[1] - AISLE_STEPS / 2],
+  [CONTROL_AISLES[1] + AISLE_STEPS / 2, 8],
+];
+
 const controlFloor = (): SetFloor => {
   const tiers = CONTROL_TIERS.slice(1);
   const top = tiers[tiers.length - 1].y;
@@ -83,20 +113,33 @@ const controlFloor = (): SetFloor => {
     levels: [
       ...tiers.map(({ z, y }, i) => ({ name: `tier ${'BC'[i]}`, y, shape: { box: [-8, z - CONTROL_TIER_LEAD, 8, 6] } as Shape })),
       // the metal edge along the front of each tier: 6 cm deep, 2 cm above it
-      ...tiers.map(({ z, y }, i) => ({ name: `edge of tier ${'BC'[i]}`, y: y + 0.02, shape: { box: [-8, z - CONTROL_TIER_LEAD, 8, z - CONTROL_TIER_LEAD + 0.06] } as Shape })),
+      ...tiers.flatMap(({ z, y }, i) =>
+        CONTROL_EDGES.map(([x0, x1]) => ({ name: `edge of tier ${'BC'[i]}`, y: y + 0.02, shape: { box: [x0, z - CONTROL_TIER_LEAD, x1, z - CONTROL_TIER_LEAD + 0.06] } as Shape })),
+      ),
       { name: 'entrance landing', y: top, shape: { box: [1.2, 6, 2.8, 10] } },
     ],
-    // steps at both aisles (x = ±7.2, 0.9 wide), two risers in front of each tier edge
-    stairs: tiers.flatMap(({ z, y }) =>
-      [-7.2, 7.2].map((x) => ({ name: `steps to +${y}`, from: y - 0.35, to: y, shape: { box: [x - 0.45, z - CONTROL_TIER_LEAD - 0.6, x + 0.45, z - CONTROL_TIER_LEAD] } as Shape })),
-    ),
+    // steps in both aisles, two risers in front of each tier edge
+    stairs: tiers.flatMap(({ y }, i) => controlSteps(i + 1).map((f) => ({ name: `steps to +${y}`, treads: stairTreads(f) }))),
     objects: [
-      ...CONTROL_TIERS.flatMap(({ z }) => [-4.4, 0, 4.4].flatMap((x) => [...desk(x, z, 3.2), stool(x - 0.8, z + 0.85), stool(x + 0.8, z + 0.85)])),
+      ...CONTROL_TIERS.flatMap(({ z }, row) =>
+        CONTROL_DESKS[row].flatMap((x) => [...desk(x, z, 3.2), ...[-1, 1].map((side) => stool(x + side * DESK_STOOLS.x, z + DESK_STOOLS.z, [side * DESK_STOOLS.aside, 0]))]),
+      ),
       ...tiers.map(({ z }) => box('railing', -6.63, z - CONTROL_TIER_LEAD + 0.055, 6.63, z - CONTROL_TIER_LEAD + 0.105)),
       box('racks', -7.95, -8.9, -7.15, -5.05),
     ],
   };
 };
+
+/**
+ * The steps up to the observing platform (observatory.ts draws these): solid blocks from the floor up, south of it. Each is
+ * 0.3 m deep in front of the next; the last one is level with the platform and fills in its round edge.
+ */
+export const OBSERVATORY_STEPS: Array<{ y: number; z: [number, number] }> = [
+  { y: 0.2, z: [2.5, 2.8] },
+  { y: 0.4, z: [2.2, 2.5] },
+  { y: 0.6, z: [1.9, 2.2] },
+];
+export const OBSERVATORY_STEP_WIDTH = 1;
 
 /** observatory.ts: 20 straight lengths of railing on the platform, from 0.5 rad beside the steps around to the other side */
 function observatoryRailing(): SetObject[] {
@@ -107,12 +150,18 @@ function observatoryRailing(): SetObject[] {
     return turned('railing', r * Math.sin(mid), r * Math.cos(mid), 4.2 * Math.sin(step / 2), 0.05, mid);
   });
 }
+/** platform.ts: the walkway along the front of the laboratory module's upper level, and the stairs up to its front edge */
+export const RIG_WALKWAY = { x: [-11.15, -0.85] as [number, number], z: [-7.95, -6.95] as [number, number], y: 3.17 };
+export const RIG_STAIRS: Flight = { base: [-1.4, 0, RIG_WALKWAY.z[1] + flightLength(RIG_WALKWAY.y)], heading: Math.PI, rise: RIG_WALKWAY.y, width: 0.9 };
 /** exterior.ts module(): six stilts under each module of the station */
 function stilts(cx: number, cz: number, w: number, d: number, turn: number): SetObject[] {
   return [0.4 - w / 2, 0, w / 2 - 0.4].flatMap((x) =>
     [0.4 - d / 2, d / 2 - 0.4].map((z) => disc('station module', cx + x * Math.cos(turn) + z * Math.sin(turn), cz - x * Math.sin(turn) + z * Math.cos(turn), 0.12)),
   );
 }
+
+/** lab.ts: how far the door in the back wall stands open (rad, as rotation.y) */
+export const LAB_DOOR = -1.5;
 
 export const FLOORS: Record<string, SetFloor> = {
   // lab.ts: room x ∈ [-5,5], z ∈ [-8,6], back-wall door at x = −2.4 (1.2 wide) with its approach; receiver platform
@@ -132,8 +181,8 @@ export const FLOORS: Record<string, SetFloor> = {
       box('console', -4.38, 0.65, -3.63, 1.15),
       box('filing cabinets', -4.9, -6.9, -4.4, -5.2),
       box('shelf', 2.6, 5.375, 4.2, 5.825),
-      // hinged at (-1.8, -8.05), ajar: it swings into the approach
-      turned('open door', -2.037, -8.579, 1.16, 0.07, -1.15),
+      // hinged at (-1.8, -8.05): it swings into the approach and stands open beside it, clear of who comes through
+      turned('open door', -1.8 - 0.58 * Math.cos(LAB_DOOR), -8.05 + 0.58 * Math.sin(LAB_DOOR), 1.16, 0.07, LAB_DOOR),
     ],
   },
   // biotech.ts: room x ∈ [-6,6], z ∈ [-9,5], south-wall door at x = −3 (1.2 wide) with its approach; tank plinth
@@ -184,7 +233,7 @@ export const FLOORS: Record<string, SetFloor> = {
   observatory: {
     area: [{ ring: [0, 0, 1.2, 6.99] }],
     levels: [{ name: 'observing platform', y: 0.6, shape: { ring: [0, 0, 1.2, 2.195] } }],
-    stairs: [{ name: 'platform steps', from: 0, to: 0.6, shape: { box: [-0.5, 1.85, 0.5, 2.75] } }],
+    stairs: [{ name: 'platform steps', treads: OBSERVATORY_STEPS.map(({ y, z: [z0, z1] }) => ({ y, shape: { box: [-OBSERVATORY_STEP_WIDTH / 2, z0, OBSERVATORY_STEP_WIDTH / 2, z1] } })) }],
     objects: [
       ...desk(-4.4, 4.4, 2.8, -Math.PI / 4),
       stool(-3.75, 3.75),
@@ -196,11 +245,14 @@ export const FLOORS: Record<string, SetFloor> = {
   },
   // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10], its painted lines flush; open sea 16 m below. The film of rain
   // water 4 mm over the deck is transparent and no surface to stand on: a sole goes through it
+  // The stairs along the module's east end lead up to the walkway of its upper level. Of the walkway only the place where
+  // they arrive is floor here: the rest of it is a roof over the deck in front of the module's door
   'research-platform': {
     area: [{ box: [-12, -14, 12, 10] }],
+    levels: [{ name: 'upper walkway', y: RIG_WALKWAY.y, shape: { box: [RIG_STAIRS.base[0] - RIG_STAIRS.width / 2, RIG_WALKWAY.z[0], RIG_WALKWAY.x[1], RIG_WALKWAY.z[1]] } }],
+    stairs: [{ name: 'stairs of the module', treads: stairTreads(RIG_STAIRS) }],
     objects: [
       box('laboratory module', -11, -14, -1, -7.88),
-      box('stairs of the module', -1.87, -8, -0.91, -7.76),
       disc('crane', 8, -9, 1),
       box('probe cradle', -0.6, 7, 0.6, 8.2),
       ...[-1.8, 1.8].map((x) => box('A-frame', x - 0.13, 8.72, x + 0.13, 9.1)),
@@ -234,6 +286,7 @@ export const FLOORS: Record<string, SetFloor> = {
   // starts up to 2.8 m further in, so 15 m are level whatever the seed
   'station-exterior': {
     area: [{ disc: [0, -20, 15] }],
+    ground: stationTerrain,
     objects: [
       ...stilts(2, -23.4, 9, 4.2, 0),
       ...stilts(-7.5, -24.8, 7, 4.2, 0.18),
@@ -245,6 +298,25 @@ export const FLOORS: Record<string, SetFloor> = {
     ],
   },
 };
+
+/** Someone whose middle is this close to the rim of a stool stands in it (m): the feet are under the body. */
+const STANCE = 0.1;
+
+/**
+ * What stands on the floor of a set in a shot. A stool waits at its desk for someone to sit on it; where a character of the
+ * shot stands in its place, and nobody sits on it, it has been pushed aside. `at` resolves a point of the spec (null: not
+ * known before the shot runs).
+ */
+export function objectsIn(envId: string, characters: readonly CharacterPlacement[], at: (ref: Vec3 | string) => Vec3 | null): SetObject[] {
+  const stands = characters.map((c) => at(c.at));
+  const seats = characters.flatMap((c) => c.actions.flatMap((a) => (a.clip === 'sit' && a.target ? [at(a.target)] : [])));
+  return (FLOORS[envId]?.objects ?? []).map((o) => {
+    if (!o.aside || !('disc' in o.shape)) return o;
+    const [x, z, r] = o.shape.disc;
+    const here = (p: Vec3 | null) => p !== null && Math.hypot(p[0] - x, p[2] - z) < r + STANCE;
+    return stands.some(here) && !seats.some(here) ? { ...o, shape: { disc: [x + o.aside[0], z + o.aside[1], r] } } : o;
+  });
+}
 
 /** The planner asks this for every point of every foot: plain reads and squares, no destructuring and no hypot. */
 export function inShape(s: Shape, x: number, z: number): boolean {
@@ -267,26 +339,63 @@ export interface FloorHere {
   y: number | null;
   /** name of the raised level, or 'floor' */
   surface: string;
-  /** heights accepted here: [y, y] on a level, the step range on stairs */
+  /** heights accepted here: [y, y] on a level and on a tread */
   range: [number, number] | null;
+  /** on a tread: from the foot of its flight to the top (a walk of legacy locomotion climbs them in a straight line) */
+  flight?: [number, number];
+  /** on a tread: the middle of its width, its width (m) and the line its steps go along, up or down (rad, 0 = along z) */
+  steps?: { at: [number, number]; width: number; heading: number };
+  /** open ground only (`SetFloor.ground`): its rise per metre toward +x and toward +z; [0, 0] where it is level */
+  slope?: [number, number];
 }
 
-/** The floor under (x, z) in set `envId`. */
-export function floorAt(envId: string, x: number, z: number): FloorHere {
+/** Where a tread is across its steps: a turned rectangle, or a box, whose steps go along z (observatory). */
+function acrossOf(s: Shape): FloorHere['steps'] {
+  if ('turned' in s) return { at: [s.turned[0], s.turned[1]], width: s.turned[2], heading: s.turned[4] };
+  if ('box' in s) return { at: [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2], width: s.box[2] - s.box[0], heading: 0 };
+  return undefined;
+}
+
+/** The floor under (x, z) in set `envId`; `seed` of the shot (core/math.ts shotSeed): the open ground of a set has no height without it. */
+export function floorAt(envId: string, x: number, z: number, seed?: number): FloorHere {
   const f = FLOORS[envId] ?? {};
+  if (f.ground && seed !== undefined) {
+    const g = groundAt(f.ground(seed), x, z);
+    if (g) return { y: g.y, surface: 'ground', range: [g.y, g.y], slope: g.slope };
+  }
   if (f.area && !f.area.some((s) => inShape(s, x, z))) return { y: null, surface: 'outside the set', range: null };
   let y = 0;
   let surface = 'floor';
   for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
-  let lo = y;
-  let hi = y;
-  for (const s of f.stairs ?? [])
-    if (inShape(s.shape, x, z)) {
-      lo = Math.min(lo, s.from);
-      hi = Math.max(hi, s.to);
-      surface = s.name;
-    }
-  return { y, surface, range: [lo, hi] };
+  let flight: [number, number] | undefined;
+  let steps: FloorHere['steps'];
+  for (const { name, treads } of f.stairs ?? [])
+    treads.forEach((tread, i) => {
+      if (tread.y < y || !inShape(tread.shape, x, z)) return;
+      ((y = tread.y), (surface = `${name}, tread ${i + 1}`));
+      flight = [treads[0].y - (treads.length > 1 ? treads[1].y - treads[0].y : treads[0].y), treads[treads.length - 1].y];
+      steps = acrossOf(tread.shape);
+    });
+  return { y, surface, range: [y, y], ...(flight ? { flight } : {}), ...(steps ? { steps } : {}) };
+}
+
+/**
+ * Where a prop placed at a point of set `envId` rests: on open ground its height counts from the drawn ground under it and it
+ * lies along that ground's slope (rise per metre toward +x and +z). Unchanged and upright on a built floor, and without `seed`
+ * (of the shot: the open ground has no height without it).
+ */
+export function restingPlace(envId: string, at: Vec3, seed?: number): { at: Vec3; slope: [number, number] } {
+  const { y, slope } = floorAt(envId, at[0], at[2], seed);
+  return slope && y !== null ? { at: [at[0], at[1] + y, at[2]], slope } : { at, slope: [0, 0] };
+}
+
+/** A vector of something that lies along ground of this slope: turned as the ground's normal is from the vertical. */
+export function alongSlope([x, y, z]: Vec3, [sx, sz]: readonly [number, number]): Vec3 {
+  const up = 1 / Math.hypot(sx, 1, sz);
+  const [nx, nz] = [-sx * up, -sz * up];
+  // (about the level line across the slope, k = (nz, 0, -nx) of length sin of the angle: Rodrigues)
+  const k = (nz * x - nx * z) / (1 + up);
+  return [x * up + nx * y + nz * k, up * y - nx * x - nz * z, z * up + nz * y - nx * k];
 }
 
 /** What stands on the floor of set `envId` at (x, z); null: there is room for a shoe. */

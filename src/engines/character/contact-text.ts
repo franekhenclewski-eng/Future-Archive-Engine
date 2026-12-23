@@ -40,6 +40,7 @@ export function contactValueText(v: number, unit: string, limit?: number): strin
 /** Why one measurement does not pass (empty: it passes). A value that is not a number does not pass. */
 export function footContactIssues(s: FootContactSummary): string[] {
   const out = CONTACT_VALUES.filter((v) => !(v.of(s) <= v.limit + 1e-9 && Number.isFinite(v.of(s)))).map((v) => `${v.name} ${contactValueText(v.of(s), v.unit, v.limit)} (limit ${v.limit}${v.unit})`);
+  if (s.flights?.faults) out.push(`${s.flights.faults} of ${s.flights.planned} flights of a run with a foot on the floor or a pelvis that does not fall freely (limit 0)`);
   // what was not measured says more than the zeros beside it
   if (s.unmeasured?.length) out.unshift(`not measured: ${s.unmeasured.slice(0, 3).join(' | ')}${s.unmeasured.length > 3 ? ` | and ${s.unmeasured.length - 3} more` : ''}`);
   return out.length || s.pass ? out : [`the measurement did not pass${s.report ? ` (${s.report})` : ''}`];

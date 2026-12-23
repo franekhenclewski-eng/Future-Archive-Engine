@@ -16,6 +16,7 @@ import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosph
 import { doorway, practicalLamp, railing } from '../kit/architecture.js';
 import { controlDesk, drawMonitors, gasCylinders, place, serverRack, sign, stool, telescope, toolCart, toWorld, ledField } from '../kit/equipment.js';
 import { skyDome } from '../kit/sky.js';
+import { OBSERVATORY_STEPS, OBSERVATORY_STEP_WIDTH } from '../../library/floors.js';
 
 const R = 7;
 const WALL = 3.2;
@@ -158,7 +159,11 @@ export function buildObservatory(ctx: BuildContext) {
   }
   railing(ctx, M.plain('obsRailing', { color: '#3b3f42', roughness: 0.4, metalness: 0.6 }), railPts, 0.95);
   const stepsMat = M.plain('platTop', { color: '#2c2f32', roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide });
-  for (let i = 0; i < 3; i++) scene.add(ctx.shadows(bbox(1.0, 0.2, 0.3, stepsMat, [0, 0.1 + i * 0.2, 2.6 - i * 0.3], 0.01)));
+  OBSERVATORY_STEPS.forEach(({ y, z }, i) => {
+    // (the set of the pinned films has them 5 cm further in, the middle tread under the edge of the platform)
+    const mid = ctx.pinnedSet ? 2.6 - i * 0.3 : (z[0] + z[1]) / 2;
+    scene.add(ctx.shadows(bbox(OBSERVATORY_STEP_WIDTH, 0.2, 0.3, stepsMat, [0, y - 0.1, mid], 0.01)));
+  });
 
   const desk = controlDesk(ctx, 2.8, ['starcam', 'telemetry', 'terminal'], text, { rand });
   const deskPos: [number, number, number] = [-4.4, 0, 4.4];
@@ -212,9 +217,13 @@ export function buildObservatory(ctx: BuildContext) {
     scene.add(lamp);
     return { l, lamp };
   });
-  work[0].l.castShadow = true;
-  work[0].l.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
-  work[0].l.shadow.bias = -0.0003;
+  const [workKey] = ctx.shadowCasters(
+    work.map((w) => w.l),
+    1,
+  );
+  workKey.castShadow = true;
+  workKey.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
+  workKey.shadow.bias = -0.0003;
   // starlight through the slit: very faint cold key from the slit direction
   const starKey = new THREE.DirectionalLight(palette.coldMoon, 0);
   starKey.position.set(0, 20, -12);

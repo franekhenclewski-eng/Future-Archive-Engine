@@ -25,8 +25,9 @@ import { validateSpec } from '../src/engines/story/index.js';
 it('validateSpec plans every shot with a character once, and still names the stool the guard stands in', () => {
   const file = path.resolve(import.meta.dirname, '..', 'testbeds', 'testbed-hybrid-control', 'project.json');
   const spec = parseProductionSpec(JSON.parse(fs.readFileSync(file, 'utf8')));
-  spec.shots[0].characters[1].at = [0.8, 0, -4.15];
+  // the operator of S03 sits on this stool, so it does not give way to the guard (objectsIn)
+  spec.shots[2].characters[1].at = [0.8, 0, -4.15];
   const issues = validateSpec(spec);
-  expect(issues.filter((i) => / has a foot in the stool of the set at /.test(i.message)).map((i) => i.shot)).toEqual(['S01']);
+  expect(issues.filter((i) => / has a foot in the stool of the set at /.test(i.message)).map((i) => i.shot)).toEqual(['S03']);
   expect(planned).toEqual(spec.shots.flatMap((shot, i) => (shot.characters.length ? [i] : [])));
 });
