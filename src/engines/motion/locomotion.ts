@@ -362,14 +362,14 @@ export function footStateAt(plan: FootstepPlan, side: Side, t: number, offsets: 
     const big = s.kind !== 'turn';
     // a stance shorter than two rolls (e.g. the first walking step right after turning in place) is shared between
     // the previous landing's roll and this heel-off: each gets half, and its pitch shrinks with its window, so the
-    // heel never has to rise (or come down) faster than a full roll would make it. A turning foot lands flat, so the
-    // heel-off after it gets the whole stance
-    const before = steps[i - 1];
-    const rollOff = Math.min(rise, before ? (s.lift - before.land) / (before.kind === 'turn' ? 1 : 2) : s.lift);
+    // heel never has to rise (or come down) faster than a full roll would make it. The heel of a walk shrinks with the
+    // square of it, so it rises more slowly the shorter its window: on a straight leg a heel that comes up at the full
+    // pace folds the knee 16° in 1/30 s
+    const rollOff = Math.min(rise, i > 0 ? (s.lift - steps[i - 1].land) / 2 : s.lift);
     const rollOn = big ? Math.min(roll, i + 1 < steps.length ? (steps[i + 1].lift - s.land) / 2 : Infinity) : 0;
     // a foot rolls less at both ends of a step shorter than the walkers' (a start or a closing step is half a stride)
     const far = plan.gait.kind === 'walk' ? Math.min(1, Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y) / (WALK_LEGS.shortestStep * sp.legLength * (s.kind === 'step' ? 2 : 1))) : 1;
-    const offPitch = big && rollOff > 0 ? g.toeOff * DEG * far * (s.kind === 'start' ? 0.6 : 1) * Math.min(1, rollOff / rise) : 0;
+    const offPitch = big && rollOff > 0 ? g.toeOff * DEG * far * (s.kind === 'start' ? 0.6 : 1) * Math.min(1, rollOff / rise) ** (plan.gait.kind === 'walk' ? 2 : 1) : 0;
     const onPitch = big && rollOn > 0 ? g.heelStrike * DEG * far * (s.kind === 'stop' ? 0.4 : 1) * Math.min(1, rollOn / roll) : 0;
     const fromX = footTransform(offsets[side], s.from, floor);
     const toX = footTransform(offsets[side], s.to, floor);
