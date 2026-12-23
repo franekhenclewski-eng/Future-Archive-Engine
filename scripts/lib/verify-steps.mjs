@@ -376,6 +376,7 @@ export const SKIP_HINTS = Object.freeze({
   'tests/character-sequence-blender.test.ts':
     'needs Blender 5.0.1 (scripts/setup-blender.sh); the heavy test also Chromium (npx playwright install chromium) and the MakeHuman assets (scripts/fetch-makehuman.sh)',
   'tests/appearance-delete-verts.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh) and the MakeHuman assets with shoes06 (scripts/fetch-makehuman.sh --appearance)',
+  'tests/cycles-acting-blender.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh) and the MakeHuman assets (scripts/fetch-makehuman.sh)',
   'tests/cycles-locomotion-blender.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh) and the MakeHuman assets (scripts/fetch-makehuman.sh)',
   'tests/voice.test.ts': 'needs the local speech models: npm run fae -- models fetch',
   'tests/dir-lock.test.ts': 'Linux only (/proc/self/ns/pid)',
@@ -402,6 +403,7 @@ export const GATES = Object.freeze([
       'tests/character-production-blender.test.ts',
       'tests/character-sequence-blender.test.ts',
       'tests/appearance-delete-verts.test.ts',
+      'tests/cycles-acting-blender.test.ts',
       'tests/cycles-locomotion-blender.test.ts',
     ],
     // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip).
