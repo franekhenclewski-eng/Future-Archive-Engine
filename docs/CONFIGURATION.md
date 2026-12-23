@@ -50,7 +50,8 @@ A shot is planned once per run, before rendering (`planBackends`):
    Three.js.
 2. A shot that asks for Cycles is drawn by Cycles only when the flag is on, the shot has no blockers
    (`cyclesBlockers`: a character without a cinematic build, an action or held prop the Blender side does not
-   implement, more than one walk) and a Blender of at least `cycles.minVersion` is found. Otherwise it falls back
+   implement, a target on another character or on something that moves, a production pinned to legacy locomotion) and a
+   Blender of at least `cycles.minVersion` is found. Otherwise it falls back
    to Three.js, and the run log and the shot's record in `output/<id>/state.json` say why.
 
 With the committed default nothing changes for a shot without `render.backend`: it is drawn by Three.js and is
