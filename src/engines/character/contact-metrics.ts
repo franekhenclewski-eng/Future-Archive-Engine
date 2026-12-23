@@ -12,7 +12,7 @@
  * | stance drift          | 5 mm  | 3-D distance of an active contact point, and of each drawn sole vertex it puts on the floor, from where it was when it first became active in this stance: the entry lasts over HS-FF, FF-HO, HO-TO and stand windows until a swing (or a gap) breaks the contact |
  * | ground penetration    | 2 mm  | largest depth of any drawn point of a foot below the floor under that point (not only of the lowest point: floors have levels), over all frames |
  * | unintended stance lift| 3 mm  | height above the floor of an active contact point and of the drawn sole vertices it puts on the floor (the 'all' rule: every listed point and vertex, so also one raised edge of a tilted sole) |
- * | IK foot-contact error | 5 mm  | 3-D distance of an active point, and of the drawn sole vertices it puts on the floor, from where the plan has them; in every frame, of a swinging foot too, also of the ankle and of every drawn sole vertex (n/a without leg IK: legacy) |
+ * | IK foot-contact error | 5 mm  | 3-D distance of an active point, and of the drawn sole vertices it puts on the floor, from where the plan has them; in every frame, of a swinging foot too, also of the ankle, the knee and every drawn sole vertex (n/a without leg IK: legacy) |
  * | discontinuities       | 0     | root, pelvis, heading, ankles, contact points and leg joints: a jump of > 1 mm (or 0.5°) that survives bisection to 0.1 ms; without resampling, a frame step that differs from the planned step by > 2 mm |
  * | swing drag            | 5 mm  | horizontal travel of a swinging foot with its lowest drawn point < 1 mm over the floor, per swing: from each frame to the next one when it is that low in both, of the sole or bone point nearest to the lowest one (the limit is the one of the drift: a foot that slides on the floor slides, whatever the plan calls it) |
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
@@ -24,6 +24,9 @@
  *
  * On a tread that is shorter than the sole (ContactWindow.onTread) the vertices that the plan has over the edge are not on the
  * floor: they have no lift and no drift. Their place, their depth and their distance from the plan are measured as ever.
+ *
+ * A knee that the plan has on the floor (a kneel) is a contact too: its drift, its lift and its depth are those of the knee joint
+ * against the height at which the knee guard of the body rests on the floor (LegGeometry.knee).
  *
  * A pass needs measurements: whatever could not be measured (no samples, a cast member or a foot without a schedule,
  * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, a foot without
@@ -68,6 +71,8 @@ export const FOOT_GEOMETRY_MM = 2;
  */
 export const KNEE_DEG = 5;
 export const LEG_MM = 5;
+/** A knee that the plan has this near to its rest on the floor (mm) kneels: the knee guard of the body is on the floor then. */
+export const KNEE_DOWN_MM = 0.5;
 
 /**
  * The kinds of lock loss each reason code can explain. A stepping foot lifts and moves; it is never under the floor, and
@@ -261,8 +266,11 @@ export interface FootContactSummary {
  * at rest, 6 to 18 degrees beside the foot, as Blender drew it. `pitch` is read over the floor under the heel and the ball.
  * 2.6.0: the flights of a run. Up to 2.5.0 a time without a stance of either foot was no finding: a schedule that lost one
  * passed, because nothing is active in the air.
+ * 2.7.0: a knee that the plan has on the floor is a contact with the limits of a foot, and the IK error is also that of the
+ * knee in every frame. Up to 2.6.0 a kneeling knee could slide over the floor, and hover over it or sink into it as far as its
+ * 5 degrees allowed: 15 mm and 40 mm did.
  */
-export const CONTACT_METRICS_VERSION = '2.6.0';
+export const CONTACT_METRICS_VERSION = '2.7.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
@@ -354,6 +362,12 @@ function kneeTurn(f: FootSampleSide): number {
   if (Math.hypot(...n) < 0.005 || Math.abs(u[1]) < 0.1) return NaN;
   const back = n[1] / u[1];
   return wrap(Math.atan2(n[0] - back * u[0], n[2] - back * u[2]) - footYaw(f));
+}
+
+/** How far the front of a knee is over the floor (mm) when its joint is at `p` and rests at `rest` metres over it; null: no floor there. */
+function kneeOver(p: V3, rest: number, floor: MeasureInput['floor']): number | null {
+  const y = floor(p[0], p[2]);
+  return y === null ? null : (p[1] - y - rest) * 1000;
 }
 
 /** Three distances as a vector whose change is never longer than the movement behind it (each changes by that much at most). */
@@ -779,6 +793,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       // the last frame with the foot on the floor or just over it, and the drag of the swing since its last contact
       let near: { frame: number; f: FootSampleSide; stance: boolean } | null = null;
       let swing: Val | null = null;
+      // where the kneeling knee came to rest
+      let rests: V3 | null = null;
       const missingParts = new Map<string, number[]>();
       const offFloor: number[] = [];
       const uncovered: number[] = [];
@@ -828,6 +844,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           // the whole boot and the ankle in it, in a stance and in a swing
           const worst = { v: d3(f.ankle, want.ankle) * 1000, cast, side, frame: s.frame, t: s.t, point: 'ankle' };
           for (const [group, i] of soleVertices(f)) if (offSole(group, i) > worst.v) Object.assign(worst, { v: offSole(group, i), point: `drawn ${group}:${i}` });
+          const kneeMm = d3(f.joints.knee, want.joints.knee) * 1000;
+          if (kneeMm > worst.v) Object.assign(worst, { v: kneeMm, point: 'knee' });
           ik.push(worst);
           row.ikErrorMm = worst.v;
         }
@@ -845,6 +863,21 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           const mm = d3(f.joints.hip, want.joints.hip) * 1000;
           if (mm > LEG_MM) hips.push({ frame: s.frame, mm });
         }
+        // a knee that the plan has on the floor is a contact like a foot: it neither slides nor hovers nor sinks
+        const over = leg && want ? kneeOver(want.joints.knee, leg.knee, input.floor) : null;
+        if (leg && over !== null && over <= KNEE_DOWN_MM) {
+          const h = kneeOver(f.joints.knee, leg.knee, input.floor);
+          if (h === null) offFloor.push(s.frame);
+          else {
+            rests ??= f.joints.knee;
+            const [d, up, down] = [d3(f.joints.knee, rests) * 1000, Math.max(0, h), Math.max(0, -h)];
+            const of = { cast, side, frame: s.frame, t: s.t, point: 'knee' };
+            drift.push({ v: d, ...of });
+            lift.push({ v: up, ...of });
+            pen.push({ v: down, ...of });
+            Object.assign(row, { driftMm: d, liftMm: up, penetrationMm: Math.max(row.penetrationMm, down) });
+          }
+        } else rests = null;
         const missMm = Math.abs(f.miss ?? 0) * 1000;
         const at = windowAt(ws, s.t);
         if (schedule && !at) uncovered.push(s.frame);

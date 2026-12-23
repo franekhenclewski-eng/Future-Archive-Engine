@@ -169,9 +169,10 @@ position along the path, the held tablet, look and point timing. Differences, la
 
 ## 7.5 Limitations
 
-- One walk per shot; no acting during a walk (warned); no `operate`, `examine`, `write`, `listen`, `shield-eyes`,
-  `startle`, `stare` in Blender yet — such shots stay on Three.js. (`turn` came with the shared locomotion plan,
-  `kneel`, `crouch-inspect` and `recoil` in Part VI: [../engines/cycles.md](../engines/cycles.md).)
+- No `operate`, `examine`, `write`, `listen`, `shield-eyes`, `startle`, `stare` in Blender yet — such shots stay on
+  Three.js. (The first version also drew one walk per shot and no acting during it. Since the shared locomotion plan a shot
+  has as many walks and turns as the spec asks for, and the hands and the head act during them; `kneel`, `crouch-inspect`
+  and `recoil` came in Part VI: [../engines/cycles.md](../engines/cycles.md).)
 - Held props in Cycles: tablet only.
 - Fog only with volumetrics (review/production profiles); drafts warn and skip it.
 - Particles, sprites and lines (dust, light beams drawn as sprites) are not exported to Cycles.

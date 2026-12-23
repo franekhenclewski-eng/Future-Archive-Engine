@@ -47,7 +47,9 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   const contact = plan.mode === 'legacy' && (spec.animation?.contact === 2 || spec.animation?.contact === 3) ? { contact: spec.animation.contact } : {};
   // the quality profile's version only once it is not 1.0.0 (a changed tier re-renders; existing keys unchanged)
   const profile = QUALITY_VERSIONS[quality] !== '1.0.0' ? { profile: QUALITY_VERSIONS[quality] } : {};
-  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, ...contact, loco, ...profile };
+  // the look of the whole production, which a shot does not carry (absent: existing keys unchanged)
+  const look = spec.look ? { look: spec.look } : {};
+  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, ...contact, loco, ...profile, ...look };
   return hashJson(backend ? { ...base, backend } : base);
 }
 

@@ -14,7 +14,8 @@
  *      (cyclesAssetPinsHash);
  *   5. the Blender version.
  * The grade of a look is applied afterwards by the shared post stage (grade-stage.ts) from the current code, so it is
- * never part of a reused frame.
+ * never part of a reused frame; a finished shot that went through that stage carries the stage's sources in its key
+ * (gradeSourceHash).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -62,6 +63,19 @@ export function cyclesSourceHash(dir = PY_DIR, entry = CYCLES_ENTRY): string {
   for (const f of cyclesSourceFiles(dir, entry)) {
     h.update(f);
     h.update(fs.readFileSync(path.join(dir, f)));
+  }
+  return h.digest('hex').slice(0, 16);
+}
+
+/** The shared post stage, which writes the finished file of a graded shot from its frames: neither the adapter's sources nor the runtime bundle hold it. */
+export const GRADE_SOURCES = ['src/engines/cycles/grade-stage.ts', 'src/core/look/grade.ts'] as const;
+
+/** Hash of the post stage a graded Cycles shot is encoded by (GRADE_SOURCES). */
+export function gradeSourceHash(root = paths.root): string {
+  const h = crypto.createHash('sha256');
+  for (const f of GRADE_SOURCES) {
+    h.update(f);
+    h.update(fs.readFileSync(path.join(root, f)));
   }
   return h.digest('hex').slice(0, 16);
 }

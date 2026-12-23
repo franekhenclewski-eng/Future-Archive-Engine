@@ -3,7 +3,7 @@
  *
  * The elbow hinge bends the forearm toward the upper arm's local +Z (see the rig), so the solver aims the
  * upper arm *below* the target by the triangle angle and lets the forearm rise to it — elbows point down
- * and slightly outward (swivel), like a real reach. The result is slerped over the FK pose by `weight`.
+ * and slightly outward (swivel), like a real reach. The result is laid over the FK pose by `weight`.
  */
 import * as THREE from 'three';
 
@@ -23,10 +23,10 @@ export interface ArmChain {
   side: 1 | -1;
 }
 
-/** Solve for the wrist reaching `wristTarget` (world). Returns how far the target was out of reach (m). */
-export function solveArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: number, swivel = 0.35): number {
-  if (weight <= 0) return 0;
-  const { chest, shoulder, elbow, upper: u, fore: f, side } = chain;
+/** The arm whose wrist is on `wristTarget` (world): the shoulder's rotation in the chest frame, how far the elbow is bent
+ * (rad) and how far the target is out of reach (m). */
+function armTo(chain: ArmChain, wristTarget: THREE.Vector3, swivel: number) {
+  const { chest, shoulder, upper: u, fore: f, side } = chain;
   chest.updateWorldMatrix(true, false);
   const sw = shoulder.getWorldPosition(new THREE.Vector3());
   chest.getWorldQuaternion(qa).invert();
@@ -42,11 +42,54 @@ export function solveArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: nu
   qb.setFromAxisAngle(Y, a).multiply(qs.setFromAxisAngle(X, b));
   qs.setFromAxisAngle(dn, side * swivel);
   qb.premultiply(qs);
-  shoulder.quaternion.slerp(qb, weight);
+  return { shoulder: qb, flex: elbowFlex, miss: Math.max(0, rawD - 0.995 * (u + f)) };
+}
+
+/** Legacy 1.0.0 (frozen): solve for the wrist reaching `wristTarget` (world). Returns how far the target was out of reach (m). */
+export function solveArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: number, swivel = 0.35): number {
+  if (weight <= 0) return 0;
+  const { shoulder, elbow } = chain;
+  const to = armTo(chain, wristTarget, swivel);
+  shoulder.quaternion.slerp(to.shoulder, weight);
   const ex = new THREE.Euler().setFromQuaternion(elbow.quaternion, 'YXZ');
-  ex.x = ex.x + (-elbowFlex - ex.x) * weight;
+  ex.x = ex.x + (-to.flex - ex.x) * weight;
   elbow.quaternion.setFromEuler(ex);
-  return Math.max(0, rawD - 0.995 * (u + f));
+  return to.miss;
+}
+
+/** The rotation from `from` to `q` as one turn: axis times angle (rad, at most π). */
+function turnFrom(from: THREE.Quaternion, q: THREE.Quaternion): THREE.Vector3 {
+  const d = from.clone().invert().multiply(q);
+  const s = d.w < 0 ? -1 : 1;
+  const im = new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(s);
+  const len = im.length();
+  return len < 1e-12 ? im.set(0, 0, 0) : im.multiplyScalar((2 * Math.atan2(len, d.w * s)) / len);
+}
+
+/** The middle of what an arm reaches, in the chest frame: forward, down and out to its own side. */
+const armMiddle = (side: 1 | -1) => new THREE.Quaternion().setFromAxisAngle(Y, side * 1.05).multiply(new THREE.Quaternion().setFromAxisAngle(X, -0.8));
+
+/**
+ * Locomotion 2.0.0: the arm goes from the pose it has to the one that reaches `wristTarget`, by `weight`. Between two
+ * poses more than half a turn apart, the shorter way changes sides, and an arm on its way jumped to the other side of the
+ * body (0.8 m in one frame, for a hand that let go of a target behind it). So both poses are taken as turns from the middle
+ * of what the arm reaches (`armMiddle`), from where nothing it can do is half a turn away, and the turn is blended.
+ */
+export function layArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: number, swivel = 0.35): number {
+  if (weight <= 0) return 0;
+  const { shoulder, elbow, side } = chain;
+  const to = armTo(chain, wristTarget, swivel);
+  const mid = armMiddle(side);
+  const turn = turnFrom(mid, shoulder.quaternion).lerp(turnFrom(mid, to.shoulder), weight);
+  const angle = turn.length();
+  if (weight >= 1) shoulder.quaternion.copy(to.shoulder);
+  else shoulder.quaternion.copy(mid).multiply(new THREE.Quaternion().setFromAxisAngle(angle < 1e-12 ? X : turn.divideScalar(angle), angle));
+  // the bend of the elbow: past a right angle the Euler angles of the same rotation change over to y and z near ±π
+  const ex = new THREE.Euler().setFromQuaternion(elbow.quaternion, 'YXZ');
+  if (Math.abs(ex.y) > Math.PI / 2) ex.set(Math.sign(ex.x) * Math.PI - ex.x, ex.y - Math.sign(ex.y) * Math.PI, ex.z - Math.sign(ex.z) * Math.PI);
+  ex.x += (-to.flex - ex.x) * weight;
+  elbow.quaternion.setFromEuler(ex);
+  return to.miss;
 }
 
 /**

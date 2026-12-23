@@ -24,9 +24,9 @@ A `CharacterDef` with a `cinematic` block (body shape, `sealed-suit` system vers
 also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-hb04`, `operator-ops11`,
 `security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
 `src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
-acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`,
-`type`, `kneel`, `crouch-inspect`, `recoil` and carries `tablet` only; anything else keeps the shot on Three.js
-(`fae validate` says why). Test scenes for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a
+acting library performs `idle`, `walk` and `turn` (as many per shot as the spec has, with the actions of the hands and the
+head during them), `sit`, `look`, `look-around`, `point`, `press`, `reach`, `type`, `kneel`, `crouch-inspect`, `recoil` and
+carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a
 cinematic identity from the same
 Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
 after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated

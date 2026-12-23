@@ -29,7 +29,7 @@ import { RENDER_RETRY } from '../jobs.js';
 import type { RunContext } from '../run-context.js';
 import type { ShotFrameSet } from '../state.js';
 import { openNondeterminism } from './open-nondeterminism.js';
-import type { BackendCapabilities, BackendRenderOutput, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
+import type { BackendCapabilities, BackendRenderOutput, KeySaltInput, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
 
 /** A Three.js shot's plan: nothing but the name, and why it is not the backend the shot asked for (when it is not). */
 export interface ThreeShotPlan extends ShotPlan {
@@ -244,7 +244,7 @@ export const threejsBackend: RenderBackend<ThreeShotPlan> = Object.freeze<Render
   blockers: () => [],
   prepare: async () => ({ plan: { backend: 'threejs' as const } }),
   // the asset name carries the identity and builder hashes: a rebuilt model is a legitimate re-render
-  keySalt: (_plan: ThreeShotPlan, extra: { models?: Record<string, string> }) => (extra.models ? { models: extra.models } : undefined),
+  keySalt: (_plan: ThreeShotPlan, extra: KeySaltInput) => (extra.models ? { models: extra.models } : undefined),
   async render(req: ShotRenderRequest) {
     const { ctx } = req;
     // a shot that a render with kept frames left unfinished after a frame drew differently is finished with kept frames:

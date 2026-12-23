@@ -23,17 +23,18 @@ import { glowSprite, lightCone, setConeOpacity } from '../../render/runtime/atmo
 import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
 import { tabletGrip, type TabletGrip } from '../interaction.js';
-import { solveArm, type ArmChain } from './ik.js';
+import { layArm, solveArm, type ArmChain } from './ik.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
 import { applyFit, fitTabletGrip, gripProbe, proceduralSurface, skinnedSurface, type HandFit } from './grip-fit.js';
 import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
+import { gazeOver, gazeTurn } from '../gaze.js';
 import { CastStage, type CastReads } from './cast-stage.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
 import { PROPORTIONS, girth, hipShare } from '../body-geometry.js';
 import { JOINTS, type JointName, type Pose } from './clips.js';
-import { LEGACY_LOCOMOTION_VERSION, LOCOMOTION_VERSION, proceduralGeometry, sampleAt, type LegGeometry, type PlanSample, type V3 } from '../gait/index.js';
+import { LEGACY_LOCOMOTION_VERSION, LOCOMOTION_VERSION, proceduralGeometry, rootAt, sampleAt, type LegGeometry, type PlanSample, type V3 } from '../gait/index.js';
 import { legacyContact, legacyGait, legacyWeightOf, type LegacyGait } from './legacy-controller.js';
 import { solveLeg, type LegSolve } from './legs.js';
 
@@ -399,6 +400,9 @@ function applyPlanPose(rig: Rig, pose: Pose, s: PlanSample, leg: LegGeometry): {
   return legs;
 }
 
+/** How far the chest, the neck and the head turn together towards a target, to either side (rad). */
+const LOOK_YAW = 1.4;
+
 const IK_CLIPS = new Set(['operate', 'press', 'reach', 'point', 'type']);
 
 // ------------------------------------------------------------------ public: add character to scene
@@ -500,6 +504,23 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       `${id}: the locomotion plan has no measured foot of the identity model that draws it (${plan.drawers.identity.foot.source}); measure the identity again (npm run fae -- characters measure)`,
     );
 
+  // the shoulder over which each action looks behind (gaze.ts): from the plan and the target as the set was built, so it is
+  // the same at any time of the shot
+  const lookOver = new Map<CharacterPlacement['actions'][number], 1 | -1>();
+  for (const a of plan ? actions : []) {
+    if (a.target === undefined) continue;
+    const other = typeof a.target === 'string' && a.target.startsWith('@') ? loco.plans[a.target.slice(1).split('.')[0]] : undefined;
+    const fixed = other ? undefined : targetOf(a.target)!;
+    lookOver.set(
+      a,
+      gazeOver(plan!, a, (t) => {
+        if (fixed) return [fixed.x, fixed.z];
+        const at = rootAt(other!, t).position;
+        return [at[0], at[2]];
+      }),
+    );
+  }
+
   /** Pose the character at t. `reads`: its targets on other characters (plan mode, cast-stage.ts). */
   const poseAt = (t: number, reads: CastReads) => {
     // the gait of this frame: root, heading, the walk cycle of the upper body (plan) or of the whole body (legacy)
@@ -528,8 +549,8 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
 
     let pose = C.idleClip(t, seed, 1);
-    let lookTarget: THREE.Vector3 | undefined;
-    let lookWeight = 0;
+    // what the head turns to, in the order the actions start
+    const looks: Array<{ at: THREE.Vector3; w: number; over: 1 | -1 }> = [];
     let expr = C.EXPRESSIONS[placement.expression ?? 'neutral'];
     const ik: Array<{ side: 'L' | 'R'; point: THREE.Vector3; w: number; reachTip: boolean }> = [];
     // world reads of the posed body (shoulder, eyes): run after a pose probe of this frame, never on the previous
@@ -550,7 +571,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       const target = reads.get(a.target as string) ?? targetOf(a.target);
       if (a.expression) expr = blendExpr(expr, C.EXPRESSIONS[a.expression], w);
       const want = (tg: THREE.Vector3 | undefined) => {
-        if (tg) ((lookTarget = tg), (lookWeight = Math.max(lookWeight, w)));
+        if (tg) looks.push({ at: tg, w, over: lookOver.get(a) ?? 1 });
       };
       switch (a.clip) {
         case 'type':
@@ -658,8 +679,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
                 .add(sideOffset(heading, 0.1));
               look.copy(p).add(new THREE.Vector3(0, 0.1, 0));
             });
-            lookTarget = look;
-            lookWeight = Math.max(lookWeight, w);
+            looks.push({ at: look, w, over: 1 });
           }
           break;
         case 'write':
@@ -715,30 +735,34 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       pose.back -= lean * 0.04 * (1 - sitW);
     }
     // held prop: grip and carrying posture unless a full-body clip owns the arm
-    const fullBody = actions.some((a) => ['recoil', 'shield-eyes', 'listen', 'point', 'press', 'operate'].includes(a.clip) && weightOf(a, t) > 0.5);
     const held = rig.held;
     if (held) {
-      const busy = actions.some((a) => ['examine', 'write'].includes(a.clip) && weightOf(a, t) > 0.01);
+      const most = (clips: string[]) => Math.max(0, ...actions.filter((a) => clips.includes(a.clip)).map((a) => weightOf(a, t)));
+      const [body, hands] = [most(['recoil', 'shield-eyes', 'listen', 'point', 'press', 'operate']), most(['examine', 'write'])];
+      // how much of the arm is the prop's: the clip takes it over, and gives it back, by its weight (legacy 1.0.0: at once,
+      // which moved the hand by up to 0.63 m in one frame)
+      const carry = plan ? (1 - body) * (1 - hands) : body <= 0.5 && hands <= 0.01 ? 1 : 0;
       if (held.hand === 'R') pose.handR = held.grip;
       else pose.handL = held.grip;
-      if (held.kind === 'flashlight' && !fullBody && !busy) {
-        const hold = C.clonePose(pose);
-        hold.r.shoulderR = [-0.75 + fbm1(t * 0.9, 31) * 0.05, fbm1(t * 0.7, 32) * 0.06, -0.08];
-        hold.r.elbowR = [-0.45, 0, 0];
-        hold.r.wristR = [0.35 + fbm1(t * 0.8, 33) * 0.05, 0, 0];
-        pose = hold;
-      } else if ((held.kind === 'clipboard' || held.kind === 'tablet') && held.carry && !busy && !fullBody) {
-        // carried at the side: the arm hangs nearly straight, slightly out, and barely swings
-        pose.r.shoulderL = [pose.r.shoulderL[0] * 0.3, pose.r.shoulderL[1], 0.1];
-        pose.r.elbowL = [-0.22, 0, 0];
-        pose.r.wristL = [0, 0, 0];
-      } else if ((held.kind === 'clipboard' || held.kind === 'tablet') && !busy && !fullBody) {
-        pose.r.shoulderL = [-0.25, 0.1, 0.12];
-        pose.r.elbowL = [-1.25, 0, 0];
-        pose.r.wristL = [0.1, 1.3, 0]; // palm up
-      } else if (!busy && !fullBody && (held.kind === 'scanner' || held.kind === 'sample-vial' || held.kind === 'wrench')) {
-        pose.r.elbowR = [-0.75, 0, 0];
-        pose.r.shoulderR = [-0.2, 0, -0.08];
+      const lay = (joints: Partial<Record<JointName, V3>>) => {
+        for (const [j, v] of Object.entries(joints) as Array<[JointName, V3]>) pose.r[j] = carry >= 1 ? v : (pose.r[j].map((x, i) => x + (v[i] - x) * carry) as V3);
+      };
+      if (carry > 0) {
+        pose = C.clonePose(pose);
+        if (held.kind === 'flashlight') {
+          lay({
+            shoulderR: [-0.75 + fbm1(t * 0.9, 31) * 0.05, fbm1(t * 0.7, 32) * 0.06, -0.08],
+            elbowR: [-0.45, 0, 0],
+            wristR: [0.35 + fbm1(t * 0.8, 33) * 0.05, 0, 0],
+          });
+        } else if ((held.kind === 'clipboard' || held.kind === 'tablet') && held.carry) {
+          // carried at the side: the arm hangs nearly straight, slightly out, and barely swings
+          lay({ shoulderL: [pose.r.shoulderL[0] * 0.3, pose.r.shoulderL[1], 0.1], elbowL: [-0.22, 0, 0], wristL: [0, 0, 0] });
+        } else if (held.kind === 'clipboard' || held.kind === 'tablet') {
+          lay({ shoulderL: [-0.25, 0.1, 0.12], elbowL: [-1.25, 0, 0], wristL: [0.1, 1.3, 0] }); // palm up
+        } else if (held.kind === 'scanner' || held.kind === 'sample-vial' || held.kind === 'wrench') {
+          lay({ elbowR: [-0.75, 0, 0], shoulderR: [-0.2, 0, -0.08] });
+        }
       }
     }
     // one frame's full pose: root, joints and (plan) the pelvis and legs of the plan
@@ -756,23 +780,38 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       for (const read of late) read();
     }
     // look-at layer (chest, neck and head share the turn)
-    if (lookTarget && lookWeight > 0) {
+    if (looks.length) {
       pose3(pose);
       rig.root.updateMatrixWorld(true);
       const headPos = rig.headWorld();
-      const dx = lookTarget.x - headPos.x;
-      const dz = lookTarget.z - headPos.z;
-      const dy = lookTarget.y - headPos.y;
-      let yaw = Math.atan2(dx, dz) - heading;
-      while (yaw > Math.PI) yaw -= Math.PI * 2;
-      while (yaw < -Math.PI) yaw += Math.PI * 2;
-      yaw = clamp(yaw, -1.4, 1.4);
-      const pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.9, 0.7);
-      pose.r.chest[1] += yaw * 0.15 * lookWeight;
-      pose.r.neck[1] += yaw * 0.35 * lookWeight;
-      pose.r.head[1] = pose.r.head[1] * (1 - lookWeight) + yaw * 0.5 * lookWeight;
-      pose.r.head[0] = pose.r.head[0] * (1 - lookWeight) - pitch * 0.7 * lookWeight;
-      pose.r.neck[0] -= pitch * 0.25 * lookWeight;
+      const from = (at: THREE.Vector3) => ({ yaw: Math.atan2(at.x - headPos.x, at.z - headPos.z) - heading, up: at.y - headPos.y, away: Math.hypot(at.x - headPos.x, at.z - headPos.z) });
+      const turnHead = (yaw: number, pitch: number, w: number) => {
+        pose.r.chest[1] += yaw * 0.15 * w;
+        pose.r.neck[1] += yaw * 0.35 * w;
+        pose.r.head[1] = pose.r.head[1] * (1 - w) + yaw * 0.5 * w;
+        pose.r.head[0] = pose.r.head[0] * (1 - w) - pitch * 0.7 * w;
+        pose.r.neck[0] -= pitch * 0.25 * w;
+      };
+      const pitchTo = (d: { up: number; away: number }) => clamp(Math.atan2(d.up, d.away), -0.9, 0.7);
+      if (plan) {
+        // of targets whose actions overlap, the later one takes the head over by its weight, as in Cycles (render_contract.py
+        // intent); a target behind is looked at over one shoulder
+        let [yaw, pitch, held] = [0, 0, 0];
+        for (const l of looks) {
+          const d = from(l.at);
+          yaw += (gazeTurn(d.yaw, l.over, LOOK_YAW, d.away) - yaw) * l.w;
+          pitch += (pitchTo(d) - pitch) * l.w;
+          held += (1 - held) * l.w;
+        }
+        turnHead(yaw / held, pitch / held, held);
+      } else {
+        // legacy 1.0.0 (frozen): the last target, by the largest weight
+        const d = from(looks[looks.length - 1].at);
+        let yaw = d.yaw;
+        while (yaw > Math.PI) yaw -= Math.PI * 2;
+        while (yaw < -Math.PI) yaw += Math.PI * 2;
+        turnHead(clamp(yaw, -LOOK_YAW, LOOK_YAW), pitchTo(d), Math.max(...looks.map((l) => l.w)));
+      }
     }
     const legs = pose3(pose);
     rig.root.userData.legs = legs;
@@ -788,7 +827,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           const dir = r.point.clone().sub(sh).normalize();
           wrist = r.point.clone().addScaledVector(dir, -rig.hands[r.side].reach * 0.92);
         }
-        solveArm(chain, wrist, clamp(r.w));
+        (plan ? layArm : solveArm)(chain, wrist, clamp(r.w));
       }
     }
     const ikReq = ik.map((r) => ({ side: r.side, point: r.point, w: clamp(r.w), reachTip: r.reachTip }));
