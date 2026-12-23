@@ -111,8 +111,8 @@ The causes are structural:
 14. **On by default, gated by QC.** Locomotion 2.0.0 is not an option in a spec: every production
     uses it. The `foot-contact` QC check blocks a film over a limit, and also a film with characters that nobody
     measured.
-15. **The pin.** `LEGACY_LOCOMOTION_PRODUCTIONS` (`src/core/locomotion-pin.ts`) names the productions that keep
-    legacy 1.0.0: ARCHIVE 001–003, equal to the protected productions (`tests/locomotion-pin.test.ts`). Legacy is kept
+15. **The pin.** `LEGACY_LOCOMOTION_PRODUCTIONS` (in `locomotion-pin.ts` of `src/core`, removed since) names the productions that keep
+    legacy 1.0.0: ARCHIVE 001–003, equal to the protected productions (a test held the two lists together). Legacy is kept
     unchanged for them only, and byte-exact fixtures guard it. No environment variable or configuration key selects a
     version. *Emptied on 2026-12-23:* the three ARCHIVE specs are drawn with 2.0.0. No spec changed, so no approval did; what the
     cast went through in the sets was fixed in the sets (decision 24). The list and its module are gone since (decision 26).

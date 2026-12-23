@@ -87,7 +87,7 @@ before. The character-detail command line's read-only commands run without a mod
 list.* A code constant names the productions that keep an older behaviour of an engine; every other production uses the
 new one. Rules: one accessor module reads the list, no environment variable or configuration key can change it, and a
 production leaves it only with a new render and a new approval. The first list is `LEGACY_LOCOMOTION_PRODUCTIONS`
-(`src/core/locomotion-pin.ts`). `activationReport` lists it as the row `character/locomotion`, switch `production-pin`.
+(in `locomotion-pin.ts` of `src/core`, removed since). `activationReport` lists it as the row `character/locomotion`, switch `production-pin`.
 It is not an `activation` kind of a manifest: the character engine itself stays `always`.
 
 *Amendment (2026-12-23): the sixth mechanism is removed.* ARCHIVE 001–003, the only productions on the list, are drawn with
