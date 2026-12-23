@@ -65,6 +65,9 @@ e2e-02 had more pairs inside the hand than the old default (264 against 257 a fr
   frames shows skin in skin: half-way between frames 25 and 26 of e2e-03 there are 93 pairs up to 3.57 mm deep, where a solve at
   that instant leaves 2 pairs and no depth (§12.6). A film at the track's frame rate has no such picture; motion blur with samples
   between frames would.
+- **The candidates were not chosen blind.** They were developed on windows of these same three tracks, and the windows contain
+  every step on which the envelope acts, so the whole tracks confirm the windows rather than testing them afresh. Independent of the
+  windows were the thumb stage between them, the worst steps a track picks for clause 5, and Blender (§12.2).
 - The rule compares with the old default on three tracks of one scenario. It says nothing of other motion, and the fact that
   the largest change now equals the cap on all three shows that the cap is what limits it.
 - Some skin gives way before it is touched, or after. It is a few places only: 426 of 434, 425 of 466 and 439 of 446
