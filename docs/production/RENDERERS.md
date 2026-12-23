@@ -104,15 +104,15 @@ value and category of the re-run at a92e2de (package X20, §10.2: the hybrid run
 | Project | Shot | Pair | Metric | Recorded | 4.5.17 | 5.0.1 | 5.0.1 verdict | X20 (a92e2de) | Cause |
 |---|---|---|---|---|---|---|---|---|---|
 | testbed-hybrid-control | S02 | total | `luminanceRatio` | 1.281 (20261206-064000) | 1.280 (20261206-165007) | 1.291 (20261218-214709) | known | 1.292 (20261221-035707) known | Three.js shadows only the key light and adds unoccluded hemisphere/probe ambient |
-| testbed-hybrid-control | S02 | total | `headLuminanceRatio` | 2.5 (20261218-214709) | 2.168 (20261206-165007) | 2.500 (20261218-214709) | regression | 2.504 (20261221-035707) known | unoccluded Three.js ambient on the head; Blender 5.0.1 draws the head darker (§4.1) |
+| testbed-hybrid-control | S02 | total | `headLuminanceRatio` | 2.5 (20261218-214709) | 2.168 (20261206-165007) | 2.500 (20261218-214709) | regression | 2.504 (20261221-035707) known | unoccluded Three.js ambient on the head; the noise of one preview frame (§4.1) |
 | testbed-hybrid-control | S03 | total | `luminanceRatio` | 1.451 (20261206-064000) | 1.451 (20261206-165007) | 1.466 (20261218-214709) | known | 1.466 (20261221-035707) known | Cycles shadows 7 of the 8 ceiling spots that Three.js lets through |
 | testbed-hybrid-control | S02 | renderer | `luminanceRatio` | 1.436 (20261206-064000) | 1.435 (20261206-165007) | 1.454 (20261218-214709) | known | 1.455 (20261221-035707) known | shadow policy |
-| testbed-hybrid-control | S02 | renderer | `headLuminanceRatio` | 2.398 (20261218-214709) | 2.080 (20261206-165007) | 2.398 (20261218-214709) | regression | 2.399 (20261221-035707) known | unoccluded Three.js ambient on the head; Blender 5.0.1 draws the head darker (§4.1) |
+| testbed-hybrid-control | S02 | renderer | `headLuminanceRatio` | 2.398 (20261218-214709) | 2.080 (20261206-165007) | 2.398 (20261218-214709) | regression | 2.399 (20261221-035707) known | unoccluded Three.js ambient on the head; the noise of one preview frame (§4.1) |
 | testbed-hybrid-control | S03 | renderer | `luminanceRatio` | 1.591 (20261206-064000) | 1.591 (20261206-165007) | 1.603 (20261218-214709) | known | 1.603 (20261221-035707) known | Cycles shadows 7 of the 8 ceiling spots that Three.js lets through |
 | testbed-material-parity | S01 | renderer | `luminanceRatio` | 1.321 (20261205-050159) | 1.307 (20261206-163626) | 1.307 (20261220-075551) | known | 1.307 (20261221-051654) known | the light-grey researcher suit is brighter in Three.js |
 | testbed-hybrid-control | S01 | total | `luminanceRatio` | 1.961 (20261206-165007) | 1.961 (20261206-165007) | 1.972 (20261218-214709) | known | 1.972 (20261221-035707) known | the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient |
 | testbed-hybrid-control | S01 | renderer | `luminanceRatio` | 2.112 (20261206-165007) | 2.112 (20261206-165007) | 2.117 (20261218-214709) | known | 2.117 (20261221-035707) known | the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient |
-| testbed-hybrid-control | S01 | renderer | `headLuminanceRatio` | 1.617 (20261218-214709) | 1.579 (20261206-165007) | 1.617 (20261218-214709) | new | 1.617 (20261221-035707) known | unoccluded Three.js ambient on the head; Blender 5.0.1 draws the head darker (§4.1) |
+| testbed-hybrid-control | S01 | renderer | `headLuminanceRatio` | 1.617 (20261218-214709) | 1.579 (20261206-165007) | 1.617 (20261218-214709) | new | 1.617 (20261221-035707) known | unoccluded Three.js ambient on the head; the noise of one preview frame (§4.1) |
 
 No gap moved by more than 0.02 between the two Blender versions except the three head entries. The material-parity run M2
 (`testbed-material-parity`, preview, S01–S03) is *acceptable*: its one gap is known at 1.307, the 4.5.17 value to the third
@@ -156,14 +156,43 @@ The change sits in the head, survives without bounce light, and is largest on th
 sheet below (S02 frame 30, head crop ×3: Cycles 4.5.17, Cycles 5.0.1, the signed luminance difference ×20 with red
 where 5.0.1 is darker and green where it is brighter, and Three.js): on 5.0.1 the small bright points seen in the
 visor merge into a softer, dimmer band and the top of the glossy helmet dome is darker; the suit below the neck ring
-differs only by sampling noise (red and green speckle of both signs). Which change of Blender 5.0 does this is not
-identified (it would need a Blender-side probe of the helmet materials, which this package does not own); the
-classification is: a difference of the production Blender version, not of Part VI code, so the gaps are re-recorded
-with that cause and nothing is fixed. The Three.js side of every head gap is the cause recorded before (unoccluded
-hemisphere and probe ambient; the `noambient` experiment of M1 brings S01's renderer head ratio to 1.003; S02's falls to
-0.304, so the walking figure's head is lit almost only by that ambient in Three.js).
+differs only by sampling noise (red and green speckle of both signs). The classification at the time: a difference of
+the production Blender version, not of Part VI code, so the gaps were re-recorded with that cause. The Three.js side of
+every head gap is the cause recorded before (unoccluded hemisphere and probe ambient; the `noambient` experiment of M1
+brings S01's renderer head ratio to 1.003; S02's falls to 0.304, so the walking figure's head is lit almost only by that
+ambient in Three.js).
 
 ![S02 head: Cycles 4.5.17, Cycles 5.0.1, their difference, Three.js](renderers/s02-head-4517-501.jpg)
+
+**The cause: the noise pattern of 16 samples** (2026-12-22, S02 frame 30, preview profile, both Blenders on one scene
+contract; mean linear light over the pixels of the visor, the helmet shell and the whole head). The visor's light is a
+few small bright reflections, which 16 samples hit or miss and the denoiser then spreads or removes:
+
+| | Visor | Shell | Head |
+|---|---|---|---|
+| converged (2048 samples, no denoiser), 5.0.1 / 4.5.17 | 1.031 | 0.998 | 1.007 (display values 0.999) |
+| preview, each version's own default pattern, one seed (head, two more seeds: 0.901, 1.015) | 1.246 | 0.946 | 1.071 |
+| preview, both on blue noise, 3 seeds | 1.009 to 1.020 | 0.993 to 1.011 | 0.995 to 1.020 |
+| preview, both on Sobol, 3 seeds | 1.013 to 1.058 | 0.983 to 1.003 | 0.984 to 1.018 |
+| 4.5.17 against itself, 6 seeds, largest over smallest | 2.38 | 1.05 | 1.26 |
+| 5.0.1 against itself, 6 seeds, largest over smallest | 1.41 | 1.09 | 1.06 |
+
+Both versions converge to the same picture, and they agree at 16 samples too once they draw the same noise pattern. Their
+default differs: of all scene, light, camera and view-layer settings the adapter leaves alone, `cycles.sampling_pattern` is
+the only one that affects this frame (`AUTOMATIC`, which is blue noise at 16 samples, in 4.5.17; `TABULATED_SOBOL` in
+5.0.1). At 256 samples the visor's gap is 1.10; a plain material in place of the visor's takes it to 1.001, a plain shell
+leaves it at 1.10, and the shell itself agrees within 1.5 %, so no material of ours is wrong. The head ratio of a single
+preview frame is therefore uncertain by about a quarter on 4.5.17, whichever way it falls.
+
+**What this does not show:** the darker head of the runs of 2026-12-18 (0.868) was not measured again with their seed. Of
+the three seeds above one gives a darker head (0.901) and two a brighter one, and on one noise pattern the versions agree
+within 2 % at every seed. Noise is therefore the plausible explanation of the 0.868 (its four passes share one seed and one
+pattern, so their agreement does not speak against it), and a head that 5.0.1 always draws darker is ruled out; the single
+number itself is not reproduced.
+
+`render_contract.configure` now names the pattern (`TABULATED_SOBOL`, what production already draws on 5.0.1, so no pixel
+changes there), and a change of Blender cannot change it again (`tests/cycles-blender5.test.ts`). For a comparison of
+heads between versions or renderers, use the `final` profile or several seeds.
 
 ### 4.2 Reference scenes, Blender 4.5.17 and 5.0.1
 
@@ -424,12 +453,15 @@ What cannot be done here, or is not done by either backend (the full list is
   cannot shadow, no subsurface scattering (in either backend), no motion blur, ambient occlusion only at the high
   and final tiers.
 - **What Cycles does not get from the contract:** the S10 exterior sky dome is not exported; the sets' additive haze
-  cones, glow sprites and particles are Three.js only; per-frame post controls (`post.flash`, `post.glitch`,
-  `post.fade`) are not applied to Cycles frames; no image-based lighting from an HDRI and no light linking in the
-  contract (neither backend uses them).
+  cones, glow sprites and particles are Three.js only; no image-based lighting from an HDRI and no light linking in the
+  contract (neither backend uses them). The per-frame post tracks (`post.flash`, `post.glitch`, `post.fade`) are
+  applied to Cycles frames by the shared post stage since backend 0.10.0.
 - **Hair is not compared.** Production characters wear catalogue hair cards; the hair system is not used by any
   production workflow, and no hair appears in a parity pair.
-- **The Blender 5.0.1 visor change is classified, not explained to a line of Blender code** (§4.1).
+- **The head of a single preview frame is uncertain by up to a quarter** on a helmet with a glossy visor (§4.1): 16 samples
+  hit or miss its small reflections. The gap between Blender 4.5.17 and 5.0.1 that this record first called a change of the
+  visor is explained by the noise patterns they choose, not by how they draw it; the one frame of 2026-12-18 it was first
+  seen in was not repeated with its seed.
 - **Visual acceptance is outstanding.** Every image description here is agent inspection; the owner's acceptance of
   the Blender 5.0.1 look (brief §4.6) has not been given.
 - **The ratios are SwiftShader against CPU Cycles at reduced profiles.** A different rasteriser (a GPU WebGL driver)

@@ -68,8 +68,10 @@ def side(s):
 
 
 def arms_down(rig, s, out=0.13, back=0.05, flex=12, palm=0):
-    """Arms hanging at the sides: upper arm slightly out and back, elbow softly flexed, palm toward the thigh."""
+    """Arms hanging at the sides: upper arm slightly out and back, elbow softly flexed, palm toward the thigh. `out` is a
+    bare body's; what the character wears holds the arms wider by the rig's own 'hang' (acting.hang_width)."""
     k = side(s)
+    out += rig.get('hang', 0.0)
     aim(rig, f'upperarm01.{s}', (k * out, back, -1))
     aim(rig, f'upperarm02.{s}', (k * out, back, -1))
     f = math.radians(flex)
@@ -80,11 +82,21 @@ def arms_down(rig, s, out=0.13, back=0.05, flex=12, palm=0):
         twist(rig, f'lowerarm02.{s}', k * palm)
 
 
+# local axis about which fingers 2-5 bend towards the palm: a finger bone's Z is the normal of the plane it bends in
+# (mh.py rolls it there); about its X the finger swings sideways, towards the thumb
+FINGER_BEND = (0, 0, -1)
+
+
+def relaxed_flex(curl=1.0):
+    """The bend (degrees) of the three joints of fingers 2 to 5 in a relaxed hand, increasing from index to little finger."""
+    return {i: tuple(curl * (10 + 4 * i + (6 if j > 1 else 0)) for j in (1, 2, 3)) for i in range(2, 6)}
+
+
 def relax_hand(rig, s, curl=1.0, thumb=0.6):
-    """Natural relaxed curl, increasing from index to little finger."""
-    for i in range(2, 6):
-        for j in range(1, 4):
-            rot_local(rig, f'finger{i}-{j}.{s}', (1, 0, 0), curl * (10 + 4 * i + (6 if j > 1 else 0)))
+    """Natural relaxed curl (relaxed_flex)."""
+    for i, bend in relaxed_flex(curl).items():
+        for j, deg in enumerate(bend, 1):
+            rot_local(rig, f'finger{i}-{j}.{s}', FINGER_BEND, deg)
     thumb_in(rig, s, thumb)
 
 
@@ -109,7 +121,7 @@ def apply_grip(rig, grip):
 def grip_hand(rig, s, curl=1.0):
     for i in range(2, 6):
         for j in range(1, 4):
-            rot_local(rig, f'finger{i}-{j}.{s}', (1, 0, 0), curl * (35 + 10 * (j - 1)))
+            rot_local(rig, f'finger{i}-{j}.{s}', FINGER_BEND, curl * (35 + 10 * (j - 1)))
     thumb_in(rig, s, 0.35 * curl)
 
 

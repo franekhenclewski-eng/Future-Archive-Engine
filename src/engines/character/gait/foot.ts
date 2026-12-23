@@ -67,6 +67,13 @@ export function raiseAt(st: Stance, t: number): number {
   return up;
 }
 
+/**
+ * Whether a stance stands on its ball and tip at t, as contactSchedule (plan.ts) says: from the instant the heel begins to
+ * rise, where its pitch is still 0, up to the instant it is down again. A heel that stays up until the foot lifts (a kneel on
+ * the toes) is up at that instant too: the swing begins from there.
+ */
+const isRaised = (st: Stance, t: number): boolean => (st.raise ?? []).some((r) => t >= r.t0 && (t < r.t3 || (t === r.t3 && r.t3 >= st.to)));
+
 /** Planned world positions of the contact points of a footprint. */
 export function plannedPoints(st: Stance, g: FootGeometry): Record<ContactPoint, V3> {
   const fp = st.footprint;
@@ -110,15 +117,15 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const planned = plannedPoints(st, g);
   const inStance = t <= st.to || st.next === null || t < st.hs;
   if (inStance) {
+    const onToes = heldBy(st, ['ball', 'tip']);
     const fp = st.footprint;
     if (t < st.ff && st.ff > st.hs) {
       const u = (t - st.hs) / (st.ff - st.hs);
       const theta = pitch.heelStrike[i] * (1 - smoother(u));
       return { ...poseFrom({ ...fp, origin: pivoted(st, g.heelPivot, theta), theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
     }
-    const up = raiseAt(st, t);
-    const onToes = heldBy(st, ['ball', 'tip']);
-    if (up > 0 && (t < st.ho || st.to <= st.ho))
+    if (isRaised(st, t) && (t < st.ho || st.to <= st.ho)) {
+      const up = raiseAt(st, t);
       return {
         ...poseFrom({ ...fp, origin: pivoted(st, g.mtp, -up), theta: -up, toe: up }, g),
         phase: 'stand',
@@ -126,6 +133,7 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
         contact: onToes,
         planned: pick(planned, onToes),
       };
+    }
     if (t < st.ho || st.to <= st.ho) {
       const contact = heldBy(st);
       return {

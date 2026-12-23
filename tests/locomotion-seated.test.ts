@@ -16,13 +16,14 @@ import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type CharacterPlacement } from '../src/core/schema.js';
 import { projectDir } from '../src/core/paths.js';
 import { FOOT_CONTACT_LIMITS, measureFootContact } from '../src/engines/character/contact-metrics.js';
+import { characters } from '../src/engines/character/characters.js';
 import { contactSchedule, footstepEvents, planCharacter, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { HIP_ABOVE_SEAT, seatedLegs } from '../src/engines/character/posture.js';
 import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { shotLocomotion } from '../src/engines/render/host/render-shot.js';
 import { buildShot, type HarnessCharacter } from './helpers/character-harness.js';
 import { drawnFoot, lowestY } from './helpers/drawn-sole.js';
-import { synthetic, syntheticInput } from './helpers/gait-fixtures.js';
+import { STEP_HEEL_SPEED, heelRiseSpeeds, synthetic, syntheticInput } from './helpers/gait-fixtures.js';
 import { footSamplesOf, runRuntime } from './helpers/runtime-foot-samples.js';
 
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir('testbed-seated-posture'), 'project.json'), 'utf8')));
@@ -82,6 +83,28 @@ describe('seated characters: testbed-seated-posture as production plans and draw
       expect(-low * 1000).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.penetrationMm);
       expect(high * 1000).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
     });
+});
+
+// Regression: the heel had 60 ms to rise, however far it had to: up to 31° (55° over a low floor) when a foot stood 0.26 m from
+// the hips. It snapped off the floor at up to 3.1 m/s, 78 mm in one frame of 24 fps.
+describe('the steps to and from a seat', () => {
+  it.each(Object.keys(characters))('%s: no heel snaps off the floor, at any seat height and on both bodies', (who) => {
+    for (const seat of [0.41, 0.46, 0.5, 0.55]) {
+      const raw = structuredClone(spec);
+      const shot = raw.shots[0];
+      raw.cast = [{ ...raw.cast[0], id: 'c', character: who }];
+      raw.shots = [shot];
+      shot.duration = 7;
+      const at = shot.characters[0].at as V3;
+      shot.characters = [{ ...shot.characters[0], cast: 'c', actions: [{ clip: 'sit', start: 1, end: 4, target: [at[0], at[1] + seat, at[2]] }] } as CharacterPlacement];
+      const plan = (shotLocomotion(raw, 0).plans as Record<string, CharacterPlan>).c;
+      for (const drawer of ['procedural', 'identity'] as const) {
+        const rises = heelRiseSpeeds(plan, drawer);
+        expect(rises.map((r) => r.step)).toEqual(['stand->seated.L', 'stand->seated.R', 'seated->balance.L', 'seated->balance.R']);
+        for (const r of rises) expect(r.speed, `${drawer}, seat ${seat} m, ${r.step} at ${r.at.toFixed(2)}s`).toBeLessThan(STEP_HEEL_SPEED);
+      }
+    }
+  });
 });
 
 describe('seated characters: the plan', () => {

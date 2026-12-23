@@ -467,9 +467,9 @@ def test_identity_reference_pose():
 
 @test
 def test_tablet_grip():
-    """Grip first: the tablet is placed from the posed hand. Every finger pad of 2-5 is on the back face (none through
-    it, the closest touching), the thumb tip is on the front face and no thumb joint passes through the board; the
-    grip re-applied on another frame gives the same hand-to-board geometry."""
+    """Grip first: the tablet is placed from the posed hand. Each drawn finger of 2-5 is on the back face (none through
+    it, the closest touching) and the drawn thumb on the front face; the grip re-applied on another frame gives the same
+    hand-to-board geometry."""
     import acting
     import builder
     fresh()
@@ -479,11 +479,10 @@ def test_tablet_grip():
     pose.arms_down(rig, 'L', out=0.15, back=0.0, flex=14)
     board, grip, gaps = acting.hold_tablet(rig, 'L')
     fingers = [gaps[f'finger{i}'] for i in range(2, 6)]
-    assert min(fingers) >= -0.0005, f'a finger pad is inside the board: {gaps}'
+    assert min(fingers) >= -0.0005, f'a finger is inside the board: {gaps}'
     assert min(fingers) < 0.001, f'no finger touches the board: {gaps}'
     assert max(fingers) < 0.012, f'a finger floats more than 12 mm off the board: {gaps}'
-    assert abs(gaps['thumb']) < 0.004, f'thumb tip not on the front face: {gaps}'
-    assert gaps['thumbInside'] >= -0.001, f'thumb passes through the board: {gaps}'
+    assert -0.0005 <= gaps['thumb'] < 0.004, f'the thumb is not on the front face: {gaps}'
     # replay on a different arm pose: the board follows the hand, the grip is identical
     bpy.context.view_layer.update()
     rel0 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
@@ -494,7 +493,7 @@ def test_tablet_grip():
     rel1 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
     drift = (rel1.translation - rel0.translation).length
     assert drift < 1e-4, f'board moved relative to the hand by {drift * 1000:.2f} mm'
-    return 'gaps mm ' + ', '.join(f'{k} {v * 1000:.1f}' for k, v in gaps.items() if not k.startswith('flex'))
+    return 'gaps mm ' + ', '.join(f'{k} {v * 1000:.1f}' for k, v in gaps.items())
 
 
 @test
@@ -596,9 +595,9 @@ def test_press_reaches_low_key():
     head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
     log = []
     t = 0.9  # the press moment (start + 0.5 s), full weight
-    gaze, scan, arm = rc.intent(rig, c, t)
+    gaze, scan, arms = rc.intent(rig, c, t)
     rc.stand(rig, c, t, gaze, scan)
-    rc.use_hand(rig, c, t, arm, False, log)
+    rc.use_hands(rig, c, t, arms, False, log)
     bpy.context.view_layer.update()
     ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
     head1 = rig.matrix_world @ ev['head'].tail

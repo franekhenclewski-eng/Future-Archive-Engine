@@ -32,6 +32,10 @@ The plan:
 - **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in
   one frame), the last turn step pushes off into the walk, and a walk off the body's heading leaves earlier: at once up to
   60°, after 0.96 s up to 110° (before: 1.9 to 2.9 s).
+- **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
+  to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
+  A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is
+  lifted at 8°, and the push-off knows where the acting holds the hips.
 - **A swinging foot leaves the floor whatever its pitch.** A step onto or off the toes dragged the toe of the boot along
   the floor (a kneel 580 to 640 mm); now at most 2.3 mm.
 
@@ -52,6 +56,8 @@ The check:
   current record again without rendering it. A measurement that fails is tried once more, an abort stops it, and a finished
   render is never lost to it. A Cycles shot is measured from the evaluated scene of its render and again from its kept
   report when the metrics change.
+- **A crouch on a whole frame is measured.** At the instant a heel begins to rise the plan said heel and ball and its contact
+  schedule ball and tip: a crouch after a walk of one or two steps, on a frame of the film, was "not measured" and failed.
 - `src/cli/foot-contact.ts` measures 29 staged cases, or the shots of a production (`--project`, `--shots`), with the
   procedural rig, the identity models or in Blender (`--backend cycles`), against the same limits.
 
@@ -108,7 +114,7 @@ Changed and fixed besides:
   constant name of the pinned locomotion only (their pictures are the same). With that entry left out, the 608 shot keys of
   the 13 specs are those of before, except in the two edited testbeds (`testbed-hybrid-control`, `testbed-production-film`)
   and in `testbed-generated-body` S02 and S03 (W23, below).
-- Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.6.0), cycles 0.9.0 (1.2.0; scene contract 2.0.0),
+- Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.6.0), cycles 0.10.0 (1.2.0; scene contract 2.0.0),
   story 2.7.0 (1.1.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
 
 ### Part VI close-out: generated bodies and their keys
@@ -232,6 +238,40 @@ Changed and fixed besides:
   its path. The Blender side writes `rig.json` last and whole, so an export that stops leaves none.
 - Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
   (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
+
+### Part VI close-out: the Cycles adapter
+
+- **A character in a Cycles shot no longer jumps.** The lean towards a low key was applied whole on the first frame of
+  the action, the fingertip was put on its goal only at the last, a pointing arm turned its elbow over in one frame,
+  and the hand that acts could change over. Two arm actions that overlap changed the hand and the head over in one
+  frame too, and the head turned over above a key out of reach. In `testbed-hybrid-control` S03 the operator's largest
+  step of a bone end in one frame goes from 145 to 54 mm and the security officer's from 1179 to 145 mm (the arm that
+  comes up to point).
+- **The belt keeps one vertex count** however the waist bends it, so a frame corresponds to the next vertex for
+  vertex.
+- **The fingers of a Cycles character bend about their joints.** They swung sideways, across each other: in the
+  operator's relaxed glove 649 pairs of triangles of two digits cut each other, now 110. The arms hang as far out as
+  what the character wears asks (15 to 19° instead of 7°), so hands and forearms stay out of the suit in the idle, the
+  walk and the carry, and go around it on their way to a target.
+- **Both tablet grips are fitted to the drawn hand in Cycles.** The carried board hangs plumb (it leaned 42°) from a
+  straight wrist, the fingers and the thumb touching it, and the board that is read from lies on the palm with every
+  finger under it (it cut 4.8 mm into the palm, with the little finger 24.9 mm below).
+- **`kneel`, `crouch-inspect` and `recoil` are drawn in Cycles.** The feet, the pelvis and the legs come from the
+  shared locomotion plan, the upper body has the numbers of the Three.js clips, except that the arms of a recoil stay
+  out of the helmet; such a shot was refused before. `operate`, `examine` and `startle` still are.
+- **A shot's `post.flash`, `post.glitch` and `post.fade` reach the Cycles frames**, at the same times and by the same
+  math as in Three.js.
+- **`glass-visor@1.1.0`**, a visor the face behind it is seen and lit through (81 % of the light of an open helmet;
+  `glass-clear@1.0.0` 62 %, `glass-visor@1.0.0` 4 %). Opt-in: `glass-visor@1.0.0` stays the default and no film changes.
+- **Blender 4.5.17 and 5.0.1 draw the same helmet.** Converged pictures agree within 1 %, previews on one noise
+  pattern within 2 %. The two choose different patterns by default, and at 16 samples a glossy visor's reflections are
+  hit or missed, which is the plausible explanation of the darker head once recorded for 5.0.1 (that frame was not
+  repeated with its seed). The adapter names the pattern now; production frames (5.0.1) keep the one they had.
+- The character sequence probe judges a vertex by the way the bones it belongs to carry it, and a swinging part by its
+  spring; it also builds the characters again (its call had fallen behind `build_character`, which a test now checks
+  for every such call).
+- Keying a character's poses takes seconds instead of minutes: what it wears is left out of the scene's evaluation
+  meanwhile (118.9 to 3.5 s for the operator of S03 when it was changed, the same 1147 curves key for key).
 
 ### Tests: the machine they run on no longer decides the result
 

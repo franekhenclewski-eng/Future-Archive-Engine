@@ -10,7 +10,7 @@ and clips.
 |---|---|
 | `characters`, `CharacterDef`, `OUTFIT_BASES`, `HEADGEAR`, `GEAR` | the character library (part of every render cache key that shows the character) |
 | `planShot`, `planInputs`, `planShotCharacters`, `sampleAt`, `rootAt`, `contactSchedule`, `footstepEvents`, `speedBand` | locomotion 2.0.0: the contact-space plan of a shot and what is read from it ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), [ADR-050](../production/adr/ADR-050-locomotion-plan.md)); `gaitParams` holds the gait parameters the motion engine shares |
-| `FOOT_CONTACT_LIMITS`, `CONTACT_METRICS_VERSION`, `measureContact`, `summarizeContact`, `FootContactSummary`, `driftFromEntry`, `skateSeries`, `penetrationOf`, `plannedError` | the foot-contact metrics 2.4.0 (`contact-metrics.ts`), which compare the drawn boot with the plan, and the owner's limits |
+| `FOOT_CONTACT_LIMITS`, `CONTACT_METRICS_VERSION`, `measureContact`, `summarizeContact`, `FootContactSummary`, `skateSeries`, `penetrationOf`, `plannedError` | the foot-contact metrics 2.4.0 (`contact-metrics.ts`), which compare the drawn boot with the plan, and the owner's limits |
 | `CONTACT_VALUES`, `contactValueText`, `footContactIssues` | the foot-contact values with their limits in words (`contact-text.ts`): one text for QC and for the warning of a shot |
 | `evaluateLocomotion`, `footstepTimes`, `legacyHeadingAt`, `legacyContactSchedule`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED` | legacy locomotion 1.0.0: the walk solver the controller and the audio engine read, its heading and its contact windows |
 | `loadMeasurements`, `referenceMeasurements`, `legChainFor`, `bodyMeasurementsFile`, `cinematicFootSource` | the measured bodies (`measurements.json`, or the file of that name beside a generated body), the leg chain of a definition, and what the plan knows of a cinematic foot: `measured`, `estimated` or `procedural-fallback` |
@@ -99,6 +99,7 @@ Legacy locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `test
     input from the spec, reads the measured leg and foot itself (`measuredLegFor`) and keeps the last 64 plans by the hash of
     their inputs. `gait/profile.ts` has the speed levels of a walk (`pace`); `gait/acting.ts` plans balance steps, kneels and
     crouches; `gait/sitting.ts` plans every `sit` (`CharacterPlan.sits`; `PlanSample.seat`, the weight of the seat, and `lean`).
+    `leadHeels` (`gait/standing.ts`) starts a heel earlier that must rise further before a step in place.
     Issue codes: [../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports). `gaitParams` holds the gait parameters, moved
     from the motion engine with the same values.
   - **The body:** `body-geometry.ts` owns the proportions and boot dimensions and what `runtime/outfits.ts` draws around the

@@ -29,7 +29,7 @@ export { gaitBody, identityGeometry, proceduralGeometry, scaleFoot, lowestAt, ty
 export { envelopeLow, footOutline, footPointsOf, footPoseAt, plannedPoints, stanceIndexAt } from './foot.js';
 export { chooseVertices, RIGID, type ChosenVertices, type RestVertex } from './sole.js';
 export { hipJoints, buildReach } from './pelvis.js';
-export { contactSchedule, footstepEvents, planCharacter, planShotCharacters, reachReport, rootAt, sampleAt, speedBand } from './plan.js';
+export { contactSchedule, footstepEvents, planCharacter, planShotCharacters, rootAt, sampleAt, speedBand } from './plan.js';
 export { PLAN_DEFAULT_WALK_SPEED } from './walks.js';
 export { paceAt, runCadence, runLimits, runSupport } from './run.js';
 export { GRID_DT, fwd, leftOf, qRotate, soleQuat, gridAt } from './frame.js';

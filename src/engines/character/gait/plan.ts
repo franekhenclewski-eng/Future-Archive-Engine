@@ -16,7 +16,7 @@ import { buildPelvis, raisePushOff, seatAt, type PelvisInputs } from './pelvis.j
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { paceAt } from './run.js';
 import { sitsOf } from './sitting.js';
-import { facing, issueMovingTargets, turningActions } from './standing.js';
+import { facing, issueMovingTargets, leadHeels, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
 import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft } from './walks.js';
 import {
@@ -84,7 +84,6 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   planWalks(d, repair);
   issuePostures(b, input, d.planned);
   const headingAt = (t: number) => headingOf(d, t);
-  const rootAtT = (t: number) => rootOf(d, t);
   const twist = hipTwist(b.stances, headingAt, 0, input.horizon);
   if (twist.angle > HIP_TWIST_MAX + 1e-6)
     issue(b, {
@@ -121,7 +120,9 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const pelvis = {} as CharacterPlan['pelvis'];
   const reach = {} as Record<Drawer, ReachReport>;
   const pushOff = {} as CharacterPlan['pushOff'];
-  for (const w of DRAWERS) pushOff[w] = { toeOff: raisePushOff(b, input.drawers[w], headingAt, rootAtT).map(r6), heelStrike: b.heelStrike.map(r6) };
+  const toeOff = DRAWERS.map((w) => raisePushOff(b, input.drawers[w], pelvisInputs(d)));
+  leadHeels(b, toeOff);
+  DRAWERS.forEach((w, i) => (pushOff[w] = { toeOff: toeOff[i].map(r6), heelStrike: b.heelStrike.map(r6) }));
   placeFeet(b, input.drawers, pushOff);
   const pelvisIn: PelvisInputs = { ...pelvisInputs(d), heading: (t: number) => heading[Math.round(t / GRID_DT)] };
   for (const w of DRAWERS) {
@@ -276,11 +277,6 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
   });
   windows.sort((a, b) => a.t0 - b.t0 || (a.side < b.side ? -1 : 1));
   return { cast: plan.cast, version: plan.version, windows, plan };
-}
-
-/** Per drawer: the largest pelvis drop for reach (share of H), the largest push-off pitch (rad), the smallest reach margin (m). */
-export function reachReport(plan: CharacterPlan): Record<Drawer, ReachReport> {
-  return plan.reach;
 }
 
 /** Steady straight-walk speed limit of a body: the fastest walk whose reach drop stays ≤ maxDropFrac·H for both drawers. */

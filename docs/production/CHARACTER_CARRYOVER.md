@@ -65,7 +65,7 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
 | 10 | shared objects in `items[].covers` | no | `FIXED_LATER` (`158c598`) | none (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`) | none |
 | 11 | torso-collider groom | yes, exactly; pinned in `44312b6` | intended effect, not a defect | none | character detail |
 | 12 | container boundary | understood; three mutations caught by 4 / 1 / 2 tests | no defect | none | character detail |
-| 13 | what a Cycles shot draws of its characters, frame by frame (new) | measured on the testbed's S02 and S03 (probe 1.1.0: what a render draws, at the render's subdivision levels): every frame the same in order, in random order and after a rebuild; `Belt` changes its vertex count (864 ↔ 872, frames 21–25); the operator leans 23–27 cm in one frame and his hand jumps 12 cm in one frame; S02 sole and knee-guard steps and the S03 pouch over the rule | S02 FAIL, S03 operator FAIL, security PASS; `Belt`, the lean and the hand jump `STILL_OPEN` (new), sole and knee guard `NEEDS_REPRODUCTION` | only with the Cycles backend on (`config/render.json` `backends.cycles.enabled`, off; `FAE_CYCLES=1`) | none (the backend flag) |
+| 13 | what a Cycles shot draws of its characters, frame by frame (new) | measured on the testbed's S02 and S03 (probe 1.1.0: what a render draws, at the render's subdivision levels): every frame the same in order, in random order and after a rebuild; `Belt` changes its vertex count (864 ↔ 872, frames 21–25); the operator leans 23–27 cm in one frame and his hand jumps 12 cm in one frame; S02 sole and knee-guard steps and the S03 pouch over the rule; since 2026-12-22 (probe 2.0.0) one vertex count, no jump, and both shots PASS | S02 FAIL, S03 operator FAIL, security PASS then; now all PASS: `Belt`, the lean and the hand jump `FIXED_LATER` (`b990a8a`, `78f5a07`), sole and knee guard `FALSE_POSITIVE` of the rule (§13) | only with the Cycles backend on (`config/render.json` `backends.cycles.enabled`, off; `FAE_CYCLES=1`) | none (the backend flag) |
 
 
 ## 1. H1: temporal deformation instability of the default corrective stack
@@ -442,18 +442,20 @@ C10 was measured or changed here.
   measured here.
 - **Tool.** `src/cli/character-sequence.ts` (new) writes the shot's scene contract as a Cycles render would (the
   Three.js runtime samples every frame), then runs `tests/blender/character_sequence_probe.py` in the production
-  Blender (5.0.1). The probe builds the contract's characters as `render_contract.py` does, without the set and without
-  rendering, and for every object a character draws in a render hashes the evaluated vertex positions at every frame:
-  (a) in order, (b) in a seeded random order (seed 1), (c) in order after deleting and rebuilding the scene. It also
-  records per frame the largest vertex step, the largest step of any bone head or tail, the root step and the rigid
-  helmet parts' step. The verdict is the pre-registered rule; a changing evaluated vertex count fails it, naming the
-  frame, the object, both counts and the object's modifiers (added after the first run, below). What is measured
+  Blender (5.0.1). The probe builds the contract's characters as `render_contract.py` does, without the set and
+  without rendering, and for every object a character draws in a render hashes the evaluated vertex positions at every
+  frame: (a) in order, (b) in a seeded random order (seed 1), (c) in order after deleting and rebuilding the scene. It
+  also records per frame the largest vertex step, the largest step of any bone head or tail, the root step and the
+  rigid helmet parts' step. The verdict is the pre-registered rule; a changing evaluated vertex count fails it, naming
+  the frame, the object, both counts and the object's modifiers (added after the first run, below). What is measured
   (probe 1.1.0, from the review of X10): the render-visible meshes, curves and text below the rig and the meshes its
   armature deforms, evaluated with the render's settings (the probe reads Blender's viewport evaluation and first
   copies the render settings onto it: the Subdivision Surfaces of the suit and gloves go from level 0 to 1 and of the
   boots from 1 to 2, as a render subdivides them). Probe 1.0.0, which the first two runs used, measured every mesh
   below the rig at the viewport levels: it included the MakeHuman body, which the costume hides from the render, and
-  left out the curve and text parts (helmet ridge and light strip, hoses, the chest marking).
+  left out the curve and text parts (helmet ridge and light strip, hoses, the chest marking). Probe 2.0.0 (2026-12-22)
+  also names what no bone carried and the swing of hinged parts; the rule's new clause is below ("Fixed on
+  2026-12-22"). The table that follows is probe 1.1.0's.
 - **Command and time.** On a scratch copy of the testbed:
   `FAE_PROJECTS_DIR=<scratch>/projects npx tsx src/cli/character-sequence.ts testbed-hybrid-control S02 S03 --out output/_scratch/part6-char/sequence`
   (draft quality). The first run (126 s, load 4.09 → 7.79) stopped in the probe on S02 with `ValueError: operands
@@ -485,42 +487,69 @@ C10 was measured or changed here.
   880, 888 and 904 with one column pushed out 4, 6, 8 and 12 mm. Each frame still renders its own evaluated mesh; what
   is lost on those frames is the vertex-for-vertex correspondence between frames (this probe's step, and Cycles motion
   blur, which a spec's look switches on with a camera shutter at `render_contract.py:497`; what that does to a render
-  was not measured). Class `STILL_OPEN` (new). Proposed fix, as a separate change outside X10 (whose scope excludes
-  the Cycles adapter): give the belt's bevel `limit_method = 'NONE'`, or bevel the rest shape before the armature; it
-  changes the belt's geometry and so the key of every Cycles frame with a belt.
+  was not measured). Class `FIXED_LATER` (`b990a8a`: the rim is bevelled by edge weight, so the count no longer
+  follows the bend; test `belt_topology` in `tests/blender/acting_selftest.py`). The key of every Cycles frame with a
+  belt changed.
 - **`SoleL` and `KneeGuardL` steps (S02).** Four frames are above the helmet's factor (1.133) by up to 1.220, on a
   sole vertex at the start of the walk and on two knee-guard vertices. A FAIL by the rule, reported as it is. Not
   traced: whether it is skinning or the rule's reference being a shorter lever (the helmet sits around the head's
-  bones; a sole vertex lies beyond the last bone point of the foot, so a rigid rotation alone moves it further than any
-  bone head or tail). What would settle it: the step of the same vertices under their bone's rigid transform. Class
-  `NEEDS_REPRODUCTION`.
+  bones; a sole vertex lies beyond the last bone point of the foot, so a rigid rotation alone moves it further than
+  any bone head or tail). Settled on 2026-12-22 by the step of the same vertices under their bone's rigid transform:
+  they make it to within 2 %. The reference was the shorter lever, not the skinning. Class `FALSE_POSITIVE`; the rule
+  has a clause for it (`e88a429`, `9bf3216`, `dd8246d`).
 - **The operator leans 23–27 cm in one frame (S03, new).** The press starts at 0.4 s. From frame 12 to 13 the largest
   bone step jumps from 1.2 to 230.6 mm and the helmet moves 268.8 mm, with the root still. Eight more single-frame
   steps of 26–27 mm (the helmet 30–32 mm) come between frames whose steps are 1–4 mm, or 12–17 mm at frames 27 and 31
-  (frames 25, 26, 28, 32, 33, 34, 79 and 86). The probe's rule does not
-  catch this (the vertices follow their bones; the jump is in the pose). Probable cause, from the code and not
-  confirmed by a run: `lean_to_reach` (`src/engines/cycles/blender/acting.py`, called at `render_contract.py:380`)
-  bends the torso in whole 2° steps until the shoulder is in reach, at full strength from the first frame the arm
-  action has any weight, while the reach lean just before it is scaled by that weight; the single 26–27 mm steps are
-  of the size of one 2° step at the head. What would settle it: log the extra lean per frame and probe again. Class
-  `STILL_OPEN` (new; the jump is measured, the cause is not confirmed).
+  (frames 25, 26, 28, 32, 33, 34, 79 and 86). The probe's rule does not catch this (the vertices follow their bones;
+  the jump is in the pose). Cause, confirmed by the fix: `lean_to_reach` (`src/engines/cycles/blender/acting.py`,
+  called at `render_contract.py:380`) bends the torso in whole 2° steps until the shoulder is in reach, at full
+  strength from the first frame the arm action has any weight, while the reach lean just before it is scaled by that
+  weight; the single 26–27 mm steps are of the size of one 2° step at the head. Class `FIXED_LATER` (`78f5a07`: the
+  lean is found whole and comes in with the action's weight; test `press_low_key`).
 - **The operator's right hand jumps 12 cm in one frame (S03, new, from the review of X10).** The arm swings to the key
   over frames 14–21 (bone steps 35–70 mm a frame, then 43 mm at frame 21), the largest bone step is 119.2 mm at frame
-  22 (glove vertices 122.0 mm, the helmet 11.6 mm: the hand, not the lean) and 1.4 mm at frame 23: the hand arrives
-  in one jump and stops. Probable cause, from the code and not confirmed by a run: `act` in `render_contract.py` puts
-  the fingertip on the key with `acting.contact` only when the arm action's weight is above 0.99 (line 394), and the
-  weight, `acting.window` with a 0.35 s smoothstep from the press start at 0.4 s, is 0.945 at frame 21 and 0.993 at
-  frame 22, the first frame above 0.99; frame 22 is that frame. The probe's rule does not catch it (the vertices follow
-  their bones). What would settle it: log the wrist target's correction per frame and probe again. Class `STILL_OPEN`
-  (new; the jump is measured, the cause is not confirmed).
+  22 (glove vertices 122.0 mm, the helmet 11.6 mm: the hand, not the lean) and 1.4 mm at frame 23: the hand arrives in
+  one jump and stops. Cause, confirmed by the fix: `act` in `render_contract.py` puts the fingertip on the key with
+  `acting.contact` only when the arm action's weight is above 0.99 (line 394), and the weight, `acting.window` with a
+  0.35 s smoothstep from the press start at 0.4 s, is 0.945 at frame 21 and 0.993 at frame 22, the first frame above
+  0.99; frame 22 is that frame. The probe's rule does not catch it (the vertices follow their bones). Class
+  `FIXED_LATER` (`78f5a07`: the fingertip is solved at every weight of the action; tests `press_low_key` and
+  `one_hand`).
 - **`Pouch-1` (S03 operator).** The belt pouch is not carried by bones: `secondary.swing` keys its hinge from its
   measured acceleration, a central difference that reads the next frame (`P[i + 1]`), so the pouch starts to swing
-  (6.796 mm) on frame 12, one frame before the body's jump at frame 13. A FAIL by the rule; it follows from the jump
-  above and goes with its fix.
+  (6.796 mm) on frame 12, one frame before the body's jump at frame 13. A FAIL by the rule of probe 1.1.0; it followed
+  from the jump above and went with its fix (`78f5a07`), and a swinging part has its own limit since (`e88a429`).
+- **Fixed on 2026-12-22 (close-out, lane cycles).** The belt's rim is bevelled by its edge weight; the lean towards
+  the key is found whole and comes in with the action; the fingertip is on its goal at every weight of the action; the
+  pointing arm goes to its solved pose joint by joint; and the hand that starts an action keeps it. **The rule has a
+  new clause** (probe 2.0.0): a vertex step over the helmet's factor passes when the vertex was carried, that is, when
+  it moved no further (2 %) than the bones it belongs to give it by its weights. They are its own bone, the one with
+  most of the vertex's weight if it is the nearest to the vertex at rest or joined to the nearest, else the nearest,
+  and the parent and children of that bone: skin at a joint is shared between them. A weight on any other bone, small
+  or large, does not excuse a step (`a_weight_on_a_wrong_bone_strays` and `skin_at_a_joint_is_carried` in
+  `tests/blender/character_sequence_probe_selftest.py`); a wrong split between a bone and its neighbour is not seen.
+  Where the nearest bone is not the one that rightly carries most (the skin of the thigh at the groin lies nearest to
+  the lower spine), the rule is stricter than it has to be: a step there counts as not carried. A part that swings
+  (the pouches) has the largest turn its spring allows in a frame as its own limit (`swingLimitDeg`, 4.19° at 30 fps).
+  The helmet's factor and the other limits are unchanged; soles and knee guards would fail without the clause, as they
+  did. "Before" is the base of the change (`516e8c8`, after the locomotion work), read with the same probe.
+
+  | shot, cast | largest bone step, mm | largest vertex step, mm | largest step that no bone carried, as a share of the frame's largest bone step (allowed) | largest turn of a pouch in a frame | verdict |
+  | --- | --- | --- | --- | --- | --- |
+  | S02 researcher, before | 170.7 (frame 61, the swinging foot) | 179.7, the sole, carried | 1.047 (1.052) | 1.62° | PASS |
+  | S02 researcher, now | the same | the same | the same | the same | PASS |
+  | S03 operator, before | 145.2 (frame 13), 117.1 (frame 24) | 169.4 | 1.017 (1.293) | 2.98° | PASS: the rule does not see a step in the pose |
+  | S03 operator, now | 54.3 (frame 20) | 57.2 | 0.850 (1.321) | 0.63° | PASS |
+  | S03 security, before | 1178.9 (frame 60), 234.2 (frame 40) | 1185.3 | 1.036 (1.496) | 0.56° | PASS: the same |
+  | S03 security, now | 145.2 (frame 43) | 145.7 | 1.004 (1.496) | 0.56° | PASS |
+
+  The probe's three passes (in order, in random order, after a rebuild) are the same bit for bit in both shots.
+  `tests/blender/acting_selftest.py` (`tests/cycles-acting-blender.test.ts`) holds each fix by itself (eleven checks;
+  each was seen to fail on the code before its fix). The 145 mm of the security officer are the arm that comes up to
+  point: its fastest frame is 1.55 times the even share of its way, as the ease gives.
 - **Gate.** None exists for this path: the Cycles backend flag is the only switch. Before Cycles draws characters in
-  a production: the belt's vertex count constant, the lean and the fingertip contact keyed with the arm's weight, and
-  this probe passing on the shots of that production (with a rule for parts that are not carried by bones, such as the
-  pouch, and one for steps in the pose itself, which the step rule does not see).
+  a production: this probe passing on the shots of that production, and the largest bone step of its actions read in the
+  report (a step in the pose itself is not a fault the rule sees).
 
 ## Inputs regenerated at head
 

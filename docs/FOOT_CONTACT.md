@@ -95,15 +95,27 @@ body does:
 | swing | the foot travels to the next footprint with zero speed at both ends; its lowest point rises over the floor by the clearance of the step, whatever the foot's pitch | none |
 
 A planted foot never pivots: its yaw is fixed from heel strike to toe off, and the hips take the turn of the body.
+Where two phases of a stance meet, the later one counts; the instants at which a foot lands and lifts belong to the stance.
+The plan and its contact schedule agree on both.
+
+**A heel takes its time to rise.** A walk gives the heel a share of the stance. Before a step in place (a turn step, a step
+to or from a seat, a balance step, the step into a kneel) the heel rises 8° in 60 ms. When the leg must reach a foot that the
+hips have left behind, the heel rises further, and begins earlier in the same measure: never faster than 133°/s on average,
+and only as far as the time since the foot stood flat allows. The pelvis goes down by the rest. A foot in front of the hips
+is lifted at 8°, because a body that steps back does not leave over its toes (`raisePushOff` in `gait/pelvis.ts`, `leadHeels`
+in `gait/standing.ts`). The heel of a step in place therefore never rises faster than about 1.1 m/s; the tests hold it below
+1.15 m/s for every character, seat height and drawer. The foot-contact check has no limit for this: a fast heel over still
+toes slides, sinks and jumps nowhere, so none of its values sees it.
 
 ### Walks
 
 - **Speed.** `speed` × the character's `gait` (as legacy). Step length and cadence follow the speed and the leg length
   (Froude scaling, calibrated in the motion engine: `gait/params.ts`). The walk accelerates and decelerates. One walk
-  can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from point 1 of `path` on (0 is
-  the start). The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path point, the arrival rule
-  scales them together, and the cadence follows. A walk without `pace`, or with the same speed at every point, has one
-  speed.
+  can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
+  `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of them: up to the
+  first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path
+  point, the arrival rule scales them together, and the cadence follows. A walk without `pace`, or with the same speed at
+  every point, has one speed.
 - **Arrival.** The body comes to rest when legacy arrived (path length / speed + 0.25 s), or at the action's `end` when
   it has one. To pay for the acceleration, the cruise speed may change by up to 15 %; if that is not enough, the
   arrival moves and the validator says by how much.
@@ -349,19 +361,20 @@ validator refuses.
 ## Measured
 
 Largest value over every frame, in millimetres (2026-12-23, metrics 2.4.0, 24 fps, Blender 5.0.1). The shots are the staged
-cases of the tool, the three of `testbed-seated-posture` and the two of `testbed-generated-body` with a character. Every one
-is within the limits and no frame is missing. In Three.js a frame drawn on its own is the frame drawn in sequence
+cases of the tool, the three of `testbed-seated-posture`, the two of `testbed-generated-body` with a character, and four in
+which a character acts and walks or steps (`testbed-hybrid-control` S02, `testbed-production-film` S02, `testbed-tablet-grip`
+S04, `testbed-temporal-reference` S01). Every one is within the limits and no frame is missing. In Three.js a frame drawn on its own is the frame drawn in sequence
 (0.00 mm).
 
 | Drawn by | shots | drift | penetration | lift | IK error | swing drag | discontinuities | lock losses |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | limit | | 5 | 2 | 3 | 5 | 5 | 0 | 0 |
-| Three.js, procedural figures | 34 | 0.00 | 0.00 | 0.00 | 0.00 | 0.49 | 0 | 0 |
-| Three.js, identity models | 34 | 0.54 | 0.00 | 0.81 | 0.02 | 0.44 | 0 | 0 |
-| Cycles, evaluated mesh | 24 | 0.54 | 0.00 | 0.81 | 0.02 | 0.44 | 0 | 0 |
+| Three.js, procedural figures | 38 | 0.00 | 0.00 | 0.00 | 0.00 | 1.10 | 0 | 0 |
+| Three.js, identity models | 38 | 0.62 | 0.00 | 0.81 | 0.02 | 0.89 | 0 | 0 |
+| Cycles, evaluated mesh | 27 | 0.62 | 0.01 | 0.81 | 0.02 | 0.80 | 0 | 0 |
 
 - Cycles draws 19 of the 29 staged cases. `operate`, `examine`, `startle`, `recoil`, `crouch-inspect` and `kneel` are drawn
-  by Three.js only (`SUPPORTED_ACTIONS`); a production draws such a shot there.
+  by Three.js only (`SUPPORTED_ACTIONS`); a production draws such a shot there. `testbed-production-film` S02 is one of them.
 - **The same character in both renderers.** On the same plan, a point of the sole lies within 0.01 mm of the same place in
   Three.js (identity models) and in Cycles in every frame, and so do the ankles, the hips and the pelvis; a walk arrives at
   the same time. Compared in five shots: a walk (`testbed-hybrid-control` S02), a walk with a tablet (`testbed-tablet-grip`
@@ -473,7 +486,8 @@ Unpinning means removing the production from the list, a new render and a new ap
   to it.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
   under its seat draws its legs through the chair until it has stepped out; a crouch closer than about half a metre to the
-  riser of a higher floor puts a knee into it (27 mm in one random shot). The validator does not report either.
+  riser of a higher floor puts a knee into it (27 mm in one random shot), and the hem of a coat goes into the edge of the
+  next level when its wearer stands just in front of it (37 mm in another). The validator does not report any of these.
 - Errors inside the 5 mm of the IK limit pass by definition: a boot turned by about 1°, scaled by 2 %, that lags by
   less than 5 mm, or that belongs to a body with nearly the same boot.
 - The limit holds for the followed vertices of the sole. A boot that is rolled about its long axis by about 3° moves

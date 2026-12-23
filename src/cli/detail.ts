@@ -22,7 +22,8 @@
  *             (docs/character-detail/VISUAL_VALIDATION.md).
  * iris        measures the iris ring of the catalogue's eye textures and checks each against the provisional range
  *             of its declared colour (iris.ts). Reads assets/cache/makehuman (scripts/fetch-makehuman.sh --appearance).
- * optics      effective transmission of material presets used as covers (visors, glasses): one pass and two passes
+ * optics      effective transmission of material presets used as covers (visors, glasses; default: every version of every
+ *             glass preset): one pass and two passes
  *             (optics.ts).
  * check       eye, face, rig-contract and oral checks of head exports (eyes.ts, face.ts, rig-contracts.ts, oral.ts): one
  *             line per check, a count per status; a name is read from output/_detail/head/<name>.json. Nothing renders.
@@ -44,6 +45,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from '../core/paths.js';
+import { materials as lookMaterials } from '../core/look/index.js';
 import { loadRenderConfig } from '../core/config.js';
 import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
@@ -78,7 +80,8 @@ import {
 
 const SCRIPTS = path.join(paths.root, 'src', 'engines', 'character-detail', 'blender');
 const EYE_TEXTURES = path.join(paths.root, 'assets', 'cache', 'makehuman', 'proxies', 'eyes', 'materials');
-const COVER_PRESETS = ['glass-clear', 'glass-tinted', 'glass-visor', 'glass-reflective', 'glass-frosted', 'glass-layered'];
+/** The glass presets of the look library, every version of each: the two visors are as different as two presets. */
+const COVER_PRESETS = lookMaterials.all().flatMap((p) => (p.id.startsWith('glass-') ? [`${p.id}@${p.version}`] : []));
 
 interface Cli {
   positional: string[];
@@ -186,7 +189,7 @@ function optics(c: Cli): void {
   console.log(`optics ${OPTICS_VERSION}: preset, metalness, transmission, ior, tint, F0, one pass, two passes`);
   for (const ref of refs) {
     const o = presetOptics(ref);
-    console.log([ref.padEnd(18), o.metalness, o.transmission, o.ior, o.tint.toFixed(4), o.fresnel0.toFixed(4), o.single.toPrecision(4), o.double.toPrecision(4)].join('  '));
+    console.log([ref.padEnd(22), o.metalness, o.transmission, o.ior, o.tint.toFixed(4), o.fresnel0.toFixed(4), o.single.toPrecision(4), o.double.toPrecision(4)].join('  '));
   }
 }
 

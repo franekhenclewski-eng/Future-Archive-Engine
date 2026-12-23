@@ -30,7 +30,7 @@ export class UnsupportedShotError extends Error {}
  * Actions the Blender acting library performs (render_contract.py). Anything else is refused rather than drawn
  * wrongly: the shot stays on Three.js and the validator says why.
  */
-export const SUPPORTED_ACTIONS = ['idle', 'walk', 'turn', 'look', 'look-around', 'point', 'press', 'reach', 'type', 'sit'] as const;
+export const SUPPORTED_ACTIONS = ['idle', 'walk', 'turn', 'look', 'look-around', 'point', 'press', 'reach', 'type', 'sit', 'kneel', 'crouch-inspect', 'recoil'] as const;
 export const SUPPORTED_HOLDING = ['none', 'tablet'] as const;
 /** Plan samples per frame when the shot has motion blur (a profile's motionBlur or a look's shutter): subframe keys. */
 export const MOTION_BLUR_SAMPLES = 4;

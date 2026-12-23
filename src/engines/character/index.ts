@@ -17,7 +17,6 @@ export {
   CONTACT_METRICS_VERSION,
   FOOT_CONTACT_LIMITS,
   measureFootContact as measureContact,
-  driftFromEntry,
   penetrationOf,
   plannedError,
   skateSeries,

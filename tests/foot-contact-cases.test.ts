@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CASES, casesNamed, exported, main, refusals, specFor, subjectsOf, table, type Row } from '../src/cli/foot-contact.js';
 import { loadSpec } from '../src/pipeline/production.js';
 import { shotSeed } from '../src/core/math.js';
+import { cyclesBlockers } from '../src/engines/cycles/index.js';
 import { floorAt } from '../src/engines/render/index.js';
 import { planShot, type ContactReport } from '../src/engines/character/index.js';
 
@@ -62,8 +63,11 @@ describe('foot-contact cases', () => {
   it('--backend cycles lists what Cycles does not draw, with the reason, and starts no Blender for it', async () => {
     const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.stubEnv('FAE_BLENDER', '/no/blender');
-    expect(await main(['--backend', 'cycles', '--case', 'kneel, raised floor'])).toBe(0);
-    expect(said.mock.calls.join('\n')).toContain('kneel, raised floor +0.35 m: not drawn by Cycles: operator: actions not implemented in the Blender acting library: kneel');
+    expect(await main(['--backend', 'cycles', '--case', 'startle'])).toBe(0);
+    expect(said.mock.calls.join('\n')).toContain('startle (backward): not drawn by Cycles: operator: actions not implemented in the Blender acting library: startle');
+    // a kneel, a crouch and a recoil are drawn there
+    const undrawn = CASES.filter((c) => cyclesBlockers(specFor(c), specFor(c).shots[0]).length).map((c) => c.name);
+    expect(undrawn).toEqual(['operate panel', 'examine held tablet', 'startle (backward)']);
     await expect(main(['--backend', 'cycles', '--case', 'stand (idle)'])).rejects.toThrow(/no Blender for the production role.*\/no\/blender/);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await main(['--backend', 'eevee'])).toBe(2);

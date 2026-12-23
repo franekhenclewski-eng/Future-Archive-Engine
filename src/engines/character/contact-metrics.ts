@@ -269,11 +269,6 @@ export const CONTACT_METRICS_VERSION = '2.6.0';
 
 const d3 = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** 3-D distance of each point from the first one (m). */
-export function driftFromEntry(points: readonly V3[]): number[] {
-  return points.map((p) => (points.length ? d3(p, points[0]) : 0));
-}
-
 /** Horizontal displacement of each point since the previous one (m); the first is 0. */
 export function skateSeries(points: readonly V3[]): number[] {
   return points.map((p, i) => (i === 0 ? 0 : Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2])));

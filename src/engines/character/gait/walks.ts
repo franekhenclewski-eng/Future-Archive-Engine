@@ -124,15 +124,7 @@ export function pelvisInputs(d: Draft): PelvisInputs {
 }
 
 /** The push-off and heel-strike pitches of the draft for one drawer. */
-const pitchOf = (d: Draft, w: Drawer): PitchCurve => ({
-  toeOff: raisePushOff(
-    d.b,
-    d.input.drawers[w],
-    (t) => headingOf(d, t),
-    (t) => rootOf(d, t),
-  ),
-  heelStrike: d.b.heelStrike,
-});
+const pitchOf = (d: Draft, w: Drawer, inp = pelvisInputs(d)): PitchCurve => ({ toeOff: raisePushOff(d.b, d.input.drawers[w], inp), heelStrike: d.b.heelStrike });
 
 /** Largest pelvis drop for reach over [t0, t1], both drawers, as a share of the height; every `stride`-th grid instant. */
 function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
@@ -140,7 +132,7 @@ function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
   let drop = 0;
   for (const w of DRAWERS) {
     const g = d.input.drawers[w];
-    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: pitchOf(d, w) };
+    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: pitchOf(d, w, inp) };
     drop = Math.max(drop, reachDrop(inp, g, feet, t0, t1, stride));
   }
   return drop / d.input.body.height;

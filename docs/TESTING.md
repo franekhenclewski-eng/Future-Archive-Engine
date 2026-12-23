@@ -104,7 +104,8 @@ dispatch exists for HEAD or a scratch-copy film was produced; Flite narration in
 
 In a git worktree the git-ignored caches of the main checkout are absent. The tests that need the MakeHuman assets then
 skip: one in `tests/interaction.test.ts` and, where Blender is installed, two in `tests/cycles-blender5.test.ts`, one in
-`tests/appearance-delete-verts.test.ts`, the one in `tests/cycles-abort-blender.test.ts`, both in
+`tests/appearance-delete-verts.test.ts`, the ones in `tests/cycles-abort-blender.test.ts` and
+`tests/cycles-acting-blender.test.ts`, those of `tests/cycles-locomotion-blender.test.ts`, both in
 `tests/character-production-blender.test.ts` and the heavy one in `tests/character-sequence-blender.test.ts` (which
 needs Chromium too); and F7 blocks a pass when Blender code changed. Point them at the main checkout's copy (read
 only): `FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman npm run -s verify`.
@@ -119,8 +120,8 @@ the gate, from the runner's list below or from the skip hints.
 
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
-runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: eleven
-files, 25 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
+runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: twelve
+files, 27 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
 every item passed, 1 when one failed, 2 when one did not run; the report is
 `output/_blender-validation/<run>/report.json`.
 CI has no Blender: the tests that start it skip there.
@@ -195,12 +196,13 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 25 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 26 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
-  seven of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
+  eight of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
   and seven of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
   `tests/gait-transitions.test.ts`, `tests/story-framing.test.ts`, `tests/floor-parity.test.ts`,
-  `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`). Four of the seven start Blender (`tests/cycles-abort-blender.test.ts`,
+  `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`). Five of the
+  eight start Blender (`tests/cycles-abort-blender.test.ts`, `tests/cycles-acting-blender.test.ts`,
   `tests/character-production-blender.test.ts`, `tests/cycles-locomotion-blender.test.ts` and the whole of
   `tests/character-sequence-blender.test.ts`), and three need Chromium (`tests/continuity-runtime.test.ts`, about
   34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes,
@@ -232,7 +234,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/cycles-contract-scope.test.ts`, skinning 2.0.0 `tests/deformation-skinning.test.ts`, the CI package script
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
-`tests/look-rooms.test.ts`; counted again after locomotion 2.0.0 joined): 291 files in all. All files: `npm test`.
+`tests/look-rooms.test.ts`; counted again after locomotion 2.0.0 and the Cycles close-out joined): 293 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
@@ -243,7 +245,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 35 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 7 |
-| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 25 |
+| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 27 |
 | Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 19 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 14 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 21 |
@@ -303,6 +305,8 @@ What some of these files check:
 | `continuity.test.ts`, `continuity-runtime.test.ts`, `camera-continuity.test.ts`, `camera-rigs.test.ts`, `production-plan.test.ts`, `testbed-scenarios.test.ts` | continuity and plans: the facts and listed changes across shots, and, with Chromium, testbed-production-film resolved shot by shot in the runtime; camera continuity (a camera out of place for one frame gives exactly one finding at that frame); one draft still per camera-rig type; the production plan of every testbed and of ARCHIVE 001–003 (specs read, nothing rendered); the two scenario testbeds of Part VI |
 | `gait-plan.test.ts`, `gait-transitions.test.ts`, `gait-purity.test.ts`, `locomotion-determinism.test.ts` | the locomotion plan (ADR-050): planted footprints and the six foot-contact metrics at 0 on the plan for walks, corners, stops, turns and body sizes; speed changes on the way, balance steps, kneeling and crouching, and one motion through all of them; the import graph of `gait/` holds no package, clock or randomness; the same numbers at any frame rate, order and start frame |
 | `locomotion-seated.test.ts`, `locomotion-drawn-boot.test.ts`, `locomotion-runtime.test.ts`, `character-purity.test.ts` | the plan as the Three.js runtime draws it: sitting, sitting down and getting up; the vertices of the drawn boot and the drawn knee on the procedural rig and on a skinned model; a pose depends on its time only, also when characters aim at each other |
+| `cycles-locomotion-contract.test.ts`, `cycles-locomotion-blender.test.ts` | the plan as Cycles draws it: scene contract 2.0.0 carries the plan sampled per frame and subframe, and refuses a pinned production and moving targets; with Blender, both legs solved onto the plan, and the evaluated rig and mesh of every frame of a walk with a corner, a walk that looks at a target, sitting down and getting up, a seated figure at a console, and a kneel, a crouch and a recoil: feet on their footprints, knees out of the floor |
+| `cycles-acting-blender.test.ts`, `cycles-post-tracks.test.ts` | what a character does in Cycles beside its feet: with Blender, one build of the operator and short keyed shots of it (`tests/blender/acting_selftest.py`): two low keys, a pointing arm, a turn past straight ahead, two actions that overlap, a recoil and both tablet grips, read from the keyed frames as a render does; and, without Blender, the flash, fade and look of the post tracks on small grey frames |
 | `foot-contact-drawn.test.ts`, `foot-contact-host.test.ts`, `foot-contact-cases.test.ts` | the foot-contact measurement: on the drawn boots of the procedural rig a correct walk passes and a raised, sliding, tilted, hidden or missing boot fails although its skeleton is on the plan; the host's rounds, retry, abort and reports with a stand-in session (a missing character or frame is not measured); every case of the foot-contact tool is accepted by the validator and planned on the drawn floor |
 | `floor-parity.test.ts`, `floor-flush.test.ts`, `ground.test.ts`, `cast-clear-of-set.test.ts` | the floor table against the picture: every set is built in Node, rays go down along transects of its walkable area, and the drawn ground is within 2 mm of `floorAt`; paint is one level surface with its floor; the ground rules of the validator; no foot or leg of a committed production that is not pinned is in the set's furniture or in another character |
 | `measured-foot.test.ts`, `identity-knee.test.ts`, `identity-sole.test.ts` | the record of the build that is drawn is the one the plan reads, beside the body or committed; a foot of another build is `estimated`, warned about by the validator and refused by `prepareCharacters`; the knee outline, the sole vertices and the knee direction read from an identity's model |

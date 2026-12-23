@@ -9,7 +9,8 @@
  *   - render_contract.py in bake-only mode (FAE_CYCLES_BAKE_ONLY=1: build, key, read the evaluated feet; no render) on a
  *     walk with a 90° corner, a walk with a look at a target and a seated character, measured with the CORE metrics
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
- *     drawn rig and mesh, and the head turns to the target while the character walks;
+ *     drawn rig and mesh, and the head turns to the target while the character walks; so do a kneel, a crouch and a
+ *     recoil, whose drawn knees never go through the floor;
  *   - the same on a run: its flights are flights, and its arms, trunk and legs are those of the Three.js runtime.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
@@ -20,13 +21,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PY_DIR, bakeContract, ensureIdentityAsset, findBlender } from '../src/engines/cycles/index.js';
-import { locomotionFrames } from '../src/engines/cycles/contract.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { paths } from '../src/core/paths.js';
+import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
-import { castCharacter, characters, planShot, type ShotPlans } from '../src/engines/character/index.js';
+import { castCharacter, characters } from '../src/engines/character/index.js';
 import { footSamplesOf } from '../src/engines/render/runtime/feet.js';
 import { build, buildShot, THREE } from './helpers/character-harness.js';
 
@@ -75,7 +76,8 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   }
 
   /** render_contract.py without a render, plus the evaluated soles and the head (tests/blender/drawn_probe.py). */
-  function bake(spec: ProductionSpec, shotIndex: number, { contract, plans } = bakeContract(spec, shotIndex)) {
+  function bake(spec: ProductionSpec, shotIndex: number) {
+    const { contract, plans } = bakeContract(spec, shotIndex);
     const shot = spec.shots[shotIndex];
     const { fps, frames, characters: cast } = contract;
     expect(cast.map((c) => c.locomotion.geometry.foot.source)).toEqual(cast.map(() => 'measured'));
@@ -215,20 +217,13 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   }, 960_000);
 
   it('a held kneel rests its knee guard on the floor, on the legs of Three.js', async () => {
-    // the acting library of Blender may have no kneel for the upper body: the shot is that of a standing character, on the
-    // legs and the pelvis of the plan that kneels
-    const at = { cast: 'researcher', at: [1.6, 0, 1.0] };
-    const { spec, shotIndex } = lab(3.5, { ...at, actions: [{ clip: 'kneel', start: 0.3 }] });
-    const plans = planShot(spec, shotIndex) as ShotPlans;
-    const plan = plans.plans.researcher;
-    const { contract } = bakeContract(lab(3.5, { ...at, actions: [] }).spec, shotIndex);
-    const loco = contract.characters[0].locomotion;
-    loco.frames = locomotionFrames(plan, contract.frames, contract.fps, loco.samplesPerFrame);
-    const b = bake(spec, shotIndex, { contract, plans });
+    const { spec, shotIndex } = lab(3.5, { cast: 'researcher', at: [1.6, 0, 1.0], actions: [{ clip: 'kneel', start: 0.3 }] });
+    const b = bake(spec, shotIndex);
+    const plan = b.plans.plans.researcher;
     await expectOneLeg(spec, shotIndex, b);
     expectContact(b);
     const rear = plan.stances.find((s) => s.kind === 'kneel' && s.raise)!;
-    const hips = loco.frames.map((f) => f.pelvis.offset[1]);
+    const hips = b.characters[0].locomotion.frames.map((f) => f.pelvis.offset[1]);
     const low = b.drawn.researcher.knee[rear.side].filter((_, f) => hips[f] < Math.min(...hips) + 0.0005);
     expect(low.length).toBeGreaterThan(20);
     // regression: the knee guard hovered 21 mm over the floor
@@ -307,5 +302,26 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     expectContact(b);
     expect(b.report.contactMaxMm).not.toBeNull();
     expect(b.report.contactMaxMm!).toBeLessThanOrEqual(2);
+  }, 960_000);
+
+  it('a kneel, a crouch and a recoil keep the feet on their footprints and the drawn knees out of the floor', () => {
+    const { spec, shotIndex } = lab(8, {
+      cast: 'operator',
+      at: [1.6, 0, 1.0],
+      actions: [
+        { clip: 'kneel', start: 0.4, end: 2.8 },
+        { clip: 'crouch-inspect', start: 3.6, end: 5.4, target: [1.6, 0.1, 2.0] },
+        { clip: 'recoil', start: 6.4 },
+      ],
+    });
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    const { knee } = b.drawn.operator;
+    for (const side of ['L', 'R'] as const) expect(Math.min(...knee[side]), side).toBeGreaterThanOrEqual(-FOOT_CONTACT_LIMITS.penetrationMm);
+    // held, the kneel rests on the right knee and the left one stands (regression: the right guard hovered 5.7 to 9.6 mm over
+    // the floor while Blender bent the knee in the plane of the rest knee)
+    const held = (d: number[]) => d.slice(Math.round(1.6 * b.fps), Math.round(2.4 * b.fps));
+    expect(Math.max(...held(knee.R)), 'right knee, mm above the floor').toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+    expect(Math.min(...held(knee.L)), 'left knee, mm above the floor').toBeGreaterThan(200);
   }, 960_000);
 });

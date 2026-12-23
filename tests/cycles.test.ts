@@ -153,10 +153,10 @@ describe('cycles: which shots it may draw', () => {
     const tb = loadTestbed();
     const s = clone(tb.shots[1]);
     s.characters[0].holding = 'flashlight';
-    s.characters[0].actions.push({ clip: 'kneel', start: 1 } as (typeof s.characters)[0]['actions'][0]);
+    s.characters[0].actions.push({ clip: 'examine', start: 1 } as (typeof s.characters)[0]['actions'][0]);
     s.characters[0].actions.push(clone(s.characters[0].actions[0]));
     const b = cyclesBlockers(tb, s).join(' | ');
-    expect(b).toMatch(/kneel/);
+    expect(b).toMatch(/examine/);
     expect(b).toMatch(/flashlight/);
     // locomotion 2.0.0: the shared plan chains any number of walks (one planned walk per shot was the 1.x limit)
     expect(b).not.toMatch(/more than one walk/);

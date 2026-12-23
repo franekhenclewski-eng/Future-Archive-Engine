@@ -111,8 +111,9 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   by X16 (render-backend interface, ADR-046, merged `c59ebb8`).
 - Unified character preparation (X2, `src/pipeline/character-production.ts`, contract `fae.character.production/1`,
   ADR-045) exists and no run calls it. *(measured, M2)* → W32; FIXED since by X17 (merged `a9322ab`).
-- Cycles-specific open findings (the researcher's belt changes its vertex count; the operator's lean and hand jumps in
-  S03) affect only runs with the Cycles backend on. *(read: `docs/production/CHARACTER_CARRYOVER.md`, §13)* → CF7–CF11.
+- Cycles-specific findings (the researcher's belt changes its vertex count; the operator's lean and hand jumps in
+  S03) affect only runs with the Cycles backend on. *(read: `docs/production/CHARACTER_CARRYOVER.md`, §13)* → CF7–CF11;
+  FIXED since (`b990a8a`, `78f5a07`, `e88a429`).
 - Judgement: the renderer seam is the least finished part of Stage III's production integration; X16 and X17 are
   the right next steps and both are planned. (Both merged since, `c59ebb8` and `a9322ab`; what a third backend still
   needs outside the registry is listed in ADR-046.)

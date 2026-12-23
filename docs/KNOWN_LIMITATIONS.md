@@ -98,7 +98,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   default for new productions is the owner's decision ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)).
 - Legacy Three.js (ACES Filmic) and legacy Cycles (AgX Medium High Contrast) keep different view transforms and
   legacy Cycles frames carry no grade. Only look shots use one curve and one grade in both.
-- Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not applied to Cycles frames.
+- A `post.flash` also raises the bloom in Three.js; the Glare of a Cycles frame keeps its strength
+  ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md), finding 7).
 
 ## Lighting
 
@@ -137,6 +138,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 - Three.js glass has no refraction of objects behind other glass and no caustics.
 - No subsurface scattering in either path (glTF has none): organic materials use sheen.
+- The default visor (`glass-visor@1.0.0`) lets 4 % of the light on a face through. `glass-visor@1.1.0` lets 81 % through and
+  is opt-in; making it the default changes every helmeted film and is the owner's look decision
+  ([MATERIALS.md](MATERIALS.md)).
 - Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js whose brightness in profiles
   1.0.0 does not depend on the light's intensity.
 - Three.js has no in-scattering: the fog colour is a constant. Dense media differ most between the renderers (S08
@@ -217,8 +221,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   ([engines/cycles.md](engines/cycles.md#locomotion)).
 - Tablet grips: in Three.js, explicit grips are fitted to the drawn hand (Part 3): all fingers touch, nothing
   penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
-  and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm
-  13.6 mm under the board ([TABLET_GRIP.md](TABLET_GRIP.md)).
+  and lets fingers into the board by up to 6 mm. In Cycles both grips touch the board with the drawn glove
+  ([TABLET_GRIP.md](TABLET_GRIP.md)).
 
 ## Quality profiles, QC and the reference library (Part 4)
 
@@ -533,9 +537,9 @@ path. The cross-stage list with owners is
   the closed output pipe (X19 run R2: 7–10 s, one unrecorded frame that the resume discarded). CI has no Blender and no
   GPU. The Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
   [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). The three failures were the dressing defect
-  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Five gated files
-  (the Cycles abort, the character production, the character sequence, the shoe vertices and the locomotion in Blender)
-  joined its list after that run.
+  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Six gated files
+  (the Cycles abort, the character production, the character sequence, the shoe vertices, the locomotion and the acting in
+  Blender) joined its list after that run.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
   sequences only across cuts; the camera floor fact tests end points only.
@@ -560,8 +564,7 @@ path. The cross-stage list with owners is
     covers the Cycles modules `body_gen.py` imports, `builder.py` among them.
   - Hair and garments of the e2e-01 helmet and hood characters are not at rest (the afro moves up to 4.02 and 3.66 mm
     a frame; the braid at 400 guides in the hood). The hood is a container and its release step is by design. The
-    `elMin` jump is open, with no measured effect. In Cycles the belt's vertex count changes on bent frames, the
-    operator's torso lean jumps, and the hand jumps about 12 cm when fingertip contact switches on
+    `elMin` jump is open, with no measured effect
     ([production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md)).
   - `src/pipeline/character-plan.ts` reads the test fixture `tests/fixtures/motion/makehuman-rig.json` (declared in
     `TEST_DATA_READS`).
@@ -569,14 +572,10 @@ path. The cross-stage list with owners is
     `testbed-temporal-reference` (X19 run R0, Three.js): jagged trouser patches above both boot tops and wisps at the
     knee and elbow rings ([production/SCENARIOS.md](production/SCENARIOS.md) §12; evidence V003, `defect`). Owner:
     character runtime, with owner review.
-  - **approval** In Cycles the carry grip hangs the tablet about 25° off vertical, its lower edge swung in across the
-    front of the thigh, where both Three.js panels (procedural and shared model) and [TABLET_GRIP.md](TABLET_GRIP.md)
-    hang it upright beside the thigh; the finger metrics equal the documented table, so the difference is the tablet's
-    attachment orientation (X19 run R4, `testbed-tablet-grip` S03; [production/SCENARIOS.md](production/SCENARIOS.md)
-    §9; evidence V005, `needs-owner-review`). Owner decision on the contract, then the Cycles adapter or the interaction
-    contract.
 - **Renderers** ([production/RENDERERS.md](production/RENDERERS.md)):
-  - Blender 5.0.1 draws the helmet heads darker than 4.5.17 (classified, not explained; §4.1).
+  - The head of a single preview frame in Cycles is uncertain by up to a quarter on a helmet with a glossy visor: 16 samples
+    hit or miss its small reflections. Blender 4.5.17 and 5.0.1 agree within 2 % on one noise pattern; the one darker frame
+    of 2026-12-18 was not repeated with its seed (§4.1).
   - SwiftShader offers only 4× multisampling for the half-float target, so the preview tier's MSAA 2 is drawn as 4.
   - Every backend gets its scene from the Three.js runtime (one Chromium slot per job); a backend's `settings()` is not
     read by the configuration record; the preflight backend summary reports every shot not drawn by Three.js as Cycles.
