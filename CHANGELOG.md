@@ -52,7 +52,7 @@ The check:
   current record again without rendering it. A measurement that fails is tried once more, an abort stops it, and a finished
   render is never lost to it. A Cycles shot is measured from the evaluated scene of its render and again from its kept
   report when the metrics change.
-- `src/cli/foot-contact.ts` measures 29 staged cases, or the shots of a production (`--project`, `--shot`), with the
+- `src/cli/foot-contact.ts` measures 29 staged cases, or the shots of a production (`--project`, `--shots`), with the
   procedural rig, the identity models or in Blender (`--backend cycles`), against the same limits.
 
 One measured foot, one floor:
@@ -95,7 +95,8 @@ Changed and fixed besides:
   `examine` and everything aimed at another character read the pose of the frame rendered before (up to 1.05 m off after a
   jump in time); the arms swung with the leg of their own side; `look`, `point`, `press` and `reach` during a walk were skipped
   in Cycles; two members of the cast that are one character with two bodies shared their legs; the record of a frame that
-  differed when it was drawn again was lost when the encode then failed.
+  differed when it was drawn again was lost when the encode then failed; in Cycles the finger of a seated operator stopped
+  up to 28.4 mm from the key it pressed (`testbed-hybrid-control` S03; now 0.4 mm).
 - **Removed:** contact models 2 and 3 of the Three.js runtime and the joint measurement of model 1
   (`measureFootContact` of the character engine): the contact metrics replace them. Character contract
   2.0.0.
@@ -104,7 +105,9 @@ Changed and fixed besides:
   ([PERFORMANCE.md](docs/PERFORMANCE.md#the-locomotion-plan-of-a-shot)), and a generated story in about half the time.
 - Motion QC measures planted feet with the same primitives as the production check; its numbers do not change.
 - Every shot key changes once, so cached shots are drawn again: the plan is part of the key, and for ARCHIVE 001–003 the
-  constant name of the pinned locomotion only (their pictures are the same).
+  constant name of the pinned locomotion only (their pictures are the same). With that entry left out, the 608 shot keys of
+  the 13 specs are those of before, except in the two edited testbeds (`testbed-hybrid-control`, `testbed-production-film`)
+  and in `testbed-generated-body` S02 and S03 (W23, below).
 - Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.6.0), cycles 0.9.0 (1.2.0; scene contract 2.0.0),
   story 2.7.0 (1.1.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
 

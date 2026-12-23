@@ -120,7 +120,7 @@ the gate, from the runner's list below or from the skip hints.
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
 runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: eleven
-files, 24 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
+files, 25 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
 every item passed, 1 when one failed, 2 when one did not run; the report is
 `output/_blender-validation/<run>/report.json`.
 CI has no Blender: the tests that start it skip there.

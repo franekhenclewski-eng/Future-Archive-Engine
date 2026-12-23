@@ -128,14 +128,47 @@ def fingertip(rig, s, finger='finger2-3'):
     return rig.matrix_world @ ev.pose.bones[f'{finger}.{s}'].tail
 
 
-def contact(rig, s, target_empty, goal, iters=6, finger='finger2-3'):
-    """Move the wrist target until the fingertip sits on `goal`; returns the remaining error in metres."""
+def hand_reach(rig, s, finger='finger2-3'):
+    """The farthest the fingertip gets from the shoulder with the hand as it is posed: the straight arm, and the hand at the
+    angle it has to the forearm. (The hand of a seated character rests on the thigh bent back, and with it the arm reaches
+    7 cm less than arm and hand in line: testbed-hybrid-control S03 stopped 28 mm from the key.)"""
+    bpy.context.view_layer.update()
+    b = rig.pose.bones
+    wrist = b[f'lowerarm02.{s}'].tail
+    fore = (wrist - b[f'lowerarm02.{s}'].head).normalized()
+    return (fore * arm_length(rig, s) + b[f'{finger}.{s}'].tail - wrist).length
+
+
+def contact(rig, s, target_empty, goal, iters=6, finger='finger2-3', tol=0.0005):
+    """Move the wrist target until the fingertip sits on `goal`; returns the remaining error in metres.
+
+    The hand turns with the forearm, so the fingertip does not follow the wrist one to one, and near a straight arm it swings
+    past the goal and back. Each step therefore learns from what the last one did (Broyden's update of the inverse
+    Jacobian), and the wrist stays where the fingertip came nearest."""
+    x = target_empty.location.copy()
+    left = goal - fingertip(rig, s, finger)
+    best, at = left.length, x
+    step = Matrix.Identity(3)
     for _ in range(iters):
-        err = goal - fingertip(rig, s, finger)
-        if err.length < 0.002:
+        if best < tol:
             break
-        target_empty.location += err
-    return (goal - fingertip(rig, s, finger)).length
+        dx = step @ left
+        if dx.length > 0.08:
+            dx *= 0.08 / dx.length
+        x = x + dx
+        target_empty.location = x
+        now = goal - fingertip(rig, s, finger)
+        got = step @ (left - now)
+        scale = dx.dot(got)
+        if abs(scale) > 1e-12:
+            miss, row = dx - got, step.transposed() @ dx
+            step = step + Matrix([[m * r / scale for r in row] for m in miss])
+        left = now
+        if left.length < best:
+            best, at = left.length, x
+    target_empty.location = at
+    bpy.context.view_layer.update()
+    return best
 
 
 def press_hand(rig, s, amount=1.0):

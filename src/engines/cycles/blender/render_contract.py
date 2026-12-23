@@ -391,9 +391,11 @@ def use_hand(rig, c, t, arm, seat, contact_log):
     # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
     # it holds for any heading; contact() then moves it until the fingertip is on the goal
     wrist = goal + rig.matrix_world.to_3x3().normalized() @ Vector((-0.02 * k, 0.1, 0)) + Vector((0, 0, 0.1))
-    bones = rig.data.bones
-    hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
-    limit = acting.arm_length(rig, s) + hand
+    if kind == 'reach':
+        pose.relax_hand(rig, s, curl=0.35)
+    else:
+        acting.press_hand(rig, s, 0.85 + 0.15 * pressed)
+    limit = acting.hand_reach(rig, s)
     # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach
     acting.lean_to_reach(rig, s, goal, limit, seat)
     reach = (goal - acting.shoulder_world(rig, s)).length
@@ -402,10 +404,6 @@ def use_hand(rig, c, t, arm, seat, contact_log):
         warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")
     tgt_e = acting.arm_ik(rig, s, wrist, (0.05 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
     rig.pose.bones[f'lowerarm02.{s}'].constraints[-1].influence = w
-    if kind == 'reach':
-        pose.relax_hand(rig, s, curl=0.35)
-    else:
-        acting.press_hand(rig, s, 0.85 + 0.15 * pressed)
     if w > 0.99:
         err = acting.contact(rig, s, tgt_e, goal, iters=16)
         contact_log.append(err)

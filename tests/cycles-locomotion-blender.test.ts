@@ -86,6 +86,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(status).toBe(0);
       const report = JSON.parse(fs.readFileSync(at('report.json'), 'utf8')) as {
         warnings: string[];
+        contactMaxMm: number | null;
         motion: Record<string, { legs: { maxMissMm: number; footSource: string; seatedFrames: number } }>;
         footContact: Parameters<typeof cyclesFootContact>[0];
       };
@@ -193,5 +194,18 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(b.report.motion[cast].legs.seatedFrames).toBe(b.frames);
       for (const side of ['L', 'R'] as const) expect(Math.max(...d.lowest[side].map(Math.abs)), `${cast}.${side}`).toBeLessThanOrEqual(2);
     }
+  }, 960_000);
+
+  it('the fingertip of a seated operator meets the key in every frame of the press', () => {
+    // testbed-hybrid-control S03: from the stool the arm is all but straight and the hand bends back from the forearm. The
+    // wrist was moved by the whole error of the fingertip every time, which swung to and fro there: 28.4 mm from the key
+    const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-hybrid-control', 'project.json'), 'utf8')));
+    const b = bake(
+      spec,
+      spec.shots.findIndex((s) => s.id === 'S03'),
+    );
+    expectContact(b);
+    expect(b.report.contactMaxMm).not.toBeNull();
+    expect(b.report.contactMaxMm!).toBeLessThanOrEqual(2);
   }, 960_000);
 });

@@ -578,7 +578,9 @@ alone from an upright torso: the fingertip stopped 71–75 mm short ("out of rea
 ahead, while Three.js bent over the key and looked at it. Now `render_contract.act`, for press/type/reach:
 
 - bends the torso (`acting.lean_to_reach`, lean_torso in 2° steps, at most 30°) until the shoulder is within
-  0.93 × (arm + hand) of the key — 0.97 left the arm nearly straight and the contact solver 8.4 mm off;
+  0.93 × (arm + hand) of the key — 0.97 left the arm nearly straight and the contact solver 8.4 mm off. Since cycles 0.9.0
+  the hand counts at the angle it is posed at, not in line with the forearm: from a stool the same operator stopped
+  28.4 mm short of the key, now 0.4 mm;
 - turns the head towards the key (+10 cm) with the action's weight when no `look` is active, as the Three.js rig's
   gaze does.
 

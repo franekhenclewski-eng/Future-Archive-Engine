@@ -167,6 +167,11 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   floor within 1 mm of the drawn trousers, pads or guards. When Cycles gets the kneel, its knee needs its own check:
   `legs.py` bends the knee in the plane of the rest knee, 6° to 18° off the foot's direction, so the same pelvis height
   puts the drawn knee 4 to 24 mm higher than in Three.js.
+- **The two renderers bend an identity model's knee in different planes.** Three.js aims it over the foot, as the plan does;
+  Blender keeps the angle that the knee and the foot have at rest (10° inwards for the operator and the security officer, 18°
+  outwards for the researcher). On the same plan the hips, ankles and soles are drawn at the same place, within 0.01 mm; the
+  knees are up to 65 mm apart in a walk (testbed-hybrid-control S02), 70 mm on a seat (testbed-seated-posture S03) and 13 mm
+  where a generated body stands. The foot-contact check accepts both directions.
 - Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
   48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
   each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
