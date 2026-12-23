@@ -64,12 +64,15 @@ Images are not stored in git beyond small sheets in `docs/reference-scenes/` (do
 reference is the run directory under `output/` that the measurements came from (rebuilt with `lookref` on any
 machine), the measurements themselves in the registry, and a committed sheet.
 
-### Newest references (2026-12-22)
+### Newest references (2026-12-22 and 2026-12-23)
 
 | Entries | Run | Quality | Commit | Why |
 |---|---|---|---|---|
 | volumetric-corridor 3.0.0, rim-steam-metal 2.1.0 | `20261222-232030` | preview, Cycles `review` | 2f350fe | set service-corridor 1.1.0 (paint level with the floor); the stance locomotion 2.0.0 plans |
 | emergency-smoke 3.0.0, industrial 3.0.0 | `20261222-233728` | preview, Cycles `review` | 9c8feb8 | sets biotech-lab and service-corridor 1.1.0 (paint level with the floor, a stool clear of the desk); the stance |
+| lab 1.2.0, direct-indirect 1.2.0 | `20261223-000530` | preview, Cycles `review` | 4d13283 | the stance |
+| suit-character 1.2.0, dof-composition 1.2.0 | `20261223-003105` | preview, Cycles `review` | 4d13283 | the stance |
+| exterior-grade 1.2.0 | `20261223-005936` | preview, Cycles `review` | 4d13283 | the stance |
 | night-exterior 2.0.0 | `20261222-210815` | preview, Cycles `review` | 03d1df1 | set research-platform 1.1.0 (deck lines level with the floor); the stance |
 
 All runs are of `testbed-cinematic-reference`, with Blender 5.0.1. Against the references before them `check` reported: industrial
@@ -77,7 +80,10 @@ within every limit; volumetric-corridor by 0.0001 of luminance in its nearly bla
 the luminance of the figure in Cycles (0.0463 to 0.0417); emergency-smoke by the luminance of the figure (0.0464 to 0.0492) and of
 the reflective region (0.0352 to 0.0330) in Cycles; night-exterior by its figure (ΔE at most 2.02 in Cycles). The figure stands in the
 stance that locomotion 2.0.0 plans, so it moved with its shadow and its reflection; in the sets only the edges of the painted lines
-differ. The pairs of S04, S05, S08 and S11 were looked at: figure, set and light read as before.
+differ. In lab, suit-character, dof-composition, direct-indirect and exterior-grade the frame and the figure stayed within ΔE 2; the
+largest changes are in their small reflective regions, which the figure now covers differently (lab in Cycles: luminance 0.0073 to
+0.0237, ΔE 10.7, in 2 % of the frame). The pairs of the nine entries of the runs of 2f350fe and later were looked at: figure, set
+and light read as before.
 
 Before that, volumetric-corridor, emergency-smoke, rim-steam-metal and industrial moved to the 1.2.0 looks, whose rigs stand inside
 the room ([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)): version 2.0.0, runs `20261222-140809` and
