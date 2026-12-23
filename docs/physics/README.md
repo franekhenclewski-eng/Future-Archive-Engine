@@ -56,7 +56,7 @@ npm run physics -- character <body dir>…     # proxies, balance and ragdolls o
 npm run physics -- dressed <appearance dir> <out.json>               # Blender export of a dressed character (read-only)
 npm run physics -- garment <dressed.json>… --mode validation         # garment fit, C5 before/after, G01–G13
 npm run physics -- garment <dressed.json>… --mode validation --repeat --no-cache --images   # as committed, with pictures
-npm run physics -- garment-bench <dir of dressed exports>            # the six garment benchmarks g1–g6
+npm run physics -- garment-bench <dir of dressed exports>            # the nine garment benchmarks g1–g9
 npm run physics -- feet <body dir>…                                  # foot anchoring: original against anchored
 ```
 
@@ -70,7 +70,7 @@ Without `--mode` and without `FAE_GARMENT_PHYSICS`, `garment` says that garment 
 
 1. e2e-03 `stand`: 4.49 % → 0 %.
 2. e2e-03 `reach`: collar 2.81 % → 0.56 %.
-3. e2e-02 `sit`: inner layer 6.92 % → 1.24 %.
+3. e2e-02 `sit`: inner layer 6.92 % → 0.83 %.
 4. e2e-02 `present`: inner layer 2.01 % → 0.47 %.
 
 The numbers are in [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json). The sheet of Part II:
@@ -132,10 +132,10 @@ Labels:
 | Foot contact classification and time-windowed ground anchors | implemented, opt-in | `foot-contact.ts`, `foot-run.ts` | no P check fails on 4 bodies with anchors; [FOOT_ANCHORING.md](FOOT_ANCHORING.md) |
 | Garment run modes (disabled, preview, validation, production-opt-in) | implemented; default disabled; production refused | `garment/modes.ts` | [FEATURE_FLAGS.md](FEATURE_FLAGS.md) |
 | Garment fingerprints and result cache | implemented | `garment/fingerprint.ts`, `garment/run.ts` | [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md) |
-| Garment QC G01–G13, foot checks F01–F03 | implemented; G04, G08 and G09 have no accepted limit: G09 is experimental whenever cloth is solved, G04 and G08 when they find something (pass otherwise). G12 fails when uncovered skin crosses cloth | `garment/qc.ts`, `foot-run.ts` | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) |
+| Garment QC G01–G13, foot checks F01–F03 | implemented; G04, G08 and G09 have no accepted limit: G09 is experimental whenever cloth is solved, G04 and G08 when they find something (pass otherwise). G12 fails when skin crosses cloth at the border of a garment or beyond it | `garment/qc.ts`, `foot-run.ts` | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) |
 | Garment diagnostics (before/after panels, markers, cross-sections) | implemented | `garment/diagnostics.ts` | `tests/physics-garment-diagnostics.test.ts`; `--images`; contact sheet above |
 | Renderer conversion (Three.js, Blender, Cycles) | implemented; no renderer consumes it | `garment/convert.ts` | in a render NOT VERIFIED (Part VI) |
-| Temporal coherence of the fit between frames | implemented for the frames of a motion (`runDressed` with `sequence`) | `garment/fit.ts` (`motion`), `src/core/key-blend.ts` | g6: largest step beyond the input 7.02 mm, 16.11 mm with each frame alone ([benchmarks/garment.json](benchmarks/garment.json)) |
+| Temporal coherence of the fit between frames | implemented for the frames of a motion (`runDressed` with `sequence`) | `garment/fit.ts` (`motion`), `src/core/key-blend.ts` | largest step beyond the input: g6 3.57 mm (16.11 mm in Part II), g7 9.85 mm, g8 16.72 mm, g9 19.84 mm ([benchmarks/garment.json](benchmarks/garment.json)) |
 | Grasp contracts, animation–physics blending | planned | existing grasp solver unchanged | [ROADMAP.md](ROADMAP.md) Part IV |
 | Facial/body deformation (LBS/DQS/PSD) | planned | DQS stays opt-in (D3) | [adr/ADR-004-deformable-strategy.md](adr/ADR-004-deformable-strategy.md) |
 | Hair dynamics | deferred | — | S3-8 |

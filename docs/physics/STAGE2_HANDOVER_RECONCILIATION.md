@@ -116,7 +116,7 @@ and limits unchanged (2 mm, 2 % of covered vertices per item per pose). GR is
 [benchmarks/feet.json](benchmarks/feet.json). Tests are in `tests/physics-garment-regressions.test.ts` unless named.
 
 > **Since engine 0.3.0 (Stage III Part VI)** no garment check of the opt-in engine fails: the collar 0.56 %, the inner
-> layer in `sit` 1.24 %, the cuff with no crossing triangle. The rows below are the record of Part II (engine 0.2.0,
+> layer in `sit` 0.83 %, the cuff with no crossing triangle. The rows below are the record of Part II (engine 0.2.0,
 > commit `f9dfa6f`), its values and test names included; what replaced them is at the top of
 > [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md).
 

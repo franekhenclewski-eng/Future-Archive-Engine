@@ -68,7 +68,7 @@ Part II exports (same entry point):
 | `garmentQc`, `garmentQcSummary` | G01–G13 |
 | `toRenderer` | conversion of a result to `three`, `blender` or `cycles` geometry |
 | `classifyFeet`, `plantedIntervals`, `withFootAnchors`, `footAnchorComparison`, `footChecks` | foot states, anchors, F01–F03 |
-| `runBenchCase`, diagnostics (`dressedLayers`, `sideBySide`, `sliceSvg`) | benchmarks g1–g6 and before/after pictures |
+| `runBenchCase`, diagnostics (`dressedLayers`, `sideBySide`, `sliceSvg`) | benchmarks g1–g9 and before/after pictures |
 
 ## Dependencies
 
@@ -102,17 +102,17 @@ mapping regressions.
 
 Part II:
 
-- `tests/physics-garment.test.ts` (47 tests): contracts, body surface, body–cloth collision, layers, render binding,
+- `tests/physics-garment.test.ts` (50 tests): contracts, body surface, body–cloth collision, layers, render binding,
   garment QC, renderer conversion; synthetic geometry.
-- `tests/physics-garment-projection.test.ts` (9): the last step of the fit on a collar, a fold and a cuff; the C5
-  measurement against a brute-force search.
+- `tests/physics-garment-projection.test.ts` (19): the last step of the fit on a collar, a fold, a cuff, a hem and a
+  fingertip; a frame of a motion; the C5 measurement against a brute-force search.
 - `tests/physics-garment-diagnostics.test.ts` (10): pictures, markers and cross-sections.
 - `tests/physics-garment-pipeline.test.ts` (19): frames of a motion, run modes, isolation, fingerprints, result cache, benchmark harness,
   CLI.
-- `tests/physics-equipment.test.ts` (30): attachment contract, a rigid part against cloth, jointed-part dynamics.
+- `tests/physics-equipment.test.ts` (31): attachment contract, a rigid part against cloth, jointed-part dynamics.
 - `tests/physics-feet.test.ts` (21): foot states, anchors, the loaded-foot mechanism, P02/P10 on two committed ragdoll
   fixtures, release, determinism and resume.
-- `tests/physics-garment-regressions.test.ts` (17): reads the committed garment and foot measurements; three describes
+- `tests/physics-garment-regressions.test.ts` (20): reads the committed garment and foot measurements; three describes
   re-run the engine on real dressed exports and are SKIPPED where `output/_physics/dressed/` is absent (CI).
 
 ## Changelog
@@ -145,10 +145,13 @@ Part II:
   no solver in its header, with a message that names it".
 - 0.3.0, contract 2.0.0 — Stage III Part VI. Limits, thresholds and rigid results unchanged:
   - garment fit 1.1.0: a last step that moves cloth in all three directions where the C5 measurement still counts a
-    defect or a hem cuts uncovered skin; a part that a garment lies under also presses its corners into it; the frames
-    of a motion are blended in time (`GarmentFit.motion`, `runDressed` with `sequence`);
-  - `skinCrossing` in the measurement: G12 fails when uncovered skin crosses cloth. It was experimental, on the count of
-    skin inside a garment, which also counts a wrist behind the opening of its cuff;
+    defect or a hem cuts skin at its border or beyond; a part that a garment lies under also presses its corners into it;
+    the frames of a motion are blended in time and pass the last step again (`GarmentFit.motion`, `runDressed` with
+    `sequence`);
+  - `skinCrossing` in the measurement: G12 fails when visible skin that a garment does not cover at all three corners
+    crosses its cloth. It was experimental, on the count of skin inside a garment, which also counts a wrist behind the
+    opening of its cuff; G08 still counts that, and the crossings too;
+  - the skin normals of `BodySurface` have length one; before, a cosine measured with them was about 2π times too large;
   - worlds with cloth or soft bodies renew their contacts from their own snapshot every 10 steps, so that a resumed run
     ends in the same state after contact; a snapshot off that grid is refused. Their results differ slightly from
     0.2.0;

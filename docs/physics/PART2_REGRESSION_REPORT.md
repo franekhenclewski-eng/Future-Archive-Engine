@@ -9,25 +9,27 @@ the acceptance criteria are in [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_
 
 > **Since engine 0.3.0 (Stage III Part VI).** The tables below are the record of Part II (engine 0.2.0, commit
 > `f9dfa6f`): the values, the test names and the statuses are those of that commit, and so are the JSON files its keys GR,
-> GB and FT stand for. The files now hold the same measurement of engine 0.3.0. Definitions and limits are unchanged.
+> GB and FT stand for. The files now hold the measurement of engine 0.3.0. The C5 definition and every limit are unchanged.
+> Two garment checks are not what they were: G12 was a report without a gate (`contactInside`, experimental) and now fails
+> on any crossing of skin and cloth (`skinCrossing`); G08 counts those crossings beside its three counts of Part II
+> ([PHYSICAL_QC.md](PHYSICAL_QC.md)).
 >
 > | row | case | Part II | engine 0.3.0 | test now |
 > | --- | --- | --- | --- | --- |
 > | 1, 2 | failing C5 gate checks after the fit (91 checks) | 2 | **0** | 'C5 gate checks failing: 27 as handed over, none after the fit' |
-> | 4 | cuff, e2e-01 and e2e-01-field | not fixed, measured with `contactInside` | **pass**: no skin triangle crosses the cuff in any pose (`skinCrossing`, G12) | 'no visible skin crosses a garment that does not cover it, in any pose: …' |
+> | 4 | cuff, e2e-01 and e2e-01-field | not fixed, measured with `contactInside` | **pass**: no skin triangle crosses the cuff in any pose (`skinCrossing`, G12) | 'no open skin crosses a garment in any pose, …' |
 > | 6 | collar, e2e-02 | pass, no test of its own | pass; no neck vertex through either suit in any pose | 'collar of e2e-02: …' |
-> | 7 | collar, e2e-03 `reach` | 2.25 % **FAIL** | 0.56 % (1 of 178, 2.84 mm) **pass** | 'collar of e2e-03 in `reach`: …' |
-> | 8 | inner layer through outer, e2e-02 `sit` | 2.07 % **FAIL** | 1.24 % (21 of 1691, 34.10 mm) **pass** | 'inner layer through outer on e2e-02: …' |
-> | 20 | e2e-02 `bind`, inner layer | rose 0 → 0.12 % | 0 → 0 % | 'one check is higher after the fit …' |
-> | 36 | e2e-03 `bind`, skin through cloth | rose 0 → 0.56 % | rises 0 → 0.56 %, limit 2 % | the same |
-> | 39 | e2e-03 `overhead`, skin through cloth | 0.56 % | 1.12 % (2 of 178, 2.90 mm): higher than in Part II, passes | the first test above |
-> | 34 | e2e-02 `present`, skin through the outer suit | 0.69 % | 1.38 % (2 of 145, 10.53 mm): higher than in Part II, passes | the first test above |
+> | 7 | collar, e2e-03 `reach` | 2.25 % **FAIL** | 0.56 % (1 of 178, 5.14 mm) **pass** | 'collar of e2e-03 in `reach`: …' |
+> | 8 | inner layer through outer, e2e-02 `sit` | 2.07 % **FAIL** | 0.83 % (14 of 1691, 33.54 mm) **pass** | 'inner layer through outer on e2e-02: …' |
+> | 20 | e2e-02 `bind`, inner layer | rose 0 → 0.12 % | 0 → 0 % | 'no check is higher after the fit …' |
+> | 36 | e2e-03 `bind`, skin through cloth | rose 0 → 0.56 % | 0 → 0 % | the same |
 > | 45 | benchmark g4, a hip box in `sit` | G10, G11 **FAIL** | **pass**, lifted 2.15 mm | `cases[g4-combined].qc.failed` in the JSON is empty |
 > | 46–52 | feet | — | the same values: the state hashes are those of Part II | as below |
 >
-> `contactInside` over all poses: 275 vertices as exported → 206 (193 in Part II). It is information now, not the measure
-> behind G12: Part II's open question whether that skin is cut is answered by `skinCrossing` (410 pairs as exported, 0
-> after). How the fit changed: [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
+> `contactInside` over all poses: 275 vertices as exported → 185 (193 in Part II). G08 reports where it rises (18 of 35
+> poses, experimental, 23 in Part II). It is no longer the measure behind G12: Part II's open question whether that skin is
+> cut is answered by `skinCrossing` (1363 pairs as exported, 0 after). No C5 check is higher than in Part II. How the fit
+> changed: [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
 
 **Summary** (Part II).
 

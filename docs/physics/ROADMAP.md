@@ -68,12 +68,13 @@ vertices per item per pose). The case-by-case table is in the
 
 **Closed in Part VI (engine 0.3.0).** The rows above are the record of Part II. Since then, with unchanged limits:
 
-- failing C5 gate checks after the fit: 0. The collar in `reach` is at 0.56 % and the `sit` layer at 1.24 %, limit
+- failing C5 gate checks after the fit: 0. The collar in `reach` is at 0.56 % and the `sit` layer at 0.83 %, limit
   2 % (fit 1.1.0, [ADR-010](adr/ADR-010-garment-fit.md));
 - **Addendum T case 4** (cuff): the hand goes through the opening and crosses no cloth, in every pose of the five
   characters (G12);
 - **Addendum T case 6** (e2e-02 collar) has its own test: no neck vertex is counted through either suit in any pose;
-- the frames of a motion are blended: g6 pop 7.02 mm;
+- the frames of a motion are blended and corrected again: g6 pop 3.57 mm (16.11 mm in Part II), and no check fails in any
+  frame of the four committed motions; on two layers that sit down a step of up to 19.84 mm stays (g9);
 - `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of
   the character and motion engines, and the physics engine gets no grasp of its own.
 

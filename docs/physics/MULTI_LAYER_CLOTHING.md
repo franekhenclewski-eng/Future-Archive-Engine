@@ -9,7 +9,7 @@ never from where the meshes are. The fit that uses it is described in
 
 **Status.** Implemented and opt-in (disabled by default, [FEATURE_FLAGS.md](FEATURE_FLAGS.md)). Measured on one
 real two-layer character (e2e-02). After the fit the inner layer stays within the unchanged C5 limit in all seven poses.
-The worst is `sit`, 1.24 % of at most 2 %.
+The worst is `sit`, 0.83 % of at most 2 %.
 
 ## Layer classes and relations
 
@@ -112,11 +112,11 @@ unchanged: at most 2 % of the 1691 covered inner vertices beyond 2 mm.
 | --- | --- | --- | --- |
 | bind | 0 % (0 vertices) | 0 % | pass |
 | stand | **2.42 %** (41, deepest 30.65 mm) | 0.30 % (5, 30.76 mm) | pass |
-| walk | 1.95 % (33, 34.48 mm) | 0.12 % (2, 13.05 mm) | pass |
-| sit | **6.92 %** (117, 36.80 mm) | 1.24 % (21, 34.10 mm) | pass |
-| reach | 1.06 % (18, 17.73 mm) | 0.18 % (3, 14.82 mm) | pass |
-| overhead | 1.30 % (22, 17.73 mm) | 0.06 % (1, 14.82 mm) | pass |
-| present | **2.01 %** (34, 18.34 mm) | 0.47 % (8, 15.43 mm) | pass |
+| walk | 1.95 % (33, 34.48 mm) | 0.18 % (3, 13.09 mm) | pass |
+| sit | **6.92 %** (117, 36.80 mm) | 0.83 % (14, 33.54 mm) | pass |
+| reach | 1.06 % (18, 17.73 mm) | 0.18 % (3, 16.90 mm) | pass |
+| overhead | 1.30 % (22, 17.73 mm) | 0.06 % (1, 14.84 mm) | pass |
+| present | **2.01 %** (34, 18.34 mm) | 0.47 % (8, 15.45 mm) | pass |
 
 - **As exported**, the inner layer is over the limit in stand, sit and present. **After the fit**, in no pose. Test:
   `tests/physics-garment-regressions.test.ts`, 'inner layer through outer on e2e-02: over the limit in stand, sit and

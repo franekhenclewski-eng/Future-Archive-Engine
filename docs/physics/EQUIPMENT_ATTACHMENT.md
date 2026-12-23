@@ -80,7 +80,11 @@ and an upper bound ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). A p
    particle is over or under the part. A coarse-face pass (`partFaces`) finds such corners. Where the garment passes
    over the part it raises the face's particles until the corner is under the face by the clearance; where the garment
    lies under the part it lowers them, but never below their own lower bound (fit 1.1.0; before, only the first case
-   was handled, and the `hip-box` of benchmark g4-combined stood 4.20 mm in the suit in `sit`).
+   was handled, and the `hip-box` of benchmark g4-combined stood 4.20 mm in the suit in `sit`). The depth of a corner is
+   measured along the normal of the cloth face. The first version of the second case measured it along the skin's normal
+   and took a part beside a hem that turns under for a part in the cloth: on e2e-01-field it pressed the cuff in `bind`
+   under a wrist device that is clear of it (largest strain 9.8 → 67.4 %). Test: 'a part beside a hem that turns under,
+   clear of the cloth: nothing is pressed' (`tests/physics-equipment.test.ts`).
 6. Particles held under a part or raised over it are counted per garment as `raisedByEquipment`. The count says that a
    part set the bound, not how far each particle moved.
 
@@ -238,9 +242,9 @@ overhead, present). Source: [benchmarks/garment-regressions.json](benchmarks/gar
 
 - **Wrist device.** The internal Stage 2 handover recorded 3.1 mm in `present`
   ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md), row 8). The part was not lifted
-  (`seats[].liftM` 0), so the change is in the cloth. In `present` 23 particles of `male_casualsuit02` were held or pressed
+  (`seats[].liftM` 0), so the change is in the cloth. In `present` 22 particles of `male_casualsuit02` were held or pressed
   by a part (`stats.garments.male_casualsuit02.raisedByEquipment`). That count is over all four parts and cannot be
-  attributed to the wrist device alone; it is 18–25 in the other six poses. Test: "wrist device in `present`
+  attributed to the wrist device alone; it is 9–14 in the other six poses. Test: "wrist device in `present`
   (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after".
 - **Belt radio.** Clear in all seven poses before and after, and never lifted. The internal Stage 2 socket fix is
   preserved. Test: "belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its
@@ -256,18 +260,19 @@ overhead, present). Source: [benchmarks/garment-regressions.json](benchmarks/gar
 
 ### Benchmarks with equipment
 
-From [benchmarks/garment.json](benchmarks/garment.json) (`cases[]`, 4 vCPU):
+From [benchmarks/garment.json](benchmarks/garment.json) (`cases[]`, engine 0.3.0, 4 vCPU shared with other work; CPU times:
+[BENCHMARKS.md](BENCHMARKS.md)):
 
 | case | character | parts | poses | ms per pose: mean / median / p95 | QC failures |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment (no parts, for comparison) | e2e-01 | 0 | 7 | 240 / 214 / 321 | none |
-| g3-equipment | e2e-01-field | 4 | 7 | 1183 / 1163 / 1269 | none |
-| g4-combined (two layers, a hip box on the outer layer) | e2e-02 | 1 | 7 | 1291 / 1278 / 1497 | `sit` G10, `sit` G11 |
+| g1-one-garment (no parts, for comparison) | e2e-01 | 0 | 7 | 4797 / 4433 / 7996 | none |
+| g3-equipment | e2e-01-field | 4 | 7 | 9014 / 9301 / 11218 | none |
+| g4-combined (two layers, a hip box on the outer layer) | e2e-02 | 1 | 7 | 15492 / 14968 / 22471 | none |
 
 In g4-combined the thigh folds into the hip box in `sit`. With fit 1.0.0 the box stood 4.20 mm in the suit there and
 would have needed more than its largest lift (G10 and G11 failed). Now the suit is pressed down under the corners of the
 box and the box is lifted 2.15 mm of the 10 mm it may be; nothing is left inside, and skin and layers stay within their
-limits in that pose (0.69 % and 1.30 % of at most 2 %).
+limits in that pose (0.69 % and 0.89 % of at most 2 %).
 
 ## Cuff contact
 
@@ -275,10 +280,13 @@ The internal Stage 2 handover lists 15 vertices at the cuffs of e2e-01 and e2e-0
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)). Part II measured them with the internal
 Stage 2 report-only measure `contactInside` and did not claim them fixed. That measure cannot tell a defect from a wrist
 in its sleeve: it takes the side of the nearest face, and behind the opening every point of the wrist is on the inner
-side. The question is whether hand and cuff pass through each other. `skinCrossing` answers it: pairs of a skin triangle
-and a cloth triangle that cross. On e2e-01 and e2e-01-field there are none in any pose, as exported and after the fit
-(G12 pass): the hand goes through the opening. On the other three characters 410 pairs cross as exported, 356 of them
-the hand in the hip of e2e-03 in `stand`, and none after the fit.
+side. The question is whether hand and cuff pass through each other. `skinCrossing` answers it: pairs of a visible skin
+triangle, not covered at all three corners, and a cloth triangle that cross.
+
+- **As exported** 1363 pairs cross in the 35 poses: 410 of skin with no covered corner, 356 of them the hand in the hip of
+  e2e-03 in `stand`; and 953 of the skin a hem lies on, with one or two covered corners. On e2e-01 and e2e-01-field all 36
+  pairs each are of the second kind: the rim of the cuff cuts the wrist, the hand goes through the opening.
+- **After the fit** none, on any character in any pose (G12 pass in 35 of 35).
 
 From [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json),
 `poses[present].contact.before|after.male_casualsuit02.contactInside`, for information. The vertex counts are over every region the
@@ -290,10 +298,10 @@ measure lists (wrists, forearms, a lower leg and, after the fit, one `spine01` v
 | e2e-01 | present | 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | 3 → 3 |
 | e2e-01-field | present | 10 vertices, 39.24 mm | 14 vertices, 39.34 mm | 3 → 6 |
 
-On e2e-01-field the cuff also gives way to the wrist device, so more of the wrist lies behind the hem. Test: "no visible
-skin crosses a garment that does not cover it, in any pose: hands go through the openings (G12)"
-(`tests/physics-garment-regressions.test.ts`); on a synthetic hand and tube, through the opening and through the wall:
-`tests/physics-garment-projection.test.ts`.
+On e2e-01-field the cuff also gives way to the wrist device, so more of the wrist lies behind the hem. Test: "no open
+skin crosses a garment in any pose, the border of the cover included: hands go through the openings (G12)"
+(`tests/physics-garment-regressions.test.ts`); on a synthetic hand and tube, through the opening and through the wall, on
+the rim of a sleeve and with a fingertip over a hem: `tests/physics-garment-projection.test.ts`.
 
 ## Limitations
 

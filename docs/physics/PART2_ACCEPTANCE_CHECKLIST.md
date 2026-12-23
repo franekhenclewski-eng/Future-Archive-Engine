@@ -14,8 +14,9 @@ boundaries (§19).
 > | B3, collar cases | e2e-03 FAILS C5; e2e-02 has no test of its own | PASS | `regressions` › 'collar of e2e-03 in `reach`: …', 'collar of e2e-02: …' |
 > | B4, accuracy of the measurement | NOT VERIFIED | PASS | `tests/physics-garment-projection.test.ts` › 'counts the vertices a brute-force search over every triangle counts' |
 > | B6, all generated characters | FAIL | PASS (measurement) | `regressions` › 'C5 gate checks failing: 27 as handed over, none after the fit' |
-> | C2, C3, inner layer through outer | FAIL | PASS (`sit` 1.24 % of at most 2 %) | `regressions` › 'inner layer through outer on e2e-02: …' |
+> | C2, C3, inner layer through outer | FAIL | PASS (`sit` 0.83 % of at most 2 %) | `regressions` › 'inner layer through outer on e2e-02: …' |
 > | C4, self-collision | NOT VERIFIED; general self-collision DEFERRED | folds that make C5 count a defect: PASS; general self-collision stays DEFERRED | `tests/physics-garment-projection.test.ts` |
+> | C6, stability between frames | DEFERRED (Part IV) | the frames of a motion are blended and corrected again; no check fails in any frame of four measured motions | GB `cases[g6-…]` to `cases[g9-…]`, `tests/physics-garment-pipeline.test.ts` › 'the frames of a motion' |
 > | D5, equipment and garments | FAIL in benchmark g4 `sit` | PASS | GB `cases[g4-combined].qc.failed` is empty |
 > | F7, G4 | resume of a jointed part and diagnostics NOT VERIFIED | PASS | `equipment`, `tests/physics-garment-diagnostics.test.ts` |
 
