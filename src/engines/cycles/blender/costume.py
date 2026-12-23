@@ -834,12 +834,6 @@ def modules(rig, suit, role, marking=None):
     return out
 
 
-def belt_ring(suit, rig, z, mat):
-    """A belt band cut from the suit at height z (rest space)."""
-    ob = shell_piece(suit, rig, 'Belt', (0, 0, z), 0.03, 0.006, 0.008, mat, squash=(20, 20, 1))
-    return ob
-
-
 def hose(name, pts, radius, mat, rig, bone):
     cu = bpy.data.curves.new(name, 'CURVE')
     cu.dimensions = '3D'
