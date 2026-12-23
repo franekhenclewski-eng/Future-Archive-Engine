@@ -11,6 +11,8 @@
  */
 const STAIR_RUN = 0.3;
 const STAIR_RISER = 0.18;
+/** Depth of one step in the sets of the productions pinned to legacy locomotion (BuildContext.pinnedSet); goes with the pin. */
+const PINNED_RUN = 0.27;
 /** A tread sticks out this far over the one below it, and reaches as far under the next one (m). */
 const NOSING = 0.01;
 /** Thickness of the side beams (m), centred on the ends of the treads: the outer half of one is no place to stand. */
@@ -22,8 +24,8 @@ export interface Flight {
   heading: number;
   rise: number;
   width: number;
-  /** depth of one step (default STAIR_RUN) */
-  run?: number;
+  /** as the pinned films were drawn: steps PINNED_RUN deep, the last one sticking out like the others */
+  pinned?: true;
 }
 
 /** The top of one step in the frame of its flight: height over the base, and from where to where along the way up (m). */
@@ -37,12 +39,13 @@ export interface Step {
 export const stepCount = (rise: number): number => Math.round(rise / STAIR_RISER);
 
 /** Length of a flight on the floor (m). */
-export const flightLength = (rise: number, run = STAIR_RUN): number => stepCount(rise) * run;
+export const flightLength = (rise: number, pinned = false): number => stepCount(rise) * (pinned ? PINNED_RUN : STAIR_RUN);
 
 /** The steps of a flight that rises `rise` m, from the lowest up. The last one is level with the floor it reaches, and ends at its edge. */
-export function flightSteps(rise: number, run = STAIR_RUN): Step[] {
+export function flightSteps(rise: number, pinned = false): Step[] {
   const n = stepCount(rise);
-  return Array.from({ length: n }, (_, i) => ({ y: ((i + 1) * rise) / n, from: i * run - NOSING, to: (i + 1) * run + (i < n - 1 ? NOSING : 0) }));
+  const run = pinned ? PINNED_RUN : STAIR_RUN;
+  return Array.from({ length: n }, (_, i) => ({ y: ((i + 1) * rise) / n, from: i * run - NOSING, to: (i + 1) * run + (i < n - 1 || pinned ? NOSING : 0) }));
 }
 
 /** A tread in the world: its height and its rectangle (floors.ts Shape `turned`: centre, size, turn about the vertical). */
@@ -52,8 +55,8 @@ export interface Tread {
 }
 
 /** The treads of a flight where the set has it, from the lowest up. */
-export function stairTreads({ base: [x, y, z], heading, rise, width, run }: Flight): Tread[] {
-  return flightSteps(rise, run).map((s) => {
+export function stairTreads({ base: [x, y, z], heading, rise, width, pinned }: Flight): Tread[] {
+  return flightSteps(rise, pinned).map((s) => {
     const mid = (s.from + s.to) / 2;
     return { y: y + s.y, shape: { turned: [x + Math.sin(heading) * mid, z + Math.cos(heading) * mid, width - STRINGER, s.to - s.from, heading] } };
   });

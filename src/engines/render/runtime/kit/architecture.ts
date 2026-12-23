@@ -281,12 +281,12 @@ export function railing(ctx: BuildContext, mat: THREE.Material, points: Array<[n
 }
 
 /** Straight stair flight (steps + stringers) from its base up: the treads of library/stairs.ts, which feet stand on. */
-export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, rise, width, run }: Flight) {
+export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, rise, width, pinned }: Flight) {
   const g = new THREE.Group();
   g.position.set(...base);
   g.rotation.y = heading;
-  for (const s of flightSteps(rise, run)) g.add(bbox(width, 0.04, s.to - s.from, mat, [0, s.y - 0.02, (s.from + s.to) / 2], 0.005));
-  const ahead = flightLength(rise, run);
+  for (const s of flightSteps(rise, pinned)) g.add(bbox(width, 0.04, s.to - s.from, mat, [0, s.y - 0.02, (s.from + s.to) / 2], 0.005));
+  const ahead = flightLength(rise, pinned);
   const len = Math.hypot(ahead, rise);
   for (const s of [-1, 1]) {
     const str = bbox(STRINGER, 0.22, len, mat, [(s * width) / 2, rise / 2, ahead / 2], 0.004);

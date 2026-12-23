@@ -1,7 +1,8 @@
 /**
  * Locomotion scenarios of the runtime tests (design §7.1, the node-harness column): small placements on the flat part
- * of lab-interior (x −3…3, z −1…5; the receiver platform is behind z −1.1) and one copy of ARCHIVE 001 S06 with the pin
- * lifted. Each scenario is evaluated in the node harness with the drawn rig and measured by contact-metrics.ts.
+ * of lab-interior (x −3…3, z −1…5; the receiver platform is behind z −1.1), one copy of ARCHIVE 001 S06 with the pin
+ * lifted, and walks over the steps of three sets. Each scenario is evaluated in the node harness with the drawn rig and
+ * measured by contact-metrics.ts.
  */
 import type { CharacterPlacement, Vec3 } from '../../src/core/schema.js';
 import { characters, type CharacterDef } from '../../src/engines/character/characters.js';
@@ -117,4 +118,10 @@ export const SCENARIOS: Scenario[] = [
   { name: 'tablet-carry', row: 9, chars: one([walk(0, [[0, 0, 2.8]], 0.9)], { holding: 'tablet' }), until: 6 },
   { name: 'proportions-1.50-0.85', row: 11, chars: one([walk(0, [[0.6, 0, 3.0]])], { character: variant('operator-hale', 1.5, 0.85) }), until: 6.5 },
   { name: 'proportions-1.95-1.05', row: 11, chars: one([walk(0, [[0.6, 0, 3.4]])], { character: variant('operator-hale', 1.95, 1.05) }), until: 6.5 },
+  // steps (row 13, the extension): one foot on every tread, up and down, on the steps of three sets
+  { name: 'platform-down', row: 13, chars: one([walk(0, [[0, 0, 1.2]])], { at: [0, 0.12, -1.5] }), until: 5 },
+  { name: 'tiers-down', row: 13, envId: 'control-center', chars: one([walk(0, [[7.2, 0, -5.5]])], { at: [7.2, 0.7, 1.5], rotationY: Math.PI }), until: 11 },
+  { name: 'tiers-up-long-boots', row: 13, envId: 'control-center', chars: one([walk(0, [[7.2, 0.7, 1.5]])], { at: [7.2, 0, -5.5], character: 'jonah-okafor' }), until: 11 },
+  { name: 'telescope-up', row: 13, envId: 'observatory', chars: one([walk(0, [[0, 0.6, 1.62]])], { at: [0, 0, 4.6], rotationY: Math.PI }), until: 7 },
+  { name: 'telescope-down', row: 13, envId: 'observatory', chars: one([walk(0, [[0, 0, 4.6]])], { at: [0, 0.6, 1.62] }), until: 7 },
 ];

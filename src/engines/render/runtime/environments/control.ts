@@ -76,7 +76,7 @@ export function buildControlCenter(ctx: BuildContext) {
     for (const [x0, x1] of ctx.pinnedSet ? [[-8, 8]] : CONTROL_EDGES) scene.add(bbox(x1 - x0, 0.04, 0.06, edgeMat, [(x0 + x1) / 2, y, z0 + 0.03], 0.004));
     scene.add(mesh(new THREE.BoxGeometry(16, 0.015, 0.01), stripMat, [0, y - 0.06, z0 - 0.002]));
     // steps at both aisles
-    for (const f of controlSteps(i)) stairs(ctx, edgeMat, ctx.pinnedSet ? { ...f, run: 0.27 } : f);
+    for (const f of controlSteps(i)) stairs(ctx, edgeMat, ctx.pinnedSet ? { ...f, pinned: true } : f);
     railing(
       ctx,
       M.plain('ctlRailing', { color: '#2b2f33', roughness: 0.35, metalness: 0.7 }),

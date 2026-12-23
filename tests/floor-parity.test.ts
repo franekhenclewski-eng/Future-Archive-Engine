@@ -157,6 +157,32 @@ describe('floor table against the drawn ground', () => {
     expect(y).toBeCloseTo(top.y, 9);
   });
 
+  it('the pinned films keep the steps they were made with, their gap and their lip included', async () => {
+    // [set, x, z, height of the highest surface there]: control.ts and observatory.ts of 4d13283
+    const old: Array<[env: string, x: number, z: number, y: number]> = [
+      // control centre: two treads of 29 cm that begin 1 cm in front of 0 and 27 cm, then a gap, then the metal edge across the aisle
+      ...[-7.2, 7.2].flatMap((x): typeof old => [
+        ['control-center', x, -4 + 0.255, 0.175],
+        ['control-center', x, -4 + 0.27, 0.35],
+        ['control-center', x, -4 + 0.543, 0.35],
+        ['control-center', x, -4 + 0.555, 0],
+        ['control-center', x, -4 + 0.63, 0.37],
+        ['control-center', x, -1 + 0.543, 0.7],
+        ['control-center', x, -1 + 0.555, 0.35],
+      ]),
+      // observatory: three blocks of 30 cm around z = 2.6, 2.3 and 2.0
+      ['observatory', 0, 2.76, 0],
+      ['observatory', 0, 2.74, 0.2],
+      ['observatory', 0, 2.46, 0.2],
+      ['observatory', 0, 2.44, 0.4],
+    ];
+    const pinned = { 'control-center': await drawnSet('control-center', 7001, { pinned: true }), observatory: await drawnSet('observatory', 7001, { pinned: true }) };
+    for (const [env, x, z, y] of old) {
+      const top = pinned[env as keyof typeof pinned].hits(x, z, 1.5)[0];
+      expect(Math.abs(top.y - y), `${env} at (${x}, ${z.toFixed(3)}): drawn at ${top.y.toFixed(4)}, was at ${y}`).toBeLessThan(0.0035);
+    }
+  });
+
   it('the stairs of the research platform stand clear of its module, and people pass in front of its door', () => {
     const [module] = FLOORS['research-platform'].objects!.filter((o) => o.name === 'laboratory module').map((o) => (o.shape as { box: number[] }).box);
     for (const { shape } of FLOORS['research-platform'].stairs![0].treads) {
