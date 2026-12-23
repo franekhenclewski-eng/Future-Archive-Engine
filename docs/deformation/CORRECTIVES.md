@@ -14,8 +14,9 @@ stored C10 runs, from [benchmarks/c10.json](benchmarks/c10.json). Results are in
 
 **Part VI (engine 0.6.0).** The default stack has four stages and never moves the head
 ([ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md); section "The default stack of engine 0.6.0" below). On a
-track every pose is solved on its own; blending the corrections of whole frames over time is opt-in
-([TEMPORAL.md §11](TEMPORAL.md)).
+track the corrections are solved at whole frames and, since engine 0.7.0, may change only within a budget of the skin's own
+motion ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md), [TEMPORAL.md §12](TEMPORAL.md)). Solving every
+pose on its own and blending over time are options.
 
 **Part IV.** The default stack until engine 0.5.0 was `tension-relax` 2.0.0 then `skin-contact` 2.0.0: the same
 purposes as 1.0.0 without the yes-or-no decisions that made 1.0.0 jump between neighbouring poses
@@ -650,7 +651,7 @@ The next section spells this out.
 | stage | corrective | options | what it is for |
 | --- | --- | --- | --- |
 | 1 | `tension-relax` 2.0.0 | `bones`: `spine05`, `pelvis`, `upperleg01`, `root` (its defaults) and `clavicle`, `shoulder01`, `upperarm01` | crushed and over-stretched skin at the hip and, new, at the raised shoulder. It also smooths the skin stage 3 pushes outwards: without it any gain of stage 3 folds a face at the shoulder of bench-07 |
-| 2 | `tension-relax` 2.0.0 | `bones`: `finger1-1`, `finger1-2`, `metacarpal1`; `iterations` 3 | the web of the thumb, where e2e-03's C10 `P0` failed in Blender by one finger pair. A stage of its own because three smoothing steps are enough there: with the 120 of stage 1, ctrl-hands-feet-large fails its `walk` pairs (403, limit 401); with 3 it has 399 |
+| 2 | `tension-relax` 2.0.0 | `bones`: `finger1-1`, `finger1-2`, `metacarpal1`; `iterations` 3; since engine 0.7.0 `strain` `stretch` | the web of the thumb, where e2e-03's C10 `P0` failed in Blender by one finger pair. A stage of its own because three smoothing steps are enough there: with the 120 of stage 1, ctrl-hands-feet-large fails its `walk` pairs (403, limit 401); with 3 it has 399 |
 | 3 | `joint-volume` 1.1.0 | `joints`: `shoulder`; `gain` 0.4 | part of the volume a raised shoulder loses |
 | 4 | `skin-contact` 2.1.0 | none | skin pushed through skin; last, so that nothing after it can put a contact back |
 
@@ -707,6 +708,39 @@ the neck stays, and from behind the top of the shoulder has a small ridge that t
 of e2e-03 a crumpled face on the back of the hand is gone, and at the base of the thumb a small slit shows back faces
 that it did not show before. Counted, the folded faces of that pose fall from 22 to 18, all of them at the two thumbs:
 three fewer along each thumb, one more at each base.
+
+### Engine 0.7.0: the thumb stage on stretched skin only
+
+Stage 2 has one more option, `strain: 'stretch'` ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)). By
+default `tension-relax` works on every vertex with an edge that is stretched or squeezed too much. In a held grip the ball of
+the thumb is squeezed, not stretched; the stage evened it out and pushed it into the skin beside it. That is where the
+pairs of e2e-02 came from:
+
+| pairs inside the hand while the cup is held (the most frequent count of the track) | engine 0.5.0 | engine 0.6.0 | engine 0.7.0 |
+| --- | --- | --- | --- |
+| e2e-02 | 257 | **264** | 255 |
+| e2e-03 | 76 | 65 | 68 |
+| e2e-01 | 207 | 181 | 188 |
+
+**C10 in the mirror, sixteen bodies:** 381 of 384, the same three failures as with 0.6.0 (above) and none that the default of 0.5.0
+does not have as well (`benchmarks/joint-volume-part6b.json`). The option costs something in these poses: the
+folded faces of all 96 are 661, not 538 (704 with the default of 0.5.0), and the pairs 27,741, not 27,704 (28,068). In `P0` there
+are 140 pairs fewer than with 0.6.0 and 30 folded faces more; in `stand`, `walk` and `sit` 59 pairs and 31 folded faces more
+each; in `reach` and `overhead` nothing changes.
+
+**C10 in Blender** (5.0.1, the authoritative measure; `benchmarks/c10-part6b.json`), the same sixteen bodies: 381 of 384 with the same
+three failures as with 0.6.0, and **72 of 72** on the three e2e bodies. The mirror gives the same verdict for all 384 checks and
+187 of the 192 counts of folds and pairs; the other five are the pairs of `sit` on five bodies, by 1 to 6 pairs, all under
+their limits.
+
+**The margin is smaller than with 0.6.0.** Of the 192 counts of folds and pairs, 81 now equal their limit, the count of the
+reference body, where 0.6.0 had 25 (the default of 0.5.0: 102). Most are the hands in `stand` and `walk`, whose squeezed thumb the
+stage no longer touches. They pass, because the rule allows as many as the reference has, but with nothing to spare. Against
+the default of 0.5.0, 42 counts are lower and one is higher (bench-04 `P0` folds, 24 → 26, limit 28).
+
+**Looked at**, flat-shaded: the hand of e2e-02 around the cup (frame 300) without correction and with the stacks of 0.5.0, 0.6.0 and
+0.7.0. 0.6.0 opens a slit at the base of the thumb where back faces show; with 0.7.0 it is much smaller, about as large as in
+the skin without any correction. The rest of the hand looks the same.
 
 ## Part IV correctives
 

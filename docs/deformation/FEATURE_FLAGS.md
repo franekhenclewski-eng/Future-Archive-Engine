@@ -128,7 +128,7 @@ configurations.
 | | `none` | no correctives: plain skinning (test "a pose with no correctives is plain skinning, and the bind pose needs no correction") |
 | | `<id>,<id>,…` | those correctives in the given order; `<id>@<version>` names a registered version, `<id>` alone takes the first stage of that name in the default stack, options included |
 | `--options` | JSON, `{"<id>": {…}}` | merged into the stage of that id; an id the stack has more than once is an error |
-| `--temporal` | `per-pose` (default), `key-blend` | `track`, `bisect`, `substep`, `gain`, `h1`: corrections solved at every instant, or solved at whole frames and blended over time ([TEMPORAL.md](TEMPORAL.md) §11) |
+| `--temporal` | `path-envelope` (default since engine 0.7.0), `per-pose`, `key-blend` | `track`, `bisect`, `substep`, `gain`, `h1`: corrections solved at whole frames whose change from frame to frame stays inside a budget of the skin's own motion ([TEMPORAL.md](TEMPORAL.md) §12), solved at every instant, or solved at whole frames and blended (§11). The numbers of §8 to §10 were made with `per-pose`. Commands on single poses are the same under all three |
 | `--psd <model.json>` | a trained pose-space model | appends `pose-space` at `POSE_SPACE_VERSION` (1.0.0) with the option `model` = the file's base name; `run`, `temporal` and `jumps` read the file and pass it to the engine under that name |
 | `--no-cache` | (`run` only) | compute every pose even if a stored run matches; the result is still written ([CACHE.md](CACHE.md)) |
 

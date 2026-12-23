@@ -260,6 +260,13 @@ the side from the normal of the single nearest face, as internal Stage 2 (global
 definition was not changed. The failing e2e-02 `sit` value is above the limit without any correction as well (35 vertices,
 0.0207).
 
+### Default stack of engine 0.7.0 (Part VI, global stage 4)
+
+Run again because the thumb stage changed ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)): the same 91 values as
+with engine 0.6.0, one by one, so **89 of 91** with the same two failures, and what is said above holds. G07 and G13 pass in 35 of 35
+poses. Only the hands are corrected differently: in `present` by up to 7.0 to 12.0 mm instead of 7.3 to 12.1 mm, in the other poses by at
+most 0.5 mm instead of 1.9 to 3.1 mm. Record: `docs/deformation/benchmarks/part2-gate-part6b.json`.
+
 ### Foot anchoring re-run (I5)
 
 Part III did not re-run the foot anchoring, arguing only that the correction on the feet is 0.00 mm. Part IV re-ran it

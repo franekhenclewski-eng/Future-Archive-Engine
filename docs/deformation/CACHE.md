@@ -52,7 +52,7 @@ positions and faces of the export's generated body and the export's labels, and 
 | input | value today | from |
 | --- | --- | --- |
 | `contract` | `fae.deformation/1` | `DEFORMATION_CONTRACT` (`contracts.ts`) |
-| `engine` | `0.6.0` | `manifest.version` (`manifest.ts`) |
+| `engine` | `0.7.0` | `manifest.version` (`manifest.ts`) |
 | `skinning.mode` | `linear`, `dual-quaternion` or `hybrid` | the configuration |
 | `skinning.version` | `2.0.0` | `SKINNING_VERSION` (`fingerprint.ts`) |
 | `skinning.hybridByPart`, `skinning.hybridDefault` | the hybrid weights | the configuration |
@@ -187,8 +187,8 @@ The test does not cover broken JSON, a missing `positions.bin` or a `positions.b
 
 | constant | value | file | role |
 | --- | --- | --- | --- |
-| manifest `version` | 0.6.0 (0.1.0 in Part III, 0.2.0 in Part IV, 0.3.0 at the first Part V commit, 0.4.0 from Part V round A, 0.5.0 with skinning 2.0.0 and 0.6.0 with the default stack of ADR-051 in Part VI) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.6.0`) |
-| manifest `contract` | 2.1.0 (1.1.0 adds the optional `body` field; 1.2.0 skin-contact 3.0.0 and the temporal probes; 1.3.0 the H1 criterion, skin-contact 4.0.0 and tension-relax 3.0.0; 1.4.0 skin-contact 2.1.0 and 4.1.0; 2.0.0 other fields in the exported type `BoneDualQuaternions`; 2.1.0 `config.temporal`, `trackDeformer`, the contact depth measure, `joint-volume` 1.1.0) | `src/engines/deformation/manifest.ts` | in no fingerprint |
+| manifest `version` | 0.7.0 (0.1.0 in Part III, 0.2.0 in Part IV, 0.3.0 at the first Part V commit, 0.4.0 from Part V round A, 0.5.0 with skinning 2.0.0, 0.6.0 with the default stack of ADR-051 and 0.7.0 with the path envelope and the thumb option of ADR-052 in Part VI) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.7.0`) |
+| manifest `contract` | 2.2.0 (1.1.0 adds the optional `body` field; 1.2.0 skin-contact 3.0.0 and the temporal probes; 1.3.0 the H1 criterion, skin-contact 4.0.0 and tension-relax 3.0.0; 1.4.0 skin-contact 2.1.0 and 4.1.0; 2.0.0 other fields in the exported type `BoneDualQuaternions`; 2.1.0 `config.temporal`, `trackDeformer`, the contact depth measure, `joint-volume` 1.1.0; 2.2.0 the mode `path-envelope`, `PATH_ENVELOPE`, the type `TrackKey`) | `src/engines/deformation/manifest.ts` | in no fingerprint |
 | `DEFORMATION_CONTRACT` | `fae.deformation/1` | `contracts.ts` | in every configuration fingerprint |
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | checked on reuse |
 | `SKINNING_VERSION` | 2.0.0 (1.0.0 until Part VI; [ADR-016](adr/ADR-016-skinning.md), amendment) | `fingerprint.ts` | in every configuration fingerprint |
@@ -201,7 +201,7 @@ The test does not cover broken JSON, a missing `positions.bin` or a `positions.b
 | `TENSION_RELAX_VERSION` | 1.0.0 (selectable) | `correctives/tension-relax.ts` | the same |
 | `CONTACT_VERSION` | 1.0.0 (selectable) | `correctives/contact.ts` | the same |
 | `JOINT_VOLUME11_VERSION`, `JOINT_VOLUME_VERSION` | 1.1.0 (default, at the shoulder), 1.0.0 (opt-in) | `correctives/joint-volume.ts` | the same |
-| `TEMPORAL_BLEND_VERSION` | 1.0.0 | `temporal-blend.ts` | in the fingerprint of a frame of a blended track (`fingerprintAt`), with the poses of the frames blended |
+| `TEMPORAL_BLEND_VERSION` | 2.0.0 (1.0.0: `key-blend` alone) | `temporal-blend.ts` | in the fingerprint of a frame of a track (`fingerprintAt`) in every mode but `per-pose`: with the poses of the frames blended (`key-blend`), or with `PATH_ENVELOPE` and one digest of every pose of the track (`path-envelope`), because which frames shape a frame depends on the solves. A changed pose anywhere in the shot therefore gives every frame of it a new fingerprint |
 | `POSE_SPACE_VERSION` | 1.0.0 | `correctives/pose-space.ts` | the same |
 | `TEMPORAL_PROBE_VERSION` | 1.2.0 (1.1.0 adds the H1 criterion, 1.2.0 the track's mode in time and the contact depth of the output) | `temporal-probe.ts` | in no fingerprint (pure probes over computed tracks) |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts` | in no fingerprint |

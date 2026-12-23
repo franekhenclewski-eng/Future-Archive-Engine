@@ -216,6 +216,17 @@ not stored in a benchmark file): 689 ms per pose before and 696 ms now on averag
 The opt-in blend over time (`--temporal key-blend`) solves every whole frame of a track once, as `per-pose` does. A frame
 asked for on its own needs five solves (its own, two on each side), or up to six between two frames.
 
+### The path envelope (engine 0.7.0, the default on a track)
+
+A track made in order costs no more solves than `per-pose`, and fewer where a pose is held, because a hold is solved once:
+379 solves for the 434 frames of e2e-03, 411 for 466 on e2e-02 and 391 for 446 on e2e-01. The envelope itself takes 2 to 3 ms of
+processor time a frame on average, at most 46 ms, beside 0.5 to 0.9 s for a solve.
+
+A frame made alone is dear: it has to know the corrections of all frames that could reach it, which are those within the
+length of its own correction and 50 mm of path. On the three tracks that is 18 to 20 solves in the median and at most 45, so about
+10 to 40 seconds for one frame. A renderer that splits a shot should therefore solve the shot's corrections once and share them; each
+is one function of one pose, so they can be solved in parallel. In memory a frame read costs 0.3 MB.
+
 ## Not measured
 
 - Multi-threaded or GPU execution: the engine is single-threaded TypeScript; nothing was parallelised.

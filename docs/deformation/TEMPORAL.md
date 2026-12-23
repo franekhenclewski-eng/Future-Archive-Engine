@@ -44,6 +44,12 @@ were judged by a rule committed before any whole track was run, and none passes 
 frame by about a third, but it adds contact pairs on two of three bodies and moves the correction where the skin stands
 still. It is opt-in (`--temporal key-blend`). H1 stays **FAIL**.
 
+**Part VI, second attempt (§12).** Engine 0.7.0 keeps the correction solved for each frame and only limits how fast it may
+change: from one frame to the next by at most 0.8 of the skin's largest motion, and at most 8 mm. By the same rule, unchanged,
+the first candidate passes on all three tracks: the largest change falls from 12.96, 25.85 and 17.48 mm to 8.00 mm with no more
+contact pairs, depth or folds. It is the default on a track, and **H1 passes** there. Between two frames contact is not solved
+(§12.6).
+
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
   - `npm run deformation -- jumps e2e-02-tall-heavy:bind:sit:22 e2e-01-standard:bind:P0:22 e2e-03-senior-petite:stand:walk:19 e2e-01-standard:bind:sit:24 e2e-03-senior-petite:bind:sit:23 --write docs/deformation/benchmarks/temporal-jumps.json`;
@@ -1741,7 +1747,7 @@ does not pass H1 as a whole, because of 3b.
 **A next step, not tried here.** Both misses are about holds and releases. A blend that gives a frame its own correction
 where the skin does not move, and that never keeps a correction longer than its contact, would have to be written, given its
 own rule before it is measured, and run on these three tracks. The other way is a contact stage that needs no blend; §10.12
-names the best one so far (`skin-contact` 4.1.0, smooth and less effective).
+names the best one so far (`skin-contact` 4.1.0, smooth and less effective). §12 is that next step.
 
 ## 12. Part VI, second attempt: a correction that stays inside a budget of the skin's own motion
 
@@ -1843,3 +1849,106 @@ mirror (the choice was measured there); its clause 5 was not run in this combina
 One weakness is known and judged by no clause: between two frames the straight line does not keep a contact. At e2e-03
 frame 25.5, where the legs pass each other inside one frame, it leaves 93 pairs up to 3.57 mm deep where a solve at
 that instant leaves 2 pairs and no depth. The line causes it, not the envelope.
+
+### 12.5 Result: candidate 1 passes on all three bodies
+
+Candidate 1 was run on every frame of the three tracks, e2e-03 first, and meets every clause of §11.1 on each body. By the
+rule it becomes the default, and candidates 2 and 3 were not run. The yardstick was solved and judged again with the same
+code. Data: `benchmarks/motion-track-part6b.json` (every frame).
+
+**e2e-03** (434 frames)
+
+| | largest change, mm | 90 / 99 % | pairs | outside the hands | depth, mm | depth, sum | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick (0.5.0, per pose) | 17.48 (f25) | 1.55 / 8.99 | 21955 (50.59 a frame) | 372 (0.857) | 1.709 | 8.8249 | 7526 (17.34) | 0 | — |
+| candidate 1: path envelope, 0.8, 8 mm | 8.00 (f25) | 1.88 / 8.00 | 19571 (45.09 a frame) | 372 (0.857) | 1.709 | 8.8249 | 6941 (15.99) | 0 | none |
+
+**e2e-02** (466 frames)
+
+| | largest change, mm | 90 / 99 % | pairs | outside the hands | depth, mm | depth, sum | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick (0.5.0, per pose) | 25.85 (f28) | 5.33 / 18.54 | 76199 (163.52 a frame) | 5723 (12.281) | 4.093 | 23.2431 | 13164 (28.25) | 2 | — |
+| candidate 1: path envelope, 0.8, 8 mm | 8.00 (f16) | 5.37 / 8.00 | 75397 (161.80 a frame) | 5718 (12.270) | 4.093 | 23.0128 | 12580 (27.00) | 0 | none |
+
+**e2e-01** (446 frames)
+
+| | largest change, mm | 90 / 99 % | pairs | outside the hands | depth, mm | depth, sum | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick (0.5.0, per pose) | 12.96 (f27) | 2.53 / 8.36 | 57979 (130.00 a frame) | 1483 (3.325) | 4.559 | 26.3656 | 8259 (18.52) | 0 | — |
+| candidate 1: path envelope, 0.8, 8 mm | 8.00 (f26) | 2.83 / 8.00 | 53180 (119.24 a frame) | 1479 (3.316) | 4.559 | 26.3605 | 8198 (18.38) | 0 | none |
+
+"Pairs" and "folds" are sums over the track (a frame in brackets), "depth" is the largest contact depth of the track and "depth,
+sum" the sum of each frame's largest, in mm. No vertex of the head moves on any frame. In the holds of a track (55 steps
+on each body) the correction does not change at all, not in the last bit.
+
+**What the envelope does.** Most frames keep their own correction bit for bit: 426 of 434 on e2e-03, 425 of 466 on e2e-02 and 439 of
+446 on e2e-01. On the others a handful of vertices is led in or out, nearly all of them on the legs, where the thighs touch
+in the walk: at most 54 vertices by up to 9.5 mm on e2e-03 (frame 24), 99 by up to 18.6 mm on e2e-02 (frame 29) and 19 by up
+to 5.0 mm on e2e-01 (frame 27). So on those frames skin gives way that is not touched yet or no longer.
+Looked at, flat-shaded, solved per pose beside the envelope: on frames 28 to 30 of e2e-02 the inside of the front thigh is still
+flat while the legs are already apart, a strip with an edge that can be seen in a still. Solved per pose the thigh is round
+there, and it became so in one frame.
+
+**What is not better.** The 90th percentile of the change is that of engine 0.6.0 and a little above it on e2e-02 (5.37 against
+5.33 mm), so it is above the yardstick's on all three (§11.3). Some measures are ties with the yardstick, because the frames
+behind them keep their own correction there: the largest depth on every body, and on e2e-03 the depth sum and the pairs
+outside the hands. Against engine 0.6.0, pairs and folds rise a little,
+because squeezed skin at the thumb is no longer evened out: pairs 19,077 → 19,571 on e2e-03 and 52,017 → 53,180 on e2e-01 (on
+e2e-02 they fall, 77,890 → 75,397), folds 6403 → 6941, 7940 → 8198 and 12,559 → 12,580. All stay below the yardstick's.
+The largest change is the cap itself on all three bodies: the budget holds the correction there, the contact would still
+change faster.
+
+**Shorter corrections.** Of the 901 corrections of single vertices that the envelope changes on the three tracks, 890 become
+longer and 11 shorter, all of these on e2e-02 (frames 17, 25 to 28 and 117), by at most 3.63 mm (frame 28: 23.13 → 19.50 mm).
+There the direction of the push turns within a few frames, and the way between two anchors is a straight line. Pairs, depth
+and folds of these six frames are not above those of the solve per pose.
+
+**Clause 5, the criterion of §10.1.** The cap ties the candidate's worst steps, so every step at the
+largest change of a track was probed, not two of them, and the points of §9: 41 steps, all PASS.
+
+| body | frames probed (the step into each) | share, at most | path over net | sub-step ratio, at most | relative gain, at most | verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| e2e-03 | 16, 24–27, 44, 46, 407 | 0.0625 | 1 | 0.2506 | 0.2398 | 8 of 8 PASS |
+| e2e-02 | 16–18, 21–31, 47–49, 57–61, 433, 434, 439, 440 | 0.0625 | 1 | 0.3341 | 0.3329 | 26 of 26 PASS |
+| e2e-01 | 17, 26–28, 408, 409, 419 | 0.0625 | 1 | 0.3472 | 0.3466 | 7 of 7 PASS |
+
+Continuity, share and path over net follow from the straight line between frames. The two that could fail, sub-step ratio and
+relative gain, are at most 0.347 and 0.347, against a limit of 1. This part of the criterion says how the correction moves inside a frame, not that the
+contact is right there; §12.6 looks at that.
+
+**The poses.** A single pose has no neighbours in time, so C10 judges the stack without the envelope; what differs from
+engine 0.6.0 there is the thumb stage. In the mirror 381 of 384 checks pass on the sixteen bodies, and none fails that passes
+with the yardstick (379). In Blender the three e2e bodies pass 72 of 72 (the rule asks for 71, none lost), and all sixteen
+381 of 384, with the three failures of 0.6.0. Numbers and what the thumb option costs: [CORRECTIVES.md](CORRECTIVES.md), "Engine
+0.7.0"; `benchmarks/joint-volume-part6b.json`, `benchmarks/c10-part6b.json`.
+
+### 12.6 Contact between two frames
+
+Between two whole frames nothing is solved: the correction is the straight line between theirs. A contact that opens and
+closes inside one frame is missed. Measured at the fastest place of the tracks, where the legs of e2e-03 pass each other
+(pairs outside the hands / deepest contact):
+
+| instant (frame) | the default, straight line | solved at that instant | skin without any correction |
+| --- | --- | --- | --- |
+| 24.5 | 31 / 1.93 mm | 2 / 0 mm | 201 / 8.86 mm |
+| 25.5 | 93 / 3.57 mm | 2 / 0 mm | 189 / 16.14 mm |
+| 26.5 | 2 / 0 mm | 2 / 0 mm | 64 / 1.71 mm |
+
+No clause of the rule judges this, and `key-blend` has the same gap. A film whose frames are the frames of the track shows
+none of it. A renderer that samples between frames for motion blur would, for a fraction of one exposure. If that is ever
+needed, the track has to be solved at the rate of the samples: the envelope works on whole frames of whatever rate it is given.
+
+### 12.7 Status after the second attempt
+
+| criterion | engine 0.6.0 | engine 0.7.0 |
+| --- | --- | --- |
+| H1 | FAIL for the default | **PASS** for the default (`temporal: 'path-envelope'`) on the three tracks of the reference scenario: §10.1 at every probed step, 3b on every step, and the frame-level clauses of §11.1. `per-pose` is still FAIL |
+| H2 | PASS for the probed steps; the micrometre jump of `tension-relax` 2.0.0 remains | PASS on a track: nothing is solved between frames, so the jump of 1.5 to 7.7 µm cannot occur there. Poses solved one by one still have it; it is far below a pixel |
+| H3 | PASS (one machine) | PASS; any order, a cold start and a track made backwards give the same bits, and a test pins them |
+
+What H1 does not say: it holds for one scenario on three bodies at one frame rate. The step limit holds for any motion, by
+construction; that the pairs, the depth and the folds do not rise with it is measured on these tracks only.
+
+The thighs of the generated bodies overlap by 17 to 38 mm in the walk, because the gait takes its step width from the skeleton
+([motion/README.md](../motion/README.md)). The contact corrective takes that up, and with the envelope it does so without a
+jump. The overlap of the gait itself is unchanged.

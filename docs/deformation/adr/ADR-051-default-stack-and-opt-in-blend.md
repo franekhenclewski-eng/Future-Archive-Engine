@@ -5,7 +5,9 @@ An engineering decision of the stage's close-out; the owner was not asked about 
 for productions remains the owner's decision.
 Stage III Part VI (global stage 4), engine 0.6.0. Amends [ADR-027](ADR-027-joint-volume-and-support.md) (`joint-volume`
 was not in the default stack) and [ADR-028](ADR-028-volumetric-contact-and-safe-boundary.md) (`skin-contact` 2.1.0 is in
-the default stack; its alternative 1, smoothing the correction over time, was measured and is opt-in).
+the default stack; its alternative 1, smoothing the correction over time, was measured and is opt-in). Amended by
+[ADR-052](ADR-052-correction-within-a-budget-of-the-motion.md) (engine 0.7.0): on a track the default is a path envelope,
+which passes H1, and the thumb stage works on stretched skin only.
 
 ## Problem
 
@@ -78,12 +80,12 @@ For the head: a hard cut of the weights at the head part (leaves a step in the n
 
 ## Limitations
 
-- H1 is FAIL for the default: on fast steps the correction still changes much faster than the skin (up to 25.85 mm from one
+- (Until engine 0.7.0, ADR-052.) H1 is FAIL for the default: on fast steps the correction still changes much faster than the skin (up to 25.85 mm from one
   frame to the next on e2e-02). What rested on the blend becoming the default is open with it.
 - The change is spread over more vertices than before: its 90th percentile rises from 2.53 to 2.83 mm on e2e-01 and from 1.55
   to 1.88 mm on e2e-03. The thumb stage does that while the hand moves to the cup and back; the four such steps probed pass
   the H1 criterion ([TEMPORAL.md](../TEMPORAL.md) §11.3).
-- On e2e-02 the held grip has more pairs inside the hand (264 instead of 257 a frame).
+- (Until engine 0.7.0, ADR-052.) On e2e-02 the held grip has more pairs inside the hand (264 instead of 257 a frame).
 - The shoulder's loss is halved, not gone; the crease next to the neck stays, and from behind a small ridge shows on top of
   the raised shoulder. Elbow, wrist, fingers, knee and the hip volume lost to contact are not corrected.
 - C5 in the Part II gate is 89 of 91 as before, with the same two failures. The one at e2e-02 `sit` reads 2.42 % instead of
