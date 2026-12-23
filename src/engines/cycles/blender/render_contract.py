@@ -302,14 +302,14 @@ def eyes_of(rig):
     return chest.matrix @ chest.bone.matrix_local.inverted() @ rig.data.bones['head'].head_local
 
 
-def look_angles(rig, target, eyes, over=1):
+def look_angles(rig, target, eyes, over=1, low=LOOK_PITCH):
     """Yaw/pitch (degrees, pose.look convention) that turn the head towards a world point (gaze.py). eyes: where the head is
-    in the rig's frame (eyes_of); over: the shoulder over which it looks behind."""
+    in the rig's frame (eyes_of); over: the shoulder over which it looks behind; low: how far down it looks at most."""
     bpy.context.view_layer.update()
     d = rig.matrix_world.inverted() @ target - eyes
     away = math.hypot(d.x, d.y)
     yaw = gaze.turn(math.degrees(math.atan2(d.x, -d.y)), over, LOOK_YAW, away)
-    return yaw, max(-LOOK_PITCH, min(LOOK_PITCH, -math.degrees(math.atan2(d.z, away))))
+    return yaw, max(-LOOK_PITCH, min(low, -math.degrees(math.atan2(d.z, away))))
 
 
 def look_sides(c, times):
@@ -342,11 +342,19 @@ def action_weight(a, t):
     return w if end is None else w * (1.0 - acting.ease((t - (end - ACTION_BLEND)) / ACTION_BLEND))
 
 
-def intent(rig, c, t, eyes):
+def posture_bend(c, t):
+    """How far a kneel and a crouch bend the trunk forward at time t (degrees)."""
+    return sum(action_weight(a, t) * max(0.0, math.degrees(sum(acting.POSTURES[a['type']]['spine']))) for a in c['actions'] if a['type'] in acting.POSTURES)
+
+
+def intent(rig, c, t, eyes, leaned=0.0):
     """What the character's actions ask of its head and hands at time t: (gaze, scan, arms). gaze: (yaw, pitch, weight),
     the turn of the head towards its targets, each times its weight (degrees, in the rig's frame), from a head at `eyes`
     (eyes_of); scan: the yaw of `look-around`; arms: [(kind, action, target, weight)] of the acting hands, in the order the
-    actions start."""
+    actions start. How far down the neck lets it look counts from the trunk: over one that a posture bends, or that has leaned
+    (by `leaned` degrees), a face looks down by that much more. (Held 40 degrees under the horizon, the face of a deep crouch
+    looked 22 to 28 degrees over its own hand.)"""
+    low = LOOK_PITCH + posture_bend(c, t) + leaned
     yaw = pitch = scan = held = 0.0
     arms, looks = [], []
     for a in sorted(c['actions'], key=lambda a: a['start']):
@@ -366,7 +374,7 @@ def intent(rig, c, t, eyes):
                 looks.append((tgt + Vector((0, 0, 0.1)), w, a))  # the eyes follow the hand to the key
     # of targets whose actions overlap, the later one takes the head over by its weight, as in the Three.js rig (character.ts)
     for tgt, w, a in looks:
-        y, p = look_angles(rig, tgt, eyes, a.get('_side', 1))
+        y, p = look_angles(rig, tgt, eyes, a.get('_side', 1), low)
         yaw, pitch, held = yaw + (y - yaw) * w, pitch + (p - pitch) * w, held + (1.0 - held) * w
     return (yaw, pitch, held), scan, arms
 
@@ -492,11 +500,11 @@ def raise_head(rig, c, t, look, chest, kept):
     makes up for that much of it whole, as it comes, and for the rest by the weight of the gaze. (Bent along with the trunk,
     the face of a character that reached far down looked at the floor, 50 to 70 degrees below the key, and the helmet came
     down onto the forearm.)"""
-    yaw, pitch, held = intent(rig, c, t, eyes_of(rig))[0]
-    leaned = chest_turn(rig) @ chest.inverted()
+    now = chest_turn(rig)
+    leaned = now @ chest.inverted()
     axis, lean = (leaned if leaned.w >= 0 else -leaned).to_axis_angle()
-    up = chest @ Vector((0, 0, 1))
-    bent = math.degrees(math.atan2(-up.y, up.z))
+    bent, bends = (math.degrees(math.atan2(-up.y, up.z)) for up in (q @ Vector((0, 0, 1)) for q in (chest, now)))
+    yaw, pitch, held = intent(rig, c, t, eyes_of(rig), max(0.0, bends - bent))[0]
     back = max(0.0, min(math.degrees(lean) * (kept + (1.0 - kept) * held), NECK_BACK - bent * held + pitch))
     for b, f in pose.NECK:
         pose.rot(rig, b, axis, -back * f)
