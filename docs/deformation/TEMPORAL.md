@@ -1952,3 +1952,45 @@ construction; that the pairs, the depth and the folds do not rise with it is mea
 The thighs of the generated bodies overlap by 17 to 38 mm in the walk, because the gait takes its step width from the skeleton
 ([motion/README.md](../motion/README.md)). The contact corrective takes that up, and with the envelope it does so without a
 jump. The overlap of the gait itself is unchanged.
+
+### 12.8 A budget for each vertex: candidate 4 (written before it was run on a whole track)
+
+**What an independent review found.** Clause 5's step 3b asks that the largest change of a step is at most the largest motion of the
+skin, and the budget of candidate 1 is a share of that same number: the largest motion of *any* vertex. A correction that was led on
+while the skin around it stopped is therefore let go as soon as another limb starts. On e2e-02 the walk ends at frame 117
+and the arm starts at frame 130: in the steps into frames 130 and 131 vertices of the pelvis and the left thigh change by up to
+1.08 and 1.52 mm, 2.60 mm together, while neither the skin around them nor their own solve moves at all. No clause of §11.1
+sees it. e2e-01 and e2e-03 have no such step.
+
+**Candidate 4: the envelope of candidate 1 with a budget for every vertex.** Everything of §12.3 stays (stack, holds, anchors, gaps,
+ends, the line between frames) except step 1. With M_f the largest motion of any vertex in the step f − 1 → f (m_f of §12.3) and N_f(v)
+the largest motion of any vertex that is within 50 mm of v in one of the two poses, the budget of v is
+
+b_f(v) = min(8 mm, 0.8 · M_f, max(0.8 · N_f(v), 0.25 mm)), rounded down to a multiple of 2⁻⁴⁰ m.
+
+- *Near* is 50 mm because a correction measures the way out of a contact: the other side lies within the length of the correction, and
+  the longest correction of the three tracks is 38 mm.
+- *0.25 mm* is what a vertex may change while the skin near it stands still and the body moves elsewhere. Without it a
+  led-on correction stays until this part of the body moves again. It is a tenth of what the review found in two frames, spread over
+  the frames that follow.
+- *0.8 · M_f* keeps 3b and the holds as they are: a pose that stands still changes nothing.
+
+A frame far away can now shape a frame (a vertex with 0.25 mm a step needs 20 frames for 5 mm), so step 3's "frames with d(n, m) ≥ r_n +
+50 mm need no look" becomes r_n + the longest correction of that vertex on the track, and the whole track is solved before the
+first result.
+
+**Order and rule.** It comes after candidates 1 to 3. The rule of §11.1 and the criterion of §10.1 apply word for word. One
+demand is added for this candidate alone: no vertex changes by 0.3 mm or more in a step in which nothing within 50 mm of it moves by a
+fifth of that change. If candidate 4 meets all of it on all three bodies it takes the place of candidate 1 as the default. If
+it misses anything, candidate 1 stays and what the review found is recorded as its limitation.
+
+**Known when it was written:** windows of the same three tracks (e2e-02 f10–65, f100–160, f425–445; e2e-03 f10–60, f390–415; e2e-01
+f10–40, f400–430), made from the stored solves of candidate 1. In them candidate 4 has at most as many pairs, at most the depth and
+at most the folds of candidate 1, and no step that breaks the added demand (candidate 1 has two). Two variants were dropped there: the
+share of the near motion alone (no 0.25 mm) froze 79 vertices of e2e-02 by up to 5.27 mm through the whole arm act, and 0.5 mm
+instead of 0.25 mm left nine steps of 0.50 mm. No candidate-4 run of a whole track exists yet.
+
+**Expected.** Clause 1: 8.00 mm on all three bodies (proven: b ≤ 8 mm, and reached). 3b and holds: proven (b ≤ 0.8 · M_f). Clauses 2
+to 4: at or slightly below candidate 1. Clause 5: as candidate 1, because between frames the correction is the same straight line; the
+steps at the cap are the same or fewer. Price: more vertices are led on for longer, on e2e-02 f100–160 526 instead of 67
+vertex-frames, by up to 5.46 instead of 3.74 mm.
