@@ -531,12 +531,19 @@ cell, and the larger one is given:
   `testbed-temporal-reference` in Three.js with the identity models is within the limits: at most 0.83 mm of drift, 0.01 mm of
   penetration, 1.07 mm of lift, 0.03 mm of IK error and 2.07 mm of swing drag. The seated characters and the generated bodies do not
   drift at all (0.00 mm).
-- **More bodies and frame rates.** Every character that Cycles draws, the three identities and the two generated bodies, in a kneel, a
-  crouch and a recoil, each before and after a short walk, at 24, 25 and 30 fps, on the level floor of the laboratory and on the
-  raised tiers of the control centre (36 shots, metrics 2.4.0, before the straight walk): at most 0.99 mm of drift, lift and IK error,
-  0.01 mm of penetration, 2.06 mm of swing drag, no discontinuity and no lock loss.
-- **A whole film.** The draft of `testbed-hybrid-control`, one shot in Three.js and two in Cycles, passed `foot-contact` (metrics
-  2.4.0): drift 0.6, penetration 0.005, lift 0.6, IK error 0.014 and swing drag 0.8 mm, no discontinuity and no unexplained lock loss.
+- **More bodies, frame rates and hands.** Every character that Cycles draws, the three identities and the two generated bodies,
+  measured on e7fab2d (2026-12-24, metrics 2.7.0), which has the adapter of today and not yet the straight walk; every shot is
+  within the limits, no discontinuity and no lock loss:
+
+  | Case | shots | drift | penetration | lift | IK error | swing drag |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Cycles: a kneel, a crouch and a recoil, each before and after a short walk, at 24, 25 and 30 fps, on the level floor of the laboratory and on the raised tiers of the control centre | 36 | 0.99 | 0.01 | 0.99 | 0.99 | 2.06 |
+  | Cycles: a kneel with two presses and a reach, a crouch with a press, and a walk that ends in a press, at 30 fps | 10 | 1.13 | 0.01 | 0.98 | 1.14 | 0.51 |
+  | Three.js with the identity models, the same ten | 10 | 1.14 | 0.01 | 0.98 | 1.14 | 0.51 |
+
+- **A whole film.** The draft of `testbed-hybrid-control`, one shot in Three.js and two in Cycles, passed `foot-contact` on e7fab2d
+  (2026-12-24): drift 0.6, penetration 0.005, lift 0.6, IK error 0.015 and swing drag 0.8 mm, no discontinuity and no unexplained
+  lock loss.
 
 ## Production QC: foot-contact
 

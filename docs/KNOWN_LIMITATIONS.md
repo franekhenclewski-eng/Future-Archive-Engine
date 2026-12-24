@@ -222,6 +222,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   2 to 5° off that line, also for a target that stands still.
 - A pointing arm is stretched, in both renderers: the finger ends about 0.7 m from the shoulder, past a target that is nearer.
   Use `press` or `reach` for something within the arm's length.
+- The two renderers can use different hands: Three.js points, presses and reaches with the right hand always, Cycles with the
+  hand on the side of the target (the right one for a target straight ahead). A shot that changes its renderer changes the hand
+  for a target on the character's left.
 - The foot-contact check does not look at arms. From one action to the next an arm goes by their weights, without a jump
   (`tests/character-takeover.test.ts`): over every shot of the 14 committed productions no wrist goes more than 37 mm in 1/240 s, and
   that in the recoil of ARCHIVE 001 S09.
