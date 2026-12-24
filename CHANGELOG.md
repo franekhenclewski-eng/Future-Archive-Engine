@@ -30,11 +30,11 @@ The plan:
 - **People walk on straight legs.** The planned knee never came under 20° and was bent by 29 to 34° as the foot landed: the figures
   walked half seated. Now the knee at every named moment of the stride, the pitch of the foot, the height of the pelvis, the speed of
   the knee and how suddenly it turns lie inside the range of 42 recorded walkers for all 15 figures, from the slowest to the fastest
-  walk; the one exception, slow walks of about 0.6 to 0.8 m/s, is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). Standing
-  people are 11 to 13 mm taller and stand on knees of 10 to 11° (was 22°). No figure walks slower than before; the fastest walk is
-  1.52 to 1.80 m/s (was 1.30 to 1.80). Both renderers draw the planned knees within 0.5°. Before a step in place, a kneel and a
-  crouch the knee of the straight leg is not thrown forward in one frame: the heel takes 0.16 s to rise, and the hips leave the
-  standing height more slowly.
+  walk ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) says where they are at its edge). Slow walks take longer steps and
+  fewer of them, as people do: at 0.6 m/s they shuffled (0.39 to 0.46 m a step; the walkers from 0.46). Standing people are 11 to 13
+  mm taller and stand on knees of 10 to 11° (was 22°). No figure walks slower than before; the fastest walk is 1.52 to 1.80 m/s (was
+  1.30 to 1.80). Both renderers draw the planned knees within 0.5°. Before a step in place, a kneel and a crouch the knee of the
+  straight leg is not thrown forward in one frame: the heel takes 0.16 s to rise, and the hips leave the standing height more slowly.
 - **Characters run.** `gait: "run"` on a walk action or on an entry of its `pace`, from the top of the walk to 3 m/s. A run starts and
   stops as a walk, changes its gait where people do, has a flight in every step, and its pelvis falls and springs by the forces of a
   run. Cadence, contact time and joint angles are fitted to published measurements
@@ -43,8 +43,10 @@ The plan:
 - **Steps.** A character walks up and down the tiers of the control centre, the steps of the observatory, the stairs of the research
   platform and the edges of the laboratory's and the biotech laboratory's platforms, one foot on each tread, inside the owner's limits
   in both renderers. Before, the swinging heel went 57 mm through the edge of the laboratory's platform, and later the validator
-  refused every such walk. The ankles bend no further than people's (planted 48.3° in the first version, 26.7° now on the drawn
-  identities; in the air 51.6° and 22.9°).
+  refused every such walk. The ankles bend no further than people's (planted 48.3° in the first version, 28.3° now on the drawn
+  identities; in the air 51.6° and 31.7°). A leg is lifted as far as the step asks for: going down the thigh swings to 51° at most
+  (69° in the first version, which looked like a march), going up to 52° on one step of 120 mm and 63° on steps of 200 mm (65 to 71°
+  on any step before), as people's does.
 - **Slopes.** A character can stand, walk, turn and kneel in the dunes of the station exterior, up to 8 degrees steep, in both
   renderers. The ground is one pure function of the shot's seed for the picture, the plan, the validator and the metrics, and every
   footprint lies in the plane of the ground under it. Before, the validator refused every place outside the pad. Props on open ground
@@ -59,9 +61,10 @@ The plan:
   in one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a
   validator error that names the fix. Seated feet are planned, held and measured (they were up to 35 mm off in Three.js
   and 10 mm in the floor in Cycles).
-- **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in
-  one frame), the last turn step pushes off into the walk, and a walk off the body's heading leaves earlier: at once up to
-  60°, after 0.96 s up to 110° (before: 1.9 to 2.9 s).
+- **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in one frame),
+  the last turn step pushes off into the walk, and a walk off the body's heading leaves earlier: at once up to 60°, after 0.96 s up to
+  110° (before: 1.9 to 2.9 s). Hips that still turn fast as a turn in place takes over come to rest evenly: over 352 turns after a
+  walk their rate jumped by up to 87°/s in one frame, now by 30°/s at most.
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
   A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is
@@ -116,8 +119,8 @@ One measured foot, one floor:
   come in (x = 2, on the top tier) with a passage behind it, the outer desks of its row C stand 35 cm further out, and a stool that
   nobody sits on is pushed aside for who stands in its place. Before, five ARCHIVE shots walked or stood in them. The tipped chair
   lies on the floor, on a foot and the edge of its back; it was drawn 28 cm inside it (ARCHIVE 001 S10 shows it).
-- **Characters keep their shadow** wherever they walk in the corridor, on the platform and in the observatory: the shadow maps go to the
-  lamps over them.
+- **Characters keep their shadow** wherever they walk in the laboratory, in the corridor, on the platform and in the observatory: the
+  shadow maps go to the lamps over them.
 - **Paint has no height.** The road and its line, the service track, the deck lines and the drop zone of the platform, the
   corridor's lines, the biotech laboratory's line and the corridor behind the laboratory's door were drawn 1 to 15 mm over
   the floor and the corridor's grating 31 mm, so a walk across them was refused or sank into them. They are cut into the
@@ -150,7 +153,10 @@ Changed and fixed besides:
   the plan); the camera facts of the production plan reported a camera over the dunes as outside the walkable area; `look`, `point`, `press` and `reach` during a walk were skipped
   in Cycles; two members of the cast that are one character with two bodies shared their legs; the record of a frame that
   differed when it was drawn again was lost when the encode then failed; in Cycles the finger of a seated operator stopped
-  up to 28.4 mm from the key it pressed (`testbed-hybrid-control` S03; now 0.4 mm).
+  up to 28.4 mm from the key it pressed (`testbed-hybrid-control` S03; now 0.4 mm); on open ground that is tilted sideways a knee
+  turned up to 13° off the way of the walk as the heel rose, at every step, in both renderers (now under 2°); a walk whose path has no
+  length was dropped without a word, and the character stood still (now a warning of the validator); `npm run validate:blender` and its
+  documents named 27 Blender-gated tests where there are 37 (they are counted from the files now).
 - **Removed:** contact models 2 and 3 of the Three.js runtime and the joint measurement of model 1
   (`measureFootContact` of the character engine): the contact metrics replace them. The exports of the legacy walk
   (`evaluateLocomotion`, `footstepTimes` and what belongs to them). Character contract 2.0.0.

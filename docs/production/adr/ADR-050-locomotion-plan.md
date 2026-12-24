@@ -130,6 +130,10 @@ The causes are structural:
     foot (`kneeOf`). `legs.py` used the plane of the model's rest knee, 6 to 18 degrees beside the foot, so one plan was drawn
     with two knees and the height of a kneel was right in one renderer only. The measured direction of the rest knee
     (`kneeOut`) is gone from the plan, the measurements and the metrics, and with it the range that the metrics had to allow.
+    The direction of a foot is the one square to the hinge of its heel (`soleYaw` in `gait/frame.ts`), not the long axis of its sole:
+    on ground that is tilted sideways that axis turns off the way of the walk as the heel rises, and the knee went with it (13° on
+    a slope of 8°, on every step). That turn came from the projection of the axis alone; the abstracts read on walking across a slope
+    give no direction of the knee, so the decision rests on the geometry.
 19. **Steps.** The treads have one table that the set is drawn from and the feet stand on. The steps fix the prints; the
     phase of the walk, its speed and the height of the root follow from them. A stance on a tread names the points it stands on,
     and the metrics read what hangs over an edge from the plan, never from the picture: a boot that is drawn over the edge
@@ -151,7 +155,14 @@ The causes are structural:
     left: up to 46.5° on the drawn identities, more than an ankle bends. The free quantities are when and how high a heel rises, how a
     foot lands, how it hangs in the air and when the body climbs; they are chosen so that the ankle stays inside the range measured on
     people (Lewis et al. 2015). Rejected: a lower limit in the metrics (it would only have named the defect), a longer tread (the
-    treads are the set's).
+    treads are the set's). Ankles alone do not make a step look right: a foot that hung down through the whole swing kept them in
+    range and carried the leg like a march, down the steps and up them. So the leg of the swing is fitted too, to people on steps of
+    97 to 162 mm (Reznick et al. 2021): down, the foot turns to its landing early and the hips go ahead of the root; up, the toes
+    hang down by as much as the riser asks for, and the toe joint is carried over the edge as low as it clears it. Tests hold the
+    thigh and the knee of the swinging leg to the mean and two standard deviations of people, for figures of 1.6 to 1.9 m. Rejected:
+    a lower push-off alone (below 50° the ankle of the foot left behind bends by more than 35° on steps of 200 mm), a swing that is
+    over its tread early (lower by some millimetres, but the knee is then far ahead of the hips), and one shape of the way up for
+    every riser (a step of 120 mm was climbed like one of 200).
 24. **The set gives way, not the protected spec.** Where an ARCHIVE shot went through a door, a wall, a desk or a stool, the picture
     disagreed with the floor table or with what a room does (a door stands open for who walks through it, a stool is moved). What
     depends on the shot is one function for the picture and the validator (`objectsIn`).
@@ -187,6 +198,9 @@ The causes are structural:
   and that turns upward no faster than recorded walkers. Rejected: a recorded pelvis height laid over the walk (one of the two legs
   came out too short), a hard least knee of 4° (the knee stops there within a frame), a table per figure. The frame-step rule of the
   contact metrics was examined and not changed.
+- **A slow walk takes longer steps than the law of the usual speeds gives** (`slowWalk` in `gait/params.ts`). Froude scaling with one
+  exponent made the steps between 0.4 and 0.9 m/s too short and too many against the recorded walkers; they are up to 13.5 % longer now.
+  The speed that counts is the one that the walk is given, not that of the moment: a usual walk starts, stops and takes its corners as before.
 - New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
   them with them.
 - Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail

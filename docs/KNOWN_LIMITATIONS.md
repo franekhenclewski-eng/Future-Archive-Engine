@@ -163,8 +163,23 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   and 60 % of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, less than about
   0.45 m of level floor before and behind them, and up and down again without a place to stand. The largest boots (343 mm)
   need treads of 0.27 m or more. Nobody holds a railing: the arms swing as on a level floor.
-- **On steps an ankle bends as far as people's, not less:** planted up to 26° going up and 35° going down (people at their own
-  speed: 18.5 ± 3.8° and 30.6 ± 7.3°, Lewis et al. 2015).
+- **On steps an ankle bends as far as people's, not less:** planted up to 26° going up (28° in a last step right behind them) and
+  35° going down (people at their own speed: 18.5 ± 3.8° and 30.6 ± 7.3°, Lewis et al. 2015).
+- **Down a step a leg is lifted somewhat more than the average person's:** the thigh swings to 44° from the vertical on a step of
+  120 mm, 47° on steps of 175 mm and 51° on steps of 200 mm, the knee to 79°, 96° and 101°. People: hip flexion 39.2 ± 6.9° and
+  knee 93.7 ± 6.1° on steps of 200 mm (Lewis et al. 2015); on steps of 162 mm the thigh reaches 31° (95 % of the strides 22 to 41°)
+  and the knee 91° (78 to 101°) (Reznick et al. 2021). The stiff sole of a boot, 285 to 343 mm, has to clear the edge of a tread of
+  300 mm, and with a flatter foot the ankle of the foot left behind would bend by more than 35°. Up a step the leg is lifted as
+  people lift it: 52° and 86° on one step of 120 mm, 63° and 107° on steps of 200 mm
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#steps)).
+- **Up a step the rear knee snaps straight as its foot leaves the floor.** The body rises around the landing of the front foot, so
+  the rear knee is still bent by about 40° when that foot lands; it opens to 6° and bends again within 0.2 s, by up to 755°/s on the
+  steps of the sets (645°/s before the leg was lifted as people lift it; walkers on a level floor up to 704). In a share of the
+  stride that is 9° per percent straightening and 8 to 9° per percent bending. People's rear knee is nearly straight before the
+  other foot lands; it straightens by at most 4° per percent on a steady flight and bends by at most 7° (Reznick et al. 2021). A body
+  that rises 0.15 of a step earlier would lower the rate to 645°/s, but bends the ankle in the air by up to 30° and lowers the hips by
+  4 % of the body height on steps of 200 mm; one that only sets off 0.1 of a step earlier lowers it to 661°/s on the steps of the sets
+  and raises it elsewhere (from 538 to 726°/s for a person of 1.9 m on risers of 162 mm). Neither is taken.
 - **A run** (`gait: "run"`) needs a level floor, at least 2.5 m, and a start and a stop as a walk; the validator refuses it on
   steps, on open ground and above 3 m/s. It comes to rest 1.3 to 1.6 s after path length / speed. A running corner is a wide arc
   (it cuts a right angle by 0.4 to 0.8 m; the validator warns). One style of running for everyone: heel first, upright, arms at the
@@ -184,20 +199,23 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   room to be fast again: 2 m + 2 m with a 90° corner at 1.42 m/s reaches 0.99 m/s and arrives 1.5 s later; with 3 m on one
   side it reaches its speed. The validator reports the shift and the speed at the corner.
 - **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models) were
-  compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3734 comparisons, 34 outside, all at
-  0.63 m/s. The count holds for these speeds and windows: **between about 0.57 and 0.8 m/s** the steps are too short (0.39 to 0.46 m;
-  walkers from 0.46), up to 0.7 m/s the pelvis rises too little (11.9 to 14.7 mm; walkers from 14.8), and up to 0.65 m/s some figures
-  take up to 7 steps a minute too many and bend the knee by up to 1° too much as the foot lifts. Few people were recorded there. The
-  old walk had the same step. Inside the range, but off its middle 90 % (663 of 3734): the straightest supporting knee from 1.3 m/s on
-  (10 to 20°, 95 % of the walkers under 9 to 12°), the knee as the foot lands from 1.3 m/s on (10 to 14°), and the pitch of the foot
-  at its landing (13 to 15° at usual speeds, 95 % of the walkers over 15). The sole of a drawn boot is round at the heel: landing
-  steeper, its tread slides. Between those moments the supporting knee opens later than in any recorded walk: at 41 to 42 % of the
-  cycle it is up to 2.4° softer than the softest walker at 1.3 m/s and 4.6° at the fastest walk. Nobody recorded a walk slower than
-  0.36 m/s; the slowest here, 0.31, is compared with walks up to 0.5.
-- **Starts, stops, corners, turns, seats and kneels have no recordings.** Against straight walkers: a knee turns by up to 675°/s in
-  one or two fast steps from standing, 725 at a corner taken at full speed (walkers up to 704) and 920 in a step over a kerb of 60 mm
-  and 1010 over a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a fast one and 32° at full
-  speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
+  compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3810 comparisons, none outside. The
+  count holds for these speeds and windows. At eight speeds more, from 0.57 to 0.79 m/s, 27 of 2280 are outside, all at 0.57 to
+  0.70 m/s: the step (16), the cadence (9) and the rise of the pelvis (2). The walk of the comparison is 4 m long and takes a
+  whole number of steps, so its step cannot be the wanted one to the millimetre, and few people were recorded there: at 0.57 m/s
+  they are five, whose shortest step (0.459 m) and lowest cadence (74.8 steps a minute) do not go together at that speed. Inside
+  the range, but off its middle 90 % (558 of 3810): the straightest supporting knee from 1.3 m/s on (10 to 20°, 95 % of the
+  walkers under 9 to 12°), the knee as the foot lands from 1.3 m/s on (10 to 14°), and the pitch of the foot at its landing (13 to
+  15° at usual speeds, 95 % of the walkers over 15). The sole of a drawn boot is round at the heel: landing steeper, its tread
+  slides. Between those moments the supporting knee opens later than in any recorded walk: at 41 to 42 % of the cycle it is up to
+  2.4° softer than the softest walker at 1.3 m/s and 4.6° at the fastest walk. Nobody recorded a walk slower than 0.36 m/s; the
+  slowest here, 0.31, is compared with walks up to 0.5.
+- **Starts, stops, corners, turns, seats and kneels have no recordings.** Against straight walkers: a knee turns by up to 675°/s
+  in one or two fast steps from standing, 725 at a corner taken at full speed (walkers up to 704) and 930 in a step over a kerb of
+  60 mm and 1000 over the corner of a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a
+  fast one and 32° at full speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
+  In the first or last step of a short walk the rear ankle bends by up to 33° before its heel rises (at 1 m and 0.5 m/s, where the
+  hips also dip by 4 cm; 32° at 1.5 m and 1.4 m/s): a whole number of steps makes them up to a fifth longer than wanted.
 - **How suddenly a knee turns outside a steady walk** (largest change of its turn from one frame to the next, 30 fps; recorded walks
   up to 24°): a turn on the spot 6°, a crouch 7°, a kneel 10°, the step that brings the foot back after a recoil 17 to 21°.
 - **A low swing steps over a raised floor at some places only.** A strip 60 mm deep and 30 or 60 mm high is refused by the validator
@@ -225,6 +243,12 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - The two renderers can use different hands: Three.js points, presses and reaches with the right hand always, Cycles with the
   hand on the side of the target (the right one for a target straight ahead). A shot that changes its renderer changes the hand
   for a target on the character's left.
+- **Three.js: the knee guard stands clear of a knee that is bent far.** In a kneel or a deep crouch the guard of the shared identity
+  models is 14 to 23 mm in front of the suit, 0.5 to 2.3 mm when standing: the part hangs on the shin bone alone, and linear skinning
+  takes volume from the bent knee. In a walk and a run the gap is not seen; on a leg that swings over a step (knee 82 to 107°) a close
+  picture shows it. In Cycles the guard lies on the knee.
+- **Three.js: the thumb of an empty hand sticks out in walks and runs,** straight and about as long as the hand; in a run it points
+  up. The relaxed hand of Cycles is closed.
 - The foot-contact check does not look at arms. From one action to the next an arm goes by their weights, without a jump
   (`tests/character-takeover.test.ts`): over every shot of the 14 committed productions no wrist goes more than 37 mm in 1/240 s, and
   that in the recoil of ARCHIVE 001 S09.

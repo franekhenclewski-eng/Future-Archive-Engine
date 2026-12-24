@@ -162,7 +162,7 @@ the contract geometry warns `leg-geometry-mismatch` / `foot-geometry-mismatch`.
 the pelvis list; the rest hip centre on root + pelvis offset); the upper body from the acting library while standing
 and from `locomotion.walk_upper` while walking, blended by speed; then both legs solved analytically onto their ankle
 targets (`upperleg01`/`lowerleg01`, the `…02` twist bones at rest, the knee bent over the foot in the upright plane of the
-plan, `kneeOf` in `gait/pelvis.ts`, as the Three.js runtime does), the foot set to the plan's sole orientation, and the
+plan, `kneeOf` in `gait/pelvis.ts` with the direction of `soleYaw` in `gait/frame.ts`, as the Three.js runtime does), the foot set to the plan's sole orientation, and the
 proximal toe bones turned about the MTP line by the plan's toe angle. A target beyond the leg is reported as a miss
 (`motion.<cast>.legs.maxMissMm` and a warning), never hidden. Keys are LINEAR, with each bone's quaternion kept in the
 hemisphere of its previous key. Under contract 2 `acting.idle2` no longer shifts the pelvis (contrapposto) or poses the free leg: the plan's pelvis already carries the

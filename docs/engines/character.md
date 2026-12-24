@@ -76,7 +76,7 @@ character changes are not in it.
   changes, balance steps, kneeling, crouching, one motion through all of them), `tests/gait-knees.test.ts` (the knees, the feet, the
   pelvis and the timing of steady steps against recorded walkers, both knees of every landing from a start over a corner to a stop,
   the least drop of the pelvis, a step in place, a kneel, a crouch and a recoil), `tests/gait-steps.test.ts` (walks over the steps of
-  every set, what is refused, the ankles against people's, and the metrics on a tread), `tests/gait-run.test.ts` (the run: steps,
+  every set, what is refused, the ankles and the lift of the leg against people's, up and down, and the metrics on a tread), `tests/gait-run.test.ts` (the run: steps,
   flights, pelvis, change of gait, what is refused, the metrics of a flight), `tests/open-ground.test.ts` (the dunes),
   `tests/locomotion-seated.test.ts` (sitting, sitting down, getting up), `tests/locomotion-determinism.test.ts`,
   `tests/locomotion-validate.test.ts`;
@@ -105,8 +105,9 @@ character changes are not in it.
     input from the spec, reads the measured leg and foot itself (`measuredLegFor`) and keeps the last 64 plans by the hash of
     their inputs. `gait/profile.ts` has the speed levels of a walk (`pace`); `gait/flight.ts` finds the steps on the way of a
     walk, puts one print on every tread and fits the phase, the speed zone and the climb of the root to them
-    (`PlannedWalk.climb`, `Stance.support`, `Stance.swing`, `PLAN_STEPS`; its `landing`, `pushOff` and `tuck` hold the ankles to
-    people's; a tight corner is a speed zone too); `gait/run.ts` finds the changes of gait on the way, gives the running steps
+    (`PlannedWalk.climb`, `Stance.support`, `Stance.swing`, `PLAN_STEPS`; its `landing` and `pushOff` hold the ankles,
+    `turnedBy`, `raisedBy`, `tuck`, `late`, `early` and `lead` the leg that swings, to people's on steps; a tight corner is a speed
+    zone too); `gait/run.ts` finds the changes of gait on the way, gives the running steps
     their flights (negative double support) and the pelvis its parabolas and springs (`runBob`; `PlannedWalk.run`, and `pace`
     and `flight` of a sample); `gait/acting.ts` plans balance steps, kneels and crouches; `gait/sitting.ts` plans every `sit`
     (`CharacterPlan.sits`; `PlanSample.seat`, the weight of the seat, and `lean`).
@@ -115,7 +116,8 @@ character changes are not in it.
     from the motion engine with the same values.
   - **Straight legs.** The plan follows the pitch of the foot, its place under the hip and the bend of the loaded knee of recorded
     walkers (Fukuchi, Fukuchi and Duarte 2018), as laws over the Froude number of the moment (`gait/params.ts`). The heel of a rear
-    foot is as high as its own leg needs when the other foot lands (`pushOffOf`). The hips are the highest smooth curve over the whole
+    foot is as high as its own leg needs when the other foot lands (`pushOffOf`). A walk that is given a slow speed takes the longer
+    steps of recorded slow walkers (`slowWalk`). The hips are the highest smooth curve over the whole
     plan that both legs reach (`leastDrop`): they come down only as far as the feet need, and turn upward no faster than recorded. A leg
     may reach 0.999 of its length in a walk (`PLAN_REACH`, knee 5°) and 0.9962 standing (`STAND_REACH`, knee 10°). `LEG_REACH` 0.985 is
     the motion engine's own.
@@ -134,7 +136,8 @@ character changes are not in it.
   - **The drawing:** `runtime/character.ts` draws every character from its plan and refuses an identity model without
     its measured foot. `runtime/skinned.ts` takes the rest of the foot and toe bones from the bind matrices, turns
     the toes about the plan's MTP line, draws thigh and shin as the bind pose has them and places the knee with the plan's
-    `kneeOf`. The arms swing against the legs. `runtime/cast-stage.ts` reads the targets on other characters from their rigs
+    `kneeOf`, bent the way the foot points on the level (`soleYaw` in `gait/frame.ts`: square to the hinge of the heel, so a heel that
+    rises on a side slope does not turn the knee). The arms swing against the legs. `runtime/cast-stage.ts` reads the targets on other characters from their rigs
     posed at t and settles characters that aim at each other in six passes. Fix: `point` and `examine` read the shoulder's
     and the eyes' world position from the frame rendered before (0.6 to 1 m off at the wrist). No ARCHIVE film uses either.
     The shaft of the procedural boot goes with the shin, up to the height of the shaft, and the foot with the sole: a stiff shaft on
