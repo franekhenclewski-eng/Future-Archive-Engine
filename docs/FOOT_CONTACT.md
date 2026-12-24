@@ -113,7 +113,9 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
 ### Walks
 
 - **Speed.** `speed` × the character's `gait`. Step length and cadence follow the speed and the leg length
-  (Froude scaling, calibrated in the motion engine: `gait/params.ts`). The walk accelerates and decelerates. One walk
+  (Froude scaling, calibrated in the motion engine: `gait/params.ts`). A walk that is given a slow speed takes longer steps and
+  fewer of them than that law gives, as recorded walkers do (up to 13.5 %, `slowWalk`; from about 0.95 m/s on, nothing changes).
+  The walk accelerates and decelerates. One walk
   can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
   `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of them: up to the
   first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path
@@ -138,7 +140,9 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   160°, then three. The last turn step pushes off into the walk. An action with a target turns the body (every clip
   except `look`, `look-around`, `walk` and `sit`): up to 20° in the hips, beyond that with a pair of turn steps. Facing a
   target that begins within 0.5 s after the walk begins before the walk ends, so the closing step already turns. The
-  hips never twist more than 35° against a planted foot; the validator reports a plan that would.
+  hips never twist more than 35° against a planted foot; the validator reports a plan that would. Where the turn steps take over
+  hips that already turn fast (a walk whose closing steps open toward the target), the rate fades in proportion to it instead of
+  stopping and setting off again (`gait/standing.ts`).
 - **Speed band.** Each character has one, from 0.3 m/s to the fastest walk its legs reach (at most 1.8 m/s). A faster
   speed is a run and has to say so: [Runs](#runs).
 - **Straight legs.** No height of the hips is authored. The pitch of the foot, its place under the hip and the bend of the loaded
@@ -165,14 +169,33 @@ A walk may change its level: over the edge of a platform or tier, or up and down
   corner). It follows from the treads, not from the authored speed.
 - **The swing has its own timing** (`Stance.swing`, `xzFrom` and `xzTo`): up, the foot rises first and moves forward late; down,
   it is over the next tread before it goes down. The planner takes the lowest swing that clears every edge under the way of the
-  whole sole. Its toes hang down in the middle of it (`Stance.swing.tuck`).
+  whole sole; one that waits for the riser, or that is over its tread early, only where that saves height (`PLAN_STEPS.late`,
+  `early`).
 - **The ankles bend as far as people's.** Over steps the shin leans far forward: going down over the foot that is left behind,
-  going up over the foot that lands ahead. So a foot lands on its ball in both directions, the heel 24° up on the way up and 12°
-  on the way down; it leaves its level early, with the heel rising to 35° or 52°; and the body is on its way up before the foot
-  lands (`PLAN_STEPS`: `landing`, `pushOff`, `tuck`, `rise`). The test holds planted and swinging ankles to 26.1° up and 35° down:
+  going up over the foot that lands ahead. So a foot lands on its ball in both directions, the heel 8° up on the way up and 12°
+  on the way down; it leaves its level early, with the heel rising to 35° or 50°; and the body is on its way up before the foot
+  lands (`PLAN_STEPS`: `landing`, `pushOff`, `rise`). The test holds planted and swinging ankles to 26.1° up and 35° down:
   the mean and two standard deviations of 30 people on steps of 200 by 255 mm at their own speed (18.5 ± 3.8° up, 30.6 ± 7.3°
   down; Lewis et al. 2015, *J. Electromyogr. Kinesiol.* 25:982-989, doi:10.1016/j.jelekin.2015.07.011), and going down no more
   than the `MAX_DORSIFLEXION` of a crouch.
+- **A leg is lifted as far as the step asks for,** as people's is (`tests/gait-steps.test.ts`; Reznick et al. 2021, *Sci. Data*
+  8:282, ten people on steps of 97 to 162 mm). Up, the toe joint is carried over the edge and has risen by 0.75 of the swing
+  (`Stance.swing.raisedBy`), and the toes hang down early and by the height of the riser (`tuck`): not at all up to 50 mm, 44° at
+  most. Down, the foot turns to its landing in the first 0.7 of the swing (`turnedBy`), and the hips go ahead of the root by 0.08 of
+  the leg length (`PLAN_STEPS.lead`, `leadAt` in `gait/flight.ts`), so that the rear foot comes past them from below. The thigh
+  (from the vertical) and the knee of the leg that swings, at their most, for figures of 1.6 to 1.9 m:
+
+  | Steps of the sets | up: thigh, knee | down: thigh, knee |
+  |---|---|---|
+  | one of 120 mm (laboratory) | 52°, 86° | 44°, 79° |
+  | of 175 mm (control centre) | 59°, 102° | 47°, 96° |
+  | of 200 mm (observatory) | 63°, 107° | 51°, 101° |
+  | people on steps of 200 mm (Lewis et al. 2015): hip flexion, knee | 65.5 ± 9.9°, 96.7 ± 14.2° | 39.2 ± 6.9°, 93.7 ± 6.1° |
+
+  The test holds a leg that swings down below 53° and 105.9° (the mean and two standard deviations) and its thigh below that of a
+  leg that swings up. It holds the way up to the mean and two standard deviations as well: flights of 97, 120, 146 and 162 mm to the
+  recorded people on the same steps, the first step and the later ones apart; the laboratory's step to theirs of 120 mm, the control
+  centre's to theirs of 162 mm, the observatory's to those of Lewis et al.
 - **Which swing a step takes.** A step on one level, and one on open ground, swings as recorded people do (low, the toe joint
   carried forward, `swingShare`). A step to another level and a step of a run have no recording: they keep their own swing
   (`ownSwing` in `gait/foot.ts`; the higher clearance `STEP_CLEARANCE` or `PLAN_RUN.clearance`) and the smooth push-off. Every
@@ -322,7 +345,7 @@ and drifted 54 to 63 mm, and the planted sole stood 18 mm too high.
 | Severity | Finding |
 |---|---|
 | error | a speed outside the band of its gait, on the action or in `pace`; a `pace` speed without room for its ramp; a run on steps or on ground that is not level, or without room for two flights; a walk over steps or with a run in it that arrives after the shot although its speeds alone would not; a walk off the floor; steps that cannot be walked: a riser above 200 mm, a tread that holds too little of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, too little room before or behind them, up and down again without a place to stand, a walk that leaves a flight at its side (the text names the way the steps go, their middle and how wide they are for both feet); a foot on open ground steeper than 8 degrees; a foot on an uneven place or through a part of the set; a foot beyond the leg's reach; hips twisted more than 35°; an `end` that cannot be met; a walk that arrives after the shot although path length / speed + 0.25 s is inside it; an action that turns the body toward a moving target; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that begins during a kneel; a kneel too short to step back and up again; a sit without the time to sit down and get up again, without a seat point, or with a seat that is not behind the character |
-| warning | an arrival moved by more than one frame; for a walk over steps or with a run in it also how much later than its speeds alone it arrives, with the reason: the slowest speed at a corner, or how long the character stands between two parts of the way; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set |
+| warning | an arrival moved by more than one frame; for a walk over steps or with a run in it also how much later than its speeds alone it arrives, with the reason: the slowest speed at a corner, or how long the character stands between two parts of the way; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set; a walk whose path has no length (the character stays where it stands) |
 | note | a cruise speed changed by more than 2 % |
 
 The message of a refused sit, kneel or crouch names what it needs: the earliest `end`, the earliest start of the next
@@ -385,8 +408,8 @@ window covers: a foot that is dragged was invisible to the other values, because
 A discontinuity is looked for in the root, the heading, the pelvis and, per leg, the hip, the knee, the ankle, the points
 of the sole, the drawn boot against its ankle and heel (`boot`) and the drawn toe box against the toe joint (`toe-box`).
 The last two hold also in a swing, where no contact window looks at the boot. Without samples between the frames (Cycles)
-a knee is compared with the knee that the drawn hip and ankle allow. It points where the sole of its foot points, as in
-both renderers; the bone lengths are the body's own (medians over the drawn frames).
+a knee is compared with the knee that the drawn hip and ankle allow. It points where the plan bends it, as in both renderers;
+the bone lengths are the body's own (medians over the drawn frames).
 
 **The drawn boot is not its own reference.** Drift, lift, penetration and jumps compare a boot with the floor and with its
 own path, so a boot that is drawn 200 mm beside its leg in every frame has none of them. Since metrics 2.4.0 each followed
@@ -399,9 +422,11 @@ is off while the sole is right. The plan is read at the time of the frame, so a 
 not measured, and neither is a sole of another number of followed vertices than the body has.
 
 **The leg is the measured one.** The knee is judged by its steps against the leg it is drawn with, which says nothing when
-that leg is wrong in every frame. So the knee has to bend over its foot within 5 degrees, where the plan and both
-renderers put it (`kneeOf`), the thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within
-5 mm of the hip of the plan. Else the report names the leg as not measured and fails.
+that leg is wrong in every frame. So the knee has to bend within 5 degrees of the way the plan and both renderers bend it
+(`kneeOf`), the thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within
+5 mm of the hip of the plan. Else the report names the leg as not measured and fails. That way is the one the foot points on the
+level, square to the hinge of its heel (`soleYaw` in `gait/frame.ts`): on ground that is tilted sideways the long axis of a sole
+turns away from it as the heel rises, by 13 degrees on the steepest ground, and a knee must not follow.
 
 **The knee of a kneel is a contact too** (since metrics 2.7.0). In every frame the drawn knee has to be where the plan has it:
 its distance counts as an IK error, 5 mm. While the plan has the knee on the floor (the outline that the body draws around the
@@ -495,14 +520,14 @@ validator refuses.
 
 ## Measured
 
-Largest value over every frame, in millimetres (2026-12-23, metrics 2.7.0, Blender 5.0.1): the 42 staged cases of the tool with run,
-steps, open ground and the straight walk joined. Every case is within the limits and no frame is missing. In Three.js a frame drawn on
-its own is the frame drawn in sequence (0.00 mm).
+Largest value over every frame, in millimetres (2026-12-24, metrics 2.7.0, Blender 5.0.1): the 42 staged cases of the tool with run,
+steps, open ground, the straight walk and the repairs after its last review. Every case is within the limits and no frame is
+missing. In Three.js a frame drawn on its own is the frame drawn in sequence (0.00 mm).
 
 | Drawn by | cases | drift | penetration | lift | IK error | swing drag | discontinuities | lock losses |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | limit | | 5 | 2 | 3 | 5 | 5 | 0 | 0 |
-| Three.js, procedural figures | 42 | 0.00 | 0.22 | 0.33 | 0.75 | 1.69 | 0 | 0 |
+| Three.js, procedural figures | 42 | 0.00 | 0.21 | 0.33 | 0.00 | 1.69 | 0 | 0 |
 | Three.js, identity models | 42 | 0.82 | 0.19 | 1.07 | 0.03 | 1.69 | 0 | 0 |
 | Cycles, evaluated mesh | 39 | 0.82 | 0.19 | 1.07 | 0.03 | 1.69 | 0 | 0 |
 
