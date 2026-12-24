@@ -393,7 +393,7 @@ is missing. In Three.js a frame drawn on its own is the frame drawn in sequence 
 - **Generated bodies.** Both of `testbed-generated-body` stand within 0.03 mm of lift and 0.02 mm of IK error in both
   renderers.
 - **A whole film.** The draft of `testbed-hybrid-control`, one shot in Three.js and two in Cycles, passes `foot-contact`:
-  drift 0.6, penetration 0.005, lift 0.6, IK error 0.014 and swing drag 0.8 mm, no discontinuity and no unexplained lock loss.
+  drift 0.6, penetration 0.005, lift 0.6, IK error 0.015 and swing drag 0.8 mm, no discontinuity and no unexplained lock loss.
 
 ## Production QC: foot-contact
 
