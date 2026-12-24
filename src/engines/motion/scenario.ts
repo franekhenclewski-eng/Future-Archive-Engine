@@ -150,12 +150,12 @@ export const CUP_SCENARIO_RATIOS = {
   /** 1.2.0: the hand backs off no further from the shoulder than this share of the arm: from a stand aside the full
    * back-off lies beyond it, and the arm snapped straight (the elbow 23° in one frame) */
   backOffReach: 0.95,
-  /** 1.2.0: a hand that would come down into a surface on its way to the standing pose sweeps down beside that way
-   * instead: from a place `back` from the edge (where the hand hangs close to it) and `out` to the hand's side (metres,
-   * least first) and `above` the higher surface (as tried: the low ones are for a body whose arm cannot reach the others),
-   * on a curve that leaves it going down and is at the standing pose's height, but for `bend` of the drop, before it comes
-   * in. `at` are the shares of the stage's time as in `recoverAt`: the way to that place is longer than to the one above the
-   * standing pose, and in the 0.1 of `recoverAt` the arm of e2e-02 jerked into it */
+  /** 1.2.0: a hand that would come down into a surface on its way to the standing pose, or an arm that would pass its range
+   * there, sweeps down beside that way instead: from a place `back` from the edge (where the hand hangs close to it) and
+   * `out` to the hand's side (metres, least first) and `above` the higher surface (as tried: the low ones are for a body
+   * whose arm cannot reach the others), on a curve that leaves it going down and is at the standing pose's height, but for
+   * `bend` of the drop, before it comes in. `at` are the shares of the stage's time as in `recoverAt`: the way to that place
+   * is longer than to the one above the standing pose, and in the 0.1 of `recoverAt` the arm of e2e-02 jerked into it */
   recoverAround: { back: [0, 0.02, 0.04, 0.06], out: [0.1, 0.15, 0.2], above: [0.13, 0.16, 0.1, 0.05], bend: 0.3, at: [0.2, 0.4, 0.6, 0.95] },
   /** 1.2.0: the elbow direction of the raised cup: out to the side, so the forearm stays level and the wrist keeps the
    * cup upright at chest height (with the grip's own direction the forearm rises steeply and the wrist meets its limit) */
@@ -451,8 +451,8 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // how near past it; 1.2.0, set before the second walk), metres
   let carryRaise = 0,
     carryInto = 0;
-  // the way back of the emptied hand led around a surface (1.2.0; set at the recovery): mm on the straight way and the place
-  let recoverAround: { straightIntoSurfaceMm: number; backMm: number; outMm: number; aboveMm: number } | null = null;
+  // the way back of the emptied hand led around a surface (1.2.0; set at the recovery): what the straight way did, and the place
+  let recoverAround: { straightIntoSurfaceMm: number; straightPastRangeDeg: number; backMm: number; outMm: number; aboveMm: number } | null = null;
   stage(
     'grasp-choice',
     true,
@@ -570,7 +570,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       : []),
     ...(recoverAround
       ? [
-          `recover 1.2.0: straight down to the standing pose the hand would come ${recoverAround.straightIntoSurfaceMm.toFixed(1)} mm into a surface, so it sweeps down ${recoverAround.outMm.toFixed(0)} mm further out${recoverAround.backMm ? ` and ${recoverAround.backMm.toFixed(0)} mm further back` : ''}, from ${recoverAround.aboveMm.toFixed(0)} mm above the higher surface`,
+          `recover 1.2.0: straight down to the standing pose ${recoverAround.straightIntoSurfaceMm > 1 ? `the hand would come ${recoverAround.straightIntoSurfaceMm.toFixed(1)} mm into a surface` : `the arm would pass its range by ${recoverAround.straightPastRangeDeg.toFixed(1)}°`}, so the hand sweeps down ${recoverAround.outMm.toFixed(0)} mm further out${recoverAround.backMm ? ` and ${recoverAround.backMm.toFixed(0)} mm further back` : ''}, from ${recoverAround.aboveMm.toFixed(0)} mm above the higher surface`,
         ]
       : []),
   ];
@@ -1095,19 +1095,19 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
                 ? sweep(w)
                 : lineWrist(overWrist, neutralWrist, w);
       const p = armFrame(neutral2, bodyPlace, 1 - ramp(u, 0.2, 0.6), anchors2, standPlace.heading, wrist, 1 - ramp(u, 0.8, 1), { a: openL, b: relaxed, w: ramp(u, 0.25, 0.9) }, surfaces);
-      if (beside) for (const v of limitViolations(skel, p, axes)) if (/^(shoulder|upperarm|forearm|hand)\./.test(v.joint)) pastRangeDeg = Math.max(pastRangeDeg, v.excess);
+      for (const v of limitViolations(skel, p, axes)) if (/^(shoulder|upperarm|forearm|hand)\./.test(v.joint)) pastRangeDeg = Math.max(pastRangeDeg, v.excess);
       poses.push(p);
     }
     return { beside, poses, obstacleMm: maxObstacleMm, wristDeg: maxWristErrDeg, wristMm: maxWristErrMm, pastRangeDeg };
   };
-  // 1.2.0: a hand that would come down into a surface is led around it, the least way round that keeps it out and the arm
-  // within its range; one that stays out keeps the straight way exactly. Where the standing hand itself is in a surface,
-  // no way leads there
+  // 1.2.0: a hand that would come down into a surface, or an arm that would pass its range on the way (over a high counter),
+  // is led around, the least way round that keeps both; any other keeps the straight way exactly. Where the standing hand
+  // itself is in a surface, no way leads there
   const standingMm = handObstaclePenetration(skel, worldTransforms(skel, neutral2), hand, surfaces) * 1000;
   let way = wayBack(null);
   const straightDown = way;
   const beside = R.recoverAround.back.flatMap((back) => R.recoverAround.out.flatMap((out) => R.recoverAround.above.map((high) => ({ back, out, high }))));
-  if (way.obstacleMm > 1 && standingMm <= 1)
+  if ((way.obstacleMm > 1 || way.pastRangeDeg > 0) && standingMm <= 1)
     for (const b of beside) {
       const around = wayBack(b);
       if (around.obstacleMm > 1 || around.pastRangeDeg > 0) continue;
@@ -1116,26 +1116,39 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     }
   [maxObstacleMm, maxWristErrDeg, maxWristErrMm] = [way.obstacleMm, way.wristDeg, way.wristMm];
   if (way.beside) {
-    recoverAround = { straightIntoSurfaceMm: straightDown.obstacleMm, backMm: way.beside.back * 1000, outMm: way.beside.out * 1000, aboveMm: way.beside.high * 1000 };
+    recoverAround = {
+      straightIntoSurfaceMm: straightDown.obstacleMm,
+      straightPastRangeDeg: straightDown.pastRangeDeg,
+      backMm: way.beside.back * 1000,
+      outMm: way.beside.out * 1000,
+      aboveMm: way.beside.high * 1000,
+    };
     extended = true;
   }
   f0 = frames.length;
   for (const p of way.poses) push(p, planted, placed);
+  const wayFound = maxObstacleMm <= 1 && way.pastRangeDeg === 0;
   stage(
     'recover',
     true,
     f0,
     frames.length - 1,
-    maxObstacleMm <= 1 ? 'done' : 'failed',
-    maxObstacleMm <= 1
+    wayFound ? 'done' : 'failed',
+    wayFound
       ? `hand backed off ${inReach < 1 ? 'as far as the arm reaches' : `${(R.backOff * 1000).toFixed(0)} mm`} and raised, arm returned to its standing pose${recoverAround ? ` around a surface, ${recoverAround.outMm.toFixed(0)} mm out` : ''}`
       : standingMm > 1
         ? `the standing hand itself is ${standingMm.toFixed(1)} mm inside a surface: no way back leads there`
-        : `the hand enters a surface by ${maxObstacleMm.toFixed(1)} mm on the way straight down to the standing pose, and no way around keeps the hand out and the arm within its range`,
+        : `the ${maxObstacleMm > 1 ? `hand enters a surface by ${maxObstacleMm.toFixed(1)} mm` : `arm passes its range by ${way.pastRangeDeg.toFixed(1)}°`} on the way straight down to the standing pose, and no way around keeps the hand out and the arm within its range`,
     {
       ...errMeasures(),
       ...(recoverAround
-        ? { straightIntoSurfaceMm: +recoverAround.straightIntoSurfaceMm.toFixed(2), aroundBackMm: recoverAround.backMm, aroundOutMm: recoverAround.outMm, aroundAboveMm: recoverAround.aboveMm }
+        ? {
+            straightIntoSurfaceMm: +recoverAround.straightIntoSurfaceMm.toFixed(2),
+            straightPastRangeDeg: recoverAround.straightPastRangeDeg,
+            aroundBackMm: recoverAround.backMm,
+            aroundOutMm: recoverAround.outMm,
+            aroundAboveMm: recoverAround.aboveMm,
+          }
         : {}),
     },
   );

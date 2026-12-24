@@ -14,6 +14,7 @@ import { trackHash } from '../src/engines/motion/fingerprint.js';
 import { adductOutOfSupport, FINGERS, handFrame, openHandLocals, rigHand, type Finger } from '../src/engines/motion/grasp.js';
 import { KNEE_BEND, kneeBendFor, kneeBentPose } from '../src/engines/motion/interaction.js';
 import type { Surface } from '../src/engines/motion/objects.js';
+import { MOTION_QC_THRESHOLDS } from '../src/engines/motion/qc.js';
 import { JOINT_LIMITS, jointAxes, measureJoint } from '../src/engines/motion/anatomy.js';
 import { neutralStance, stanceParams } from '../src/engines/motion/stance.js';
 import { clonePose, jointBone, worldTransforms, type MotionPose, type Skeleton } from '../src/engines/motion/skeleton.js';
@@ -344,9 +345,19 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
     const { r, back, digitsMm } = placed('e2e-03-senior-petite', counter(1.1));
     // above that edge its wrist cannot keep the cup upright, and the stages of the cup say so
     expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => s.name)).toEqual(['carry-walk', 'place-transfer']);
-    expect(num(back.measures!.straightIntoSurfaceMm)).toBeGreaterThan(1);
+    // straight down over that edge the hand stays out, but the shoulder went 46.6° past its range for three frames
+    expect(num(back.measures!.straightPastRangeDeg)).toBeGreaterThan(MOTION_QC_THRESHOLDS.limitErrorDeg);
     expect(num(back.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
     expect(digitsMm).toBeLessThanOrEqual(1);
+    expect(r.qc.findings.map((f) => f.check)).toEqual(['required-stage', 'required-stage']);
+  });
+
+  it('fails where every way back takes the arm past its range, and says so', { timeout: 600_000 }, () => {
+    // over this edge the hand stays out of the counter, but the arm of e2e-03 is too short for any of the ways: done before
+    const { back, digitsMm } = placed('e2e-03-senior-petite', counter(1.15));
+    expect(digitsMm).toBeLessThanOrEqual(1);
+    expect(back.status).toBe('failed');
+    expect(back.reason).toMatch(/^the arm passes its range by \d+\.\d° on the way straight down to the standing pose, and no way around /);
   });
 
   it('fails where the surfaces leave the standing hand no room, and says so', { timeout: 600_000 }, () => {

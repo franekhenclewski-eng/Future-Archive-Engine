@@ -274,7 +274,7 @@ calmest of the 31 runners (27.1 mm), and the bound says only that it is not abov
 a person's.
 
 **Between frames.** At 240 samples a second a foot of this run used to move 22 mm (e2e-01) in the one sample of its landing;
-with the swing that arrives at the real foot (defect 4 above) it moves at most 2.0 mm there and 1.8 mm at the lift, and in
+with the swing that arrives at the real foot (defect 4 above) it moves at most 2.3 mm there and 1.8 mm at the lift, and in
 a walk 0.6 and 0.8 mm. The test walks and runs e2e-01 and e2e-03 at 240 samples a second and bounds that jump at 3 mm.
 
 The paper's own table 4 gives a stride of 1.86 ± 0.11 m at 80.8 ± 4.6 strides a minute at 2.5 m/s, which the measured
@@ -438,8 +438,9 @@ a hand.
 - The emptied hand backs off no further from the shoulder than 95 % of the arm (`backOffReach`, 1.2.0): from a stand aside
   the arm snapped straight, 23° at the elbow in one frame.
 - Its way back leads past both surfaces (1.2.0). It goes straight down over the standing hand's place
-  while that keeps the digits out. Where it does not (a counter of 1.1 m: the fingers of e2e-01 swept 19 mm into its
-  edge), the hand sweeps down beside that way: from 0.1 m further out and 0.13 m above the higher surface, on one curve
+  while that keeps the digits out and the arm within its range. Where it does not (a counter of 1.1 m: the fingers of
+  e2e-01 swept 19 mm into its edge, the shoulder of e2e-03 went 46.6° past its range for three frames), the hand sweeps
+  down beside that way: from 0.1 m further out and 0.13 m above the higher surface, on one curve
   that goes down first and comes in last (`CUP_SCENARIO_RATIOS.recoverAround`; up to 0.2 m out and 0.05 to 0.16 m above:
   e2e-03 cannot lift its arm 0.13 m over a counter of 1.1 m and takes 0.05 m; up to 0.06 m further back from the edge: right
   beside the table the hand of e2e-01 hangs so close to that counter that every way down over its own place met it). A way counts only when the digits stay out
@@ -535,9 +536,11 @@ fixtures:
 | 1.2 m | 14/16: `carry-walk` 9.8° and `place-transfer` 8.3° off | 16/16 | — |
 
 A dash is a run not made. Before, the hand of e2e-01 went 19 mm into the counter of 1.1 m on its way back; now `recover`
-is done in every one of these runs, and every run with 16 stages done has no QC finding. What fails on the high counters
+is done in every one of these runs, and the only QC findings are the stages that the table names. What fails on the high counters
 is the carry, by the rule that the wrist stays within 5° of the pose that keeps the cup upright: e2e-03 (1.53 m) carries
-a cup over a top of 1.0 m, e2e-01 (1.75 m) over 1.1 m. Higher, the cup tilts by up to 13°.
+a cup over a top of 1.0 m, e2e-01 (1.75 m) over 1.1 m. Higher, the cup tilts by up to 13°. Higher still there is no way
+back either, and `recover` fails with the reason: on e2e-03 over a counter of 1.15 m the shoulder passes its range by 52.9°
+on the straight way and on every way around, on e2e-01 at 1.3 m and e2e-02 at 1.4 m the hand goes 24 and 38 mm into the counter.
 
 **QC of the walks.** Under engine 0.3.0 the e2e-03 reference run had 11 warnings, all in the walks: foot slides up to
 4.5 mm per frame, foot drifts up to 20.1 mm and knees that turned up to 18.9° in one frame; six stayed after recovery.
