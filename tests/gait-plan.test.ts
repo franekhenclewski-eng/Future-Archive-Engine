@@ -247,9 +247,8 @@ describe('corners and turns', () => {
     const omega = PLAN_WALK.maxTurnWalking * DEG * cadence(w.cruise, plan.body.legLength);
     let rate = 0;
     for (let k = 1; k < plan.heading.v.length; k++) rate = Math.max(rate, Math.abs(plan.heading.v[k] - plan.heading.v[k - 1]) / GRID_DT);
+    // (the direction of travel that switched at the corner, smoothed over ±0.2 s, turned more than twice as fast)
     expect(rate).toBeLessThanOrEqual(omega * 1.001);
-    // what this was found on: the direction of travel switched at the corner, smoothed over ±0.2 s
-    expect((62 * DEG) / 0.4).toBeGreaterThan(omega * 2);
   });
 
   it('a corner > 90° is a corner stop: two legs with turn steps between them, the root still while turning', () => {
