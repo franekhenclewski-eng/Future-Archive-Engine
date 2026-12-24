@@ -149,6 +149,8 @@ describe('a cross-section', () => {
     expect(svg.trimEnd().endsWith('</svg>')).toBe(true);
     expect(svg).toContain('a &lt; b &amp; c');
     expect(svg).toContain('after &lt;fit>');
+    const named = sliceSvg('t', [{ label: 'x', layers: [board('a <b> & c', '#ffffff', [0, 0, 1.2], 0.01)] }], 1.2);
+    expect(named).toContain('<title>a &lt;b> &amp; c</title>');
     for (const id of ['body', 'shirt', 'jacket']) for (const panel of [0, 1]) expect(points(id, panel).length).toBeGreaterThan(20);
   });
 

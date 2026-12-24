@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   ATTACHMENT_REGIONS,
   EquipmentAttachmentSchema,
+  GARMENT_QC_THRESHOLDS,
   HAND_HELD_REGIONS,
   SYNTHETIC,
   attachmentDynamics,
@@ -19,6 +20,7 @@ import {
   dressedParts,
   parseDressed,
   runDressed,
+  seatPart,
   simulate,
   syntheticDressed,
   withSurfacePart,
@@ -145,6 +147,25 @@ describe('a rigid part against cloth', () => {
     expect(r.seats[0].liftM).toBeLessThanOrEqual(0.001 + 1e-12);
     expect(r.seats[0].pass).toBe(false);
     expect(qc(r, 'G11').status).toBe('fail');
+  });
+
+  it('cloth that can go no lower lifts the part by what is missing, over the clearance and the tolerance, though no vertex is in the cloth', () => {
+    // the fit reports how deep such cloth stands in the part; the part itself measures clear, so nothing else asks for a lift
+    const d = onCloth();
+    const lifted = (clothLiftM: number, maxLiftM = 0.01) => {
+      const [part] = dressedParts(d, { radio: { region: 'hip.L', minClearanceM: 0.0005, allowedMotion: { maxLiftM } } });
+      return seatPart(part, Float64Array.from(d.equipment.radio.positions.still), [], { lateralM: 0.002, clothLiftM });
+    };
+    const tolerance = GARMENT_QC_THRESHOLDS.clothPenetrationM;
+    expect(lifted(0)).toMatchObject({ liftM: 0, maxPenetrationAfterM: 0, pass: true });
+    const held = lifted(0.005);
+    expect(held.liftM).toBeCloseTo(0.005 - tolerance, 9);
+    expect(held).toMatchObject({ clothLiftM: 0.005, exceedsLift: false, pass: true });
+    // where the seat allows less, what is left is reported as the depth of the part, and the seat fails
+    const short = lifted(0.005, 0.001);
+    expect(short.liftM).toBeCloseTo(0.001, 9);
+    expect(short.maxPenetrationAfterM).toBeCloseTo(0.005 - 0.0005 - 0.001, 9);
+    expect(short).toMatchObject({ exceedsLift: true, pass: false });
   });
 
   // Regression (G4-SIT): on e2e-02, sitting, the corner of a hip box stood 13 mm in a jacket face whose particles all lie
