@@ -17,7 +17,8 @@ import type { Surface } from '../src/engines/motion/objects.js';
 import { MOTION_QC_THRESHOLDS } from '../src/engines/motion/qc.js';
 import { JOINT_LIMITS, jointAxes, measureJoint } from '../src/engines/motion/anatomy.js';
 import { neutralStance, stanceParams } from '../src/engines/motion/stance.js';
-import { clonePose, jointBone, worldTransforms, type MotionPose, type Skeleton } from '../src/engines/motion/skeleton.js';
+import { clonePose, jointBone, worldTransforms, type CanonicalJoint, type MotionPose, type Skeleton } from '../src/engines/motion/skeleton.js';
+import { armDepth, holdArmIn } from '../src/engines/motion/clearance.js';
 import { DEG, dist, dot, qAngle, qConj, qMul, qRotate, sub, type V3 } from '../src/engines/motion/math.js';
 
 const STAGES = [
@@ -113,6 +114,48 @@ function digitsIntoSurfacesMm(id: Body, spec: CupScenarioSpec, r: CupScenarioRes
   return deepest;
 }
 
+/**
+ * The deepest any part of the body is in either surface over a track, mm, and where: the digits of both hands as above, and
+ * the lines of the palms, forearms, upper arms, thighs, shanks, feet and trunk, joint to joint. Up to scenario 1.2.0's first
+ * version only the digits of the working hand were measured: the free hand of e2e-02 hung 196 mm deep in a high counter
+ * beside the table and its right foot stood 96 mm in the table, with every stage done and no QC finding.
+ */
+function bodyIntoSurfacesMm(id: Body, spec: CupScenarioSpec, r: CupScenarioResult): { mm: number; at: string } {
+  const { skel } = fixtureSkeleton(id);
+  const axes = jointAxes(skel);
+  const joint = (j: CanonicalJoint) => jointBone(skel, j);
+  const hands = (['L', 'R'] as const).map((s) => rigHand(skel, s, axes));
+  let worst = { mm: -Infinity, at: '' };
+  r.track.frames.forEach((pose, f) => {
+    const w = worldTransforms(skel, pose);
+    const tail = (b: number): V3 => {
+      const along = qRotate(w[b].q, [0, skel.lengths[b], 0]);
+      return [w[b].t[0] + along[0], w[b].t[1] + along[1], w[b].t[2] + along[2]];
+    };
+    const lines: Array<[string, V3, V3, number]> = [['trunk', w[joint('pelvis')].t, w[joint('neck')].t, 0]];
+    for (const hand of hands) {
+      const s = hand.side;
+      const chain = (['upperarm', 'forearm', 'hand'] as const).map((j) => w[joint(`${j}.${s}`)].t);
+      const leg = (['thigh', 'shin', 'foot', 'toes'] as const).map((j) => w[joint(`${j}.${s}`)].t);
+      lines.push([`upper arm ${s}`, chain[0], chain[1], 0], [`forearm ${s}`, chain[1], w[hand.wrist].t, 0]);
+      lines.push([`thigh ${s}`, leg[0], leg[1], 0], [`shank ${s}`, leg[1], leg[2], 0], [`foot ${s}`, leg[2], leg[3], 0], [`toes ${s}`, leg[3], tail(joint(`toes.${s}`)), 0]);
+      for (const d of FINGERS) {
+        lines.push([`palm ${s}`, w[hand.wrist].t, w[hand.digits[d][0]].t, 0]);
+        for (const b of hand.digits[d]) lines.push([`${d} ${s}`, w[b].t, tail(b), hand.model.digits[d].radius]);
+      }
+    }
+    for (const surface of [spec.pickFrom, spec.placeOn])
+      for (const [part, a, b, radius] of lines) {
+        // a line whose middle is further from the box than its half length is outside it
+        const middle: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+        if (boxDistance(surface, middle, spec.floor ?? 0) > dist(a, b) / 2 + radius) continue;
+        const mm = (radius - segmentBoxDistance(surface, a, b, spec.floor ?? 0)) * 1000;
+        if (mm > worst.mm) worst = { mm, at: `${part} in ${surface.id}, frame ${f}` };
+      }
+  });
+  return worst;
+}
+
 /** The deepest the cup's base rim (16 points) goes into the surface it is carried to, from the lift to the hover, mm. */
 function cupIntoPlaceMm(spec: CupScenarioSpec, r: CupScenarioResult): number {
   const cup = r.track.objects.find((o) => o.shape.kind === 'cylinder')!;
@@ -151,6 +194,13 @@ describe('the independent capsule check', () => {
   });
 });
 
+/** The whole body stays out of both surfaces, measured here and by every stage. */
+function checkBody(id: Body, spec: CupScenarioSpec, r: CupScenarioResult) {
+  const { mm, at } = bodyIntoSurfacesMm(id, spec, r);
+  expect(mm, at).toBeLessThanOrEqual(1);
+  for (const s of r.track.stages) if (s.frames) expect(num(s.measures!.bodyIntoSurfaceMm), s.name).toBeLessThanOrEqual(1);
+}
+
 /** Every stage done, the verdict ok, no hand in the table on any stage that measures it. */
 function checkComplete(id: Body, r: CupScenarioResult, spec: CupSpecId = 'reference') {
   expect(r.track.stages.map((s) => s.name)).toEqual(STAGES);
@@ -165,6 +215,7 @@ function checkComplete(id: Body, r: CupScenarioResult, spec: CupSpecId = 'refere
     }
   expect(num(stageOf(r, 'grasp-choice').measures!.obstacleMm)).toBeLessThanOrEqual(1);
   expect(num(stageOf(r, 'contact').measures!.cupPenetrationMm)).toBeLessThanOrEqual(3);
+  checkBody(id, CUP_SPECS[spec](), r);
   expect(cupIntoPlaceMm(CUP_SPECS[spec](), r)).toBeLessThan(0);
   expect(r.track.generator).toBe(CUP_SCENARIO_GENERATOR_1_1);
 }
@@ -202,7 +253,7 @@ describe('cup scenario on e2e-02 (tall, heavy): knee bend and fingers out of the
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
     // same evidence as the e2e-01 reference hash (tests/motion-scenario.test.ts): if it fails on another machine, the
     // track is machine-dependent; record that in docs/motion/README.md instead of updating the hash
-    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('c1f97d6384350a437072f13c');
+    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('2114ebffdd102c64074c2a55');
   });
 });
 
@@ -261,7 +312,7 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
   });
 
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
-    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('26c4c1848b2ad1bce319010c');
+    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('3526837f0f3a505d0ae34e15');
   });
 });
 
@@ -292,19 +343,20 @@ describe('the carry walk fails for a hand and for a cup inside the surface it go
     expect(num(walk.measures!.handIntoSurfaceMm)).toBeGreaterThan(5);
     expect(num(walk.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(digitsMm + 0.1);
     expect(num(walk.measures!.cupClearanceMm)).toBeGreaterThan(5);
-    expect(walk.reason).toMatch(/; the hand \d+\.\d mm into a surface$/);
+    expect(walk.reason).toMatch(/; the hand \d+\.\d mm into a surface; the right middle finger is \d+\.\d mm inside stand$/);
     expect(lift.status).toBe('failed');
-    expect(lift.reason).toMatch(/hand \d+\.\d mm into a surface$/);
+    expect(lift.reason).toMatch(/hand \d+\.\d mm into a surface; the right middle finger is \d+\.\d mm inside stand$/);
   });
 
   it('for the cup alone: the stand is under the cup before it can come up, and between the fingers', { timeout: 600_000 }, () => {
     const { lift, walk, digitsMm, cupMm } = taken({ height: 1.022, size: [0.3, 0.3], yaw: Math.PI / 3, centre: [0.22, -1.174] });
-    expect(lift.status).toBe('done');
+    // the legs stand in the stand and in the table too, which the measure of the whole body adds: the cup is named by itself
+    expect(num(lift.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
     expect(digitsMm).toBeLessThanOrEqual(1);
     expect(num(walk.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
     expect(cupMm).toBeGreaterThan(20);
     expect(num(walk.measures!.cupClearanceMm)).toBeLessThan(-20);
-    expect(walk.reason).toMatch(/; the cup \d+\.\d mm into a surface$/);
+    expect(walk.reason).toMatch(/; the cup \d+\.\d mm into a surface; the left shank is \d+\.\d mm inside table-a$/);
   });
 });
 
@@ -330,26 +382,22 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
     ['e2e-02-tall-heavy', 'a counter of 1.1 m', counter(1.1)],
     ['e2e-02-tall-heavy', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
     ['e2e-03-senior-petite', 'the counter right beside the table', counter(0.9, [0.92, -1.2])],
+    // too high to carry the cup to while it stayed as far from the body as on the way: the wrist was up to 14.8° off
+    ['e2e-03-senior-petite', 'a counter of 1.05 m', counter(1.05)],
+    ['e2e-03-senior-petite', 'a counter of 1.1 m', counter(1.1)],
+    ['e2e-03-senior-petite', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
   ];
-  it.each(cases)('%s, %s: every stage is done, the hand stays out of both surfaces and no joint pops or passes its range', { timeout: 600_000 }, (id, _, spec) => {
+  it.each(cases)('%s, %s: every stage is done, the whole body stays out of both surfaces and no joint pops or passes its range', { timeout: 600_000 }, (id, _, spec) => {
     const { r, back, digitsMm } = placed(id, spec);
     expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => `${s.name}: ${s.reason}`)).toEqual([]);
     expect(r.track.stages.map((s) => s.name)).toEqual(STAGES);
     expect(num(back.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
     expect(digitsMm).toBeLessThanOrEqual(1);
+    checkBody(id, spec, r);
     expect(r.qc.findings).toEqual([]);
     expect(r.recovery?.qc.findings ?? []).toEqual([]);
-  });
-
-  it('e2e-03-senior-petite, a counter of 1.1 m: too high to carry the cup to, and the hand still finds its way back', { timeout: 600_000 }, () => {
-    const { r, back, digitsMm } = placed('e2e-03-senior-petite', counter(1.1));
-    // above that edge its wrist cannot keep the cup upright, and the stages of the cup say so
-    expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => s.name)).toEqual(['carry-walk', 'place-transfer']);
-    // straight down over that edge the hand stays out, but the shoulder went 46.6° past its range for three frames
-    expect(num(back.measures!.straightPastRangeDeg)).toBeGreaterThan(MOTION_QC_THRESHOLDS.limitErrorDeg);
-    expect(num(back.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
-    expect(digitsMm).toBeLessThanOrEqual(1);
-    expect(r.qc.findings.map((f) => f.check)).toEqual(['required-stage', 'required-stage']);
+    // straight down over the edge of 1.1 m the hand of e2e-03 stays out, but its shoulder went 46.6° past its range
+    if (id === 'e2e-03-senior-petite' && spec.placeOn.height === 1.1) expect(num(back.measures!.straightPastRangeDeg)).toBeGreaterThan(MOTION_QC_THRESHOLDS.limitErrorDeg);
   });
 
   it('fails where every way back takes the arm past its range, and says so', { timeout: 600_000 }, () => {
@@ -360,13 +408,20 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
     expect(back.reason).toMatch(/^the arm passes its range by \d+\.\d° on the way straight down to the standing pose, and no way around /);
   });
 
-  it('fails where the surfaces leave the standing hand no room, and says so', { timeout: 600_000 }, () => {
-    // the near side of this counter is reached only from where the table stands, up to 0.3 m aside
+  it('fails where the surfaces leave the standing hand and the legs no room, and says so', { timeout: 600_000 }, () => {
+    // the near side of this counter is reached only from where the table stands, up to 0.3 m aside; the legs walk through
+    // the table and stand in it, which only the stage of the way back used to notice, and for the hand alone
     const { r, back, digitsMm } = placed('e2e-01-standard', counter(0.9, [0.92, -1.9]));
     expect(digitsMm).toBeGreaterThan(1);
     expect(back.status).toBe('failed');
-    expect(back.reason).toMatch(/^the standing hand itself is \d+\.\d mm inside a surface: no way back leads there$/);
+    expect(back.reason).toMatch(/^the standing hand itself is \d+\.\d mm inside a surface: no way back leads there; the right shank is \d+\.\d mm inside table-a$/);
     expect(r.verdict.failedRequired.join('\n')).toMatch(/recover/);
+    expect(bodyIntoSurfacesMm('e2e-01-standard', counter(0.9, [0.92, -1.9]), r).mm).toBeGreaterThan(100);
+    expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => s.name)).toEqual(STAGES.slice(STAGES.indexOf('carry-walk')));
+    for (const s of r.track.stages.slice(STAGES.indexOf('carry-walk'))) {
+      expect(s.reason).toMatch(/the right (thigh|shank) is \d+\.\d mm inside table-a$/);
+      expect(num(s.measures!.bodyIntoSurfaceMm)).toBeGreaterThan(100);
+    }
   });
 });
 
@@ -381,6 +436,46 @@ function standing(s: Skeleton = skel, g = ground): { pose: MotionPose; anchors: 
   const w = worldTransforms(s, pose);
   return { pose, anchors: { L: w[jointBone(s, 'foot.L')], R: w[jointBone(s, 'foot.R')] } };
 }
+
+describe('the free arm held in front of the body (scenario 1.2.0)', () => {
+  const hand = rigHand(skel, 'L', axes);
+  const still = (): MotionPose[] => Array.from({ length: 90 }, () => standing().pose);
+  const hold = CUP_SCENARIO_RATIOS.freeArm;
+  const depth = (p: MotionPose, wall: (q: V3) => number): number => {
+    const { digits, lines } = armDepth(skel, worldTransforms(skel, p), hand, [wall]);
+    return Math.max(digits.m + hold.clear.digits, lines.m + hold.clear.lines);
+  };
+  const wrist = worldTransforms(skel, standing().pose)[hand.wrist].t;
+  /** a wall outside the hanging hand, `by` metres past its wrist (towards the body: the left hand hangs at +x) */
+  const wall =
+    (by: number) =>
+    (q: V3): number =>
+      wrist[0] - by - q[0];
+
+  it('leaves an arm that is clear alone', () => {
+    expect(holdArmIn(skel, still(), 30, hand, () => [wall(-0.3)], hold, axes)).toBeNull();
+    expect(holdArmIn(skel, still(), 30, hand, () => [], hold, axes)).toBeNull();
+  });
+
+  it('brings it in where a wall comes nearer than asked, eased, and leaves every frame further off bit for bit', () => {
+    const frames = still();
+    const near = (f: number) => f >= 40 && f < 50;
+    const at = (f: number) => (near(f) ? wall(0.02) : wall(-0.3));
+    expect(depth(frames[45], at(45))).toBeGreaterThan(0.05);
+    const held = holdArmIn(skel, frames, 30, hand, (f) => [at(f)], hold, axes)!;
+    const ease = Math.round(hold.ease * 30);
+    held.frames.forEach((p, f) => {
+      expect(depth(p, at(f)), `frame ${f}`).toBeLessThanOrEqual(1e-9);
+      if (f <= 40 - ease || f >= 49 + ease) expect(p, `frame ${f}`).toBe(frames[f]);
+    });
+    // no bone of the arm turns faster than motion QC calls a pop
+    for (let f = 1; f < 90; f++)
+      for (const j of ['upperarm.L', 'forearm.L'] as const) {
+        const b = jointBone(skel, j);
+        expect(qAngle(qMul(qConj(held.frames[f - 1].local[b]), held.frames[f].local[b])) / DEG, `${j}, frame ${f}`).toBeLessThanOrEqual(MOTION_QC_THRESHOLDS.popMinDeg);
+      }
+  });
+});
 
 describe('kneeBendFor (interaction 1.1.0)', () => {
   it('moves the pelvis back until both ankles are within their range, with the feet flat on their anchors', () => {
