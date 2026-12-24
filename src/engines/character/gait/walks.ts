@@ -17,12 +17,12 @@
  * A walk with a run in it (run.ts) is fitted in the same way, with the speeds, corners and cadence of a run where it runs.
  */
 import { DEG, clamp, headingTo, leftOf, smoother, wrap } from './frame.js';
-import { FLIGHT_PACES, climbAt, climbsOf, flightFits, flightZones, flightsOn, reachOf, type FlightFit, type PlacedFlight, type StepsAhead } from './flight.js';
+import { FLIGHT_PACES, climbAt, climbsOf, flightFits, flightZones, flightsOn, leadAt, reachOf, type FlightFit, type PlacedFlight, type StepsAhead } from './flight.js';
 import { placeSwings } from './floor.js';
 import type { FootContext } from './foot.js';
 import { groundCurve, isLevel } from './ground.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
-import { PLAN_RUN, PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength, type PlanWalkParams } from './params.js';
+import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength, type PlanWalkParams } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
 import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
@@ -104,6 +104,7 @@ export function paceOf(d: Draft, t: number): number {
 
 export function pelvisInputs(d: Draft): PelvisInputs {
   const ran = d.walks.filter((w) => w.phase?.run);
+  const down = d.walks.filter((w) => w.climb?.some((c) => c.dy < 0));
   return {
     horizon: d.input.horizon,
     L: d.b.L,
@@ -114,6 +115,7 @@ export function pelvisInputs(d: Draft): PelvisInputs {
     cycle: (t) => cycleOf(d, t),
     ...(ran.length ? { run: { pace: (t: number) => paceOf(d, t), bob: (t: number) => ran.find((w) => t > w.profile.tGo && t < w.profile.tRest)?.phase.run!.bob(t) ?? 0 } } : {}),
     acting: d.input.acting,
+    ...(down.length ? { lead: (t: number) => PLAN_STEPS.lead * d.b.L * down.reduce((sum, w) => sum + leadAt(w.climb!, t, w.profile.tRest), 0) } : {}),
     kneels: d.b.kneels,
     sits: d.b.sits,
     ground: (x, z) => {

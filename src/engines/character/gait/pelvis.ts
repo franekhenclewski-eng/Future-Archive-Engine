@@ -43,6 +43,8 @@ export interface PelvisInputs {
   /** with a run in a walk: how far the character runs (0 a walk, 1 a run), and the height of the pelvis in a run (run.ts runBob) */
   run?: { pace: (t: number) => number; bob: (t: number) => number };
   acting: PelvisEnvelope;
+  /** how far the hips are ahead of the root (m; over steps down, flight.ts leadAt) */
+  lead?: (t: number) => number;
   kneels?: Kneel[];
   sits?: readonly PlannedSit[];
   /** height of open ground; null on a built floor, whose level is that of the root */
@@ -151,9 +153,9 @@ function hipPlace(inp: PelvisInputs, hipHalfWidth: number, t: number, h: number,
   return { x, z, sit };
 }
 
-/** Where the acting has the hips off the root at t and heading h (world axes), `stands` of it. */
+/** Where the acting and the steps down have the hips off the root at t and heading h (world axes), `stands` of it. */
 function actingPlace(inp: PelvisInputs, t: number, h: number, stands: number, sway = 0): { x: number; z: number } {
-  let back = envAt(inp.acting, 'back', t);
+  let back = envAt(inp.acting, 'back', t) - (inp.lead?.(t) ?? 0);
   for (const k of inp.kneels ?? []) back += k.back * k.weight(t);
   back *= stands;
   const side = (envAt(inp.acting, 'side', t) + sway) * stands;

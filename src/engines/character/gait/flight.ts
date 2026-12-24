@@ -394,3 +394,19 @@ export function climbsOf(locks: ReadonlyMap<number, Lock>, steps: number, placed
   }
   return out;
 }
+
+/** How far the hips are ahead over the steps down of a walk at t (0 to 1, PLAN_STEPS.lead): they go there as the body falls to the first of them, and back in the time of one more step, or by the end of the walk. */
+export function leadAt(climb: readonly Climb[], t: number, tRest: number): number {
+  const falls = climb.filter((c) => c.dy < 0);
+  let lead = 0;
+  for (let i = 0; i < falls.length;) {
+    // the steps that follow before the hips would be back
+    let last = i;
+    while (last + 1 < falls.length && falls[last + 1].t0 < 2 * falls[last].t1 - falls[last].t0) last++;
+    const [a, z] = [falls[i], falls[last]];
+    const T = z.t1 - z.t0;
+    lead += smoother((t - a.t0) / (a.t1 - a.t0)) * (1 - smoother((t - Math.min(z.t1, tRest - T)) / T));
+    i = last + 1;
+  }
+  return lead;
+}

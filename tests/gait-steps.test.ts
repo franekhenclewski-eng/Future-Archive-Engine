@@ -126,8 +126,8 @@ describe('walks over the steps of the sets', () => {
     }
   });
 
-  /** How far the ankle of a foot is bent up at t (degrees): the shin, as both renderers solve the leg, against the sole. */
-  const bend = (plan: CharacterPlan, t: number, side: Side): number => {
+  /** A leg at t as both renderers solve it (degrees): how far the ankle is bent up, the shin against the sole; the knee, 0 straight; the thigh from the vertical. */
+  const legOf = (plan: CharacterPlan, t: number, side: Side): { ankle: number; knee: number; thigh: number } => {
     const s = sampleAt(plan, t, 'procedural');
     const { leg } = plan.drawers.procedural;
     const [root, o] = [s.root, s.pelvis.offset];
@@ -135,9 +135,15 @@ describe('walks over the steps of the sets', () => {
     const { ankleTarget: a, sole } = s.feet[side];
     const ahead = qRotate(sole.quat, [0, 0, 1]);
     const up = qRotate(sole.quat, [0, 1, 0]);
-    const knee = kneeOf(hip, a, Math.atan2(ahead[0], ahead[2]), leg.thigh, leg.shin);
-    const along = (v: V3) => (knee[0] - a[0]) * v[0] + (knee[1] - a[1]) * v[1] + (knee[2] - a[2]) * v[2];
-    return Math.atan2(along(ahead), along(up)) / DEG;
+    const yaw = Math.atan2(ahead[0], ahead[2]);
+    const knee = kneeOf(hip, a, yaw, leg.thigh, leg.shin);
+    const along = (from: V3, to: V3, v: V3) => (to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1] + (to[2] - from[2]) * v[2];
+    const [forward, down]: V3[] = [
+      [Math.sin(yaw), 0, Math.cos(yaw)],
+      [0, -1, 0],
+    ];
+    const lean = (from: V3, to: V3) => Math.atan2(along(from, to, forward), along(from, to, down)) / DEG;
+    return { ankle: Math.atan2(along(a, knee, ahead), along(a, knee, up)) / DEG, knee: lean(hip, knee) - lean(knee, a), thigh: lean(hip, knee) };
   };
 
   // regression: with the foot of a level walk the planted ankle bent by 34 to 39 degrees going up and 45 to 50 going down,
@@ -156,11 +162,43 @@ describe('walks over the steps of the sets', () => {
           const before = plan.stances.find((x) => x.next === i);
           const leaves = next !== null && Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
           const landed = before !== undefined && Math.abs(before.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
-          if (leaves || landed) for (let t = Math.max(0, s.hs); t < Math.min(s.to, plan.walks[0].tArrive); t += 1 / 60) got.planted = Math.max(got.planted, bend(plan, t, s.side));
-          if (leaves) for (let t = s.to; t < next.hs; t += 1 / 60) got.air = Math.max(got.air, bend(plan, t, s.side));
+          if (leaves || landed) for (let t = Math.max(0, s.hs); t < Math.min(s.to, plan.walks[0].tArrive); t += 1 / 60) got.planted = Math.max(got.planted, legOf(plan, t, s.side).ankle);
+          if (leaves) for (let t = s.to; t < next.hs; t += 1 / 60) got.air = Math.max(got.air, legOf(plan, t, s.side).ankle);
         }
         expect(got.planted, `${name}, ${height} m, planted`).toBeLessThan(most[way]);
         expect(got.air, `${name}, ${height} m, in the air`).toBeLessThan(most[way]);
+      }
+  });
+
+  // regression: the foot kept its push-off pitch until the middle of the swing, with the toes hanging down further, and was over
+  // its tread long before the hips: the thigh rose to 56 to 69 degrees and the knee bent by up to 110, a march down the steps
+  it('a leg that swings down a step is lifted less than one that swings up, and no further than people lift it', { timeout: 120_000 }, () => {
+    // Lewis et al. 2015 (the same people and steps): most flexion of the swinging hip 39.2 ± 6.9 degrees going down and 65.5 ± 9.9
+    // going up, of the knee 93.7 ± 6.1 and 96.7 ± 14.2. Two standard deviations. (Of the thigh against the vertical, going down
+    // steps of 162 mm: 22 to 41 degrees, median 31, 136 strides of ten people, Reznick et al. 2021, Sci. Data 8:282.)
+    const most = { thigh: 39.2 + 2 * 6.9, knee: 93.7 + 2 * 6.1 };
+    for (const [down, up] of [
+      ['off the platform of the laboratory (LX-12)', 'onto the platform of the laboratory'],
+      ['down both tiers of the control centre', 'up both tiers of the control centre'],
+      ['down from the telescope', 'up to the telescope'],
+    ])
+      for (const height of [1.6, 1.75, 1.9]) {
+        const [d, u] = [down, up].map((set) => {
+          const [, env, at, path] = SETS.find(([name]) => name === set)!;
+          const plan = walk(at, path, floorSampler(env), { height });
+          const got = { thigh: 0, knee: 0 };
+          for (const s of plan.stances) {
+            const next = s.next === null ? null : plan.stances[s.next];
+            if (!next || Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) < 0.01) continue;
+            for (let t = s.to; t < next.hs; t += 1 / 100) {
+              const leg = legOf(plan, t, s.side);
+              for (const k of ['thigh', 'knee'] as const) got[k] = Math.max(got[k], leg[k]);
+            }
+          }
+          return got;
+        });
+        for (const k of ['thigh', 'knee'] as const) expect(d[k], `${down}, ${height} m, ${k}`).toBeLessThan(most[k]);
+        expect(d.thigh, `${down}, ${height} m: thigh, against going up`).toBeLessThan(u.thigh);
       }
   });
 

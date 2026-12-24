@@ -201,10 +201,11 @@ export interface Stance {
   /**
    * Swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it
    * (m). To another level it also has its own timing over the ground: the foot is at rest there until the share `xzFrom` of
-   * the swing, and from the share `xzTo` on (absent: 0 and 1), and `tuck`: how far the toes hang down in the middle of it
-   * (rad). `run`: how far it is the swing of a run (1), absent for a walk.
+   * the swing, and from the share `xzTo` on (absent: 0 and 1); `tuck` (up): how far the toes hang down in the middle of it
+   * (rad); `turnedBy` (down): the share of it after which the foot has the pitch it lands with (absent: 1). `run`: how far it
+   * is the swing of a run (1), absent for a walk.
    */
-  swing?: { clearance: number; floorMax: number; xzFrom?: number; xzTo?: number; tuck?: number; run?: number };
+  swing?: { clearance: number; floorMax: number; xzFrom?: number; xzTo?: number; tuck?: number; turnedBy?: number; run?: number };
   /** heel raised about the MTP line while planted (a crouch, or a kneel on the toes): foot.ts poses it, so both renderers draw it */
   raise?: HeelRaise[];
 }

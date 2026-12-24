@@ -328,7 +328,7 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
             ? { clearance: ((1 - ran) * STEP_CLEARANCE + ran * PLAN_RUN.clearance) * L, floorMax: fp.origin[1], run: ran }
             : level
               ? { clearance: PLAN_WALK.clearance * L, floorMax: fp.origin[1] }
-              : { clearance: STEP_CLEARANCE * L, floorMax: fp.origin[1], tuck: PLAN_STEPS.tuck[way] * DEG },
+              : { clearance: STEP_CLEARANCE * L, floorMax: fp.origin[1], ...(way === 'up' ? { tuck: PLAN_STEPS.tuck * DEG } : { turnedBy: PLAN_STEPS.turnedBy }) },
         // (floor.ts finds which of its points the tread holds)
         ...(pr.lock && pr.lock.j > 0 && pr.lock.j < pr.lock.placed.flight.y.length - 1 ? { support: { heel: true, ball: true, tip: true } } : {}),
         ...(!level && { raise: [{ t0: hs, t1: hs, t2: hs, t3: flat, pitch: landing.pitch * DEG }] }),

@@ -24,9 +24,10 @@
  * Swing of a run, and to another level (`ownSwing`): nobody's recorded walk has them, so they are made of quintics (q), and the
  * heel before them rises with one (`PitchCurve.rise` 0). The sole origin, pitch and yaw are lerped, the toe is released over the
  * first half, and the correction and the clearance bump 16u²(1−u)² are as above. To another level the horizontal lerp has its
- * own time (`xzFrom` to `xzTo` of the swing, floor.ts): up, the foot rises before it goes over the step; down, it is over its
- * place before it comes down to it; and the toes hang down in mid swing (PLAN_STEPS.tuck), because the shin leans far over the
- * foot there. In a run the bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot
+ * own time (`xzFrom` to `xzTo` of the swing, floor.ts): up, the foot rises before it goes over the step, and the toes hang down in
+ * mid swing (PLAN_STEPS.tuck), because the shin leans far over the foot there; down, it is over its place before it comes down to
+ * it, and has turned to its landing before that (`turnedBy`): the ankle of a foot that still points down would be carried high over
+ * the step, and the knee with it. In a run the bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot
  * follows it. A running foot sets off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between:
  * with the quintic it would lie behind and then wait in front of a body that covers a metre meanwhile.
  */
@@ -253,8 +254,9 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   if (ownSwing(st, nx)) {
     const oTO = pivoted(st, g.mtp, -thTO);
     const run = nx.swing?.run ?? 0;
+    const turned = smoother(Math.min(1, u / (nx.swing?.turnedBy ?? 1)));
     // (the toes hang down while the foot is well over the floor: turned close to it they would brush it)
-    const theta = lerp(-thTO, thHS, q) - run * PLAN_RUN.tuck * DEG * bump - (nx.swing?.tuck ?? 0) * bump * 4 * u * (1 - u);
+    const theta = lerp(-thTO, thHS, turned) - run * PLAN_RUN.tuck * DEG * bump - (nx.swing?.tuck ?? 0) * bump * 4 * u * (1 - u);
     const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
     const { xzFrom = 0, xzTo = 1 } = nx.swing ?? {};
     const over = xzFrom > 0 || xzTo < 1 ? smoother((u - xzFrom) / (xzTo - xzFrom)) : run > 0 ? lerp(q, glide(u, ...PLAN_RUN.swingEase), run) : q;
