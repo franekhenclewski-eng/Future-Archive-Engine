@@ -48,21 +48,21 @@
         "max": 6
       },
       "ms": {
-        "mean": 4797,
-        "median": 4433,
-        "p95": 7996,
-        "max": 7996,
-        "total": 33577
+        "mean": 1807,
+        "median": 1925,
+        "p95": 3016,
+        "max": 3016,
+        "total": 12650
       },
       "memory": {
-        "peakRssMB": 602,
-        "peakHeapMB": 279
+        "peakRssMB": 671,
+        "peakHeapMB": 337
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 19.3
+        "meanHitMs": 6.7
       },
       "stability": {
         "converged": 7,
@@ -113,21 +113,21 @@
         "max": 24
       },
       "ms": {
-        "mean": 14687,
-        "median": 16520,
-        "p95": 18239,
-        "max": 18239,
-        "total": 102809
+        "mean": 3301,
+        "median": 3153,
+        "p95": 5557,
+        "max": 5557,
+        "total": 23109
       },
       "memory": {
-        "peakRssMB": 735,
-        "peakHeapMB": 407
+        "peakRssMB": 765,
+        "peakHeapMB": 254
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 13.7
+        "meanHitMs": 3.3
       },
       "stability": {
         "converged": 7,
@@ -177,21 +177,21 @@
         "max": 6
       },
       "ms": {
-        "mean": 9014,
-        "median": 9301,
-        "p95": 11218,
-        "max": 11218,
-        "total": 63095
+        "mean": 1135,
+        "median": 1137,
+        "p95": 1208,
+        "max": 1208,
+        "total": 7947
       },
       "memory": {
-        "peakRssMB": 712,
-        "peakHeapMB": 187
+        "peakRssMB": 776,
+        "peakHeapMB": 272
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 18.5
+        "meanHitMs": 2.7
       },
       "stability": {
         "converged": 7,
@@ -242,21 +242,21 @@
         "max": 24
       },
       "ms": {
-        "mean": 15492,
-        "median": 14968,
-        "p95": 22471,
-        "max": 22471,
-        "total": 108447
+        "mean": 3211,
+        "median": 2794,
+        "p95": 6066,
+        "max": 6066,
+        "total": 22478
       },
       "memory": {
-        "peakRssMB": 735,
-        "peakHeapMB": 310
+        "peakRssMB": 800,
+        "peakHeapMB": 471
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 16.9
+        "meanHitMs": 18.1
       },
       "stability": {
         "converged": 7,
@@ -327,21 +327,21 @@
         "max": 24
       },
       "ms": {
-        "mean": 6525,
-        "median": 5560,
-        "p95": 14426,
-        "max": 17844,
-        "total": 228362
+        "mean": 1430,
+        "median": 1196,
+        "p95": 2828,
+        "max": 3534,
+        "total": 50056
       },
       "memory": {
-        "peakRssMB": 748,
-        "peakHeapMB": 359
+        "peakRssMB": 810,
+        "peakHeapMB": 474
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 35,
         "hitRate": 1,
-        "meanHitMs": 20.9
+        "meanHitMs": 3.7
       },
       "stability": {
         "converged": 35,
@@ -391,21 +391,21 @@
         "max": 3
       },
       "ms": {
-        "mean": 4882,
-        "median": 4464,
-        "p95": 8358,
-        "max": 8358,
-        "total": 43934
+        "mean": 825,
+        "median": 769,
+        "p95": 1528,
+        "max": 1528,
+        "total": 7429
       },
       "memory": {
-        "peakRssMB": 740,
-        "peakHeapMB": 326
+        "peakRssMB": 803,
+        "peakHeapMB": 349
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 45.2
+        "meanHitMs": 2.6
       },
       "stability": {
         "converged": 9,
@@ -444,8 +444,8 @@
         "max": 2197
       },
       "contacts": {
-        "mean": 606,
-        "max": 628
+        "mean": 605,
+        "max": 626
       },
       "sweeps": {
         "mean": 261,
@@ -456,21 +456,21 @@
         "max": 20
       },
       "ms": {
-        "mean": 9920,
-        "median": 6806,
-        "p95": 17643,
-        "max": 26672,
-        "total": 168633
+        "mean": 3369,
+        "median": 2438,
+        "p95": 6248,
+        "max": 9950,
+        "total": 57279
       },
       "memory": {
-        "peakRssMB": 726,
-        "peakHeapMB": 236
+        "peakRssMB": 802,
+        "peakHeapMB": 321
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 17,
         "hitRate": 1,
-        "meanHitMs": 48.4
+        "meanHitMs": 3.1
       },
       "stability": {
         "converged": 17,
@@ -480,14 +480,14 @@
         "of": 17
       },
       "qc": {
-        "pass": 151,
+        "pass": 150,
         "fail": 0,
-        "experimental": 36,
+        "experimental": 37,
         "notMeasured": 0,
         "notApplicable": 34,
         "failed": []
       },
-      "popM": 0.009851502583204526
+      "popM": 0.011690700008321949
     },
     {
       "id": "g8-sequence-layers",
@@ -522,21 +522,21 @@
         "max": 20
       },
       "ms": {
-        "mean": 16976,
-        "median": 14599,
-        "p95": 41479,
-        "max": 41479,
-        "total": 152782
+        "mean": 5441,
+        "median": 4228,
+        "p95": 13681,
+        "max": 13681,
+        "total": 48969
       },
       "memory": {
-        "peakRssMB": 808,
-        "peakHeapMB": 415
+        "peakRssMB": 855,
+        "peakHeapMB": 484
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 48.8
+        "meanHitMs": 3.8
       },
       "stability": {
         "converged": 9,
@@ -553,7 +553,7 @@
         "notApplicable": 18,
         "failed": []
       },
-      "popM": 0.016715194680798504
+      "popM": 0.0077881164425847756
     },
     {
       "id": "g9-sequence-second",
@@ -588,21 +588,21 @@
         "max": 32
       },
       "ms": {
-        "mean": 18552,
-        "median": 17672,
-        "p95": 23713,
-        "max": 50368,
-        "total": 463801
+        "mean": 5897,
+        "median": 5039,
+        "p95": 9579,
+        "max": 12207,
+        "total": 147417
       },
       "memory": {
-        "peakRssMB": 828,
-        "peakHeapMB": 458
+        "peakRssMB": 867,
+        "peakHeapMB": 388
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 25,
         "hitRate": 1,
-        "meanHitMs": 46.5
+        "meanHitMs": 8.1
       },
       "stability": {
         "converged": 25,
@@ -619,7 +619,7 @@
         "notApplicable": 50,
         "failed": []
       },
-      "popM": 0.019840225102433183
+      "popM": 0.008569907235791102
     }
   ]
 }
