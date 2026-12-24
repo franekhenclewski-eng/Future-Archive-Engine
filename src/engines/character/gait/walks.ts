@@ -140,9 +140,9 @@ function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
   return drop / d.input.body.height;
 }
 
-/** Split a polyline at its corner stops; `room`: the length beside each corner that its fillet may use (flight.ts). */
-function splitAtStops(pts: V3[], L: number, room: readonly number[]): V3[][] {
-  const stops = cornerStops(pts, L, room);
+/** Split a polyline at its corner stops in a walk of the speed `steady`; `room`: the length beside each corner that its fillet may use (flight.ts). */
+function splitAtStops(pts: V3[], L: number, steady: number, room: readonly number[]): V3[][] {
+  const stops = cornerStops(pts, L, steady, room);
   const legs: V3[][] = [];
   let cur: V3[] = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
@@ -190,13 +190,8 @@ function phaseOf(c: Course, L: number): StepFit {
   const given = c.path.slow.length || c.placed ? [c.cruise, ...c.levels.map((l) => l.v)] : [c.cruise, ...(c.profile.ramps ?? []).map((r) => r.to)];
   if (c.profile.runs) {
     const top = froudeSpeedLimit(L);
-    return fitSteps(
-      c.profile,
-      given.map((v) => Math.min(v, top)),
-      supportOf(c, L),
-      L,
-      mixedCadence(c.profile, gaitChanges(c.profile, L), L),
-    );
+    const speeds = given.map((v) => Math.min(v, top));
+    return fitSteps(c.profile, speeds, supportOf(c, L), L, mixedCadence(c.profile, gaitChanges(c.profile, L), speeds, L));
   }
   return fitSteps(c.profile, given, supportOf(c, L), L);
 }
@@ -270,7 +265,7 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
   const radius = (cruise: number) => radiusOf(cruise, leg.run);
   const radiusAt = (cruise: number, i: number) => Math.max(...[levelAfter(i - 1), levelAfter(i)].map((l) => radiusOf(cruise * l.ratio, l.run)));
   const pathOf = (cruise: number) => {
-    const path = filletPath(leg.points, levels.length ? (i) => radiusAt(cruise, i) : radius(cruise), leg.points[0][1], L, leg.room);
+    const path = filletPath(leg.points, levels.length ? (i) => radiusAt(cruise, i) : radius(cruise), leg.points[0][1], L, cruise * Math.min(1, ...levels.map((l) => l.ratio)), leg.room);
     // a corner that is too tight for the run: run more slowly, or walked
     if (running)
       path.slow = path.slow.map((z) => {
@@ -701,7 +696,7 @@ export function planWalks(d: Draft, repair: boolean): void {
     const cut = asked > (input.shotEnd ?? Infinity) + 1e-3;
     const arrival = w.end ?? (steps.length || run || cut || pace.some((p) => p.run) ? null : asked);
     const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
-    const legs = splitAtStops(authored, b.L, room);
+    const legs = splitAtStops(authored, b.L, Math.min(speed, ...pace.map((p) => p.speed)), room);
     let first = 0;
     legs.forEach((pts, i) => {
       const from = first;

@@ -341,8 +341,8 @@ describe('corners and turns', () => {
         if (Math.abs(Math.hypot(at[0] - arc.center[0], at[2] - arc.center[1]) - arc.radius) < 1e-9) round = Math.max(round, v);
         else top = Math.max(top, v);
       }
-      // the arc is walked at ω_max: maxTurnWalking per step
-      expect(stepLength(round, L), name).toBeLessThanOrEqual(arc.radius * PLAN_WALK.maxTurnWalking * DEG * 1.01);
+      // the arc is walked at ω_max: maxTurnWalking per step (its steps are those of a walk at the speed it is given)
+      expect(stepLength(round, L, speed), name).toBeLessThanOrEqual(arc.radius * PLAN_WALK.maxTurnWalking * DEG * 1.01);
       expect(top / speed, name).toBeGreaterThanOrEqual(straight);
       expect(w.arrivalShift, name).toBeLessThanOrEqual(late);
       expect(

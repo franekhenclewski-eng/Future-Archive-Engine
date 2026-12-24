@@ -25,7 +25,7 @@ const operator = characters['operator-ops11'];
 const BODY: Partial<SyntheticOpts> = { height: operator.height, identity: measuredLegFor(operator)! };
 
 /** The walk that goes at a recorded speed between its start and its stop: its length, the speed a spec writes, the end of the shot. */
-const WALKS: Record<number, [number, number, number]> = { 0.3: [3, 0.29, 13], 1: [7, 0.94, 11], 1.4: [7, 1.255, 9], 1.75: [7, 1.52, 8] };
+const WALKS: Record<number, [number, number, number]> = { 0.3: [3, 0.29, 13], 0.63: [4, 0.6, 11], 0.75: [6, 0.72, 12], 1: [7, 0.94, 11], 1.4: [7, 1.255, 9], 1.75: [7, 1.52, 8] };
 
 /** The figures of the library, and the bodies generated for the two members of a cast: each on every leg that a renderer draws it on. */
 const generated = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds/testbed-generated-body/project.json'), 'utf8')));

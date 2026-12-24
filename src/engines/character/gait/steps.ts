@@ -10,7 +10,7 @@
  */
 import { DEG, clamp, fwd, leftOf, unwrapNear, wrap } from './frame.js';
 import { layOnGround, type SoleExtent } from './ground.js';
-import { HEEL_OFF, HEEL_ROLL, PLAN_RUN, PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, STEP_CLEARANCE, cadence, heelRiseLeast, pushOffPitch, strikePitch, walkFroude } from './params.js';
+import { HEEL_OFF, HEEL_ROLL, PLAN_RUN, PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, STEP_CLEARANCE, cadence, cadenceIn, heelRiseLeast, pushOffPitch, strikePitch, walkFroude } from './params.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { LEVEL_EPS } from './sweep.js';
@@ -183,7 +183,7 @@ export interface StepFit {
 }
 
 /** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `speeds`: the speeds it is given, not those of a corner or of steps, where it is slow for another reason. `at`: the cadence of a walk with a run in it (run.ts). */
-export function fitSteps(p: SpeedProfile, speeds: readonly number[], ds: number, L: number, at = (t: number) => cadence(vAt(p, t), L)): StepFit {
+export function fitSteps(p: SpeedProfile, speeds: readonly number[], ds: number, L: number, at = (t: number) => cadenceIn(vAt(p, t), L, speeds)): StepFit {
   const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
   const cmin = Math.min(PLAN_WALK.minCadence, ...speeds.map((v) => cadence(v, L)));
   const dt = 1e-3;

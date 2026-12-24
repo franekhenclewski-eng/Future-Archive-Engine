@@ -149,6 +149,12 @@ export function turnPairTime(L: number, gait: GaitParams): number {
 export interface PlanWalkParams extends GaitParams {
   /** step ratio grows with speed: stepRatio · (Fr / froude)^stepExponent */
   stepExponent: number;
+  /**
+   * People who walk slowly take longer steps than that law gives: up to this share more, most at the second of these Froude numbers and
+   * nothing below the first and above the third.
+   */
+  slowStep: number;
+  slowFroude: [number, number, number];
   /** double support shrinks with speed: clamp(doubleSupport · (Fr / froude)^dsExponent, dsMin, dsMax) */
   dsExponent: number;
   dsMin: number;
@@ -207,6 +213,8 @@ export const PLAN_WALK: PlanWalkParams = {
   clearance: 0.021,
   maxTurnWalking: 30,
   stepExponent: 0.3,
+  slowStep: 0.135,
+  slowFroude: [0.011, 0.043, 0.1],
   dsExponent: -0.15,
   dsMin: 0.15,
   dsMax: 0.4,
@@ -366,10 +374,25 @@ export function froude(v: number, L: number): number {
 /** Froude number for the laws of the recorded walk (below): in a run and in the steps around it, where the recordings end. */
 export const walkFroude = (v: number, L: number): number => Math.min(PLAN_WALK.maxFroude, froude(v, L));
 
-/** Step length (m) at speed v (m/s) for leg length L: the calibrated ratio at the gait's Froude number, Alexander's power law around it. */
-export function stepLength(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+/**
+ * How much longer the steps of a walk at the steady speed v are than Alexander's law: 1 from Froude 0.1 (0.9 to 1 m/s) on. The power law is
+ * calibrated at 1.4 m/s. Of 42 people (Fukuchi, Fukuchi and Duarte 2018) those who walk at 0.51 to 0.75 m/s take steps of 0.459 to 0.535 m,
+ * 0.54 to 0.58 of this leg length L in the median, where the law gives 0.46 to 0.51: they walk slowly by stepping less often. Below 0.36 m/s
+ * nobody was recorded, and the law is left as it is.
+ */
+export function slowWalk(v: number, L: number): number {
+  const [from, most, to] = PLAN_WALK.slowFroude.map(Math.log);
+  const fr = Math.log(froude(Math.max(v, 1e-3), L));
+  return 1 + PLAN_WALK.slowStep * smoothstep(from, most, fr) * (1 - smoothstep(most, to, fr));
+}
+
+/**
+ * Step length (m) at speed v (m/s) for leg length L: the calibrated ratio at the gait's Froude number, Alexander's power law around it, longer
+ * in a slow walk. `steady` is the speed the walk is given, where it is slower for a while (it starts, stops or goes round a corner).
+ */
+export function stepLength(v: number, L: number, steady = v): number {
   if (v <= 0) return 0;
-  return gait.stepRatio * Math.pow(froude(v, L) / gait.froude, gait.stepExponent) * L;
+  return PLAN_WALK.stepRatio * Math.pow(froude(v, L) / PLAN_WALK.froude, PLAN_WALK.stepExponent) * L * slowWalk(steady, L);
 }
 
 /** Share of a step both feet are down at speed v. */
@@ -379,11 +402,14 @@ export function doubleSupport(v: number, L: number, gait: PlanWalkParams = PLAN_
   return Math.min(gait.dsMax, Math.max(gait.dsMin, ds));
 }
 
-/** Cadence (steps/s) at speed v. */
-export function cadence(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+/** Cadence (steps/s) at speed v, in a walk of the speed `steady`. */
+export function cadence(v: number, L: number, steady = v): number {
   if (v <= 0) return 0;
-  return v / stepLength(v, L, gait);
+  return v / stepLength(v, L, steady);
 }
+
+/** Cadence (steps/s) of a walk at speed v: that of a slow walk (slowWalk) only as far as the walk is given a slow speed (`speeds`), not where a faster one starts, stops or goes round a corner. */
+export const cadenceIn = (v: number, L: number, speeds: readonly number[]): number => cadence(v, L, Math.max(v, Math.min(...speeds)));
 
 /** Raised-cosine ramp time (s) of a cruise speed v. */
 export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {

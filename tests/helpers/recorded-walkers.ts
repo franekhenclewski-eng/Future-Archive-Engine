@@ -13,10 +13,11 @@
  * the next: the other foot lands at 50 % of it, and this foot lifts at 50 % times (1 + double support). Double support comes from the force plates of
  * the same person at the same pace; where there are none, from a power of the speed fitted to those there are. The speed of a knee is a central
  * difference over 1 % of the cycle; the cycle lasts as long as in the same person's trials, or, where no event was measured (treadmill, third to
- * eighth speed), as long as the plan's own step length law gives. Step length and cadence come from the heel markers of the trials over the
- * ground, the height of the pelvis from the mean of its four markers. Standing: both legs of the 42 static trials. One leg length, 1.91 m
- * in the file, was read as 0.91. How suddenly a knee turns: hip, knee and ankle markers of the trials over the ground, 150 times a second (at
- * 1, 1.4 and 1.75 m/s 132, 114 and 62 legs), each trial for itself; its largest value anywhere in the trial.
+ * eighth speed), as long as the power law of the plan's step length gives, without its longer steps at a slow walk (params.ts, slowWalk). Step
+ * length and cadence come from the heel markers of the trials over the ground, the height of the pelvis from the mean of its four markers.
+ * Standing: both legs of the 42 static trials. One leg length, 1.91 m in the file, was read as 0.91. How suddenly a knee turns: hip, knee and
+ * ankle markers of the trials over the ground, 150 times a second (at 0.63, 0.75, 1, 1.4 and 1.75 m/s 26, 70, 132, 114 and 62 legs), each
+ * trial for itself; its largest value anywhere in the trial.
  */
 import type { FootContactSample } from '../../src/engines/character/contact-metrics.js';
 import { DEG } from '../../src/engines/character/gait/frame.js';
@@ -75,6 +76,58 @@ export const RECORDED_WALKS: ReadonlyArray<{ speed: number; recorded: string; va
       rate: [175, 180, 224, 294, 299],
       floorRate: [45, 54, 100, 152, 174],
       double: [0.164, 0.173, 0.261, 0.319, 0.358],
+    },
+  },
+  {
+    speed: 0.63,
+    recorded: '133 legs of 42 people at 0.51 to 0.75 m/s',
+    values: {
+      land: [-6.9, -3.7, 3.5, 13.3, 26.5],
+      load: [-3.8, -2.3, 9.3, 21.3, 31.8],
+      middle: [-7.6, -4.3, 3.7, 16.6, 22.3],
+      least: [-9.1, -5.9, 1.7, 12.1, 20.2],
+      other: [-6, -1.6, 4.4, 13.1, 20.2],
+      lift: [2.3, 8.9, 20.6, 34.6, 37.4],
+      swing: [43.6, 48, 55, 61.8, 71.3],
+      strike: [5.6, 8.8, 14.8, 20.4, 23.7],
+      heel: [0.3, 1, 4.5, 9.6, 11.3],
+      off: [7.6, 13, 25.2, 44.1, 50.1],
+      swingAt: [69, 71, 75, 78, 79],
+      rate: [172, 215, 281, 356, 392],
+      floorRate: [67, 99, 166, 250, 331],
+      turn60: [1.3, 1.5, 2.3, 5, 5.6],
+      turn30: [4.1, 4.1, 5.7, 10.5, 12.1],
+      top: [28.1, 28.4, 32.4, 34.4, 34.8],
+      rise: [14.8, 16.9, 22.3, 26.3, 28.3],
+      step: [0.459, 0.467, 0.49, 0.528, 0.535],
+      cadence: [75, 75, 82, 92, 94],
+      double: [0.131, 0.138, 0.222, 0.304, 0.348],
+    },
+  },
+  {
+    speed: 0.75,
+    recorded: '134 legs of 42 people at 0.63 to 0.87 m/s',
+    values: {
+      land: [-8, -4.9, 1.9, 12.5, 25.7],
+      load: [-6.8, -3.2, 10.1, 21.6, 31.7],
+      middle: [-7.8, -4.7, 4.1, 16.1, 21.2],
+      least: [-10.6, -6.7, 1.8, 11, 14.8],
+      other: [-6, -2, 5.3, 12.4, 15.3],
+      lift: [5.5, 10.6, 24.2, 35.9, 40.8],
+      swing: [46.5, 49.9, 57.3, 63.4, 71.3],
+      strike: [10.4, 12.4, 17.5, 22.5, 25.8],
+      heel: [1.5, 2.2, 5.8, 10.9, 13.7],
+      off: [10.7, 14.8, 33.6, 46.8, 55.2],
+      swingAt: [69, 71, 74, 77, 79],
+      rate: [207, 246, 317, 398, 461],
+      floorRate: [123, 141, 210, 306, 356],
+      turn60: [1.3, 1.4, 2.2, 4.4, 5.6],
+      turn30: [3.5, 4.2, 6.6, 9.6, 12.1],
+      top: [28.1, 30, 31.9, 34.8, 37.3],
+      rise: [14.8, 18.4, 24.8, 30.2, 31.6],
+      step: [0.461, 0.474, 0.522, 0.557, 0.572],
+      cadence: [75, 78, 90, 97, 103],
+      double: [0.132, 0.149, 0.229, 0.31, 0.387],
     },
   },
   {
