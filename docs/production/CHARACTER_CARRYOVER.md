@@ -537,16 +537,18 @@ C10 was measured or changed here.
   | shot, cast | largest bone step, mm | largest vertex step, mm | largest step that no bone carried, as a share of the frame's largest bone step (allowed) | largest turn of a pouch in a frame | verdict |
   | --- | --- | --- | --- | --- | --- |
   | S02 researcher, before | 170.7 (frame 61, the swinging foot) | 179.7, the sole, carried | 1.047 (1.052) | 1.62° | PASS |
-  | S02 researcher, now | the same | the same | the same | the same | PASS |
+  | S02 researcher, now | 170.8 (frame 61) | 179.8, the sole, carried | 1.050 (1.052) | 1.62° | PASS |
   | S03 operator, before | 145.2 (frame 13), 117.1 (frame 24) | 169.4 | 1.017 (1.293) | 2.98° | PASS: the rule does not see a step in the pose |
-  | S03 operator, now | 54.3 (frame 20) | 57.2 | 0.850 (1.321) | 0.63° | PASS |
+  | S03 operator, now | 80.7 (frame 19) | 81.7 | 0.920 (1.301) | 0° | PASS |
   | S03 security, before | 1178.9 (frame 60), 234.2 (frame 40) | 1185.3 | 1.036 (1.496) | 0.56° | PASS: the same |
-  | S03 security, now | 145.2 (frame 43) | 145.7 | 1.004 (1.496) | 0.56° | PASS |
+  | S03 security, now | 145.2 (frame 43) | 145.7 | 1.017 (1.497) | 0.56° | PASS |
 
   The probe's three passes (in order, in random order, after a rebuild) are the same bit for bit in both shots.
   `tests/blender/acting_selftest.py` (`tests/cycles-acting-blender.test.ts`) holds each fix by itself (seventeen checks,
-  eleven at the time; each was seen to fail on the code before its fix). The 145 mm of the security officer are the arm that comes up to
-  point: its fastest frame is 1.55 times the even share of its way, as the ease gives.
+  eleven at the time; each was seen to fail on the code before its fix). "Now" is 2026-12-24: the lean and the hand of an
+  action are found once and come in by its weight, so the largest steps are those of an arm on its way. The operator's arm
+  goes to the key in 12 frames and the security officer's comes up to point; the fastest frame of each is about 1.5 times
+  the even share of its way, as the ease gives, and no step changes by more than 26 and 41 mm from one frame to the next.
 - **Gate.** None exists for this path: the Cycles backend flag is the only switch. Before Cycles draws characters in
   a production: this probe passing on the shots of that production, and the largest bone step of its actions read in the
   report (a step in the pose itself is not a fault the rule sees).

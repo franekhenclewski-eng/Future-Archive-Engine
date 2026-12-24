@@ -180,6 +180,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   2 to 5° off that line, also for a target that stands still.
 - A pointing arm is stretched, in both renderers: the finger ends about 0.7 m from the shoulder, past a target that is nearer.
   Use `press` or `reach` for something within the arm's length.
+- The two renderers can use different hands: Three.js points, presses and reaches with the right hand always, Cycles with the
+  hand on the side of the target (the right one for a target straight ahead). A shot that changes its renderer changes the hand
+  for a target on the character's left.
 - In the films pinned to legacy locomotion a hand can jump, also when an arm action takes the arm of another one over: 58 to
   110 mm in one instant in ARCHIVE 001 S03 and S09 and 003 S01, and 1.0 m in 001 S06, where the body stops and turns in one
   frame. Under the locomotion plan an arm goes from one action to the next by their weights: over every shot of the committed
