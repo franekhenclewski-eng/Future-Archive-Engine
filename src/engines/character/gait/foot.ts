@@ -24,16 +24,17 @@
  * Swing of a run, and to another level (`ownSwing`): nobody's recorded walk has them, so they are made of quintics (q), and the
  * heel before them rises with one (`PitchCurve.rise` 0). The sole origin, pitch and yaw are lerped, the toe is released over the
  * first half, and the correction and the clearance bump 16u²(1−u)² are as above. To another level the horizontal lerp has its
- * own time (`xzFrom` to `xzTo` of the swing, floor.ts): up, the foot rises before it goes over the step, and the toes hang down in
- * mid swing (PLAN_STEPS.tuck), because the shin leans far over the foot there; down, it is over its place before it comes down to
- * it, and has turned to its landing before that (`turnedBy`): the ankle of a foot that still points down would be carried high over
- * the step, and the knee with it. In a run the bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot
- * follows it. A running foot sets off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between:
- * with the quintic it would lie behind and then wait in front of a body that covers a metre meanwhile.
+ * own time (`xzFrom` to `xzTo` of the swing, floor.ts), and the foot has turned to its landing early (`turnedBy`): the ankle of a
+ * foot that still points down would be carried high over the step, and the knee with it. Up, the toe joint is carried, as in a walk
+ * on one level: it rises faster than it goes forward (`raisedBy`), and the toes hang down on the way as far as the step asks for
+ * (`tuck`), because the shin leans over the foot there. Down, the foot is over its place before it comes down to it. In a run the
+ * bump pulls the heel up behind the body (PLAN_RUN.tuck): the shin is then near level, and the foot follows it. A running foot sets
+ * off and stops within short shares of its swing (PLAN_RUN.swingEase) and is steady between: with the quintic it would lie behind
+ * and then wait in front of a body that covers a metre meanwhile.
  */
 import { FIT } from './ground.js';
 import { DEG, add3, glide, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
-import { CLEARANCE_POWER, FOOT_ROUND, LIP, PITCH_READY, PLAN_RUN, STEP_OVER_POWER, SWING_PITCH, SWING_SPEED, TOE_BACK, TOE_RELEASE } from './params.js';
+import { CLEARANCE_POWER, FOOT_ROUND, LIP, PITCH_READY, PLAN_RUN, PLAN_STEPS, STEP_OVER_POWER, SWING_PITCH, SWING_SPEED, TOE_BACK, TOE_RELEASE } from './params.js';
 import { LEVEL_EPS } from './sweep.js';
 import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
 
@@ -254,15 +255,25 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   if (ownSwing(st, nx)) {
     const oTO = pivoted(st, g.mtp, -thTO);
     const run = nx.swing?.run ?? 0;
-    const turned = smoother(Math.min(1, u / (nx.swing?.turnedBy ?? 1)));
-    // (the toes hang down while the foot is well over the floor: turned close to it they would brush it)
-    const theta = lerp(-thTO, thHS, turned) - run * PLAN_RUN.tuck * DEG * bump - (nx.swing?.tuck ?? 0) * bump * 4 * u * (1 - u);
+    const { turnedBy = 1, raisedBy = 1 } = nx.swing ?? {};
+    const turn = Math.min(1, u / turnedBy);
+    // up a step the toes hang down most at 0.4 of that turn, as the shin leans furthest: less, the higher the heel was as the foot
+    // lifted (x²(1−x)³, 1 at its top: at rest at both ends, or the toe would sweep over the floor as the foot lifts)
+    const hanging = (turn ** 2 * (1 - turn) ** 3) / (0.4 ** 2 * 0.6 ** 3);
+    const hang = Math.max(0, (nx.swing?.tuck ?? 0) - Math.max(0, thTO - PLAN_STEPS.pushOff.up.pitch * DEG)) * hanging;
+    const theta = lerp(-thTO, thHS, smoother(turn)) - run * PLAN_RUN.tuck * DEG * bump - hang;
     const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
     const { xzFrom = 0, xzTo = 1 } = nx.swing ?? {};
     const over = xzFrom > 0 || xzTo < 1 ? smoother((u - xzFrom) / (xzTo - xzFrom)) : run > 0 ? lerp(q, glide(u, ...PLAN_RUN.swingEase), run) : q;
     const above = run * (nx.hs - st.to) * (PLAN_RUN.liftSpeed * u * (1 - u) ** 3 + PLAN_RUN.landingSpeed * u ** 3 * (1 - u));
-    const origin: V3 = [lerp(oTO[0], oHS[0], over), lerp(oTO[1], oHS[1], q) + clearance * bump + above, lerp(oTO[2], oHS[2], over)];
-    const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
+    // up a step the toe joint is carried and the foot turns about it, as in a walk on one level; else the sole origin
+    const rises = raisedBy < 1;
+    const raised = rises ? smoother(Math.min(1, u / raisedBy)) : q;
+    const [from, to] = rises ? [st, nx].map((s) => onPrint(s.footprint, g.mtp[0], g.mtp[1])) : [oTO, oHS];
+    const at: V3 = [lerp(from[0], to[0], over), lerp(from[1], to[1], raised) + clearance * bump + above, lerp(from[2], to[2], over)];
+    const [jz, jy] = pitchPoint(g.mtp[0], g.mtp[1], theta);
+    const origin = rises ? onPrint({ origin: at, yaw, ...tilt }, -jz, -jy) : at;
+    const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], raised);
     const way = Math.hypot(oHS[0] - oTO[0], oHS[2] - oTO[2]);
     const height = clearance * bump + (1 - run) * swingLip(over * way, (1 - over) * way);
     const corr = softMax(0, floor + height - envelopeLow(g, origin, theta, toe), 0.004 * bump);

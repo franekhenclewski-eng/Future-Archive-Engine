@@ -170,6 +170,23 @@ describe('walks over the steps of the sets', () => {
       }
   });
 
+  /** How far the legs that swing to another level are lifted (degrees): all of them, or those that leave the level the walk starts on (`first`) or not (`later`). */
+  const lifted = (plan: CharacterPlan, which: 'all' | 'first' | 'later' = 'all'): { thigh: number; knee: number } => {
+    const got = { thigh: 0, knee: 0 };
+    const level = plan.stances[0].footprint.origin[1];
+    for (const s of plan.stances) {
+      const next = s.next === null ? null : plan.stances[s.next];
+      if (!next || Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) < 0.01) continue;
+      const first = !plan.stances.some((x) => x.hs < next.hs && Math.abs(x.footprint.origin[1] - level) > 0.01);
+      if (which !== 'all' && first !== (which === 'first')) continue;
+      for (let t = s.to; t < next.hs; t += 1 / 100) {
+        const leg = legOf(plan, t, s.side);
+        for (const k of ['thigh', 'knee'] as const) got[k] = Math.max(got[k], leg[k]);
+      }
+    }
+    return got;
+  };
+
   // regression: the foot kept its push-off pitch until the middle of the swing, with the toes hanging down further, and was over
   // its tread long before the hips: the thigh rose to 56 to 69 degrees and the knee bent by up to 110, a march down the steps
   it('a leg that swings down a step is lifted less than one that swings up, and no further than people lift it', { timeout: 120_000 }, () => {
@@ -185,21 +202,49 @@ describe('walks over the steps of the sets', () => {
       for (const height of [1.6, 1.75, 1.9]) {
         const [d, u] = [down, up].map((set) => {
           const [, env, at, path] = SETS.find(([name]) => name === set)!;
-          const plan = walk(at, path, floorSampler(env), { height });
-          const got = { thigh: 0, knee: 0 };
-          for (const s of plan.stances) {
-            const next = s.next === null ? null : plan.stances[s.next];
-            if (!next || Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) < 0.01) continue;
-            for (let t = s.to; t < next.hs; t += 1 / 100) {
-              const leg = legOf(plan, t, s.side);
-              for (const k of ['thigh', 'knee'] as const) got[k] = Math.max(got[k], leg[k]);
-            }
-          }
-          return got;
+          return lifted(walk(at, path, floorSampler(env), { height }));
         });
         for (const k of ['thigh', 'knee'] as const) expect(d[k], `${down}, ${height} m, ${k}`).toBeLessThan(most[k]);
         expect(d.thigh, `${down}, ${height} m: thigh, against going up`).toBeLessThan(u.thigh);
       }
+  });
+
+  /**
+   * Reznick et al. 2021, Sci. Data 8:282: ten people go up stairs. Most of a swing (degrees), onto the first step from the level floor and
+   * further up: the thigh, hip flexion less the tilt of the pelvis, and the knee. Mean of the people and standard deviation.
+   */
+  const CLIMBED = [
+    { riser: 0.097, tread: 0.315, first: { thigh: [45.3, 3.8], knee: [74.9, 5.1] }, later: { thigh: [42.5, 3.3], knee: [78.5, 5.9] } },
+    { riser: 0.12, tread: 0.305, first: { thigh: [48.3, 4.0], knee: [76.3, 5.8] }, later: { thigh: [45.6, 4.0], knee: [81.7, 7.0] } },
+    { riser: 0.146, tread: 0.295, first: { thigh: [52.1, 4.0], knee: [77.6, 7.6] }, later: { thigh: [48.9, 3.4], knee: [85.9, 7.1] } },
+    { riser: 0.162, tread: 0.285, first: { thigh: [54.0, 5.3], knee: [80.1, 8.0] }, later: { thigh: [51.0, 4.1], knee: [88.7, 7.3] } },
+  ];
+
+  // regression: a leg that swings up was lifted alike whatever the step: the foot landed 24 degrees toe-down, rose no faster than it
+  // went forward, and its toes hung down 40 degrees more in mid swing; the knee bent by 92 to 98 degrees over one step of 97 or 120 mm
+  it('a leg that swings up a step is lifted as far as the step asks for, no further than people lift it', { timeout: 120_000 }, () => {
+    /** Two standard deviations over the mean, of thigh and knee. */
+    const most = (of: Record<'thigh' | 'knee', number[]>) => ({ thigh: of.thigh[0] + 2 * of.thigh[1], knee: of.knee[0] + 2 * of.knee[1] });
+    const within = (got: Record<'thigh' | 'knee', number>, top: Record<'thigh' | 'knee', number>, name: string) => {
+      for (const k of ['thigh', 'knee'] as const) expect(got[k], `${name}, ${k}`).toBeLessThan(top[k]);
+    };
+    for (const { riser, tread, first, later } of CLIMBED)
+      for (const height of [1.6, 1.75, 1.9]) {
+        const plan = walk([0, 0, -2.2], [[0, 4 * riser, 4 * tread + 2]], flightOf(4, riser, tread), { height });
+        expect(wrong(plan)).toEqual([]);
+        within(lifted(plan, 'first'), most(first), `flight of ${riser * 1000} mm, ${height} m, first step`);
+        within(lifted(plan, 'later'), most(later), `flight of ${riser * 1000} mm, ${height} m`);
+      }
+    // the steps of the sets: one of 120 mm, four of 175 (against 162 mm), three of 200 mm (Lewis et al. 2015, above)
+    for (const [set, top] of [
+      ['onto the platform of the laboratory', most(CLIMBED[1].first)],
+      ['onto the tank plinth', most(CLIMBED[1].first)],
+      ['up both tiers of the control centre', most(CLIMBED[3].later)],
+      ['up to the telescope', most({ thigh: [65.5, 9.9], knee: [96.7, 14.2] })],
+    ] as const) {
+      const [, env, at, path] = SETS.find(([name]) => name === set)!;
+      for (const height of [1.6, 1.75, 1.9]) within(lifted(walk(at, path, floorSampler(env), { height })), top, `${set}, ${height} m`);
+    }
   });
 
   it('the feet clear every edge by more than the drawn feet differ from the plan, 240 times a second', () => {

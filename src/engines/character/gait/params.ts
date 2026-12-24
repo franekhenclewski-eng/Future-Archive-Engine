@@ -252,10 +252,10 @@ export const PLAN_WALK: PlanWalkParams = {
  * lands ahead of the body and over the one that is lifted past the riser. With the foot of a level walk these ankles would
  * bend by up to 50° planted and 55° in the air, more than an ankle bends. So a foot lands on its ball, the heel `landing.pitch`
  * degrees up, and lowers it in `times` a roll; the heel leaves the level early, `pushOff.share` of the stance before the foot
- * does, and rises to `pitch` degrees; going up the toes hang down by up to `tuck` degrees while the foot is in the air, and the
- * body is on its way up before the foot lands (`rise`). The planted ankles then bend as far as people's: Lewis et al. 2015,
- * J. Electromyogr. Kinesiol. 25:982 (30 people, steps of 200 by 255 mm, at their own speed): most dorsiflexion of a stance
- * 18.5 ± 3.8° going up and 30.6 ± 7.3° going down (tests/gait-steps.test.ts).
+ * does, and rises to `pitch` degrees; going up the toes hang down while the foot is in the air, further over a higher step
+ * (`tuck`), and the body is on its way up before the foot lands (`rise`). The planted ankles then bend as far as people's:
+ * Lewis et al. 2015, J. Electromyogr. Kinesiol. 25:982 (30 people, steps of 200 by 255 mm, at their own speed): most
+ * dorsiflexion of a stance 18.5 ± 3.8° going up and 30.6 ± 7.3° going down (tests/gait-steps.test.ts).
  *
  * A leg that swings down a step is lifted less than one that swings up: 39.2 ± 6.9° of hip flexion against 65.5 ± 9.9° (the same
  * people). It takes what the lower steps need, no more: the foot turns to its landing early in the swing (`turnedBy`), it is lifted
@@ -264,20 +264,31 @@ export const PLAN_WALK: PlanWalkParams = {
  * 162 by 285 mm (Reznick et al. 2021, Sci. Data 8:282, ten people, 136 strides): the sole 50° toe-down at most (quartiles 47 and
  * 53), as the foot has lifted, 28° at 0.4 of the swing and 16° at 0.6; the hip passes the ankle at 0.21 of the stance, not at
  * the 0.41 of a level walk (`footUnderHip`).
+ *
+ * A leg that swings up a step is lifted as far as that step asks for: the same people bend the swinging knee by 76° over one step
+ * of 120 mm and by 89° up a flight of 162 mm. Their foot hangs down furthest early, 45 to 63° at 0.2 of the swing, is level at
+ * 0.65 and lands flat, and its toe has risen by 0.62 of the step at 0.3 and by 0.87 at 0.4, when it has gone 0.24 and 0.39 of the
+ * way forward. So the foot rises early (`raisedBy`), turns early (`turnedBy`), waits no longer for the riser than its toes need
+ * (`late`), and clears the floor by no more than on one level (tests/gait-steps.test.ts holds thigh and knee to those people).
  */
 export const PLAN_STEPS = {
   tipGap: 0.015,
   heelGap: 0.012,
   treadTime: 0.58,
-  landing: { up: { pitch: 24, times: 2.1 }, down: { pitch: 12, times: 1 } },
+  landing: { up: { pitch: 8, times: 2.1 }, down: { pitch: 12, times: 1 } },
   pushOff: { up: { pitch: 35, share: 0.45 }, down: { pitch: 50, share: 0.68 } },
-  tuck: 40,
-  /** share of the swing down in which the foot turns from the pitch it leaves with to that of its landing */
-  turnedBy: 0.7,
+  /** how far the toes hang down in a swing up: this many degrees per metre that the foot rises over `from` (m), and at most */
+  tuck: { from: 0.05, rise: 200, most: 44 },
+  /** share of a swing in which the foot turns from the pitch it leaves with to that of its landing */
+  turnedBy: { up: 0.86, down: 0.7 },
+  /** share of a swing up in which the foot rises to the level of its landing */
+  raisedBy: 0.75,
   /** how far the hips are ahead of the walk's root over steps down (share of the leg length) */
   lead: 0.08,
   /** a swing down that is over its place at the share 1 - x bends the leg as much as one that is lifted by x times this height (m) more */
   early: 0.32,
+  /** a swing up that sets off over the ground at the share x is held back as much as one that is lifted by x times this height (m) more */
+  late: 0.3,
   /** the highest riser (m), the largest angle (degrees) between the walk and the way up, the least share of a sole on its tread */
   maxRiser: 0.2,
   maxSkew: 15,

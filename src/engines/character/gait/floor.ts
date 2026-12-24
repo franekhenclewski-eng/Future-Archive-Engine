@@ -258,14 +258,14 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn, report = true):
   // (a swing to another level that placeSwings has given its timing is only looked at more closely)
   if (Math.abs(to.origin[1] - from.origin[1]) <= LEVEL_EPS || nx.swing.xzFrom !== undefined || nx.swing.xzTo !== undefined) ok = clear(fine, nx.swing);
   if (!ok && Math.abs(to.origin[1] - from.origin[1]) > LEVEL_EPS) {
-    // to another level: the timing over the ground that needs the least clearance, and down one that is not early for it, found on
-    // fewer instants
+    // to another level: the timing over the ground that needs the least clearance, up one that is not late and down one that is not
+    // early for it, found on fewer instants
     const own = nx.swing;
     const tried = (to.origin[1] > from.origin[1] ? RISING : FALLING).flatMap((timing) => {
       nx.swing = { ...own, floorMax: top, ...timing };
       return clear(Math.ceil(fine / 4), nx.swing) ? [nx.swing] : [];
     });
-    const lift = (s: NonNullable<Stance['swing']>) => s.clearance + PLAN_STEPS.early * (1 - (s.xzTo ?? 1));
+    const lift = (s: NonNullable<Stance['swing']>) => s.clearance + PLAN_STEPS.late * (s.xzFrom ?? 0) + PLAN_STEPS.early * (1 - (s.xzTo ?? 1));
     tried.sort((x, y) => lift(x) - lift(y));
     ok = tried.some((s) => clear(fine, (nx.swing = s)));
   }
