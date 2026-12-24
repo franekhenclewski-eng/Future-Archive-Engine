@@ -2279,7 +2279,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         }
       }
       Fa = Fb;
-      capsBefore = caps;
+      capsBefore = bodyNow;
     }
     return { P, Q };
   };
