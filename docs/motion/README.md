@@ -199,7 +199,9 @@ measured on its first six walks; those after it on all eleven.
 | knee as a foot lands | 15.8° | 29.2° → 13.7° | 28.7° → 13.2° | 30.2° → 14.6° |
 | planted knee as the other foot lands | 19.6° | 48.6° → 17.5° | 45.5° → 17.7° | 48.9° → 16.9° |
 
-Between the frames (240 samples a second) a knee turns at most 14.7° in any 1/30 s.
+Between the frames (240 samples a second) a knee turns at most 14.7° in any 1/30 s. Another 141 walks of 0.6 to 4.7 legs,
+at 0 to 50° off the body's heading and to goals turned by 50°, stay inside the same bounds (knee at a landing at most 14.6°, at
+the other foot's 17.8°, hips 11.0 mm, sole 4.9 mm).
 
 **Against people walking.** C. A. Fukuchi, R. K. Fukuchi and M. Duarte, "A public dataset of overground and treadmill
 walking kinematics and kinetics in healthy individuals", PeerJ 6:e4640 (2018),
@@ -294,17 +296,17 @@ ground while the heel rises; the foot anchors of the physics engine hold the toe
 
 | 1.2 m (3, 3 and 4 steps), with foot anchors | Limit | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|
-| P02 foot in the ground: resting | 5 mm | 0.03 mm | 0.03 mm | 0.01 mm |
-| P02 foot in the ground: peak | 20 mm (warning) | 0.61 mm | 0.73 mm | 0.83 mm |
-| F02 drift within a stance | 10 mm | 5.57 mm | 8.75 mm | 5.32 mm |
-| F03 released foot from its track | 10 mm | 0.93 mm | 0.80 mm | 0.56 mm |
+| P02 foot in the ground: resting | 5 mm | 0.01 mm | 0.04 mm | 0.02 mm |
+| P02 foot in the ground: peak | 20 mm (warning) | 0.62 mm | 0.63 mm | 0.66 mm |
+| F02 drift within a stance | 10 mm | 4.89 mm | 8.74 mm | 5.31 mm |
+| F03 released foot from its track | 10 mm | 0.92 mm | 0.78 mm | 0.58 mm |
 | belt part from its place | 1 mm | 0.002 mm | 0.003 mm | 0.002 mm |
 
-F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well (F02 4.61, 4.36
-and 5.28 mm): driven legs already hold the feet.
+F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well (F02 4.82, 3.61
+and 5.27 mm): driven legs already hold the feet.
 
 **What F02 measures here** is no longer a planted foot that creeps: between touching down and lifting the anchored toes move
-at most 0.05 mm (e2e-01). It is the toe tip as the foot lifts. The heel of the walk is 40–44° up at the lift and still
+at most 0.05 mm (e2e-01 and e2e-03). It is the toe tip as the foot lifts. The heel of the walk is 40–44° up at the lift and still
 rising, so the toes hang towards the floor, and the check counts a toe as touching until it is 5 mm up or rises. With the
 spring's damping of the slower, flatter walk (0.16 N·m·s/rad) the tip dragged 15 to 21 mm and F02 failed; at 0.34 the toes
 straighten at the pace of the walk's own, half way 0.12 s after the lift, and it passes. e2e-02 keeps the least margin.
