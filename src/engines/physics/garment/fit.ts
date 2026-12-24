@@ -133,9 +133,9 @@ export interface FitOptions {
   motionSpacing: number;
   /**
    * How far a particle may move from one frame of a motion to the next beyond its skinned position: this share of the
-   * largest motion of skin or skinned cloth within `nearM` of it, and what the blend of the height fits changes there, at
-   * most `capM`. The rule and its two distances are those of the contact correction of the skin (ADR-052); the share is 1,
-   * because cloth over a point that moves on at a steady pace falls behind it with less.
+   * largest motion of skin or skinned cloth within `nearM` of it, at most `capM`. The two distances are those of the
+   * contact correction of the skin (ADR-052); the share is 1, because cloth over a point that moves on at a steady pace
+   * falls behind it with less.
    */
   motionStep: { share: number; nearM: number; capM: number };
   /** what to solve (diagnosis and tests) */
@@ -353,8 +353,7 @@ interface Solved {
 
 /** The fit of a pose alone, as the frames of a motion around it read it: with its height fit, before the last step. */
 interface Alone extends Solved {
-  /** where the height fit has the particles, and what it says of them, per garment */
-  fitted: Float64Array[];
+  /** what the height fit says of the particles, per garment */
   flags: Cloth['flags'][];
   /** the lowest each particle may stand over its own skin after the last step, per garment, m */
   low: Float64Array[];
@@ -364,8 +363,6 @@ interface Alone extends Solved {
 interface Placed extends Solved {
   frame: number;
   body: Float64Array;
-  /** what the blend of the height fits moves each particle by, per garment */
-  smooth: Float64Array[];
 }
 
 /** The height of a particle over its own skin when it is at `x`. */
@@ -1140,9 +1137,8 @@ export class GarmentFit {
    *
    *  - where the cloth is going is the blend in time (core/key-blend.ts) of the fits of the frames around it, each alone:
    *    what is blended is how far a particle was moved from its skinned position;
-   *  - how far it gets in one frame is limited per particle (`motionStep`): by what moves near it, so cloth on a held pose
-   *    is held, whatever the last bits of the pose do, and by what the blend of the height fits changes. A height fit is
-   *    continuous in the pose, its last step (project.ts) is not;
+   *  - how far it gets in one frame is limited per particle by what moves near it (`motionStep`), so cloth on a held pose
+   *    is held, whatever the last bits of the pose do;
    *  - the last step corrects what is left in the skin or across it, within the same limit. Only where a check then still
    *    fails, every particle may move further, step by step, until none does; where none of these ways passes, the frame is
    *    fitted like a pose alone; and where that fails a check too, it stays within its limit, and the check says so.
@@ -1167,22 +1163,14 @@ export class GarmentFit {
       }
       const own = alone.get(frame)!;
       const blend = (of: (s: Alone) => Float64Array) => blendKeys({ first: m.first, last: m.last, at: (f) => of(alone.get(f)!) }, frame, spacing);
-      const moved = (at: (s: Alone, i: number) => Float64Array) => own.cloths.map((_, i) => blend((s) => at(s, i).map((v, k) => v - s.cloths[i].target[k])));
-      const smooth = moved((s, i) => s.fitted[i]);
+      const aim = own.cloths.map((_, i) => blend((s) => s.cloths[i].x.map((x, k) => x - s.cloths[i].target[k])));
       const body = Float64Array.from(m.at(frame).body);
-      const projection = this.follow(
-        body,
-        own,
-        moved((s, i) => s.cloths[i].x),
-        smooth,
-        before,
-      );
+      const projection = this.follow(body, own, aim, before);
       const parts = [...new Set(frames.flatMap((f) => Object.keys(alone.get(f)!.lift)))].sort();
       const lift = blend((s) => Float64Array.from(parts, (id) => s.lift[id] ?? 0));
       return {
         frame,
         body,
-        smooth,
         cloths: this.cloths.map((c, i) => ({
           ...copy(c),
           converged: frames.every((f) => alone.get(f)!.cloths[i].converged),
@@ -1203,7 +1191,7 @@ export class GarmentFit {
   }
 
   /** How far each particle of each garment may move from the frame `before` to this one beyond its skinned position, m. */
-  private motionSteps(body: Float64Array, own: Cloth[], smooth: Float64Array[], before: Placed): Float64Array[] {
+  private motionSteps(body: Float64Array, own: Cloth[], before: Placed): Float64Array[] {
     const { share, nearM, capM } = this.options.motionStep;
     const all = (b: Float64Array, cloths: Cloth[]) => {
       const out = new Float64Array(b.length + cloths.reduce((n, c) => n + c.target.length, 0));
@@ -1217,14 +1205,9 @@ export class GarmentFit {
     };
     const near = motionNear(all(before.body, before.cloths), all(body, own), nearM, capM / share);
     let first = body.length / 3;
-    return own.map((c, i) => {
-      const steps = Float64Array.from({ length: c.nv }, (_, p) => {
-        const [x, y, z] = [0, 1, 2].map((a) => smooth[i][p * 3 + a] - before.smooth[i][p * 3 + a]);
-        const step = Math.min(capM, Math.max(share * near[first + p], Math.sqrt(x * x + y * y + z * z)));
-        return step < STILL ? 0 : step;
-      });
-      first += c.nv;
-      return steps;
+    return own.map((c) => {
+      const steps = near.slice(first, (first += c.nv));
+      return steps.map((v) => (share * v < STILL ? 0 : Math.min(capM, share * v)));
     });
   }
 
@@ -1232,7 +1215,7 @@ export class GarmentFit {
    * Put the cloths of the solver where a frame of a motion has them (`motion`): moved by `aim` from their skinned
    * positions, as near to it as the frame before lets them, and corrected; the report of the last step.
    */
-  private follow(body: Float64Array, own: Alone, aim: Float64Array[], smooth: Float64Array[], before?: Placed): ProjectionStats | undefined {
+  private follow(body: Float64Array, own: Alone, aim: Float64Array[], before?: Placed): ProjectionStats | undefined {
     const { low } = own;
     this.body.update(body);
     this.cloths.forEach((c, k) => {
@@ -1269,7 +1252,7 @@ export class GarmentFit {
       start();
       return this.project(low);
     }
-    const steps = this.motionSteps(body, own.cloths, smooth, before);
+    const steps = this.motionSteps(body, own.cloths, before);
     const put = (x: ArrayLike<number>[], marks: Cloth['flags'][]) =>
       this.cloths.forEach((c, k) => {
         c.x.set(x[k]);
@@ -1312,10 +1295,10 @@ export class GarmentFit {
   private run(bodyPose: ArrayLike<number>, targets: Record<string, ArrayLike<number>>, colliders: FitCollider[] = []): Alone {
     const r = this.heights(bodyPose, targets, colliders);
     const t0 = performance.now();
-    const [fitted, flags] = [this.cloths.map((c) => c.x.slice()), this.cloths.map((c) => c.flags.slice())];
+    const flags = this.cloths.map((c) => c.flags.slice());
     const low = this.cloths.map((c) => this.lowest(c, c.x));
     const projection = this.project(low);
-    return { ...r, projection, fitted, flags, low, ms: r.ms + performance.now() - t0 };
+    return { ...r, projection, flags, low, ms: r.ms + performance.now() - t0 };
   }
 
   /** The fit without its last step: one height per particle. */

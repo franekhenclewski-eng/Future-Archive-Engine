@@ -292,26 +292,34 @@ describe.skipIf(!have('e2e-02'))('re-run on the export: e2e-02 (needs output/_ph
     }
   }, 400_000);
 
-  it('two layers rest on a held pose, whatever its last bits do (steps of 6.7 mm a frame before)', () => {
-    // three quarters of the way from stand to sit, for eight frames; the coordinates differ by one unit in their last place
-    const d = readDressed(path.join(DRESSED, 'e2e-02.json'));
-    const frames = Array.from({ length: 8 }, (_, f) => `f${f}`);
-    const held = (p: Record<string, number[]>) => ({
-      bind: p.bind,
-      ...Object.fromEntries(frames.map((id, f) => [id, p.stand.map((v, i) => (v + (p.sit[i] - v) * 0.75) * (1 + Number.EPSILON * ((i * 7 + f * 13) % 3)))])),
-    });
-    const hold = {
-      ...d,
-      poses: frames,
-      body: { ...d.body, positions: held(d.body.positions) },
-      items: Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, positions: held(it.positions) }])),
-      equipment: {},
-    };
-    const at = runDressed(hold, { mode: { requested: 'validation' }, root, cache: false, sequence: true })!.poses.map((p) => p.result);
-    for (const r of at) expect(r.qc.filter((q) => q.status === 'fail').map((q) => `${r.pose} ${q.id}`)).toEqual([]);
-    for (const id of Object.keys(d.items)) {
-      const of = at.map((r) => r.garments[id].positions);
-      for (let f = 1; f < of.length; f++) expect(Math.max(...of[f].map((v, i) => Math.abs(v - of[f - 1][i]))), `${id} f${f}`).toBeLessThan(1e-9);
-    }
-  }, 400_000);
+  // three quarters of the way from stand to sit, where the coordinates differ by one unit in their last place from frame to
+  // frame, and the seated pose with 10 micrometres of noise; before, steps of 6.7 and of 1.8 mm a frame
+  it.each([
+    { id: 'e2e-02', from: 'stand', share: 0.75, noise: (v: number, n: number) => v * Number.EPSILON * n, limitM: 1e-9, what: 'one unit in the last place' },
+    { id: 'e2e-03', from: 'stand', share: 1, noise: (_: number, n: number) => (n - 1) * 1e-5, limitM: 1e-4, what: '10 micrometres' },
+  ])(
+    'clothes rest on a held pose of $id, whatever $what of noise does',
+    ({ id, from, share, noise, limitM }) => {
+      const d = readDressed(path.join(DRESSED, `${id}.json`));
+      const frames = Array.from({ length: 8 }, (_, f) => `f${f}`);
+      const held = (p: Record<string, number[]>) => {
+        const at = p[from].map((v, i) => v + (p.sit[i] - v) * share);
+        return { bind: p.bind, ...Object.fromEntries(frames.map((name, f) => [name, at.map((v, i) => v + noise(v, (i * 7 + f * 13) % 3))])) };
+      };
+      const hold = {
+        ...d,
+        poses: frames,
+        body: { ...d.body, positions: held(d.body.positions) },
+        items: Object.fromEntries(Object.entries(d.items).map(([item, it]) => [item, { ...it, positions: held(it.positions) }])),
+        equipment: {},
+      };
+      const at = runDressed(hold, { mode: { requested: 'validation' }, root, cache: false, sequence: true })!.poses.map((p) => p.result);
+      for (const r of at) expect(r.qc.filter((q) => q.status === 'fail').map((q) => `${r.pose} ${q.id}`)).toEqual([]);
+      for (const item of Object.keys(d.items)) {
+        const of = at.map((r) => r.garments[item].positions);
+        for (let f = 1; f < of.length; f++) expect(Math.max(...of[f].map((v, i) => Math.abs(v - of[f - 1][i]))), `${item} f${f}`).toBeLessThan(limitM);
+      }
+    },
+    400_000,
+  );
 });
