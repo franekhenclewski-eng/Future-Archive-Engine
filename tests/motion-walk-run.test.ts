@@ -108,6 +108,24 @@ function kneeStep(b: Body, g: Go): number {
 /** Deepest point of either sole under the floor, mm. */
 const sink = (b: Body, g: Go): number => Math.max(0, ...g.world.flatMap((w) => SIDES.flatMap((s) => solePoints(b.skel, w, b.soles[s]).map((p) => -p[2] * 1000))));
 
+/**
+ * No knee turns more than 15° in the 1/30 s that end at any sample of a walk, and none pops by the rule of motion QC over the
+ * frames of a track that would hold that sample: whether a frame of a 30 fps track shows the fastest turn is luck.
+ */
+function kneesTurnSteadily(b: Body, g: Go, fps: number): void {
+  const N = fps / FPS,
+    { popMinDeg, popRatio } = MOTION_QC_THRESHOLDS;
+  for (const s of SIDES) {
+    const shin = jointBone(b.skel, `shin.${s}`);
+    const turn = g.frames.map((x, f) => (f < N ? 0 : (qAngle(qMul(qConj(g.frames[f - N].pose.local[shin]), x.pose.local[shin])) * 180) / Math.PI));
+    turn.forEach((v, f) => {
+      expect(v, `${s} knee at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(15);
+      const around = [f - 2 * N, f - N, f + N, f + 2 * N].filter((k) => k >= N && k < turn.length).map((k) => turn[k]);
+      if (v > popMinDeg) expect(v, `${s} knee pops at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(popRatio * median(around));
+    });
+  }
+}
+
 /** The steps with a stance after them that the walk itself makes: landed after the start step, lifted before the closing one. */
 function stances(plan: FootstepPlan): Array<{ on: Footstep; other: Footstep; off: Footstep }> {
   return plan.steps.flatMap((on) => {
@@ -158,7 +176,10 @@ describe.each(BODIES)('the walk of %s', (id) => {
   // to a goal at 40°, on a curve, from the table to the counter (three turn-in-place pairs, then three steps), one
   // whose first step leaves with the foot that turned last, 0.12 s after it landed, and walks of the longest steps the
   // gait takes, straight and at 40° (their hips come down furthest and have the least time to come up again), and of one
-  // shorter step, before which the heel of the standing foot takes over from the need of its leg as the other foot lands
+  // shorter step, before which the heel of the standing foot takes over from the need of its leg as the other foot lands;
+  // then one step of the longest as far off the heading as a walk leaves without turning first (the outer edge of the sole
+  // goes deepest), and steps between two turns in place (a short stance whose heel has the least time to rise, a start out of
+  // a turn whose heel rose before the other foot was down)
   const walks: Record<string, (fps?: number) => Go> = {
     straight: (fps) => go(body(id), 'walk', { x: 0, y: -4, heading: 0 }, undefined, fps),
     'to the table': (fps) => go(body(id), 'walk', { x: 0.294, y: -1.001, heading: 0 }, { x: -0.6, y: 0.4, heading: 0 }, fps),
@@ -171,12 +192,16 @@ describe.each(BODIES)('the walk of %s', (id) => {
     'three of the longest': (fps) => go(body(id), 'walk', longest(3), undefined, fps),
     'as far as four of the longest, diagonal': (fps) => go(body(id), 'walk', longest(4, 40), undefined, fps),
     'to the side, 49° off the way the body faces': (fps) => go(body(id), 'walk', longest(4.6, 49), undefined, fps),
+    'one step of the longest, at 41°': (fps) => go(body(id), 'walk', longest(1, 41), undefined, fps),
+    'a short way at 45°, turning on': (fps) => go(body(id), 'walk', way(0.55, 45, 0.3), undefined, fps),
+    'a short way back, turning round': (fps) => go(body(id), 'walk', way(0.714, 161.2, -0.816), undefined, fps),
+    'two metres at 56°, turning on': (fps) => go(body(id), 'walk', way(2.008, 56, 1.51), undefined, fps),
   };
-  const longest = (steps: number, degrees = 0) => {
-    const d = steps * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6,
-      a = (degrees * Math.PI) / 180;
-    return { x: d * Math.sin(a), y: -d * Math.cos(a), heading: 0 };
+  const way = (metres: number, degrees: number, heading = 0): Place => {
+    const a = (degrees * Math.PI) / 180;
+    return { x: metres * Math.sin(a), y: -metres * Math.cos(a), heading };
   };
+  const longest = (steps: number, degrees = 0) => way(steps * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6, degrees);
   /** joints and hips of a walk between the frames of a track */
   const FINE = 120;
   it.each(Object.keys(walks))(
@@ -199,33 +224,23 @@ describe.each(BODIES)('the walk of %s', (id) => {
   );
 
   it.each(Object.keys(walks))(
-    '%s: both knees are as straight as a foot lands as those of 42 walkers, from the first step to the last, and wherever the frames fall no knee turns more than 15° in one or pops',
+    '%s: both knees are as straight as a foot lands as those of 42 walkers, from the first step to the last, and wherever the frames fall no sole is 5 mm under the floor and no knee turns more than 15° in one or pops',
     (which) => {
       const b = body(id);
       const g = walks[which](FINE);
+      expect(sink(b, g)).toBeLessThan(5);
       const axes = jointAxes(b.skel);
       const knee = (t: number, s: Side) => {
         const f = Math.floor(t * FINE),
           [a, z] = [f, f + 1].map((k) => measureJoint(b.skel, g.world[k], axes.get(`shin.${s}`)!).flex);
         return a + (z - a) * (t * FINE - f);
       };
-      for (const { index, side, land } of g.plan.steps) {
-        expect(knee(land, side), `landing knee, step ${index}`).toBeLessThanOrEqual(WALKERS.landingKnee);
+      for (const { index, kind, side, land } of g.plan.steps) {
+        // the closing foot of the longest steps lands last on hips that have the furthest to rise: they are up in time
+        expect(knee(land, side), `landing knee, step ${index}`).toBeLessThanOrEqual(kind === 'stop' ? 15 : WALKERS.landingKnee);
         expect(knee(land, side === 'L' ? 'R' : 'L'), `standing knee, step ${index}`).toBeLessThanOrEqual(WALKERS.otherLandingKnee);
       }
-      // the turn over 1/30 s that ends at every sample, and the pop rule of motion QC over the frames that hold it: whether
-      // a frame of a 30 fps track shows the fastest turn is luck
-      const N = FINE / FPS,
-        { popMinDeg, popRatio } = MOTION_QC_THRESHOLDS;
-      for (const s of SIDES) {
-        const shin = jointBone(b.skel, `shin.${s}`);
-        const turn = g.frames.map((x, f) => (f < N ? 0 : (qAngle(qMul(qConj(g.frames[f - N].pose.local[shin]), x.pose.local[shin])) * 180) / Math.PI));
-        turn.forEach((v, f) => {
-          expect(v, `${s} knee at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(15);
-          const around = [f - 2 * N, f - N, f + N, f + 2 * N].filter((k) => k >= N && k < turn.length).map((k) => turn[k]);
-          if (v > popMinDeg) expect(v, `${s} knee pops at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(popRatio * median(around));
-        });
-      }
+      kneesTurnSteadily(b, g, FINE);
     },
     240_000,
   );
@@ -260,6 +275,15 @@ describe.each(BODIES)('the walk of %s', (id) => {
           if (kind !== 'turn') expect(((to.x - other.x) * goal.x + (to.y - other.y) * goal.y) / way, `${degrees}°, ${steps} steps, step ${index}`).toBeLessThanOrEqual(plan.stepLength + 1e-6);
           on[side] = to;
         }
+      }
+  });
+
+  it('ends with both feet facing its goal, to a hundredth of a degree, on a way that turns less than 41° off the heading', () => {
+    const b = body(id);
+    for (let degrees = -40; degrees <= 40; degrees += 5)
+      for (const steps of [0.5, 0.9, 1, 1.5, 2, 3, 3.5, 4, 5]) {
+        const { end } = planFootsteps(b.sp, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: 0 }).feet, longest(steps, degrees), GAITS.walk);
+        for (const s of SIDES) expect((Math.abs(wrapAngle(end[s].heading)) * 180) / Math.PI, `${degrees}°, ${steps} steps, ${s} foot`).toBeLessThanOrEqual(0.01);
       }
   });
 
@@ -380,6 +404,63 @@ describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the
   );
 });
 
+describe.each(BODIES)('within a stance (240 fps), %s', (id) => {
+  const FINE = 240;
+  const START = { x: 0, y: 0, heading: 0 };
+  const way = (metres: number, degrees: number, heading = 0): Place => {
+    const a = (degrees * Math.PI) / 180;
+    return { x: metres * Math.sin(a), y: -metres * Math.cos(a), heading };
+  };
+  /** how far a point of a foot may jump within one sample, mm: while the foot stands, and as it lifts or lands */
+  const JUMP = { walk: { stands: 1, moves: 1 }, run: { stands: 2.5, moves: 3 } };
+  /** The runs are short: a heel rose for the ankle, came down up to 27 mm as the hips came up again and rose once more with
+   * the schedule. Where the plan of the hips did not know the moment of a lift, the foot jumped up to 4.4 mm there. On the
+   * longest steps of a walk the ankle reached its limit as the hips came down, and the heel left the floor at once; where they
+   * came down faster for the swinging foot the knee popped */
+  const cases: Record<string, { gait: GaitKind; goal: Place; start?: Place }> = {
+    'walk to the table': { gait: 'walk', goal: { x: 0.294, y: -1.001, heading: 0 }, start: { x: -0.6, y: 0.4, heading: 0 } },
+    'diagonal walk': { gait: 'walk', goal: { x: 1.6, y: -1.9, heading: 0 } },
+    'walk of 1.2 m at 20°, turning back': { gait: 'walk', goal: way(1.2, 20, -0.5) },
+    'walk of five of the longest steps': { gait: 'walk', goal: way(5 * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6, 0) },
+    'run of 2.1 m at 35°': { gait: 'run', goal: way(2.1, 35) },
+    'run of 2.3 m, turning a little': { gait: 'run', goal: way(2.3, 0, -0.3) },
+    'run of 2.5 m, turning': { gait: 'run', goal: way(2.5, 0, 0.6) },
+    'run of 3.3 m': { gait: 'run', goal: way(3.3, 0) },
+  };
+  it.each(Object.keys(cases))(
+    '%s: a heel that has left the floor stays up until the foot lifts, no point of a foot jumps, and no knee of a walk pops',
+    (which) => {
+      const b = body(id);
+      const { gait, goal, start } = cases[which];
+      const g = go(b, gait, goal, start ?? START, FINE);
+      if (gait === 'walk') kneesTurnSteadily(b, g, FINE);
+      for (const s of SIDES) {
+        const p = solePivots(b.soles[s]),
+          foot = jointBone(b.skel, `foot.${s}`);
+        const [heel, ball] = [p.heel, p.ball].map((q) => g.world.map((w) => xApply(w[foot], q)));
+        let highest = 0;
+        for (let f = 1; f < g.frames.length; f++) {
+          const { phase } = g.frames[f].feet[s];
+          if (phase === null || phase === 'heel-strike') highest = 0;
+          else {
+            highest = Math.max(highest, heel[f][2]);
+            expect((highest - heel[f][2]) * 1000, `${s} heel comes down again at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(0.6);
+          }
+          if (f < 2 || f + 1 >= g.frames.length) continue;
+          const planted = [f - 2, f - 1, f, f + 1].map((k) => g.frames[k].feet[s].phase !== null);
+          const most = planted.every(Boolean) ? JUMP[gait].stands : planted[1] !== planted[2] ? JUMP[gait].moves : null;
+          if (most === null) continue;
+          for (const [name, at] of Object.entries({ heel, ball })) {
+            const step = (k: number) => sub(at[k], at[k - 1]);
+            expect(dist(step(f), scale(add(step(f - 1), step(f + 1)), 0.5)) * 1000, `${s} ${name} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(most);
+          }
+        }
+      }
+    },
+    240_000,
+  );
+});
+
 describe('the height of the hips in the plan', () => {
   const plain = (z: number[]) => z.map((top, at) => ({ at, top }));
   const steps = (z: number[]) => z.slice(1).map((v, i) => v - z[i]);
@@ -420,11 +501,10 @@ describe('the height of the hips in the plan', () => {
 });
 
 // Observed over 31 runners at 2.5 m/s: Fukuchi, Fukuchi and Duarte (2017), PeerJ 5:e3298, and its data set
-// (docs/motion/README.md, "The run"). A pair is the whole range; a single number is the largest of any runner, and nothing
-// is said below it: the run's hips and knees change less in a frame than the calmest of the 31 (27.1 mm, 18.2°).
+// (docs/motion/README.md, "The run"). A pair is the whole range; a single number is the largest of any runner.
 const RUNNERS = {
   /** largest change of the height of a hip joint in 1/30 s, mm */
-  hipStep: 42.4,
+  hipStep: [27.1, 42.4],
   /** largest change of the knee flexion in 1/30 s, degrees */
   kneeStep: 25.0,
   /** highest minus lowest point of the pelvis within a step, share of the stature */
@@ -450,7 +530,9 @@ describe.each(BODIES)('the run of %s', (id) => {
       const drift = pivotDrift(b, g);
       expect(drift.mm, drift.at).toBeLessThanOrEqual(1);
       expect(sink(b, g)).toBeLessThan(5);
-      expect(hipStep(b, g), 'hip').toBeLessThanOrEqual(RUNNERS.hipStep);
+      expect(hipStep(b, g), 'hip').toBeLessThanOrEqual(RUNNERS.hipStep[1]);
+      // a run of 4 m is over before its hips move as far as at full pace
+      if (metres === 10) expect(hipStep(b, g), 'hip').toBeGreaterThanOrEqual(RUNNERS.hipStep[0]);
       expect(kneeStep(b, g), 'knee').toBeLessThanOrEqual(RUNNERS.kneeStep);
       const cadence = 60 / g.plan.stepTime;
       expect(cadence).toBeGreaterThanOrEqual(RUNNERS.cadence[0]);

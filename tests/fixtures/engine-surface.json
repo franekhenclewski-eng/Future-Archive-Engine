@@ -985,6 +985,8 @@
           "REST_MISMATCH_DEG",
           "ROLL_WINDOW",
           "ROTATION_EPSILON",
+          "RUN_FLIGHT_RISE",
+          "RUN_HEEL_SOFTNESS",
           "RUN_LANDING_AHEAD",
           "RUN_STANCE_DORSIFLEXION",
           "RagdollWalk",
