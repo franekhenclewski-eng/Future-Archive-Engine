@@ -54,30 +54,30 @@ Two knee pops were found in Part IV and fixed at their root (`tests/motion-locom
 
 1. **Reactive pelvis drop.** When a landing foot was out of reach, the pelvis was lowered on that frame only. This
    pulled it down 40 mm in one frame (frame 32 of the reference walk) and flexed the knee 33.9° in one frame.
-   - **Fix.** The drop is now planned over the whole track. A running maximum over ±`PELVIS_DROP_WINDOW` (0.1 s) of
-     the needed drop is averaged with a Hann window. The planned drop is never below what is needed, and its slope is
-     bounded. A wider window (0.2 s) was measured and rejected because the stance knee crouched at 35–40°.
+   - **Fix.** The height of the hips is planned over the whole track, so it comes down before the landing. Until engine
+     0.4.0 the planned drop was a running maximum over ±0.1 s, averaged with a Hann window; now it is the curve under
+     [The height of the hips](#the-height-of-the-hips).
    - **Swing feet.** A swinging foot beyond reach is pulled in with an exponential ease over the last
-     `SWING_REACH_SOFTNESS` (1.5 %) of the leg.
+     `WALK_LEGS.swingSoftness` (4 %) of the leg, in a run `SWING_REACH_SOFTNESS` (1.5 %).
 2. **Shadowed heel-off after a turn in place.** A start step right after a turn in place had its heel-off roll
    window covered by the previous landing's roll, so the whole pitch was released in one frame (ankle 44 mm, knee
    19.5°).
    - **Fix.** The two roll windows now share the stance time between landing and lift. The pitch scales with the
      window that is left (`footStateAt`).
 
-| Measure (reference walk, 30 fps) | Before | After |
-|---|---|---|
-| largest knee change in one frame | 33.9° | 13.3° (terminal swing, ≈ 400°/s); 10.1° since engine 0.4.0 |
-| largest pelvis height change in one frame | 40 mm | 11 mm |
-| foot schedule continuity (sampled every 0.5 ms; the schedule only, not the solved foot: defect 4 below) | 54 mm jump | < 3 mm and < 1° |
-| planted knee flexion, mean | — | 22.6° (standing 21.9°) |
-| planted foot shortfall from its anchor | — | ≤ 1 mm |
+| Measure (reference walk, e2e-01, 30 fps) | Before Part IV | Part IV | Engine 0.4.0 |
+|---|---|---|---|
+| largest knee change in one frame | 33.9° | 13.3° | 12.6° |
+| largest pelvis height change in one frame | 40 mm | 11 mm | 8.0 mm |
+| foot schedule continuity (sampled every 0.5 ms; the schedule only, not the solved foot: defect 4 below) | 54 mm jump | < 3 mm and < 1° | < 3 mm and < 1° |
+| flexion of the planted knee, mean over the flat foot (standing) | — | 22.6° (21.9°) | 11.3° (8.0°) |
+| planted foot shortfall from its anchor | — | ≤ 1 mm | ≤ 1 mm |
 
 The tests also cover a turning walk, and bit-identical determinism.
 
-**Five defects of the planted foot, the hips and the swing** were fixed in engine 0.4.0
-(`tests/motion-walk-run.test.ts`: a straight walk, the walk to the table of the reference scenario and a walk to a goal at
-40°, on the three fixture bodies):
+**Six defects of the planted foot, the hips, the swing and the knees** were fixed in engine 0.4.0
+(`tests/motion-walk-run.test.ts`: a straight walk, the walk to the table of the reference scenario, a walk to a goal at
+40°, a walk on a curve and two that start with turns in place, on the three fixture bodies):
 
 1. **The ball crept while the heel rose.** When the body passed obliquely over a planted foot, the ankle met its
    eversion limit (15°). The extra heel-off roll read that as missing dorsiflexion and kept rolling, up to 41°, and the
@@ -88,9 +88,8 @@ The tests also cover a turning walk, and bit-identical determinism.
      turn with the foot and stay out of the floor (`toesOnFloor`).
 2. **The hips moved faster than the bound.** The bob, the planned drop and the list added up to more than 12 mm in a
    frame, on both hips and on all three bodies. The old test measured the right hip of one body.
-   - **Fix.** `calmHips` scales the rise of the hips above their low envelope by one factor for the whole plan, so that
-     neither hip moves faster than `HIP_VERTICAL_SPEED.walk` (0.35 m/s, 11.7 mm at 30 fps). The curve keeps its shape,
-     and the hips are never planned higher than before.
+   - **Fix.** Neither hip joint is planned to move faster than `HIP_VERTICAL_SPEED` ([The height of the
+     hips](#the-height-of-the-hips)); what the list moves one joint counts towards its speed.
 3. **The swinging foot was too fast in the middle and dropped late.** It followed a smootherstep, whose top speed is 1.875
    times its mean, so the knee was thrown straight at the end of the swing: 14.8° to 18.9° in one frame. The old test
    allowed 15° and measured the straight walk of e2e-01 only.
@@ -104,23 +103,103 @@ The tests also cover a turning walk, and bit-identical determinism.
    came down. Motion QC compares a planted foot with its lock and cannot see it.
    - **Fix.** The swing starts and ends at the pose that the planted foot really has at the lift and at the landing, a
      landing foot may use the whole range of its ankle while it stands on its heel, and the easing near full reach is gone
-     at both ends of the swing. The hips' speed limit is now a mean over 1/30 s (`HIP_SPEED_WINDOW`), so a plan is the
-     same at any frame rate.
+     at both ends of the swing. The hips are planned on a grid of their own (`HIP_PLAN_RATE`), so a walk is the same at
+     any frame rate.
 5. **The planted knee stayed bent at push-off, 53° to 66°.** The pelvis was half way between the feet only after the
    double support, so each front foot landed far ahead of it (0.62–0.66 of the way from ankle to ankle) and the leg pulled
    the hips 66 mm down; and the heel rose to 22° only, so that it came down again before the lift.
    - **Measured on people.** The table below: 42 walkers have the hips midway as the foot lands, and their foot lifts at
      34° to 72°.
-   - **Fix.** The pelvis is midway between the feet at each landing, and this engine's walk lifts its foot at 35°
-     (`GAITS.walk`; the shared walk of the locomotion plan is unchanged), the heel rising over 1.5 times the shared window
-     (`HEEL_RISE`).
+   - **Fix.** As a foot lands the pelvis is where both legs let it be equally high, close to midway, and this engine's
+     walk lifts its foot at 45° (`GAITS.walk`; the shared walk of the locomotion plan is unchanged), the heel rising over
+     1.7 times the shared window (`HEEL_RISE`).
+6. **The walk went on soft knees.** With the five fixes above the knee was still bent 20–29° as a foot landed (42 walkers:
+   at most 15.8°) and 42–49° on the planted leg as the other foot landed (at most 19.6°), and a body stood with 16–18°.
+   Four causes:
+   - **Standing.** `neutralStance` kept the hips at the height of the rest pose, whose feet stand apart, and put the feet
+     under the hips. The hips are now as high as knees bent by `STANDING_KNEE` (8°) let them be.
+   - **The reach of a leg.** `LEG_REACH` (0.985 of the leg) is a knee of about 20°. A walk now stands on legs as straight
+     as in standing; `LEG_REACH` stays for the run.
+   - **The heel.** The hips were planned for a flat foot. The ankle then met its limit and lifted the heel, and the leg
+     had to fold. The plan now lifts the heel as far as a straight leg needs it, from `WALK_LEGS.rollFrom` (12°) on, and
+     the hips follow. The heel rises with the cube of the time, so it is still low as the other foot lands, and goes on
+     rising after the lift as people's does.
+   - **The height of the hips.** It was the need of the worst leg, dilated and averaged, which kept the hips at the lowest
+     place for the whole double support. It is now the curve below.
 
-| Largest value over the three walks, before → after | Bound | e2e-01 | e2e-02 | e2e-03 |
+   Straighter legs also showed two moments at which the feet were too slow for them. A leg that is nearly straight folds
+   far for every millimetre it gets shorter:
+   - **The landing.** The foot took 0.35 of a step to come down flat, slowly at first, while the hips passed over it: the
+     knee folded by up to 14.9° in the 1/30 s after a landing (walkers: at most 12.2° anywhere in a stance), and motion QC
+     found a pop in the `moved` cup run. The walkers' foot has half of its landing pitch left at 0.09 of a step and 8 % at
+     0.2. The walk's foot is now half way down at 0.09 and flat at 0.18 (`WALK_LEGS.footFlat`).
+   - **The first step off a foot that has just turned in place.** It stands for 0.12 s, and its heel has half of that to
+     rise: it did so at the pace of a full roll, and the straight knee folded 16.3° in 1/30 s (e2e-03). The heel of a walk
+     now rises less, with the square of its time, so the foot leaves such a short stance nearly flat (at most 12.0°).
+
+   Walks of the longest steps (0.72 of the leg) and walks at an angle had six defects of their own. No tested walk showed
+   them until a cup run of e2e-02 landed on a closing knee of 18.9°:
+   - **Steps longer than the longest.** Feet turned out of the path are apart along it too, so a walk at 40° took steps of
+     up to 0.87 of the leg. The hips came down further for them, the closing foot landed on a knee of up to 24.5° and the
+     sole of e2e-03 went 5.1 mm into the floor. `planFootsteps` now takes one step more instead, so no step of a walk is
+     longer along the path than the longest of its gait.
+   - **The end of a walk.** The hips had 0.19 m/s to rise to the height of standing and were still low as the closing foot
+     landed (17.1° on e2e-02, straight on). They now rise by up to 0.25 m/s there. The heel goes up to 0.9 of its pitch before
+     the closing step (`WALK_LEGS.closingPush`), which goes half as far: at the whole of it the knee of e2e-03 folded 15.6° in
+     1/30 s before the only full step of a short walk was over.
+   - **Before a landing.** The hips came down for the swinging foot so early that the planted knee folded 31° deep and
+     popped straight again. A foot out of reach may now come back to its landing place with 8 m/s² instead of 3
+     (`WALK_LEGS.landing`; a run keeps 3), so the hips come down later.
+   - **The heel of the standing foot.** It is up as far as a straight leg needs it, then as far as the schedule says. Where
+     the schedule took over, the heel rose six times as fast from one sample to the next, and the knee folded 13.5° in the
+     frame after 0.3°. The two now meet as a smooth maximum.
+   - **Setting off sideways.** A walk turned in place first only from 50° off the body's heading on. At 45 to 50° the ankle of
+     the foot that the body passed over came to the end of its sideways range, and one edge of the sole of e2e-03 went up to
+     6.9 mm into the floor. It turns first from 41° on (`WALK_LEGS.turnFirst`; a run keeps its 50°).
+   - **The closing foot.** It took the heading half way between the two feet before it, so a walk of three or more steps that
+     came in at 25 to 40° ended with one foot up to 10° off the goal's heading (14° where the goal is turned further). At the table this cost
+     e2e-03 the reach of a counter of 1.0 m. It now turns to the goal's heading, by at most the turn of one walking step, a turn
+     of 41 to 60° takes the last three steps instead of two, and the turn on the spot after them asks for each foot instead of
+     the middle of the two. A foot may stay 8° off, a turn that is not worth two more steps.
+
+   And the higher heel showed one at the lift. The foot goes on turning over its ball there (to 51° on e2e-01, before to 35°),
+   which brings the toe joint down, so the toe tip scraped 41 to 124 mm along the floor. The tip now rises with the ball:
+   it is 2 mm up after 7 to 9 mm of its way and 7 to 12 mm above the floor through the middle of the swing, on a straight,
+   a diagonal and a curved walk. The toes bend up to 77° for it, those of the run up to 71°; the walkers' toes were not
+   measured.
+
+#### The height of the hips
+
+Every sample of the plan gives a ceiling: the height at which the straighter of the two legs just reaches its foot. The
+hips follow the highest curve that passes under all of them, falls by at most 0.35 and rises by at most 0.25 m/s
+(`HIP_VERTICAL_SPEED`), and turns from one to the other within 0.1 s (`HIP_TURN`; a run 0.17 s): `hipHeights` hangs a
+parabola that ends in two straight lines on every ceiling and takes the lowest. Where the ceilings themselves fall or rise
+steeply the curve passes a little below them.
+
+Four details of a walk put its hips on the path of people's (`WALK_LEGS`; measured in the table below):
+
+- **After a landing** they go on down for 14 % of a step, by 0.7 % of the leg, as the front knee takes the weight
+  (`loading`).
+- **From one walking step to the next** they rise more slowly than at the start and the end of a walk, by at most 0.033 of
+  √(g · leg), about 0.1 m/s (`rise`).
+- **After the middle of its step** the planted leg straightens from 8° to 5° of knee flexion (`straightening`). At one
+  angle for the whole stance the hips were highest as they passed over the foot, 0.47–0.56 of the way through the step,
+  and people's are highest at 0.59–0.71.
+- **As a foot lands** they are 1.2 % of the step behind the place where both legs let them be equally high (`behind`).
+
+The largest values over the walks of the test. Those of engine 0.3.0, and in the last two rows those before the sixth fix, were
+measured on its first six walks; those after it on all eleven.
+
+| Largest value over the walks, before → now | Bound | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|
 | loaded pivot off its place, mm | 1 | 15.6 → 0.0 | 12.3 → 0.0 | 22.9 → 0.0 |
-| either hip's height change per frame, mm | 12 | 15.3 → 9.5 | 15.6 → 9.9 | 15.7 → 8.5 |
-| either knee's turn per frame | 15° | 15.1° → 12.2° | 14.8° → 10.7° | 18.9° → 13.3° |
-| sole below the floor, mm | 5 | 4.5 → 1.8 | 5.7 → 1.6 | 4.4 → 3.9 |
+| either hip's height change per frame, mm | 12 | 15.3 → 10.4 | 15.6 → 11.0 | 15.7 → 8.1 |
+| either knee's turn per frame | 15° | 15.1° → 12.9° | 14.8° → 12.6° | 18.9° → 14.6° |
+| sole below the floor, mm | 5 | 4.5 → 2.4 | 5.7 → 1.9 | 4.4 → 4.6 |
+| knee as a foot lands | 15.8° | 29.2° → 13.7° | 28.7° → 13.2° | 30.2° → 14.6° |
+| planted knee as the other foot lands | 19.6° | 48.6° → 17.5° | 45.5° → 17.7° | 48.9° → 16.9° |
+
+Between the frames (240 samples a second) a knee turns at most 14.7° in any 1/30 s.
 
 **Against people walking.** C. A. Fukuchi, R. K. Fukuchi and M. Duarte, "A public dataset of overground and treadmill
 walking kinematics and kinetics in healthy individuals", PeerJ 6:e4640 (2018),
@@ -128,25 +207,39 @@ walking kinematics and kinetics in healthy individuals", PeerJ 6:e4640 (2018),
 [doi:10.6084/m9.figshare.5722711](https://doi.org/10.6084/m9.figshare.5722711) (the paper states CC BY; the figshare
 record leaves its licence field empty). The numbers come from its processed curves of 42 people, 24 young and 18 older,
 walking overground at the pace they chose: 84 legs, one mean cycle each. The share ahead of the hips follows from the
-thigh and shank angles, each segment taken as half a leg. The data stay outside the repository. In the rows marked "yes" the
-test keeps every step of the straight walk inside the range of all legs.
+thigh and shank angles, each segment taken as half a leg. The rows of the hips come from the raw
+markers of 126 trials of the same people, 423 steps: the mean height of the four markers on the iliac spines, against the
+same person's standing trial, as a share of the leg (the height of the marker over the trochanter), one mean step for each
+of the 84 legs. A foot lands where its heel marker is farthest ahead of the sacrum (Zeni, Richards and Higginson 2008,
+[doi:10.1016/j.gaitpost.2007.07.007](https://doi.org/10.1016/j.gaitpost.2007.07.007)). The data stay outside the repository. In the rows
+marked "yes" the test keeps every step inside the range of all legs: every landing of all eleven walks for the two knees,
+the steps of the straight walk for the others.
 
 | Measure | 42 walkers: min / median / 95 % / max | In the test | Straight walk, e2e-01 / e2e-02 / e2e-03 |
 |---|---|---|---|
-| share of the way from ankle to ankle ahead of the hips as a foot lands | 0.378 / 0.481 / 0.528 / 0.577 | yes | 0.50–0.55 / 0.50–0.53 / 0.50–0.54 |
-| heel over ball at the lift (62 % of the cycle) | 33.5° / 55.5° / 65.5° / 71.8° | yes | 34.9–35.0° / 34.9–35.0° / 34.6–34.7° |
-| toes up at the landing | 12.8° / 22.9° / 27.9° / 29.2° | yes | 13.9–14.0° / 14.0° / 13.8–14.0° |
-| planted knee at the lift (62 %; here its largest flexion from landing to lift) | 15.8° / 36.6° / 46.0° / 51.0° | yes, ≤ 51.0° | 45.5° / 46.4° / 45.5° |
-| ankle dorsiflexion in the stance | 5.7° / 14.0° / 18.9° / 21.9° | no | 15.4° / 15.3° / 15.5° |
-| knee as the foot lands | −8.1° / 0.6° / 7.9° / 15.8° | no: **outside** | 20–25° / 20–25° / 20–24° |
-| planted knee as the other foot lands (50 %) | −7.6° / 8.1° / 16.0° / 19.6° | no: **outside** | 43–44° / 45° / 42–44° |
+| knee as the foot lands | −8.1° / 0.6° / 7.9° / 15.8° | yes, ≤ 15.8° | 8.0–13.1° / 8.0–13.1° / 7.4–14.1° |
+| planted knee as the other foot lands (50 %) | −7.6° / 8.1° / 16.0° / 19.6° | yes, ≤ 19.6° | 5.7–15.0° / 6.5–16.1° / 5.9–14.3° |
+| largest flexion as the knee takes the weight (0–30 %) | 0.3° / 15.9° / 26.5° / 30.1° | yes, ≤ 30.1° | 25.0° / 27.7° / 24.8° |
+| least flexion after it (25–50 %) | −8.8° / 2.5° / 10.0° / 18.0° | no | 5.1° / 5.1° / 4.2° |
+| planted knee at the lift (62 %; here its largest flexion from landing to lift) | 15.8° / 36.6° / 46.0° / 51.0° | yes, ≤ 51.0° | 37.7° / 43.3° / 38.1° |
+| toes up at the landing | 12.8° / 22.9° / 27.9° / 29.2° | yes | 13.9–14.0° / 14.8° / 14.3–14.4° |
+| heel over ball as the other foot lands (50 %) | 3.7° / 10.8° / — / 20.1° | yes | 11.2–12.2° / 13.0–13.2° / 10.6–11.9° |
+| heel over ball at the lift (62 % of the cycle) | 33.5° / 55.5° / 65.5° / 71.8° | yes | 40.3–42.9° / 43.7–44.2° / 40.6–43.5° |
+| ankle dorsiflexion in the stance | 5.7° / 14.0° / 18.9° / 21.9° | yes | 13.7° / 15.3° / 12.4° |
+| share of the way from ankle to ankle ahead of the hips as a foot lands | 0.378 / 0.481 / 0.528 / 0.577 | yes | 0.46–0.47 / 0.46 / 0.47–0.48 |
+| hips: highest minus lowest within a step | 0.022 / 0.042 / 0.057 / 0.065 of the leg (18–58 mm) | yes | 0.023 / 0.024 / 0.023 |
+| hips at a landing, against standing | −0.054 / −0.037 / −0.023 / −0.003 | yes | −0.027 / −0.033 / −0.028 |
+| hips lowest, share of the step after the landing | 0.083 / 0.124 / 0.157 / 0.181 | yes | 0.12–0.14 / 0.13 / 0.13–0.15 |
+| hips highest, share of the step | 0.586 / 0.636 / 0.692 / 0.712 | yes | 0.59–0.60 / 0.63 / 0.60–0.62 |
+| hip joint, largest height change in 1/30 s (markers over the trochanters) | 6.6 / 11.0 / 15.7 / 16.5 mm | no (≤ 12 mm) | 8.1 / 9.0 / 8.1 mm |
 
-**What stays: the walk goes on soft knees.** The planted knee does not straighten in mid-stance, and when the other foot
-lands it is bent more than twice as far as any walker's. The cause is `LEG_REACH` and the pelvis plan: a leg reaches at
-most 0.985 of its length, which alone is a knee of about 20°, and the hips are planned low enough for both legs. A reach of
-0.995 was tried: the knee at the other foot's landing went down to 36–40° at best, and either the knees or the soles left
-their bounds. A straighter walk needs a pelvis that rises over the planted leg, which is a change of the plan and not of a
-constant. Only validation uses this walk (the cup scenario, the ragdoll walk, hair on a walking head); no production does.
+The test reads the frame of 30 a second next to each landing, up to 1/60 s off it, and finds up to 15.1° and 17.1° in the
+first two rows on the straight walk.
+
+**What stays.** The knees bend deeper than most people's as a foot lands and as they take the weight, still inside the
+range of the 42 walkers. The walkers were measured straight on, so the test applies every row but the first two to the
+straight walk; on the other walks a knee takes the weight with up to 26.6° (the steps between two full steps). Only validation
+uses this walk (the cup scenario, the ragdoll walk, hair on a walking head); no production does.
 
 ### The run
 
@@ -164,22 +257,23 @@ are taken over 1/30 s, one frame of a track. Each bound is the most extreme valu
 
 | Measure | 31 runners at 2.5 m/s: min / median / max | Bound in the test | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|---|
-| hip joint, largest height change in 1/30 s | 27.1 / 35.6 / 42.4 mm | ≤ 42.4 mm, no lower bound | 23.2 mm | 23.9 mm | 21.1 mm |
-| knee flexion, largest change in 1/30 s | 18.2° / 21.8° / 25.0° | ≤ 25.0°, no lower bound | 16.7° | 16.5° | 17.4° |
-| knee of the planted leg, largest flexion | 30.3° / 43.1° / 59.9° | ≤ 59.9°, no lower bound | 58.3° | 58.1° | 57.9° |
-| pelvis height range within a step, share of the stature | 4.02 % / 5.17 % / 6.82 % (68–124 mm) | 4.02–6.82 % | 77–82 mm | 84–86 mm | 64–69 mm |
+| hip joint, largest height change in 1/30 s | 27.1 / 35.6 / 42.4 mm | ≤ 42.4 mm, no lower bound | 25.9 mm | 27.2 mm | 25.5 mm |
+| knee flexion, largest change in 1/30 s | 18.2° / 21.8° / 25.0° | ≤ 25.0°, no lower bound | 21.8° | 19.5° | 23.7° |
+| knee of the planted leg, largest flexion | 30.3° / 43.1° / 59.9° | ≤ 59.9°, no lower bound | 57.6° | 57.7° | 57.9° |
+| pelvis height range within a step, share of the stature | 4.02 % / 5.17 % / 6.82 % (68–124 mm) | 4.02–6.82 % | 76–87 mm | 83–89 mm | 63–71 mm |
 | steps per minute | 144 / 161 / 184 | 144–184 | 165 | 157 | 178 |
 | share of the time in flight | 0.20 / 0.27 / 0.41 | 0.20–0.41 | 0.35 | 0.35 | 0.35 |
 | share of the stance ahead of the pelvis at landing | 0.252 / 0.309 / 0.354 | 0.252–0.354 | 0.28 | 0.27 | 0.28 |
 | loaded pivot off its place; sole below the floor | — | 1 mm; 5 mm (the walk's) | 0.0; 1.4 mm | 0.0; 1.3 mm | 0.0; 4.2 mm |
 
-**What the run does not meet.** Cadence, flight, landing place and pelvis range lie inside the runners' range. The change
-of the hips and of the knee in a frame does not: it is smaller than that of the calmest of the 31 runners (27.1 mm, 18.2°)
-on all three bodies, and the bounds say only that it is not above the liveliest one. The run is softer than a person's.
+**What the run does not meet.** Cadence, flight, landing place, pelvis range and the change of the knee in a frame lie
+inside the runners' range. The change of the hips in a frame does not on e2e-01 and e2e-03: it is smaller than that of the
+calmest of the 31 runners (27.1 mm), and the bound says only that it is not above the liveliest one. The run is softer than
+a person's.
 
 **Between frames.** At 240 samples a second a foot of this run used to move 22 mm (e2e-01) in the one sample of its landing;
-with the swing that arrives at the real foot (defect 4 above) it moves at most 2.1 mm there and 1.5 mm at the lift, and in
-a walk 0.3 and 0.9 mm. The test walks and runs e2e-01 and e2e-03 at 240 samples a second and bounds that jump at 3 mm.
+with the swing that arrives at the real foot (defect 4 above) it moves at most 2.0 mm there and 1.8 mm at the lift, and in
+a walk 0.6 and 0.8 mm. The test walks and runs e2e-01 and e2e-03 at 240 samples a second and bounds that jump at 3 mm.
 
 The paper's own table 4 gives a stride of 1.86 ± 0.11 m at 80.8 ± 4.6 strides a minute at 2.5 m/s, which the measured
 cadence agrees with. The bodies run at 2.18, 2.26 and 2.04 m/s (Froude 0.6). The runners are 1.63–1.87 m tall; the
@@ -187,8 +281,9 @@ range is scaled by stature because e2e-02 (1.93 m) and e2e-03 (1.53 m) lie outsi
 
 **Near the edge of the range:** the planted knee bends 58°, more than most of the runners' (95 % of their legs stay under
 53°). A track's ankle may dorsiflex 20° (`JOINT_LIMITS`; the runners reach 18–29°), so the heel rises early and the knee
-takes up the difference. The hips sink 0.085 of a leg length into each stance: with 0.1 the knee reached 63°, and with
-0.08 the pelvis of e2e-03 moves less than any runner's. The run is a validation gait and is used by no scenario.
+takes up the difference. The hips sink 0.09 of a leg length into each stance: with 0.1 the knee passed 60°. They turn from
+falling to rising within 0.17 s (`HIP_TURN`): with 0.3 s the pelvis moved less than any runner's, and with 0.1 s the knee of
+e2e-03 turned 26.8° in 1/30 s, more than any runner's. The run is a validation gait and is used by no scenario.
 
 ### The walk on the ragdoll
 
@@ -199,14 +294,20 @@ ground while the heel rises; the foot anchors of the physics engine hold the toe
 
 | 1.2 m (3, 3 and 4 steps), with foot anchors | Limit | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|
-| P02 foot in the ground: resting | 5 mm | 0.04 mm | 0.02 mm | 0.08 mm |
-| P02 foot in the ground: peak | 20 mm (warning) | 1.32 mm | 1.47 mm | 1.20 mm |
-| F02 drift within a stance | 10 mm | 0.10 mm | 0.14 mm | 0.30 mm |
-| F03 released foot from its track | 10 mm | 0.41 mm | 0.47 mm | 0.34 mm |
+| P02 foot in the ground: resting | 5 mm | 0.03 mm | 0.03 mm | 0.01 mm |
+| P02 foot in the ground: peak | 20 mm (warning) | 0.61 mm | 0.73 mm | 0.83 mm |
+| F02 drift within a stance | 10 mm | 5.57 mm | 8.75 mm | 5.32 mm |
+| F03 released foot from its track | 10 mm | 0.93 mm | 0.80 mm | 0.56 mm |
 | belt part from its place | 1 mm | 0.002 mm | 0.003 mm | 0.002 mm |
 
-F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well: driven legs already hold
-the feet.
+F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well (F02 4.61, 4.36
+and 5.28 mm): driven legs already hold the feet.
+
+**What F02 measures here** is no longer a planted foot that creeps: between touching down and lifting the anchored toes move
+at most 0.05 mm (e2e-01). It is the toe tip as the foot lifts. The heel of the walk is 40–44° up at the lift and still
+rising, so the toes hang towards the floor, and the check counts a toe as touching until it is 5 mm up or rises. With the
+spring's damping of the slower, flatter walk (0.16 N·m·s/rad) the tip dragged 15 to 21 mm and F02 failed; at 0.34 the toes
+straighten at the pace of the walk's own, half way 0.12 s after the lift, and it passes. e2e-02 keeps the least margin.
 
 Every planted interval ends at the plan's lift and starts again after its landing. P10 compares a foot with the first
 place it was planted at, so it reads the stride itself (1200 mm) as a slide and fails by construction. **Decision:** for a
@@ -327,15 +428,30 @@ a hand.
   walking.
   - A body whose cup would walk into the surface it takes the cup to raises it before it gets there (1.2.0): `hover`
     (50 mm) above the top within `carryRaise` (0.8 s), the elbow out to the side so that the wrist keeps the cup upright.
+    So does one whose cup would pass the edge by less than `carryClear` (10 mm).
     It goes back over the edge at that height.
 - Every stage with the hand near a surface measures it against both surfaces, and fails when it is more than 1 mm inside one.
+- The emptied hand backs off no further from the shoulder than 95 % of the arm (`backOffReach`, 1.2.0): from a stand aside
+  the arm snapped straight, 23° at the elbow in one frame.
+- Its way back leads past both surfaces (1.2.0). It goes straight down over the standing hand's place
+  while that keeps the digits out. Where it does not (a counter of 1.1 m: the fingers of e2e-01 swept 19 mm into its
+  edge), the hand sweeps down beside that way: from 0.1 m further out and 0.13 m above the higher surface, on one curve
+  that goes down first and comes in last (`CUP_SCENARIO_RATIOS.recoverAround`; up to 0.2 m out and 0.05 to 0.16 m above:
+  e2e-03 cannot lift its arm 0.13 m over a counter of 1.1 m and takes 0.05 m; up to 0.06 m further back from the edge: right
+  beside the table the hand of e2e-01 hangs so close to that counter that every way down over its own place met it). A way counts only when the digits stay out
+  and no joint of the arm passes its range. Where none does, `recover` fails and says so.
+- Where the standing hand itself would hang into a surface (a counter right beside the table), no way leads back to it.
+  The body then stands aside at the place, away from the hand's side, by the least of `standAside` (0.05 to 0.3 m) that
+  leaves the hand free. Where none does (surfaces that overlap), the stand point stays, and `recover` fails with the depth.
 - The place spot is on the target surface. It stays `placeMargin` inside its edges and is turned among
-  `placeYawOffsets` for the best wrist.
+  `placeYawOffsets` for the best wrist. A body that cannot reach the rest pose standing bends its knees (1.1.0). Since
+  1.2.0 a rest pose also needs room for the hand to open: on e2e-02 the least bend brought the wrist within 1.1° of its
+  pose, and the opening little finger went 2.5 mm into the counter.
 
 | Run (`npm run motion -- scenario reference moved left --mode validation`) | Frames | Stages done | QC findings | After recovery |
 |---|---|---|---|---|
 | reference (table → counter, right hand) | 446 | 16/16 | 0 | 0 |
-| moved (both surfaces moved, turned, other heights; other start) | 621 | 16/16 | 0 | 0 |
+| moved (both surfaces moved, turned, other heights; other start) | 609 | 16/16 | 0 | 0 |
 | left (left hand) | 419 | 16/16 | 0 | 0 |
 
 **Measured in the reference run**
@@ -347,47 +463,49 @@ a hand.
 | carry-walk | max cup tilt 0.0° |
 | place-lower | gap 0.0 mm, tilt 0.0°, 65 mm from the edge |
 | recover / neutral | standing pose 0.000 mm from the neutral reference |
-| motion QC, the whole track | foot slide 0.007 mm per frame (1.84 before engine 0.4.0), foot drift 0.006 mm (7.76), foot below the floor 1.41 mm (3.47) |
+| motion QC, the whole track | foot slide 0.009 mm per frame (1.84 before engine 0.4.0), foot drift 0.04 mm (7.76), foot below the floor 1.96 mm (3.47) |
 
 The moved variant carries with a 2.2° max tilt.
 
 **On the three end-to-end bodies** (scenario 1.2.0). All three specs were run on the rig fixtures of
 `tests/fixtures/motion` (`npm run motion -- scenario reference moved left --mode validation --body <id>`;
 `tests/motion-scenario.test.ts` and `tests/motion-grasp-bodies.test.ts` run the same nine). Recovery had nothing to do on
-any of them.
+any of them. All nine take the hand straight back, and no stage has it inside a surface.
 
 | Body | Spec | Frames | Stages done | Grasp | QC findings | Generator | Track hash |
 |---|---|---|---|---|---|---|---|
-| e2e-01 standard | reference | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `591fac828c2bbd5531540503` |
-| e2e-01 standard | moved | 621 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `a7ff4b970437574c948d1d15` |
-| e2e-01 standard | left | 419 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `e85da56870af546335435d92` |
-| e2e-02 tall, heavy | reference | 466 | 16/16 | cylindrical, tilt 15°, knees bent 152 mm | 0 | `@1.2.0+adapted` | `ea2fe9f09c8f6a5234c59fd4` |
-| e2e-02 tall, heavy | moved | 636 | 16/16 | cylindrical, tilt 15°, knees bent 101 mm | 0 | `@1.2.0+adapted` | `5a6a60b65dcde6647e8a6432` |
-| e2e-02 tall, heavy | left | 410 | 16/16 | cylindrical, tilt 15°, knees bent 152 mm | 0 | `@1.2.0+adapted` | `8fdfb27fbf066c52c36ece4d` |
-| e2e-03 senior, petite | reference | 434 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `f9fbfa12794b720f0a6a28a0` |
-| e2e-03 senior, petite | moved | 613 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `347bfa48f0d1433adb34d70c` |
-| e2e-03 senior, petite | left | 409 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `4adc287c3fa80bddaf514ef3` |
+| e2e-01 standard | reference | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `05680ef734061481fe49740c` |
+| e2e-01 standard | moved | 609 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `8c759345d4da0e06af73b06e` |
+| e2e-01 standard | left | 419 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `bdb18e77374abb59d69965dd` |
+| e2e-02 tall, heavy | reference | 466 | 16/16 | cylindrical, tilt 15°, knees bent 205 mm | 0 | `@1.2.0+adapted` | `c1f97d6384350a437072f13c` |
+| e2e-02 tall, heavy | moved | 608 | 16/16 | cylindrical, tilt 15°, knees bent 154 mm | 0 | `@1.2.0+adapted` | `dfb28923c939f185ace13fe3` |
+| e2e-02 tall, heavy | left | 426 | 16/16 | cylindrical, tilt 15°, knees bent 205 mm | 0 | `@1.2.0+adapted` | `045e50d6c6a3933649cf9ce7` |
+| e2e-03 senior, petite | reference | 448 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `26c4c1848b2ad1bce319010c` |
+| e2e-03 senior, petite | moved | 601 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `a7ec538aa2f093e6beaa0cd8` |
+| e2e-03 senior, petite | left | 409 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `9844d1d8764e0dfedb08a0c0` |
 
 Before 1.1.0 the reference runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 and 84 frames on the rig exports).
 
 **e2e-02: knee bend.**
-- The bend: the pelvis 151.7 mm lower and 160 mm back, ankles at 17.9°, centre of mass 51.8 mm inside the support
-  polygon. 288 variants were tried and 2 were acceptable.
-- The open hand: the ring finger moved 8° and the little finger 14° toward the middle finger. The digits (capsules,
-  fingertips included) went 0 mm into the table on every stage; the closest was 0.49 mm clear, on the approach and
-  the pre-grasp.
+- The bend: the pelvis 204.6 mm lower and 195 mm back, ankles at 18.0°, centre of mass 20.5 mm inside the support
+  polygon, after 360 variants. The body now stands on straighter legs, so its shoulder starts higher and it bends 50 mm
+  further than under engine 0.3.0 for the same grip.
+- The open hand: the ring finger moved 6° and the little finger 12° toward the middle finger. The digits (capsules,
+  fingertips included) went 0 mm into the table on every stage.
 - The grip: five digits touching; the cup 1.64 mm into the fingers' capsules (≤ 3 mm allowed).
-- The place: the knees also bend at the counter (50.6 mm, 10 mm back, centre of mass 115.1 mm inside).
+- The place: the knees also bend at the counter (102.3 mm, 85 mm back, centre of mass 63.5 mm inside).
 
 **e2e-03: large-diameter wrap.**
-- The cup is 0.47 hand lengths across for this hand. 72 variants were tried and 3 were acceptable.
+- The cup is 0.47 hand lengths across for this hand. The grip was found among the first 72 variants, standing.
 - The grip: five digits touching; the cup 0.16 mm into the capsules.
-- The approach: on the 60 mm arc of 1.0.0 the middle fingertip went 1.63 mm into the table's front edge (frame 94).
-  The 1.0.0 stage measure sampled the bone heads only and read 0 mm. The stage measure now uses the digit capsules,
-  and the approach rises on the least higher arc that keeps them out, 80 mm (scenario 1.1.0; 100 mm in `moved`, where the
-  60 mm arc went 12.4 mm in). The digits then stay at least 6.2 mm clear of the table on the reference approach, and
-  0 mm in on every stage.
-- The centre of mass stayed 88.8 mm inside the support polygon at the grip.
+- The approach: on the 60 mm arc of 1.0.0 the fingers went 8.2 mm into the front edge of the higher table of `moved`. The
+  1.0.0 stage measure sampled the bone heads only and read 0 mm; it uses the digit capsules since 1.1.0, and the approach
+  rises on the least higher arc that keeps them out. Once the body stood square to that table the higher arcs left 6.0 to
+  8.4 mm in it as well, so on them the hand now comes up before it goes forward (`CUP_SCENARIO_RATIOS.approachEarly`, 1.2.0);
+  80 mm are enough. On the lower table of the reference and left
+  specs the 60 mm arc is clear since the body stands on straighter legs (under engine 0.3.0 it went 1.63 mm in). The digits
+  stay out on every stage.
+- The centre of mass stayed 91.8 mm inside the support polygon at the grip.
 
 **What the moved and left specs found (1.2.0).** Until engine 0.4.0 only e2e-01 ran them. On e2e-02 both complete with
 no finding. On e2e-03 `moved` failed 2 of 16 stages: the carry pose is derived from the arm, so this body carries the cup
@@ -396,15 +514,33 @@ lower than the tops it takes it to.
   13.9° off, because the elbow stayed down and the forearm rose steeply, and the hand came back through the shelf.
 - **reference and left.** The cup went 8.8 and 10.0 mm into the edge of the 0.90 m counter at the end of the walk. No stage
   measured the cup against the surface while it was carried, so all 16 stages passed.
-- **Now.** The cup comes up 42 mm (reference, left) and 92 mm (moved), the wrist stays within 0.1° in the carry walk, and
-  `carry-walk` fails when the cup enters the surface (`cupClearanceMm`).
+- **Now.** The cup comes up 33 mm (reference, left) and 83 mm (moved) and passes the edge with 30 mm or more to spare, the
+  wrist stays within 0.1° in the carry walk, and `carry-walk` fails when the cup enters the surface (`cupClearanceMm`).
+
+**A counter of 1.1 m, and one beside the table (1.2.0).** The reference spec with another counter, run on the rig
+fixtures:
+
+| Counter | e2e-01 | e2e-02 | e2e-03 |
+|---|---|---|---|
+| 0.9 m, right beside the table | 16/16 | 16/16 | 16/16 |
+| 1.0 m | 16/16 | — | 16/16 |
+| 1.0 m, right beside the table | 16/16 | — | 15/16: `carry-walk`, wrist 5.2° off |
+| 1.05 m | — | — | 15/16: `carry-walk`, wrist 8.5° off |
+| 1.1 m | 16/16 | 16/16 | 14/16: `carry-walk` 14.3° and `place-transfer` 11.3° off |
+| 1.1 m, right beside the table | 16/16 | 16/16 | 14/16: `carry-walk` 14.8° and `place-transfer` 6.3° off |
+| 1.2 m | 14/16: `carry-walk` 9.8° and `place-transfer` 8.3° off | 16/16 | — |
+
+A dash is a run not made. Before, the hand of e2e-01 went 19 mm into the counter of 1.1 m on its way back; now `recover`
+is done in every one of these runs, and every run with 16 stages done has no QC finding. What fails on the high counters
+is the carry, by the rule that the wrist stays within 5° of the pose that keeps the cup upright: e2e-03 (1.53 m) carries
+a cup over a top of 1.0 m, e2e-01 (1.75 m) over 1.1 m. Higher, the cup tilts by up to 13°.
 
 **QC of the walks.** Under engine 0.3.0 the e2e-03 reference run had 11 warnings, all in the walks: foot slides up to
 4.5 mm per frame, foot drifts up to 20.1 mm and knees that turned up to 18.9° in one frame; six stayed after recovery.
 None is left ([Locomotion](#locomotion)).
 
-Build time is 8–17 s per run on the 4-vCPU container. On the other bodies it was 9.5–29.6 s (e2e-03) and 33.7–76.9 s
-(e2e-02: four levels of 72 variants), measured while other jobs shared the CPU. `tests/motion-scenario.test.ts` checks:
+Build time was 8–10 s per run on e2e-01 and e2e-03 and 24–43 s on e2e-02 (up to five levels of 72 variants), measured on
+the 4-vCPU container while other jobs shared the CPU. `tests/motion-scenario.test.ts` checks:
 - stages and verdict, contact kinds and place accuracy;
 - stand-point clearance;
 - both variants;
@@ -506,26 +642,27 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 | character grasp strategy `large-diameter` | 1.0.0 (grasp engine 1.0.0 unchanged) |
 
 A change that alters the poses of the same spec must bump the generator version. 1.2.0 does: every walk changed with
-the planted foot and the hips ([Locomotion](#locomotion)), so every track and every cache key is new, on every body. The
+the planted foot, the hips and the knees ([Locomotion](#locomotion)), so every track and every cache key is new, on every body. The
 frame counts and the footstep plans are the same. A track is stamped `+adapted` when it needed a rule that 1.0.0 did
 not have: a knee bend, a grip the stricter acceptance changed, a finger brought out of the table, a versioned grasp
-strategy, a raised approach arc, a bend at the place (all 1.1.0), or a cup raised on the way (1.2.0). Tracks written by
+strategy, a raised approach arc, a bend at the place (all 1.1.0), or a cup raised on the way, a way back round a surface
+or a step aside at the place (1.2.0). Tracks written by
 1.0.0 and 1.1.0 keep their ids `motion.scenario.cup@1.0.0` and `@1.1.0`.
 
 ## Limits (not claimed)
 
 - **Little reference data.** Gaits are procedural. The run's cadence, flight, landing place and pelvis range lie inside
-  those of 31 runners; its hips and knees change less in a frame than any of them, and its planted knee bends nearly as far
-  as the most bent one (58° of 60°, [The run](#the-run)). The walk lands, lifts and rolls its feet within the range of 42
-  walkers, but its planted knee is bent about 44° when the other foot lands, where theirs is at most 20°
-  ([Locomotion](#locomotion)). Motion QC was compared with one captured person walking and running; its thresholds stay
-  provisional but for two.
+  those of 31 runners; its hips change less in a frame than nearly all of theirs, and its planted knee bends nearly as far
+  as the most bent one (58° of 60°, [The run](#the-run)). The knees, the feet and the hips of the walk stay within
+  the range of 42 walkers ([Locomotion](#locomotion)). Motion QC was compared with one captured person walking and running; its thresholds
+  stay provisional but for two.
 - **No dynamics.** Balance is a static support-polygon check. Grip forces are a friction estimate, not a
   simulation. Nothing in the reference scenario is `physically-simulated`.
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
   and lean are foundations: paths and contact plans without a scenario that exercises them.
 - **Three bodies end to end, three specs.** The reference, moved and left specs complete on e2e-01, e2e-02 and e2e-03
-  (tables above). Other surfaces, heights and bodies are not tested.
+  (tables above), and so do a counter of 1.1 m and one beside the table where the body can carry the cup that high. Other surfaces,
+  heights and bodies are not tested.
   - **Before 1.1.0.** On e2e-02 every standing grip put the hand 20.6–41.0 mm into the table. On e2e-03 every variant
     was infeasible: the cup is 0.47 hand lengths across, outside the 0.1–0.4 range of the cylindrical and wrap
     grasps.
@@ -537,9 +674,9 @@ strategy, a raised approach arc, a bend at the place (all 1.1.0), or a cup raise
   - Records written before the end-of-part review fix, among them
     `docs/deformation/benchmarks/motion-track-part4.json`, leave `stop-at-surface` out of the failure path (15 stages,
     13 failed required instead of 14); the deformation numbers in them are unaffected.
-- **The short body still swings its knee fast.** On e2e-03 a knee turns up to 14.5° in one frame. The pose-pop rule
+- **The short body still swings its knee fast.** On e2e-03 a knee turns up to 14.7° in one frame. The pose-pop rule
   (12° and three times the frames around it) does not report it, because the frames around it turn nearly as fast. The
-  captured walk's largest knee change is 12.5°, at a slower walk (0.73 against 1.22 m/s).
+  captured walk's largest knee change is 12.5°, at a slower walk (0.73 against 1.22 m/s); the 42 walkers' is 9.9–17.2°.
 - **The large-diameter range is a solver measurement, not a human reference.** The upper bound of 0.5 hand lengths
   comes from the sweep below, made with the character engine's own adaptive closing. No grip measurement of real hands
   backs it.
