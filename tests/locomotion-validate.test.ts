@@ -57,6 +57,22 @@ describe('locomotion validation: productions are planned', () => {
     );
   });
 
+  it('warns of a walk whose path has no length (it was dropped without a word: the character stands)', () => {
+    const S02 = (spec: ProductionSpec) => validateSpec(spec).filter((i) => i.shot === 'S02' && /path/.test(i.message));
+    const at: [number, number, number] = [7.2, 0.35, -2.2];
+    const message = 'researcher: walk at 0s has no length: its path ends where the character stands; it does not walk';
+    expect(S02(aisle(at, at))).toEqual([{ severity: 'warning', shot: 'S02', message }]);
+    // of two walks to the same place only the second is none
+    const twice = film((s) => {
+      const r = researcher(s, 'S02');
+      shot(s, 'S02').duration = 12;
+      r.at = at;
+      const path = [[5, 0.35, -2.2]];
+      r.actions = [0, 6].map((start) => ({ clip: 'walk', start, path, end: start + 3 }));
+    });
+    expect(S02(twice).map((i) => i.message)).toEqual([message.replace('at 0s', 'at 6s')]);
+  });
+
   it('refuses a footprint that is not on the floor with its whole sole (K1: both tips were 120 mm inside a platform, accepted with a warning)', () => {
     const lab = (z: number) =>
       film((s) => {

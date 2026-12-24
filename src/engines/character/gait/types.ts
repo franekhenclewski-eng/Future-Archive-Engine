@@ -391,6 +391,8 @@ export interface PlanIssue {
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */
     | 'pace-shift'
     | 'pace-room'
+    /** a walk to the place where the character stands already: it is no walk */
+    | 'no-way'
     /** a run without room for its flights between the walking steps before and after it (value: the path length, metres), or on steps or open ground */
     | 'run-room'
     | 'run-ground'

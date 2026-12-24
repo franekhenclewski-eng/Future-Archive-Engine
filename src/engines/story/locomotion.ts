@@ -18,8 +18,8 @@
  *   warning  an arrival moved by more than one frame (no `end` given), of a run or a walk over steps too: they take longer
  *            than their speeds alone, and the message names the reason and what a corner costs; a corner cut by more
  *            than 0.25 m; turn steps
- *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
- *            for its balance step; a sit that begins later or ends earlier than authored because of a walk, by more than
+ *            slower than the turn; a change of speed more than 0.25 m away from its path point; a walk whose path has no
+ *            length (it ends where the character stands); a recoil without floor for its balance step; a sit that begins later or ends earlier than authored because of a walk, by more than
  *            one frame
  *   note     a cruise speed changed by more than 2 %, to keep the authored arrival or for whole steps
  */
@@ -134,6 +134,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
           case 'sit-room':
             push('error', `${cast}: ${iss.detail}`);
             break;
+          case 'no-way':
           case 'turn-slow':
           case 'no-balance':
             if (iss.t <= end) push('warning', `${cast}: ${iss.detail}`);

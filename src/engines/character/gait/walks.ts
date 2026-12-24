@@ -667,7 +667,10 @@ export function planWalks(d: Draft, repair: boolean): void {
     if (outside(speed, run)) issue(b, { code: 'speed-band', t: w.start, detail: `walk at ${w.start}s: ${speed.toFixed(2)} m/s is outside the ${bandText(run)}`, value: speed });
     const raw = [pos, ...w.path!.map((p) => input.points[pointKey(p)])];
     const authored = cleanPolyline(raw);
-    if (authored.length < 2) continue;
+    if (authored.length < 2) {
+      issue(b, { code: 'no-way', t: w.start, detail: `walk at ${w.start}s has no length: its path ends where the character stands; it does not walk`, value: 0 });
+      continue;
+    }
     // the further speeds by the point of the clean path they start at; one that repeats the speed and gait before it is no change
     const pace: Leg['pace'] = [];
     for (const p of w.pace ?? []) {
