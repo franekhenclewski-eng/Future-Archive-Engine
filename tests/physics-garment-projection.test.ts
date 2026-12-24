@@ -131,6 +131,18 @@ function pinched(): DressedPoses {
   return dressed({ bind, pose, dom: (v) => ['clavicle.L', 'neck01', 'finger2-3.L'][body.part[v]] }, [{ id: 'collar', layer: 'mid', bind: wall, pose: wall.positions }]);
 }
 
+/** The same with the whole neck through the collar, 3 or 7 mm, and the finger half a millimetre or a millimetre behind it. */
+function trapped(neckX: number, tipX: number): DressedPoses {
+  const shoulder = sheet([0, -0.05, 0], [0.1, 0, 0], [0, 0.1, 0], 20, 20),
+    neck = sheet([0, -0.05, 0], [0, 0.1, 0], [0, 0, 0.1], 41, 41),
+    finger: Sheet = { positions: [[tipX, 0.0013, 0.0107], [0.08, 0.0033, 0.0117], [0.08, 0.0023, 0.0087]], tris: [[0, 1, 2]] }; // prettier-ignore
+  const body = join(shoulder, neck, finger);
+  const wall = sheet([0.025, -0.04, 0.003], [0, 0.08, 0], [0, 0, 0.017], 8, 2);
+  const bind = { ...body, positions: move(body, (p, v) => (body.part[v] === 2 ? [p[0], p[1], p[2] + 0.3] : p)) };
+  const pose = move(body, (p, v) => (body.part[v] === 1 ? [neckX, p[1], p[2]] : p));
+  return dressed({ bind, pose, dom: (v) => ['clavicle.L', 'neck01', 'finger2-3.L'][body.part[v]] }, [{ id: 'collar', layer: 'mid', bind: wall, pose: wall.positions }]);
+}
+
 /** the poses of an export as the frames of a motion, in this order */
 function film(d: DressedPoses, ...through: string[]): DressedPoses {
   const of = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(through.map((name, i) => [`f${i}`, p[name]])) });
@@ -171,6 +183,23 @@ function fold(): DressedPoses {
     outer = limbs(0.026, 10);
   const pose = (s: ReturnType<typeof limbs>) => move(s, (p, v) => (s.part[v] === 1 ? [p[0] - 0.05, p[1], p[2]] : p));
   return dressed({ bind: body, pose: pose(body), dom: (v) => (body.part[v] ? 'upperleg01.L' : 'upperleg01.R') }, [
+    { id: 'inner', layer: 'mid', bind: inner, pose: pose(inner) },
+    { id: 'outer', layer: 'outer', bind: outer, pose: pose(outer), over: ['inner'] },
+  ]);
+}
+
+/**
+ * The same two layers in a crease, as at an armpit: the second limb is turned by `tilt` round the edge where the two meet
+ * and comes `close` to the first. Where the sheets of the outer garment end, the nearest point of the wrong one is on its
+ * border and the way out of it is not along its normal.
+ */
+function crease(close: number, tilt: number, cells: number): DressedPoses {
+  const limbs = (off: number, n: number) => join(sheet([off, 0, 0], [0, 0.1, 0], [0, 0, 0.1], n, n), sheet([0.1 - off, 0, 0], [0, 0, 0.1], [0, 0.1, 0], n, n));
+  const body = limbs(0, 20),
+    inner = limbs(0.02, 16),
+    outer = limbs(0.026, cells);
+  const pose = (s: ReturnType<typeof limbs>) => move(s, (p, v) => (s.part[v] === 1 ? [p[0] - close - Math.sin(tilt) * p[2], p[1], Math.cos(tilt) * p[2]] : p));
+  return dressed({ bind: body, pose: pose(body), dom: (v) => (body.part[v] ? 'upperarm02.L' : 'spine02') }, [
     { id: 'inner', layer: 'mid', bind: inner, pose: pose(inner) },
     { id: 'outer', layer: 'outer', bind: outer, pose: pose(outer), over: ['inner'] },
   ]);
@@ -290,6 +319,19 @@ describe('the projection step', () => {
     expect(after.stats.garments.outer.maxDisplacementM).toBeLessThan(0.003);
   });
 
+  // Regression (review of this step, C5-CF2): between the exported poses single fits went on failing (G05), all where two
+  // folds meet in a crease and the nearest point of the wrong one is on its border: 3.4 to 5.2 % of the vertices here
+  it.each([
+    [0.046, 0.25, 8],
+    [0.048, 0.18, 8],
+    [0.05, 0.15, 8],
+  ])('parts two folds that meet in a crease: %s m apart, turned by %s, %s cells', (close, tilt, cells) => {
+    expect(heights(crease(close, tilt, cells)).c5After.every((c) => c.pass)).toBe(false);
+    const after = fitted(crease(close, tilt, cells));
+    expect(failing(after)).toEqual([]);
+    expect(after.stats.projection!.failing).toBe(0);
+  });
+
   it('lifts the chords of a hem out of the skin past it', () => {
     const before = heights(hem());
     expect(before.after.items.sleeve.skinCrossing.pairs).toBeGreaterThan(0);
@@ -363,11 +405,11 @@ describe('the projection step', () => {
   it('changes nothing where nothing is wrong, and hides nothing where it cannot help', () => {
     // a hand in the opening of its cuff
     const free = fitted(cuff(false));
-    expect(free.stats.projection).toEqual({ rounds: 0, kept: 0, countedBefore: 0, countedAfter: 0, crossingsBefore: 0, crossingsAfter: 0 });
+    expect(free.stats.projection).toEqual({ rounds: 0, kept: 0, countedBefore: 0, countedAfter: 0, crossingsBefore: 0, crossingsAfter: 0, failing: 0 });
     expect(free.positions).toEqual(heights(cuff(false)).positions);
     // a hand through the wall of its cuff: no push of the cloth takes it out, and the check goes on saying so
     const stuck = fitted(cuff(true));
-    expect(stuck.stats.projection!.rounds).toBe(DEFAULT_FIT_OPTIONS.projection.rounds);
+    expect(stuck.stats.projection!.rounds).toBe(3 * DEFAULT_FIT_OPTIONS.projection.rounds);
     expect(stuck.stats.projection!.crossingsAfter).toBeGreaterThan(0);
     expect(gate(stuck, 'G12')).toBe('fail');
   });
@@ -390,6 +432,22 @@ describe('the projection step', () => {
     expect(after.stats.projection!.rounds).toBeGreaterThan(0);
     expect(gate(after, 'G12')).toBe('pass');
     expect(gate(after, 'G05')).toBe('pass');
+  });
+
+  it.each([
+    ['and clears the neck on the way it finds', 0.028, 0.0255, []],
+    ['and leaves the neck in the collar where every way out goes across the finger', 0.032, 0.026, ['G05']],
+  ])('never keeps a state that breaks a check which passes: %s', (_, neckX, tipX, left) => {
+    // the state with the fewest counted vertices has the finger through the collar: G05 passes in it and G12 does not
+    const d = trapped(neckX, tipX);
+    const solve = (projection = {}) =>
+      solveDressedPose(d, buildDressedSystem(d, { fit: { enable: { ...DEFAULT_FIT_OPTIONS.enable, gaps: false }, projection: { ...DEFAULT_FIT_OPTIONS.projection, ...projection } } }), 'pose');
+    const before = solve({ rounds: 0 });
+    expect([gate(before, 'G05'), gate(before, 'G12')]).toEqual(['fail', 'pass']);
+    const after = solve();
+    expect(gate(after, 'G12')).toBe('pass');
+    expect(['G05', 'G12'].filter((id) => gate(after, id) === 'fail')).toEqual(left);
+    expect(after.stats.projection!.failing).toBe(left.length);
   });
 
   it('leaves pinned particles where they are', () => {
@@ -426,6 +484,66 @@ describe('a frame of a motion', () => {
       .filter((q) => q.status === 'fail')
       .map((q) => q.id);
   const still = (n: number) => Array.from({ length: n }, () => 'bind');
+  /** how far a particle moves from each frame to the next beyond what its skinned position moves, at most, m */
+  const steps = (d: DressedPoses, fits: Solved[]) =>
+    fits.slice(1).map((fit, f) => {
+      let most = 0;
+      for (const [id, it] of Object.entries(d.items)) {
+        const long = (a: ArrayLike<number>, b: ArrayLike<number>, i: number) => Math.hypot(b[i] - a[i], b[i + 1] - a[i + 1], b[i + 2] - a[i + 2]);
+        for (let i = 0; i < fit.positions[id].length; i += 3)
+          most = Math.max(most, long(fits[f].positions[id], fit.positions[id], i) - long(it.positions[d.poses[f]], it.positions[d.poses[f + 1]], i));
+      }
+      return most;
+    });
+  /** the same motion with the noise of its arithmetic on every coordinate after the first frame: `by` metres, or the last bit */
+  const shaken = (d: DressedPoses, by: 'last bit' | number): DressedPoses => {
+    let s = 1;
+    const random = () => (s = (s * 48271) % 2147483647) / 2147483647;
+    const shake = (x: number) => (by === 'last bit' ? (random() < 0.5 ? x * (1 + 2.3e-16) : x) : x + (2 * random() - 1) * by);
+    const of = (p: Record<string, number[]>) => Object.fromEntries(Object.entries(p).map(([pose, x]) => [pose, pose === 'bind' || pose === 'f0' ? x : x.map(shake)]));
+    return { ...d, body: { ...d.body, positions: of(d.body.positions) }, items: Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, positions: of(it.positions) }])) };
+  };
+
+  // Regression (review of this step, G6-POP): what a held pose moves by is the rounding of its skinning. The last step ends
+  // in another of its many states for it, so the cloth of e2e-02 jumped by up to 6.6 mm a frame while nothing moved. Here
+  // the old code moves the cloth by 2.7 mm from frame to frame, and one of the frames fails G12
+  it('holds the cloth on a held pose, whatever the last bits of the pose do', () => {
+    const arm = shaken(film(sunkArm(), ...Array.from({ length: 5 }, () => 'pose')), 'last bit');
+    const fits = frames(arm);
+    expect(Math.max(...steps(arm, fits))).toBeLessThan(1e-4);
+    expect(fits.map(failed)).toEqual(arm.poses.map(() => []));
+    // nor does the cloth move for a nanometre of noise, by more than a few of them
+    for (const make of [collar, fold, pinched]) {
+      const d = shaken(film(make(), ...Array.from({ length: 5 }, () => 'pose')), 1e-9);
+      expect(Math.max(...steps(d, frames(d)))).toBeLessThan(1e-8);
+    }
+  });
+
+  it('follows what moves under the cloth at its pace', () => {
+    // a fingertip that rises 1.5 mm a frame through the middle of a face: a cloth that may move by less than what moves near
+    // it falls behind, and keeps the finger outside when the motion ends
+    const d = spike();
+    const n = 8;
+    const at = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(Array.from({ length: n + 1 }, (_, i) => [`f${i}`, p.bind.map((x, k) => x + ((p.pose[k] - x) * i) / n)])) });
+    const up: DressedPoses = {
+      ...d,
+      poses: Array.from({ length: n + 1 }, (_, i) => `f${i}`),
+      body: { ...d.body, positions: at(d.body.positions) },
+      items: { shirt: { ...d.items.shirt, positions: at(d.items.shirt.positions) } },
+    };
+    const fits = frames(up);
+    expect(fits.map((f) => f.after.items.shirt.pokeThrough.vertices)).toEqual(up.poses.map(() => 0));
+    expect(Math.max(...steps(up, fits))).toBeLessThan(0.0015 + 1e-6);
+  });
+
+  it('leaves the cloth where it is where no state passes, and says so', () => {
+    // a hand held in the wall of its cuff. Regression (this repair): the frame then took the fit of its pose alone, another
+    // one for every last bit, and the cuff jumped by up to 18 mm a frame
+    const d = shaken(film(cuff(true), 'pose', 'pose', 'pose'), 'last bit');
+    const fits = frames(d);
+    expect(fits.map((f) => gate(f, 'G12'))).toEqual(d.poses.map(() => 'fail'));
+    expect(Math.max(...steps(d, fits))).toBeLessThan(DEFAULT_FIT_OPTIONS.motionStep.capM);
+  });
 
   // Regression (review of the blend): a defect that lasts one frame has little weight in the blend of that frame, so the
   // blended cloth was left in the skin (G03), outside it (G05) or across it (G12) although the frame's own solution passes

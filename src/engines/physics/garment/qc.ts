@@ -84,7 +84,9 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
     'G04',
     'cloth between body parts with no room',
     confined.length ? 'experimental' : 'pass',
-    confined.length ? `${confined.length} particles (${confined.filter((d) => d.unresolved === 'body-overlap').length} where the two parts overlap)` : 'none',
+    confined.length
+      ? `${confined.length} particles, deepest ${mm(confined.reduce((m, d) => Math.max(m, d.depthAfterM), 0))} (${confined.filter((d) => d.unresolved === 'body-overlap').length} where the two parts overlap)`
+      : 'none',
     'no accepted limit: the cloth cannot make room the body does not leave',
     'needs the deformation correctives of Stage III Part III; reported, not hidden',
   );

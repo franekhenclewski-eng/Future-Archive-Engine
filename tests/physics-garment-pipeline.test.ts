@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
 import {
+  DEFAULT_FIT_OPTIONS,
   EQUIPMENT_VERSION,
   GARMENT_FIT_VERSION,
   GARMENT_MODE_ENV,
@@ -230,7 +231,7 @@ describe('result cache', () => {
 describe('the frames of a motion', () => {
   // the skin under a shirt that does not move swells from one frame to the next: the fit of each frame alone jumps
   const tubes = syntheticDressed({ layers: false, arm: false });
-  const film = (...through: string[]): DressedPoses => {
+  const film = (tubes: DressedPoses, ...through: string[]): DressedPoses => {
     const of = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(through.map((name, i) => [`f${i}`, p[name]])) });
     return {
       ...tubes,
@@ -247,7 +248,7 @@ describe('the frames of a motion', () => {
   const fits = (p: ReturnType<typeof run>[number]) => p.result.stats.garments.shirt;
 
   it('are blended: a jump of the fit is spread over the frames before it, and the cloth never waits in the skin', () => {
-    const jump = film(...hold(6), ...hold(6, 'bulge'));
+    const jump = film(tubes, ...hold(6), ...hold(6, 'bulge'));
     const frames = run(jump);
     const own = fits(frames[11]).maxDisplacementM;
     expect(own).toBeGreaterThan(0.005);
@@ -263,43 +264,61 @@ describe('the frames of a motion', () => {
     [1, 8, 23, 32, 23, 8, 1].forEach((of96, i) => expect(frames[5].result.blend![i].weight).toBeCloseTo(of96 / 96, 12));
     // what is left of the jump is the step of the skin that the cloth has to follow
     expect(pop(jump, true)).toBeLessThan(0.7 * pop(jump, false));
-    const once = film(...hold(5), 'bulge', ...hold(5));
+    const once = film(tubes, ...hold(5), 'bulge', ...hold(5));
     expect(pop(once, true)).toBeLessThan(0.8 * pop(once, false));
   });
 
-  it('keep the solution of the frame alone, to the bit, where nothing changes', () => {
-    const frames = run(film(...hold(6), ...hold(6, 'bulge')));
+  it('keep the solution of the frame alone, to the bit, up to where the motion starts, and the cloth they arrive with after it', () => {
+    const frames = run(film(tubes, ...hold(6), ...hold(6, 'bulge')));
     const [still, bulge] = runDressed(tubes, { mode: validation, root: tmp(), poses: ['still', 'bulge'] })!.poses;
     const shirt = (p: (typeof frames)[number]) => p.result.garments.shirt.positions;
     for (const i of [0, 1, 2]) expect(shirt(frames[i])).toEqual(shirt(still));
-    for (const i of [9, 10, 11]) expect(shirt(frames[i])).toEqual(shirt(bulge));
+    for (const i of [10, 11]) expect(shirt(frames[i])).toEqual(shirt(frames[9]));
+    // which is that of the pose alone but for what the last step moved it by on the way
+    const apart = shirt(bulge).map((x, k) => Math.abs(x - shirt(frames[11])[k]));
+    expect(Math.max(...apart)).toBeLessThan(1e-5);
     expect(still.result).not.toHaveProperty('blend');
+  });
+
+  it('raise what the blend leaves lower over its skin than the last step may put it, before that step', () => {
+    // the skin swells by 20 mm from frame 5 to frame 6, where the blend has a third of the correction less than it needs:
+    // 4.4 mm under the contact offset. The last step would hide it, so it is off here
+    const swollen = syntheticDressed({ layers: false, arm: false, bulgeM: 0.02 });
+    const { underOffsetM } = DEFAULT_FIT_OPTIONS.projection;
+    const depth = run(film(swollen, ...hold(6), ...hold(6, 'bulge')), { fit: { projection: { ...DEFAULT_FIT_OPTIONS.projection, rounds: 0 } } }).map((f) => fits(f).maxDepthAfterM);
+    expect(underOffsetM).toBe(0.0015);
+    expect(depth[6]).toBeCloseTo(underOffsetM, 9);
+    expect(Math.max(...depth)).toBeLessThan(underOffsetM + 1e-9);
   });
 
   it('do not depend on which frames are asked for, and are stored under the frames that decide them', () => {
     const through = [...hold(4), 'bulge', 'bulge', ...hold(4)];
-    const whole = run(film(...through));
+    const whole = run(film(tubes, ...through));
     // Regression (review of the blend): the diagnostics counted the consecutive solves of the shared system, so the record
     // of a frame differed with the frames asked for before it although its cloth did not
     const record = ({ result }: (typeof whole)[number]) => ({ ...result, qc: result.qc.filter((q) => q.id !== 'G13'), stats: { ...result.stats, ms: 0 } });
     expect(whole.some((p) => p.result.diagnostics.length > 0)).toBe(true);
-    const back = run(film(...through), { poses: ['f9', 'f5', 'f4', 'f3'], repeat: true });
+    const back = run(film(tubes, ...through), { poses: ['f9', 'f5', 'f4', 'f3'], repeat: true });
     for (const p of back) {
       expect(record(p)).toEqual(record(whole.find((q) => q.result.pose === p.result.pose)!));
       expect(p.result.qc.find((q) => q.id === 'G13')!.status, p.result.pose).toBe('pass');
     }
     // frame 0 of another motion: the same result while every frame that decides it is the same, frame 1 has one that is not
-    const other = run(film(...hold(10)));
+    const other = run(film(tubes, ...hold(10)));
     expect(other[1].result.fingerprint).not.toBe(whole[1].result.fingerprint);
     expect(other[1].result.stateHash).not.toBe(whole[1].result.stateHash);
     expect(other[0].result.fingerprint).toBe(whole[0].result.fingerprint);
     // and a frame of a motion is never taken for the pose alone
-    expect(runDressed(film(...through), { mode: validation, root: tmp(), poses: ['f4'] })!.poses[0].result.fingerprint).not.toBe(whole[4].result.fingerprint);
+    expect(runDressed(film(tubes, ...through), { mode: validation, root: tmp(), poses: ['f4'] })!.poses[0].result.fingerprint).not.toBe(whole[4].result.fingerprint);
     const root = tmp();
-    run(film(...through), { root });
-    expect(run(film(...through), { root }).map((p) => p.reused)).toEqual(through.map(() => true));
-    // another pose at frame 6 decides the frames from three before it to three after it
-    expect(run(film(...hold(4), ...hold(3, 'bulge'), ...hold(3)), { root }).map((p) => p.reused)).toEqual([true, true, true, ...Array.from({ length: 7 }, () => false)]);
+    run(film(tubes, ...through), { root });
+    expect(run(film(tubes, ...through), { root }).map((p) => p.reused)).toEqual(through.map(() => true));
+    // another pose at frame 6 decides the frames from three before it, whose blend reads it, to the end: each starts from the one before
+    expect(run(film(tubes, ...hold(4), ...hold(3, 'bulge'), ...hold(3)), { root }).map((p) => p.reused)).toEqual([true, true, true, ...Array.from({ length: 7 }, () => false)]);
+    // the first frame decides a frame whose blend does not read it any more
+    const last = (first: string) => run(film(tubes, first, ...hold(9)), { poses: ['f9'] })[0].result;
+    expect(last('bulge').blend).toEqual(last('still').blend);
+    expect(last('bulge').fingerprint).not.toBe(last('still').fingerprint);
   });
 });
 

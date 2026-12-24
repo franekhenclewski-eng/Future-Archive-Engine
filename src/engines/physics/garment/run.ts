@@ -34,7 +34,7 @@ export interface GarmentResult {
   stateHash: string;
   character: string;
   pose: string;
-  /** a frame of a motion: the frames whose solutions were blended into this one, and their weights */
+  /** a frame of a motion: the frames whose fits were blended into where its cloth goes, and their weights (it starts from the frame before) */
   blend?: Array<{ pose: string; weight: number }>;
   mode: GarmentMode;
   /** the rig's space: metres, right-handed, +Z up, the character faces −Y */
@@ -53,8 +53,8 @@ export interface GarmentRunOptions extends DressedSolveOptions {
   mode: ModeRequest;
   poses?: string[];
   /**
-   * The poses of the export are the consecutive film frames of one motion, in that order: each frame is then blended
-   * with the ones beside it, so that the clothes do not pop (GarmentFit.motion). `poses` still says which of them to run.
+   * The poses of the export are the consecutive film frames of one motion, in that order: each frame is then placed from
+   * the one before it, so that the clothes pop less (GarmentFit.motion). `poses` still says which of them to run.
    */
   sequence?: boolean;
   /** worn parts: those of the export (default), none, or a given list */
@@ -183,7 +183,21 @@ export function runDressed(d: DressedPoses, o: GarmentRunOptions): GarmentRun | 
       .map((p) => ({ id: p.attachment.equipmentId, tris: p.tris, positions: posed[p.attachment.equipmentId], under: [], clearanceM: p.attachment.minClearanceM }));
     return garmentFingerprint({ ...sys.input, pose: { body, targets }, colliders: [...colliders, ...others] }, system);
   };
-  // the second solve of a repeated run has a solver of its own: its keys are solved again, not taken from the first
+  const support = (i: number) => keySupport({ first: 0, last: d.poses.length - 1 }, i, sys.fit.options.motionSpacing).map((k) => ({ pose: d.poses[k.frame], weight: k.weight }));
+  // a frame of a motion follows from the frames of its blend and, through the frame before it, from every earlier one
+  const keys = new Map<string, string>(),
+    chain: string[] = [];
+  const frameFingerprint = (i: number): string => {
+    while (chain.length <= i) {
+      const blend = support(chain.length).map((k) => {
+        if (!keys.has(k.pose)) keys.set(k.pose, keyFingerprint(k.pose));
+        return { weight: k.weight, key: keys.get(k.pose)! };
+      });
+      chain.push(sha256(canonicalJson({ blend, before: chain[chain.length - 1] ?? null })).slice(0, 24));
+    }
+    return chain[i];
+  };
+  // the second solve of a repeated run has a solver of its own: its frames are solved again, not taken from the first
   const [motion, motionAgain] = o.sequence ? [dressedMotion(d, sys, parts), dressedMotion(d, sys, parts)] : [];
   const poses: PoseRun[] = [];
   for (const pose of o.poses ?? d.poses) {
@@ -191,10 +205,7 @@ export function runDressed(d: DressedPoses, o: GarmentRunOptions): GarmentRun | 
     const t0 = performance.now();
     const posed = posedParts(d, parts, pose);
     const ids = Object.keys(d.items);
-    const support = o.sequence
-      ? keySupport({ first: 0, last: d.poses.length - 1 }, d.poses.indexOf(pose), sys.fit.options.motionSpacing).map((k) => ({ pose: d.poses[k.frame], weight: k.weight }))
-      : undefined;
-    const fingerprint = support ? sha256(canonicalJson(support.map((k) => ({ weight: k.weight, key: keyFingerprint(k.pose) })))).slice(0, 24) : keyFingerprint(pose);
+    const fingerprint = o.sequence ? frameFingerprint(d.poses.indexOf(pose)) : keyFingerprint(pose);
     const file = path.join(dir, `${pose}.${fingerprint}.json`);
     if (useCache && mode.writes) {
       const stored = readStored(file, fingerprint);
@@ -217,7 +228,7 @@ export function runDressed(d: DressedPoses, o: GarmentRunOptions): GarmentRun | 
       stateHash: state,
       character: d.appearance,
       pose,
-      ...(support ? { blend: support } : {}),
+      ...(o.sequence ? { blend: support(d.poses.indexOf(pose)) } : {}),
       mode: mode.mode,
       space: { units: 'm', up: '+Z', forward: '-Y' },
       garments: Object.fromEntries(
