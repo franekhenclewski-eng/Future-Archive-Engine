@@ -51,7 +51,8 @@ Commands and how to re-run them: [BENCHMARKS.md](../BENCHMARKS.md). Run modes of
 
 - `engine` equals the current manifest version; every pose of every case converged, settled, was repeatable and passes
   every check;
-- the motions g6 to g9: no check fails in any frame, and the pop of g6 is at most half of the 16.11 mm of Part II.
+- the motions g6 to g9: no check fails in any frame, the pop of g6 is at most half of the 16.11 mm of Part II, and that
+  of g8 and g9 stays under 10 mm (a guard of the record, not a limit of a check).
 
 **feet.json** (same file, describe "committed foot anchoring results (four generated bodies)"):
 
@@ -61,8 +62,9 @@ Commands and how to re-run them: [BENCHMARKS.md](../BENCHMARKS.md). Run modes of
   handed over; anchored, each body has 4 anchors and no failed P check.
 
 **Re-runs on the real exports.** Three describes in the same test file solve e2e-01-field, e2e-03 and e2e-02 again and
-compare with the committed state hashes and values. They need `output/_physics/dressed/*.json` (Blender and the
-generated characters) and are SKIPPED when it is absent, as in CI. A skipped test is not a pass.
+compare with the committed state hashes and values, and hold two characters in a pose with noise. They need
+`output/_physics/dressed/*.json` (Blender and the generated characters) and are SKIPPED when it is absent, as in CI. A
+skipped test is not a pass.
 
 **Fixtures.** `tests/physics-feet.test.ts` re-simulates the ragdolls of e2e-01-standard and e2e-03-senior-petite from
 `tests/fixtures/physics/ragdoll-hold-e2e-01-standard.json` and
@@ -70,7 +72,7 @@ generated characters) and are SKIPPED when it is absent, as in CI. A skipped tes
 `npm run physics -- feet <body dir> --dump-world <dir>`). They need no Blender, so these tests are not skipped when the
 dressed exports are absent.
 
-**garment.json** is not read by a test. `runBenchCase()` itself is tested on synthetic data
+`runBenchCase()`, which measures the cases of garment.json, is tested on synthetic data
 (`tests/physics-garment-pipeline.test.ts`, describe "benchmark harness": "measures time, contacts, sweeps, memory, the
 cache and repeatability of a case" and "a pose sequence reports how far the result jumps beyond its input between
 frames").

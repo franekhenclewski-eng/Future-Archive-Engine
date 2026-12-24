@@ -40,7 +40,8 @@ Jolt item, and later that day for the production-integration packages of Part VI
 - **Mode:** opt-in, `disabled` by default. `production-opt-in` is refused while
   `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)).
 - **Evidence:** [PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md),
-  [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md), [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
+  [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md),
+  [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
 
 **Planned work and what was built.**
 
@@ -73,14 +74,18 @@ vertices per item per pose). The case-by-case table is in the
 - **Addendum T case 4** (cuff): the hand goes through the opening and crosses no cloth, in every pose of the five
   characters (G12);
 - **Addendum T case 6** (e2e-02 collar) has its own test: no neck vertex is counted through either suit in any pose;
-- the frames of a motion are blended and corrected again: g6 pop 3.57 mm (16.11 mm in Part II), and no check fails in any
-  frame of the four committed motions; on two layers that sit down a step of up to 19.84 mm stays (g9);
+- a frame of a motion is placed from the frame before it: g6 pop 3.57 mm (16.11 mm in Part II), a held pose holds the
+  cloth, and no check fails in any frame of the four committed motions; on two layers that sit down a step of up to
+  8.57 mm stays (g9), and one of 11.69 mm where a fingertip goes through a loose hem (g7);
+- on single poses between the exported ones a check can still fail: of 465 blends of two poses that no export
+  holds, 2 fail (G05 and G12, two layers), one of them also as a frame of a motion;
 - `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of
   the character and motion engines, and the physics engine gets no grasp of its own.
 
 Still open: no renderer draws the fitted garments; Addendum T case 3 belongs to C10.
 
-**Left for later Parts**, as Part II saw it. From section 21 of the [implementation report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
+**Left for later Parts**, as Part II saw it. From section 21 of the [implementation
+report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
 
 | item | status | waits for |
 | --- | --- | --- |
@@ -131,7 +136,7 @@ The plan below is kept as written.
 - **Physics blending** of animation: an active ragdoll driven by clip targets, built on the force-based motors of
   Part I.
 - **From Part II:**
-  - temporal coherence of the garment fit (done in Part VI: a blend over the frames of a motion);
+  - temporal coherence of the garment fit (done in Part VI: a frame of a motion is placed from the frame before it);
   - foot release on a pulling force (the reserved field `pullFraction` was removed in Part VI: nothing read it);
   - the hand-held attachment regions (decided in Part VI: the grasp of the character and motion engines holds them);
   - foot anchors on walking and running ragdolls.

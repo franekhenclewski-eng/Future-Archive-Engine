@@ -123,10 +123,10 @@ unchanged: at most 2 % of the 1691 covered inner vertices beyond 2 mm.
   present as handed over, in no pose after'.
 - **Sit** failed with fit 1.0.0 (2.07 %). The last step of fit 1.1.0 parts the folded sheets around the hip
   ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). The thigh folded against the trunk still leaves less room
-  than the two layers' thicknesses: G04 reports 17 confined particles in that pose, 1 of them where the two body parts
-  overlap.
+  than the two layers' thicknesses: G04 reports 14 confined particles in that pose, 1 of them where the two body parts
+  overlap, the deepest 0.90 mm under the skin.
 - **Fewer vertices, not always shallower ones.** The counts fall in every pose; the deepest vertex that remains is about
-  as deep as before in sit and stand (36.80 → 34.10 mm; 30.65 → 30.76 mm).
+  as deep as before in sit and stand (36.80 → 33.54 mm; 30.65 → 30.76 mm).
 - **Skin through either suit.** The skin checks of e2e-02 also improve; for example `female_sportsuit01.sit.pokeThrough`
   15.22 % → 0 %. See [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
 

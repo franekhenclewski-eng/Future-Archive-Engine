@@ -21,7 +21,7 @@ cloth and skin in a pose, and how a jointed part behaves on a moving frame.
 | parts as colliders of the garment fit | `src/engines/physics/garment/fit.ts` (`FitCollider`) |
 | parts set on the body surface | `src/engines/physics/garment/surface-part.ts` |
 | one pose: fit, seating, measurement, QC | `src/engines/physics/garment/run.ts`, `src/engines/physics/garment/qc.ts` (G10, G11) |
-| tests | `tests/physics-equipment.test.ts` (30 tests, synthetic geometry, no Blender), `tests/physics-garment-regressions.test.ts`, `tests/physics-garment-pipeline.test.ts` |
+| tests | `tests/physics-equipment.test.ts` (32 tests, synthetic geometry, no Blender), `tests/physics-garment-regressions.test.ts`, `tests/physics-garment-pipeline.test.ts` |
 | measured data | [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json), [benchmarks/garment.json](benchmarks/garment.json) |
 
 The garment fit itself is described in [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md), layers in
@@ -176,7 +176,7 @@ Only `pass` is a pass.
 
 ## Dynamics of a jointed part
 
-`attachmentDynamics()` builds a Part I world (`fae.physics.world/1`, Rapier) and measures it:
+`attachmentDynamics()` builds a world of the physics contract (`PhysicsWorldSpec`, Rapier) and measures it:
 
 - a kinematic **frame** body (a sphere of 1 cm radius) follows the given path; it stands for the bone the part hangs on;
 - the **part** is a dynamic 6 × 4 × 2 cm box of `massKg`, hanging 3 cm below the anchor (at the anchor for `fixed`);

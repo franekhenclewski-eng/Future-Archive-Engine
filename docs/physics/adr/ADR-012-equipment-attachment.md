@@ -39,7 +39,7 @@ stage uses it).
 
 ## Evidence
 
-- `tests/physics-equipment.test.ts` (22 tests in Part II, 30 now; synthetic geometry): each collision behaviour, covered and uncovered
+- `tests/physics-equipment.test.ts` (22 tests in Part II, 32 now; synthetic geometry): each collision behaviour, covered and uncovered
   parts, the lift limit, determinism, the fingerprint, and the dynamics of fixed, spherical, revolute and detachable
   mounts.
 - Synthetic seating (implementing session): a box sunk 6 mm into a shirt, 4 vertices 4.11 mm deep as placed; `both`

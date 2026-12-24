@@ -293,7 +293,7 @@ describe.skipIf(!have('e2e-02'))('re-run on the export: e2e-02 (needs output/_ph
   }, 400_000);
 
   // three quarters of the way from stand to sit, where the coordinates differ by one unit in their last place from frame to
-  // frame, and the seated pose with 10 micrometres of noise; before, steps of 6.7 and of 1.8 mm a frame
+  // frame, and the seated pose with 10 micrometres of noise; before, the cloth moved by up to 7.8 and 1.8 mm a frame
   it.each([
     { id: 'e2e-02', share: 0.75, noise: (v: number, u: number) => v * Number.EPSILON * Math.round(u), limitM: 1e-9, what: 'one unit in the last place' },
     { id: 'e2e-03', share: 1, noise: (_: number, u: number) => u * 1e-5, limitM: 5e-4, what: '10 micrometres' },

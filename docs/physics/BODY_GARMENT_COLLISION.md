@@ -11,8 +11,8 @@ the skin stays inside the cloth and each layer stays inside the one over it. The
 - **Implemented and opt-in.** The engine is disabled by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). No production
   render, approved project or ARCHIVE 001–003 uses it. Production use is refused while
   `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`).
-- **Quasi-static.** It is a geometric contact solve of one pose, not a dynamic simulation. The frames of a motion are
-  blended with the ones beside them, so that the clothes do not pop. Why:
+- **Quasi-static.** It is a geometric contact solve of one pose, not a dynamic simulation. A frame of a motion is placed
+  from the frame before it, so that the clothes jump less and rest on a held pose. Why:
   [adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md).
 - **Measured on five generated characters in seven poses.** Failing C5 checks: 27 as exported, 0 after the fit (2 with
   fit 1.0.0 of Part II). The skinned garments without the fit still fail C5: it is still an internal Stage 2 (global
@@ -34,7 +34,7 @@ Related documents: [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md) (layers),
 | `src/engines/physics/garment/mesh.ts` | triangle BVH: nearest point, ray cast, signed distance with the internal Stage 2 sign convention |
 | `src/engines/physics/garment/body-surface.ts` | posed skin as a collision surface, sign from angle-weighted pseudo-normals |
 | `src/engines/physics/garment/regions.ts` | 18 anatomical regions per skin vertex |
-| `src/engines/physics/garment/fit.ts` | `GarmentFit`: the per-pose contact solve, and the blend over the frames of a motion |
+| `src/engines/physics/garment/fit.ts` | `GarmentFit`: the per-pose contact solve, and the solve of a motion frame after frame |
 | `src/engines/physics/garment/project.ts` | the last step of the solve: what a height above the skin cannot clear |
 | `src/engines/physics/garment/measure.ts` | the internal Stage 2 measurements (C5), reimplemented with the same definitions |
 | `src/engines/physics/garment/dressed.ts`, `src/engines/physics/garment/dressed-solve.ts` | read a dressed export, build and solve the system |
@@ -191,49 +191,75 @@ step looks only where the measurement below counts a defect:
 | defect | correction |
 | --- | --- |
 | a covered vertex (skin, or a garment under this one) outside its nearest face | the face moves out along its own normal until the vertex is inside it |
-| a covered vertex inside its own sheet, but nearer to the back of another sheet of the same garment | the two sheets share the way: the own one towards the vertex, the other one away |
+| a covered vertex inside its own sheet, but nearer to the back of another sheet of the same garment | the two sheets share the way: the own one towards the vertex, the other one away. Only where the vertex lies over the back of the other sheet; beside it (a crease, an armpit) only with the wider rule below |
 | a cloth edge through open skin | the edge moves out of the skin |
 | open skin through a cloth face | the face moves over it, or back from it where the skin faces the cloth, whichever is shorter; where the skin ends beside the face (a fingertip beyond a hem), only the part over the face counts |
-| open skin of one body part, through the cloth, that lies under the skin of another part | the cloth between the two goes under its own skin there, no deeper than the other part lies |
+| open skin of one body part, through the cloth, where the skin under the cloth lies inside another part | the particle over that skin goes under it, as deep as it lies in the other part |
 
 **Open skin** is visible skin that the garment does not cover at all three corners of the triangle (`openSkin`,
 `measure.ts`). A triangle with one or two covered corners is the one a hem lies on; it counts.
 
-The last row is a defect of the body, not of the cloth: the two parts lie in one another, and above the outer skin there is
-no place where the cloth does not cut the inner one. The particles that end under their skin are reported as body overlap
-(G04, experimental), never as a clearance.
+The last row is a defect of the body, not of the cloth: the two parts lie in one another, and above the outer skin there
+is no place where the cloth does not cut the inner one. The particles that end under their skin are reported as body
+overlap (G04, experimental), never as a clearance: G03 leaves them out, and G04 prints how deep the deepest is. In the
+35 poses that is 14 particles in the armpits of e2e-03 (3 in `stand`, 3 in `sit`, 2 in `reach`, 2 in `overhead`, 4 in
+`present`), up to 2.94 mm under their skin, in `present` up to 6.01 mm.
+
+**The wider rule.** The rules above move as little as they can and come to rest. Where a check still fails when nothing
+is left to do, or after the last round, up to 60 more rounds start from the best state and, where that is not enough
+either, 60 more from the height fit, with two rules changed: a fold is parted along the line to the nearest point of its
+other sheet, wherever that is; and where skin of another part crosses a face, all three particles of the face go as deep
+as that skin lies under the skin beneath the cloth.
 
 - A face moves by the smallest displacement of its three particles that moves the point by what is missing
   (position-based dynamics, Müller et al. 2007). The displacement is spread over the garment with the energy above.
-- No particle goes further than `maxDistanceM` from its skinned position or more than 1.5 mm under its contact offset.
-  Particles pinned, held under a part or raised over one do not move.
+- No particle goes further than `maxDistanceM` from its skinned position, or more than 1.5 mm under its contact offset
+  except between two parts of the body that lie in one another (above). Particles pinned, held under a part or raised
+  over one do not move.
 - Every round is measured. The best state is kept: the fewest failing checks (the C5 fractions, and crossing open skin,
   where one pair is a failure), then the fewest defects. A state in which a check fails that passed before the step is
   never kept.
 - A region masked in the body contract and a layer relation with `collide` false are left alone here too.
-- Options: `projection` of the fit options (`DEFAULT_PROJECTION`): 60 rounds, 0.5 mm inside the face, 0.5 mm off the skin.
-  `rounds: 0` is the height fit alone.
-- What it did is in `stats.projection` of the result: rounds, the round kept, defects and crossings before and after.
+- Options: `projection` of the fit options (`DEFAULT_PROJECTION`): 60 rounds, 0.5 mm inside the face, 0.5 mm off the
+  skin. `rounds: 0` is the height fit alone.
+- What it did is in `stats.projection` of the result: rounds, the round kept, defects and crossings before and after, and
+  how many checks still fail.
+- The state it keeps is the best of up to 180. It is repeatable to the bit, but no continuous function of the pose: a
+  change in the last bit of a coordinate can end in another state. A single pose does not show it, a motion would
+  (below).
 
-Tests: `tests/physics-garment-projection.test.ts`: a collar beside a neck, a fold of two layers, a cuff, a hem, the rim of
-a sleeve, a fingertip over a hem and an arm in the side of the chest, each beyond the limit with `rounds: 0` and inside it
-with the step; and a collar between a lump of the neck and a finger, which the step must not take across the finger.
+Tests: `tests/physics-garment-projection.test.ts`: a collar beside a neck, a fold of two layers, a cuff, a hem, the rim
+of a sleeve, a fingertip over a hem, a crease and an arm in the side of the chest, each beyond the limit with `rounds:
+0` and inside it with the step; and a collar between a lump of the neck and a finger, which the step must not take
+across the finger.
 
 **A motion** (`GarmentFit.motion`, `runDressed` with `sequence: true`). Two close poses can have solutions a centimetre
-apart, because a contact is there in one and not in the other. The frames of a motion are therefore keys, in two steps:
+apart, because a contact is there in one and not in the other, and because the last step picks one of many states. A
+frame of a motion is therefore placed from the frame before it:
 
-1. *Blend.* Each frame is solved alone. How far each particle was moved from its skinned position is blended over the
-   frames around it with a cubic B-spline whose knots lie `motionSpacing` frames apart (`src/core/key-blend.ts`). With the
-   default of 2 a whole frame reads seven keys, three on each side, and a jump between two keys takes steps of at most a
-   third of itself. A particle that every frame moves alike keeps its solution exactly.
-2. *Mend.* What a key guarantees, the blend does not: halfway between two solutions the cloth can lie in the skin again. So
-   a particle that the blend leaves lower than both its own solution and the last step allow is raised back to there, and
-   the last step runs again on the blend. A frame whose blend is its own solution is left as it is.
+1. *Where the cloth goes.* Each frame is solved alone. How far each particle was moved from its skinned position is
+   blended over the frames around it with a cubic B-spline whose knots lie `motionSpacing` frames apart
+   (`src/core/key-blend.ts`). With the default of 2 a whole frame reads seven solutions, three on each side.
+2. *How far it gets in one frame* (`motionStep`). Beyond the move of its skinned position a particle moves towards the
+   blend by at most `share` of the largest motion of skin or skinned cloth within `nearM` of it, or by what the same
+   blend of the height fits changes there, up to `fitShare` of that motion; and never by more than `capM`. Cloth over
+   skin at rest rests: a held pose keeps the frame before it, and noise of a pose moves the cloth by at most `fitShare`
+   times itself while the checks pass. The share is 1, because cloth over a point that moves on at a steady pace falls
+   behind it with less. The second bound is for cloth that has to start ahead of a contact while the skin still moves
+   slowly.
+3. *Correction.* What a solution guarantees, a state between two of them does not. So a particle that is left lower than
+   both its own solution and the last step allow is raised back to there, and the last step runs on the result, within
+   the same limit. Only where a check then still fails may every particle move further: at least 0.5 mm, 2 mm, 8 mm, and
+   at last without a limit, one after the other, until no check fails. Where none of them passes, the frame is the
+   solution of its pose alone; where that fails a check too, the frame stays within its limit and the check says so.
 
-The mended state is what is measured: C5, depths and strains in the result are its own. The result of a frame, its
-diagnostics included, is a function of the motion and the frame and does not depend on which frames were asked for before.
+The first frame has no frame before it: it is corrected from the blend without a limit. The state after the correction
+is what is measured: C5, depths and strains in the result are its own. The result of a frame, its diagnostics included,
+is a function of the motion up to it and of up to three frames after it. It does not depend on which frames were asked
+for: the frames before it are placed on the way, so the last frame of a motion asked for alone costs the whole motion.
 Tests: `tests/physics-garment-pipeline.test.ts`, describe 'the frames of a motion';
-`tests/physics-garment-projection.test.ts`, describe 'a frame of a motion'.
+`tests/physics-garment-projection.test.ts`, describe 'a frame of a motion' (a held pose whose last bits change, a finger
+that moves on under the cloth, a pose no state of which passes).
 
 **Default options** (`DEFAULT_FIT_OPTIONS`):
 
@@ -247,7 +273,7 @@ Tests: `tests/physics-garment-pipeline.test.ts`, describe 'the frames of a motio
 | `spreadBendRefNm` | 8e-6 N·m | `layerPokeReach` | 0.006 m |
 | `gapReach` | 0.03 m (= `marginM`) | `edgeReach` | 0.003 m |
 | `gapShare` | 0.4 | `faceRiseM` | 0.003 m |
-| `motionSpacing` | 2 frames | | |
+| `motionSpacing` | 2 frames | `motionStep` | share 1 (fitShare 10) within 0.05 m, at most 0.008 m |
 
 `ownCos` was 0.2 in fit 1.0.0, against skin normals that were not of unit length (about 2π long): the angle it stood for,
 about 88°, is the same. No limit of a check depends on it.
@@ -257,7 +283,7 @@ thickness and its bending stiffness ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRAT
 collision detection over time: the fit has no time step to tunnel through. A large overlap is still resolved, up to
 the garment's largest distance.
 
-**Cost.** 598 to 1565 ms of CPU time per pose for one solve with its measurements, 1.3 to 4.1 times that of fit 1.0.0
+**Cost.** 320 to 1062 ms of CPU time per pose for one solve with its measurements, 1.3 to 6.2 times that of fit 1.0.0
 ([BENCHMARKS.md](BENCHMARKS.md)). The wall times in [garment.json](benchmarks/garment.json) (`cases[].ms`) were taken
 beside other work on the machine.
 
@@ -275,7 +301,7 @@ All in `tests/physics-garment.test.ts`, describe 'body–cloth collision' and 'l
 | 'does not tunnel: a bulge several times the cloth offset is still resolved, up to the garment’s largest distance' | a 0.03 m bulge; a cut at the largest distance is reported |
 | 'is repeatable: the same input twice gives the same positions bit for bit, in a new solver too' | determinism on one machine |
 | 'where an arm leaves less room than the cloth needs, the cloth stays out of both and the zone is reported' | gap bounds |
-| 'the collision margin and the swept test of the body contract are inputs of the solve' | `swept` false: no gap bound; margins of 5 and 60 mm see what 30 mm sees there |
+| 'the collision margin and the swept test of the body contract are inputs of the solve' | `swept` false: no gap bound; a margin of 5 mm sees only the nearest of the arm, 60 mm what 30 mm sees there |
 
 ## Diagnostics
 
@@ -308,15 +334,16 @@ measurement with the same definition. The definition and the limits are unchange
   outer garment by more than 2 mm.
 - **Gate.** At most 2 % of the covered vertices, per item and per pose (`C5_FRACTION_LIMIT` 0.02).
 - **Before and after.** The same function measures the exported (skinned) positions and the fitted positions.
-- **Skin through an opening** (`skinCrossing`). Open skin (above) may go into a garment through an opening (a hand out of
-  a cuff), but not through the cloth. The measure counts the pairs of an open skin triangle and a cloth triangle that pass
-  through each other; any pair is a defect (G12 fails). The border of the cover is part of it.
+- **Skin through an opening** (`skinCrossing`). Open skin (above) may go into a garment through an opening (a hand out
+  of a cuff), but not through the cloth. The measure counts the pairs of an open skin triangle and a cloth triangle that
+  pass through each other; any pair is a defect (G12 fails). The border of the cover is part of it.
 - **Beside C5, never instead.** `ownCover` (the bound-point measure) and `contactInside` (visible skin a garment does
   not cover, on the inner side of its nearest face) are reported. They are not gates. `contactInside` was the only
   measure of a cuff in Part II, and it cannot judge one: the wrist behind the opening of a sleeve has that sign too.
 - The pseudo-normal sign of the body surface is used by the fit only. It is not used to judge C5. No new C5 measure
   was introduced.
-- The measurement was checked against a brute-force search of the nearest triangle: `tests/physics-garment-projection.test.ts`.
+- The measurement was checked against a brute-force search of the nearest triangle:
+  `tests/physics-garment-projection.test.ts`.
 
 Garment QC (`src/engines/physics/garment/qc.ts`) turns this into G05 (skin through cloth) and G06 (inner layer
 through outer), with G07 (no C5 check that passed before fails after). Statuses are pass, fail, not-measured,
@@ -404,13 +431,22 @@ open skin crosses a garment in any pose, the border of the cover included: hands
 internal Stage 2 evidence these cases come from is in
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md).
 
-**On the corrected body.** With the skin corrected by the deformation engine (its default stack) on e2e-01, e2e-01-field,
-e2e-02 and e2e-03, 28 poses: 1241 crossing pairs before the fit, 0 after, and no check fails (session measurement, not in a
-committed file; e2e-01-helmet was not measured so).
+**On the corrected body.** With the skin corrected by the deformation engine (its default stack) on e2e-01,
+e2e-01-field, e2e-02 and e2e-03, 28 poses: 1241 crossing pairs before the fit, 0 after, and no check fails (session
+measurement, not in a committed file; e2e-01-helmet was not measured so).
+
+**Between the exported poses.** 465 blends of two reference poses, each fitted alone (session measurement): all pairs of
+the six poses besides `bind` of the five characters at a quarter, half and three quarters (225), and those of e2e-02 and
+e2e-03 at the other twelfths (240). In the first set no check fails (19 poses with fit 1.0.0). In the second two poses
+of e2e-02 fail: `stand` → `overhead` at 5/12 (G05 2.17 %, G12 1 pair) and `overhead` → `present` at 7/12 (G05 2.17 %,
+G12 19 pairs). More rounds do not clear them. So a pose that no export holds can still fail, and G05 and G12 say so.
+Placed from the frame before it, a frame passes more often, not always: in `present` → `overhead` (13 frames, eased) two
+frames fail when each is fitted alone and none as a motion; in `overhead` → `present` (13 even steps) the frame at 7/12
+fails both ways, as a motion with G05 2.07 % and G12 4 pairs.
 
 Three tests in `tests/physics-garment-regressions.test.ts` run the engine again on the real exports and compare with
-the committed state hashes. They need `output/_physics/dressed/*.json` (Blender and the generated characters) and are
-SKIPPED without them, for example in CI. A skipped test is not a pass.
+the committed state hashes; two more hold a pose with noise. They need `output/_physics/dressed/*.json` (Blender and the
+generated characters) and are SKIPPED without them, for example in CI. A skipped test is not a pass.
 
 ### Contact sheet
 
@@ -433,13 +469,14 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 - **Sideways motion only where a defect is counted.** The height fit has one unknown per particle, along its own skin's
   normal. The projection step moves cloth sideways, but only to clear what the measurement counts.
 - **Quasi-static.** There is no time integration: cloth has no inertia and does not swing. The frames of a motion are
-  blended in time and corrected again. The largest frame-to-frame move of a fitted particle beyond the move of its skinned
-  input is 3.57 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`; 16.11 mm in Part II), 9.85 mm on the loose garment of
-  e2e-03 (g7: the same in 17 frames), and on the two layers of e2e-02, which let go of each other at the bent hip, 16.72 mm
-  (g8: `stand` → `sit` in 9 frames) and 19.84 mm (g9: the same in one second at 24 frames per second): still a visible
-  step. No check fails in any frame of the four ([garment.json](benchmarks/garment.json), `popM`; the same with each frame
-  alone: [BENCHMARKS.md](BENCHMARKS.md)), nor in nine more blends of reference poses on the five characters (session
-  measurement). This is an experimental metric with no threshold.
+  placed one from the other. The largest frame-to-frame move of a fitted particle beyond the move of its skinned input
+  is 3.57 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`; 16.11 mm in Part II), 11.69 mm on the loose garment of
+  e2e-03 (g7: the same in 17 frames, where a fingertip goes through the hem), and on the two layers of e2e-02, which let
+  go of each other at the bent hip, 7.79 mm (g8: `stand` → `sit` in 9 frames) and 8.57 mm (g9: the same in one second at
+  24 frames per second): still a visible step ([garment.json](benchmarks/garment.json), `popM`; how far the values
+  depend on the last bits of the poses: [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four; in ten
+  more blends of reference poses one frame fails (session measurement, above). This is an experimental metric with no
+  threshold.
 - **No room, no fix.** Where two body parts leave less room than the layers need, the garments are placed in order
   and reported (G04, experimental). The room comes from the body's shape in the pose.
 - **Self-collision.** A fold over a fold of the same sheet is not simulated. Self-contact is handled only where it
@@ -448,10 +485,10 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 - **Skin is never moved.** The wrist behind a cuff opening stays where it is (the e2e-01 case above).
 - **More uncovered skin behind the openings.** `contactInside` rises on some garments after the fit (for example e2e-02
   `male_worksuit01` 24 → 44 vertices over seven poses, mostly at the upper arms) while it falls on e2e-03 (167 → 10).
-  Part II left open whether that skin is cut. It is not: no triangle of visible skin that the garment does not cover at all
-  three corners crosses the cloth in any pose (G12). G08 reports the rise (experimental, 18 of 35 poses).
+  Part II left open whether that skin is cut. It is not: no triangle of visible skin that the garment does not cover at
+  all three corners crosses the cloth in any pose (G12). G08 reports the rise (experimental, 18 of 35 poses).
 - **Strain is concentrated.** G09 (experimental, no accepted limit) reports edge strain against the skinned garment.
-  The p95 is at most 6.57 % (e2e-03 `sit`). The largest single values sit at the armpits and hips, on edges that the
+  The p95 is at most 6.80 % (e2e-03 `sit`). The largest single values sit at the armpits and hips, on edges that the
   skinning has folded short: the maximum, 497.69 % on e2e-01-helmet in `sit`, is an edge of 30 mm in the pattern that is
   2.8 mm long as skinned and 16.9 mm after the fit (garment-regressions.json, `qc` G09).
 - **Unused parameters.** The garment materials' density, stretch, shear, damping and friction enter the fingerprint but
@@ -471,7 +508,8 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 | Determinism on another CPU architecture | NOT VERIFIED: the pinned states (`tests/physics-garment.test.ts`) were recorded on x64 Linux | a second architecture |
 
 **Internal Stage 2 boundaries.** C5 remains an internal Stage 2 technical failure: its definition and its 2 mm / 2 %
-limits are unchanged, and the skinned garments that production draws still fail it. With the fit no check fails, but no
-production uses the fit. Internal Stage 2 is not accepted and not frozen. C7, C11 and C15
-are reserved for the owner and not accepted. This document does not claim that all internal Stage 2 gates pass. Part II
-does not deform the body or touch skinning, enables no DQS and made no Part III skinning decision; C10 is unchanged.
+limits are unchanged, and the skinned garments that production draws still fail it. With the fit no check fails in the
+35 exported poses (single poses between them can, see above), and no production uses the fit. Internal Stage 2 is not
+accepted and not frozen. C7, C11 and C15 are reserved for the owner and not accepted. This document does not claim that
+all internal Stage 2 gates pass. Part II does not deform the body or touch skinning, enables no DQS and made no Part III
+skinning decision; C10 is unchanged.

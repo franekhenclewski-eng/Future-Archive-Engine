@@ -43,7 +43,7 @@ through an isolated adapter ([ADR-034](adr/ADR-034-jolt-adoption.md), [JOLT_ADAP
 
 Part VI also closed what Part II had left open (engine 0.3.0, contract 2.0.0):
 - the garment fit clears the last two failing checks, and no hand cuts through a cuff;
-- the frames of a motion are blended in time, so that clothes do not pop;
+- each frame of a motion is placed from the frame before it: cloth jumps less and rests on a held pose;
 - a cloth resumes bit for bit after contact;
 - the contracts lose every field that nothing read.
 
@@ -135,7 +135,7 @@ Labels:
 | Garment QC G01–G13, foot checks F01–F03 | implemented; G04, G08 and G09 have no accepted limit: G09 is experimental whenever cloth is solved, G04 and G08 when they find something (pass otherwise). G12 fails when skin crosses cloth at the border of a garment or beyond it | `garment/qc.ts`, `foot-run.ts` | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) |
 | Garment diagnostics (before/after panels, markers, cross-sections) | implemented | `garment/diagnostics.ts` | `tests/physics-garment-diagnostics.test.ts`; `--images`; contact sheet above |
 | Renderer conversion (Three.js, Blender, Cycles) | implemented; no renderer consumes it | `garment/convert.ts` | in a render NOT VERIFIED (Part VI) |
-| Temporal coherence of the fit between frames | implemented for the frames of a motion (`runDressed` with `sequence`) | `garment/fit.ts` (`motion`), `src/core/key-blend.ts` | largest step beyond the input: g6 3.57 mm (16.11 mm in Part II), g7 9.85 mm, g8 16.72 mm, g9 19.84 mm ([benchmarks/garment.json](benchmarks/garment.json)) |
+| Temporal coherence of the fit between frames | implemented for the frames of a motion (`runDressed` with `sequence`) | `garment/fit.ts` (`motion`), `src/core/key-blend.ts` | a held pose holds the cloth; largest step beyond the input: g6 3.57 mm (16.11 mm in Part II), g7 11.69 mm, g8 7.79 mm, g9 8.57 mm ([benchmarks/garment.json](benchmarks/garment.json)) |
 | Grasp contracts, animation–physics blending | planned | existing grasp solver unchanged | [ROADMAP.md](ROADMAP.md) Part IV |
 | Facial/body deformation (LBS/DQS/PSD) | planned | DQS stays opt-in (D3) | [adr/ADR-004-deformable-strategy.md](adr/ADR-004-deformable-strategy.md) |
 | Hair dynamics | deferred | — | S3-8 |

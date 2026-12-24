@@ -315,7 +315,7 @@ export interface ContactDiagnostic {
   depthAfterM: number;
   /**
    * consecutive solves of one system in which this particle was in contact; 1 the first time. Always 1 in a frame of a
-   * motion: its result may not depend on the frames solved before it.
+   * motion: its result may not depend on which frames of the motion were asked for before it.
    */
   durationSteps: number;
   /** the region allows contact here (a cuff, a waistband) */

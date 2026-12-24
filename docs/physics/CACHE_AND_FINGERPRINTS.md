@@ -45,11 +45,13 @@ The physical material values are density, stretch, shear, bending, damping, thic
 | every worn part: id, triangles, posed positions, the garments under it, its clearance | `fitCollider()`; `run.ts` adds the parts that do not press on cloth too |
 | every part's attachment contract and seat normal | `run.ts` hashes them with the system fingerprint |
 
-**A frame of a motion** (`sequence: true`, [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)) is blended with the
-frames beside it, so its fingerprint names all of them: the hash of the pose fingerprints of the frames the blend uses
-and their weights. A frame solved alone and the same frame as part of a motion have different fingerprints, and a
-change of a neighbouring frame gives the frame another one. Test: `tests/physics-garment-pipeline.test.ts`, describe
-"frames of a motion".
+**A frame of a motion** (`sequence: true`, [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)) is placed from the
+frame before it towards a blend of the fits around it, so it depends on every earlier frame of the motion and on up to
+three later ones. Its fingerprint names them all: the hash of the pose fingerprints and the weights of its blend, and of
+the fingerprint of the frame before it. A frame solved alone and the same frame as part of a motion have different
+fingerprints. A change of a frame gives another fingerprint to that frame, to the three before it at most and to every
+later one: a longer motion keeps the results of its earlier frames, a changed one is solved again from there on. Test:
+`tests/physics-garment-pipeline.test.ts`, describe "frames of a motion".
 
 **Not in the fingerprint**, because none of them changes a position: names and descriptions of materials, colours,
 textures, the character's name, appearance id or appearance version, file paths and the run mode.
@@ -66,8 +68,9 @@ textures, the character's name, appearance id or appearance version, file paths 
 | "do not change with appearance: the character’s name, a material’s description, the run mode" | `tests/physics-garment-pipeline.test.ts` | a renamed character with another appearance version, and a preview run against a validation run, give the same fingerprint and the same state hash; the renamed run keeps its own name |
 
 The margin/swept test also shows that the fingerprint is cautious. In that synthetic case `swept: false` removes every
-gap bound, while a 5 mm or a 60 mm margin gives the same gap-limited particle count as the default 30 mm. The
-fingerprint changes all the same: a value that can change a result is an input, whether or not it changes this one.
+gap bound, a 5 mm margin finds only the nearest of the arm and limits fewer particles than the default 30 mm, and a 60 mm
+margin gives the same count as the default. The fingerprint changes all the same: a value that can change a result is an
+input, whether or not it changes this one.
 
 ## The result: `fae.physics.garment-result/1`
 
