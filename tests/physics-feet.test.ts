@@ -237,14 +237,18 @@ describe('a walk on the ragdoll', () => {
   // until now only a standing ragdoll and a box foot under a moving box had been measured; here the walk of the motion
   // engine moves the pelvis and the legs of the generated body's ragdoll, and the feet, the body above and a part on
   // the belt follow by physics (src/engines/motion/ragdoll-walk.ts)
-  it.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)(
-    '%s: each foot is anchored while it stands and let go when it steps: F01–F03 and P02 pass, the part stays on',
-    async (id) => {
+  it.each([
+    ['e2e-01-standard', 0.9],
+    ['e2e-01-standard', 2],
+    ['e2e-03-senior-petite', 0.9],
+  ] as const)(
+    '%s, %s m: each foot is anchored while it stands and let go when it steps: F01–F03 and P02 pass, the part stays on',
+    async (id, length) => {
       const { skel, ground } = fixtureSkeleton(id);
       const sp = stanceParams(skel, ground);
       const soles = footSoles(skel, ground);
       const stand = neutralStance(skel, sp, { x: 0, y: 0, heading: 0 });
-      const plan = planFootsteps(sp, stand.feet, { x: 0, y: -0.9, heading: 0 }, GAITS.walk);
+      const plan = planFootsteps(sp, stand.feet, { x: 0, y: -length, heading: 0 }, GAITS.walk);
       const frames = synthesizeLocomotion(skel, sp, plan, soles, { fps: 60, base: stand.pose });
       const w = ragdollWalk(skel, ground, soles, frames, fixture(id), { fps: 60, settleS: 0.25 });
       const c = await footAnchorComparison(w.world, w.feet, { tracks: w.tracks });

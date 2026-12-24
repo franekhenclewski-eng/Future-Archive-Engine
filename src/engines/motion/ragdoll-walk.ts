@@ -33,12 +33,12 @@ const SIDES = ['L', 'R'] as const;
 const DRIVEN: Record<string, CanonicalJoint> = { pelvis: 'pelvis', 'thigh.L': 'thigh.L', 'thigh.R': 'thigh.R', 'shank.L': 'shin.L', 'shank.R': 'shin.R' };
 
 /**
- * The toes: share of the foot's mass, thickness (m), and the spring at the ball (N·m/rad, N·m·s/rad): design values. The
- * damping lets them straighten at the pace of the walk's own: half way 0.12 s after the lift (0.325 of a swing of
- * 0.33–0.385 s, WALK_LEGS.toeRelease). At 0.16 they were back in half that time and pushed the tip onto the floor, which
- * a foot that has just lifted dragged along for up to 21 mm.
+ * The toes: share of the foot's mass, thickness (m), and the spring at the ball (N·m/rad, N·m·s/rad): design values. A
+ * spring is fastest just after the lift, when the walk's own toes have hardly begun to straighten (WALK_LEGS.toeRelease),
+ * and pushes the tip onto the floor, which the foot then drags along: 21 mm at a damping of 0.16, 15 mm at 0.34 and 14 mm
+ * at 0.5. From 0.6 to 1 the tip leaves the floor with the walk's (F02 at most 7.1 mm on walks of 0.7 to 2 m).
  */
-const TOES = { mass: 0.2, height: 0.024, stiffness: 2, damping: 0.34 };
+const TOES = { mass: 0.2, height: 0.024, stiffness: 2, damping: 0.7 };
 
 /** the physics position of a point of the motion world, and a rotation */
 const toP = (v: V3, floor: number): V3 => [v[0], v[2] - floor, -v[1]];
