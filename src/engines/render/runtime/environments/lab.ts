@@ -524,24 +524,25 @@ export function buildLab(ctx: BuildContext) {
   });
   const mainLights: THREE.SpotLight[] = [];
   const sms = ctx.payload.quality.shadowMapSize;
-  for (const [x, z, shadow] of [
-    [-1.6, -2.4, true],
-    [1.8, -4.0, true],
-    [-1.0, 2.4, false],
-    [2.0, 1.6, false],
-  ] as const) {
+  const mainPower = [26, 26, 16, 16];
+  for (const [x, z] of [
+    [-1.6, -2.4],
+    [1.8, -4.0],
+    [-1.0, 2.4],
+    [2.0, 1.6],
+  ]) {
     const l = new THREE.SpotLight('#e2efe6', 0, 14, 1.25, 0.95, 1.5);
     l.position.set(x, H - 0.15, z);
     l.target.position.set(x * 0.8, 0, z);
-    if (shadow) {
-      l.castShadow = true;
-      l.shadow.mapSize.setScalar(sms);
-      l.shadow.bias = -0.0003;
-      l.shadow.normalBias = 0.02;
-      l.shadow.radius = 4;
-    }
     scene.add(l, l.target);
     mainLights.push(l);
+  }
+  for (const l of ctx.shadowCasters(mainLights, 2, mainPower)) {
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(sms);
+    l.shadow.bias = -0.0003;
+    l.shadow.normalBias = 0.02;
+    l.shadow.radius = 4;
   }
   const hazeCones = fixturePositions.slice(0, 6).map(([fx, fz]) => {
     const c = lightCone(H - 0.1, 1.1, '#dfe9ff', 0);
@@ -620,7 +621,7 @@ export function buildLab(ctx: BuildContext) {
       avgFix += level;
     });
     avgFix /= fixtures.length;
-    mainLights.forEach((l, i) => (l.intensity = avgFix * (i < 2 ? 26 : 16)));
+    mainLights.forEach((l, i) => (l.intensity = avgFix * mainPower[i]));
     hazeCones.forEach((cone) => setConeOpacity(cone, avgFix * 0.035));
     emergencySpots.forEach((e, i) => {
       const hum = 1 + fbm1(t * 2 + i, i + 40) * 0.08;

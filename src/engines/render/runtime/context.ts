@@ -196,10 +196,11 @@ export class BuildContext {
   }
 
   /**
-   * The `n` of a set's equal lamps that carry the shadow maps: those that light the ground the characters stand and walk on
-   * most, so that their feet have a shadow to stand on. The first ones in a shot without characters.
+   * The `n` of a set's lamps that carry the shadow maps: those that light the ground the characters stand and walk on most, so
+   * that their feet have a shadow to stand on. The first ones in a shot without characters. `power`: how bright each lamp is
+   * against the others (absent: all alike; a lamp has no intensity yet while its set is built).
    */
-  shadowCasters(lamps: readonly THREE.SpotLight[], n: number): THREE.SpotLight[] {
+  shadowCasters(lamps: readonly THREE.SpotLight[], n: number, power?: readonly number[]): THREE.SpotLight[] {
     const points = this.action;
     if (!points.length) return lamps.slice(0, n);
     const lit = (l: THREE.SpotLight) => {
@@ -211,7 +212,7 @@ export class BuildContext {
         return sum + (cone * Math.max(0, -ray.y)) / Math.max(0.1, d) ** l.decay;
       }, 0);
     };
-    const light = new Map(lamps.map((l) => [l, lit(l)]));
+    const light = new Map(lamps.map((l, i) => [l, lit(l) * (power?.[i] ?? 1)]));
     return [...lamps].sort((a, b) => light.get(b)! - light.get(a)!).slice(0, n);
   }
 

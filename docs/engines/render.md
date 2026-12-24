@@ -145,8 +145,9 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     door stands wide open beside its approach, and the outer desks of the control room's last row stand 35 cm further out.
     `tests/cast-clear-of-set.test.ts` walks the cast of ARCHIVE 001–003 through all of it.
   - The shadow maps of a set go to the lamps that light the ground under the action most (`ctx.shadowCasters`), as many as
-    before: the first lamp of a ceiling rig, one floodlight of the platform and one work light of the observatory had them
-    whatever the shot showed, and a runner at the other end of the corridor cast no shadow. `tests/set-shadows.test.ts`.
+    before: the first lamp of a ceiling rig, two of the four lamps of the laboratory, one floodlight of the platform and one
+    work light of the observatory had them whatever the shot showed, and a runner at the other end of the corridor cast no
+    shadow. `tests/set-shadows.test.ts`.
   - A prop on open ground stands on the drawn ground and leans with it; its height counts from there, in the runtime and for
     `@prop` targets (`tests/open-ground.test.ts`). It kept its height over the level of the pad and hovered over a dune.
   - Shot keys gain `loco` (see Cache): every key of a shot changes once.

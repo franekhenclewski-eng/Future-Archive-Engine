@@ -17,6 +17,8 @@ const spots = (scene: THREE.Scene) => {
   return out;
 };
 const casters = (scene: THREE.Scene) => spots(scene).filter((l) => l.castShadow);
+/** where (x, z) the lamps of the laboratory hang that cast shadows; the lamp of the approach behind its door always does */
+const inRoom = (scene: THREE.Scene) => casters(scene).flatMap(({ position: { x, z } }) => (z > -10 ? [[x, z]] : []));
 
 describe('shadow maps of a set go to the lamps over the action', () => {
   it('the corridor lamp over a runner, not the one at the entrance', async () => {
@@ -51,6 +53,17 @@ describe('shadow maps of a set go to the lamps over the action', () => {
     expect(lit(caster)).toBeGreaterThan(0.95 * best);
   });
 
+  // regression: the laboratory hangs its own four lamps, and the two at the back had the shadow maps: a walker in the middle or at
+  // the front had almost none (22 % of the light of the lamps on the floor, 45 to 53 % in the other sets)
+  it.each<[string, V, V[] | undefined, number[]]>([
+    ['at the front', [0, 0, 2.2], undefined, [1.6, 2.4]],
+    ['on the way from the middle to the front', [0, 0, 0.2], [[0, 0, 2.6]], [1.6, 2.4]],
+    ['on the platform at the back', [0, 0.12, -3], undefined, [-4, -2.4]],
+  ])('the two laboratory lamps that light the floor most under someone %s', async (_what, at, path, z) => {
+    const strips = inRoom(await builtSet('lab-interior', 7001, { characters: [walker(at, path)] }));
+    expect(strips.map(([, l]) => l).sort((a, b) => a - b)).toEqual(z);
+  });
+
   it('a walk to a prop of the shot counts to where the prop stands, one to another character does not', async () => {
     const unit = { id: 'unit7', asset: 'unit7', at: [0, 0, -11], rotationY: 0, scale: 1, visible: true, params: {} } as unknown as PropPlacement;
     const [strip] = casters(await builtSet('service-corridor', 7001, { props: [unit], characters: [walker([0, 0, -10], ['@unit7.core'])] }));
@@ -64,5 +77,9 @@ describe('shadow maps of a set go to the lamps over the action', () => {
     const at = (scene: THREE.Scene) => casters(scene).map((l) => l.position.toArray());
     expect(at(await builtSet('research-platform'))).toEqual([[-11.5, 6, 9.5]]);
     expect(at(await builtSet('service-corridor'))[0][2]).toBe(2.5);
+    expect(inRoom(await builtSet('lab-interior'))).toEqual([
+      [-1.6, -2.4],
+      [1.8, -4],
+    ]);
   });
 });
