@@ -28,7 +28,7 @@ import {
   type RadialSurface,
 } from '../src/engines/character-detail/hair/collision.js';
 import { groomPreset, growGroom, type Groom } from '../src/engines/character-detail/hair/groom.js';
-import { AIR_DRAG, HAIR_DYNAMICS_DEFAULTS, HairDynamics, PULL_SPEED, REST, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
+import { AIR_DRAG, GROOVE, HAIR_DYNAMICS_DEFAULTS, HairDynamics, lengthError, PULL_SPEED, REST, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
 import { sequenceBody, sequenceGroomColliders } from '../src/engines/character-detail/hair/pipeline.js';
 import { trunkSurface } from '../src/engines/character-detail/hair/torso.js';
 import { fixtureSkeleton } from './motion-fixture.js';
@@ -220,6 +220,40 @@ describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
       },
       TIMEOUT,
     );
+});
+
+describe('hair keeps its length on the body (hair dynamics 1.8.0)', () => {
+  const longest = (style: HairStyle, guides: number, pitch: number, item?: EquipmentContainer): number => {
+    const fps = 24,
+      groom = groomOf(style, guides);
+    const { head } = nodTo(fps, REST.stands + 0.3, 0, pitch);
+    const d = new HairDynamics(sequence(`length-${style}-${pitch}`, groom, head, fps, item ? worn(item) : {}));
+    const off = Math.max(...head.map((_, f) => lengthError(d.frame(f).positions, groom.strands.segment, groom.strands.points)));
+    measure('trunk-length', { style, guides, pitch, hood: !!item, lengthErrorPct: Math.round(off * 1e5) / 1000 });
+    return off;
+  };
+
+  it('a root that a head pitched back 45° puts into the foot of the neck does not stretch its strand (bob 107 %, short hair 18 % before)', () => {
+    // the roots of the nape are in that neck, so no point next to them is both outside it and at its segment length
+    const F = posed(0, -45);
+    const foot = colliderToWorld(NECK, I);
+    const S = groomOf('bob', 60).strands;
+    let inside = 0;
+    for (let i = 0; i < S.positions.length; i += 3 * S.points) {
+      const q = colliderToWorld({ kind: 'sphere', id: 'root', center: [S.positions[i], S.positions[i + 1], S.positions[i + 2]], radius: 0 }, F);
+      if (q.kind === 'sphere' && penetration(foot, q.center) > 0.002) inside++;
+    }
+    expect(inside).toBeGreaterThan(0);
+    for (const style of ['bob', 'short'] as const) expect(longest(style, 60, -45)).toBeLessThan(GROOVE.tolerance);
+  });
+
+  it(
+    'a strand that is being brought to rest between two contacts stops, and is not squeezed there (2.1 % and 1.2 % before)',
+    () => {
+      for (const item of [undefined, HOOD]) expect(longest('long', 150, -36, item)).toBeLessThanOrEqual(GROOVE.astray);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('the hem of a hood (collision 1.6.0)', () => {

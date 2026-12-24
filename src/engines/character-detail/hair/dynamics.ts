@@ -1183,6 +1183,23 @@ function alongNormal(P: V3 | Float64Array, i: number, c: EquipmentContainer | Ra
   projectInPlace(P, i, c, margin);
 }
 
+/**
+ * The body as the strand of a root (world) meets it: a capsule that the root is in reaches as far as the root and no
+ * farther. The foot of the neck on the chest is one, under the nape of a head pitched back; from inside it no point is
+ * both outside and at its segment length. The same array where the root is in none.
+ */
+function upToRoot(bounds: readonly Bound[], margin: number, root: V3): readonly Bound[] {
+  let out: Bound[] | null = null;
+  bounds.forEach((b, i) => {
+    const c = b.collider;
+    if (c.kind !== 'capsule' || !near(b, root[0], root[1], root[2])) return;
+    const q = closestOnSegment(c.a, c.b, root);
+    const radius = Math.max(0, Math.hypot(root[0] - q[0], root[1] - q[1], root[2] - q[2]) - margin);
+    if (radius < c.radius) (out ??= [...bounds])[i] = { ...b, collider: { ...c, radius } };
+  });
+  return out ?? bounds;
+}
+
 /** How deep a point (world) is inside the body colliders, their margin included (m; 0 outside). */
 function depthInBody(bounds: readonly Bound[], margin: number, x: number, y: number, z: number): number {
   let depth = 0;
@@ -1503,10 +1520,13 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       const gx = -g * (Fb.x[0] * lRest[0] + Fb.y[0] * lRest[1] + Fb.z[0] * lRest[2]),
         gy = -g * (Fb.x[1] * lRest[0] + Fb.y[1] * lRest[1] + Fb.z[1] * lRest[2]),
         gz = -g - g * (Fb.x[2] * lRest[0] + Fb.y[2] * lRest[1] + Fb.z[2] * lRest[2]);
-      const caps = capsAt(alpha);
-      const capBounds = caps.map((c) => boundOf(c, p.margin));
+      const bodyNow = capsAt(alpha);
+      const bodyBounds = bodyNow.map((c) => boundOf(c, p.margin));
+      // … as the strand in hand meets them (upToRoot)
+      let caps: readonly BodyCollider[] = bodyNow,
+        capBounds: readonly Bound[] = bodyBounds;
       if (given && hems) {
-        const on = caps.find((c): c is RadialSurface => c.id === given.hem!.on && c.kind === 'radial')!;
+        const on = bodyNow.find((c): c is RadialSurface => c.id === given.hem!.on && c.kind === 'radial')!;
         container = hemOn(given, colliderToLocal(on, Fb), hems[0] + alpha * (hems[1] - hems[0]));
         collar = bottomOf(container);
       }
@@ -1827,6 +1847,13 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         return Math.abs(Math.hypot(P[o] - P[o - 3], P[o + 1] - P[o - 2], P[o + 2] - P[o - 1]) - L);
       };
 
+      /** The largest share of its length by which a segment of the strand from point `base` on is off it. */
+      const farthestOff = (base: number, segBase: number): number => {
+        let off = 0;
+        for (let k = 1; k < np; k++) off = Math.max(off, lengthOff(base + k, segment[segBase + k - 1]) / segment[segBase + k - 1]);
+        return off;
+      };
+
       /**
        * The way out of the container (its face opening or its open bottom) that is nearer than its wall for a point at l
        * (head frame) on, or within GROOVE.reach before, that way's plane, as `project` decides it; null when the wall is.
@@ -2032,6 +2059,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         if (held?.[s]) continue;
         const base = s * np;
         const segBase = s * (np - 1);
+        // the strand before this substep, while it is being brought to rest (below: 7.)
+        const before = slowed < 1 ? { P: P.slice(3 * base, 3 * (base + np)), off: farthestOff(base, segBase) } : null;
         // 1. root pinned
         {
           const o = 3 * base;
@@ -2044,6 +2073,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           Q[o] = P[o];
           Q[o + 1] = P[o + 1];
           Q[o + 2] = P[o + 2];
+          capBounds = upToRoot(bodyBounds, p.margin, [P[o], P[o + 1], P[o + 2]]);
+          caps = capBounds === bodyBounds ? bodyNow : capBounds.map((q) => q.collider as BodyCollider);
         }
         let windK = 0;
         if (windOn) {
@@ -2212,6 +2243,16 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
             }
             alternate(base + k, L, hit);
             if (fr && depth > 0 && mu > 0) friction(base + k, L, depth);
+          }
+        }
+        // 7. a strand that is being brought to rest (REST.slows) and finds no way on at its lengths stays where it was
+        // before the substep, carried by the head
+        if (before) {
+          const off = farthestOff(base, segBase);
+          if (off > GROOVE.astray && off > before.off) {
+            P.set(rigid.subarray(3, 3 * np), 3 * base + 3);
+            Q.set(before.P.subarray(3), 3 * base + 3);
+            handed.fill(0, 3 * base, 3 * (base + np));
           }
         }
       }
