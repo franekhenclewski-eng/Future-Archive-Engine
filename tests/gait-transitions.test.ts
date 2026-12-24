@@ -391,6 +391,16 @@ describe('starting off the heading', () => {
     [90, 1, 0.6],
     [135, 0.5, 0],
     [135, 1, 0],
+    // regression: hips that turned at 90°/s or more as the turn steps took over were stopped within 0.1 s and set off again (37 to
+    // 41°/s in one frame)
+    [60, 0.6, 0],
+    [90, 0.6, 0],
+    [135, 0.65, 0],
+    [135, 1.2, 0.3],
+    // regression: the hips turned across the feet at the full rate of the authored turn (200°/s) before the turn steps were found
+    // to be needed (87°/s in one frame)
+    [60, 0.4, 0.3],
+    [60, 1, 0.3],
   ])('a turn to %d° right after a walk at %d m/s (%d s): the hips begin it, the feet follow', (deg, speed, after) => {
     const target = (z: number) => [2 * Math.sin(deg * DEG), 1.5, z + 2 * Math.cos(deg * DEG)];
     const steps = (p: CharacterPlan) => p.stances.filter((x) => x.kind === 'turn').length;
@@ -406,6 +416,24 @@ describe('starting off the heading', () => {
     expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
     expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
     expectClean(plan);
+  });
+
+  // regression: the same stop of fast hips (above) where the feet cannot follow, 32 to 42°/s in one frame
+  it.each([
+    [60, 0.6, 0],
+    [135, 0.6, 0],
+    [60, 1.2, 0.3],
+    [135, 1.2, 0.3],
+  ])('a kneel toward %d° right after a walk at %d m/s (%d s): the hips come to rest evenly', (deg, speed, after) => {
+    const target = [2 * Math.sin(deg * DEG), 1.5, 1.2 + 2 * Math.cos(deg * DEG)];
+    const plan = synthetic({
+      actions: [
+        { clip: 'walk', start: 0.5, speed, path: [[0, 0, 1.2]] },
+        { clip: 'kneel', start: 0.5 + 1.2 / speed + after, target },
+      ] as SyntheticOpts['actions'],
+      horizon: 14,
+    });
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
   });
 
   it('a larger turn takes one more pair of turn steps per 50°, up to 180°', () => {

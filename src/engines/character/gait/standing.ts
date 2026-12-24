@@ -12,7 +12,7 @@
 import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import { isStandKind } from './foot.js';
-import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, openTurn, release, type HeadingPiece } from './heading.js';
+import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, followTime, headingAt, headingRate, openTurn, release, slowerTimes, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, STEP_CLEARANCE, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
 import { pointKey, type Action, type PlanInput, type ResolvedTarget, type RootTrack, type Side, type V3 } from './types.js';
@@ -251,17 +251,18 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
   const limit = Math.max(HIP_TWIST_PLAN, Math.max(Math.abs(h0 - now.L), Math.abs(h0 - now.R)) + Math.abs(r0) * FOLLOW_TIMES[FOLLOW_TIMES.length - 1] * CARRY + 1e-9);
   const share = PLAN_WALK.maxTurnInPlace * DEG;
   const build = (n: number, to: number): SteppedTurn | null => {
-    for (const { wait, lead } of TURN_TIMINGS) {
-      const T = (lead + n) * P;
-      if (T > room + 1e-9) continue;
-      const w = wait * P;
-      const steps = ts + lead * P;
-      for (const tau of FOLLOW_TIMES) {
-        const turn = open ? openTurn : evenTurn;
-        const fn = (t: number) => h0 + (to - h0) * turn(t - ts - w, T - w) + r0 * tau * release((t - ts) / tau);
-        if (steppedTwist(b, steps, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, steps, end: ts + T, fn };
+    for (const times of [slowerTimes(r0), FOLLOW_TIMES])
+      for (const { wait, lead } of TURN_TIMINGS) {
+        const T = (lead + n) * P;
+        if (T > room + 1e-9) continue;
+        const w = wait * P;
+        const steps = ts + lead * P;
+        for (const tau of times) {
+          const turn = open ? openTurn : evenTurn;
+          const fn = (t: number) => h0 + (to - h0) * turn(t - ts - w, T - w) + r0 * tau * release((t - ts) / tau);
+          if (steppedTwist(b, steps, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, steps, end: ts + T, fn };
+        }
       }
-    }
     return null;
   };
   const top = Math.min(Math.floor(room / P + 1e-9), MAX_PAIRS);
@@ -317,13 +318,14 @@ function smallTurn(ref: (t: number) => number, ts: number, until: number, cut: b
     for (let t = ts; t <= until; t += 4 * GRID_DT) if (Math.abs(fn(t) - yaw) > range) return false;
     return !cut || Math.abs(carriedTo(fn, until) - yaw) <= range;
   };
-  for (const tau of FOLLOW_TIMES)
+  const times = [...slowerTimes(r0), ...FOLLOW_TIMES];
+  for (const tau of times)
     for (let share = cut && until - ts < TOO_LATE ? 0 : most; share >= 0.1; share *= 0.93) {
       const fn = turn(share, tau);
       if (within(fn)) return fn;
     }
   // no turn: the heading comes to rest, as gently as the range allows
-  const rest = FOLLOW_TIMES.find((tau) => within(turn(0, tau)));
+  const rest = times.find((tau) => within(turn(0, tau)));
   return turn(0, rest ?? FOLLOW_TIMES[FOLLOW_TIMES.length - 1]);
 }
 
@@ -340,10 +342,11 @@ function followFrom(pieces: readonly HeadingPiece[], demand: (t: number) => numb
   const h = headingAt(pieces, from);
   const rate = headingRate(pieces, from);
   if (Math.abs(h - demand(from)) < 1e-9 && Math.abs(rate - (demand(from) - demand(from - RATE_DT)) / RATE_DT) < 1e-4) return demand;
+  const T = followTime(rate);
   return (t) => {
-    const u = (t - from) / FOLLOW;
+    const u = (t - from) / T;
     if (u >= 1) return demand(t);
-    const hold = h + rate * FOLLOW * release(u);
+    const hold = h + rate * T * release(u);
     return hold + (demand(t) - hold) * smoother(u);
   };
 }
@@ -416,7 +419,10 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const range = hipRange(b, here, Math.max(Math.abs(here - yaw), Math.abs(rest - yaw))) + 1e-9;
     const until = Math.min(t1, t + LOOK);
     let exit = t;
-    while (exit <= until && Math.abs(ref(exit) - yaw) <= range) exit += 4 * GRID_DT;
+    // (a heading that is out of the range, and may be so much, is held to it once it has come into it)
+    const own = hipRange(b, here) + 1e-9;
+    let reach = range;
+    for (; exit <= until && Math.abs(ref(exit) - yaw) <= reach; exit += 4 * GRID_DT) if (Math.abs(ref(exit) - yaw) <= own) reach = own;
     // (nor may it set out on a turn that the next walk or hold cuts short; hips that already turn may go on, but not faster
     // than HIP_RATE)
     const atRest = Math.abs(headingRate(pieces, t)) < 2 * DEG;

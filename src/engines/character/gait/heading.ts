@@ -104,3 +104,12 @@ export const HIP_TWIST_PLAN = (PLAN_WALK.hipTwistMax - 0.05) * DEG;
 /** How long a heading keeps some of the rate it had when a new piece starts (s): normally, and where the hips are near their limit. */
 export const FOLLOW = 0.4;
 export const FOLLOW_TIMES = [FOLLOW, FOLLOW / 2, FOLLOW / 4];
+
+/** Hips that turn faster than this (rad/s) need longer than FOLLOW to stop without a jerk: over FOLLOW a rate loses 0.45 of itself in one frame at 30 fps. */
+const FOLLOW_RATE = 60 * DEG;
+
+/** How long a heading that turns at `rate` keeps some of it where the hips have room. */
+export const followTime = (rate: number): number => FOLLOW * Math.max(1, Math.abs(rate) / FOLLOW_RATE);
+
+/** The times a fast turn is tried with before FOLLOW_TIMES (none for a slow one). */
+export const slowerTimes = (rate: number): number[] => (followTime(rate) > FOLLOW ? [followTime(rate), 0.85 * followTime(rate)] : []);
