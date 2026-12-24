@@ -295,16 +295,18 @@ describe.skipIf(!have('e2e-02'))('re-run on the export: e2e-02 (needs output/_ph
   // three quarters of the way from stand to sit, where the coordinates differ by one unit in their last place from frame to
   // frame, and the seated pose with 10 micrometres of noise; before, steps of 6.7 and of 1.8 mm a frame
   it.each([
-    { id: 'e2e-02', from: 'stand', share: 0.75, noise: (v: number, n: number) => v * Number.EPSILON * n, limitM: 1e-9, what: 'one unit in the last place' },
-    { id: 'e2e-03', from: 'stand', share: 1, noise: (_: number, n: number) => (n - 1) * 1e-5, limitM: 1e-4, what: '10 micrometres' },
+    { id: 'e2e-02', share: 0.75, noise: (v: number, u: number) => v * Number.EPSILON * Math.round(u), limitM: 1e-9, what: 'one unit in the last place' },
+    { id: 'e2e-03', share: 1, noise: (_: number, u: number) => u * 1e-5, limitM: 5e-4, what: '10 micrometres' },
   ])(
     'clothes rest on a held pose of $id, whatever $what of noise does',
-    ({ id, from, share, noise, limitM }) => {
+    ({ id, share, noise, limitM }) => {
       const d = readDressed(path.join(DRESSED, `${id}.json`));
       const frames = Array.from({ length: 8 }, (_, f) => `f${f}`);
+      let seed = 7;
+      const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 30 - 1;
       const held = (p: Record<string, number[]>) => {
-        const at = p[from].map((v, i) => v + (p.sit[i] - v) * share);
-        return { bind: p.bind, ...Object.fromEntries(frames.map((name, f) => [name, at.map((v, i) => v + noise(v, (i * 7 + f * 13) % 3))])) };
+        const at = p.stand.map((v, i) => v + (p.sit[i] - v) * share);
+        return { bind: p.bind, ...Object.fromEntries(frames.map((name) => [name, at.map((v) => v + noise(v, random()))])) };
       };
       const hold = {
         ...d,

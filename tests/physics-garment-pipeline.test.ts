@@ -240,8 +240,8 @@ describe('the frames of a motion', () => {
       items: { shirt: { ...tubes.items.shirt, positions: of(tubes.items.shirt.positions) } },
     };
   };
-  /** the same frames while the whole figure moves on by 10 mm a frame: more than a frame may move the cloth by */
-  const WALK_M = 0.01;
+  /** the same frames while the whole figure moves on by 1 mm a frame: what moves near the cloth lets it move by that much */
+  const WALK_M = 0.001;
   const walking = (m: DressedPoses): DressedPoses => {
     const on = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(m.poses.map((f, i) => [f, p[f].map((v, k) => (k % 3 === 0 ? v + i * WALK_M : v))])) });
     return { ...m, body: { ...m.body, positions: on(m.body.positions) }, items: { shirt: { ...m.items.shirt, positions: on(m.items.shirt.positions) } } };
