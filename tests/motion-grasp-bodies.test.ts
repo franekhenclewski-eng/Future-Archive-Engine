@@ -321,10 +321,12 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
   };
 
   // before: straight down over the standing pose, where the fingers of e2e-01 swept 19 mm into the edge of a 1.1 m counter
-  // and its standing hand hung 11 mm in the table
+  // and its standing hand hung 11 mm in the table. Beside the table that hand must also keep further back from the edge, and
+  // the arm of e2e-02 jerked 14° in one frame where it had a tenth of the stage to get beside its way
   const cases: Array<[Body, string, CupScenarioSpec]> = [
     ['e2e-01-standard', 'a counter of 1.1 m', counter(1.1)],
     ['e2e-01-standard', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
+    ['e2e-02-tall-heavy', 'a counter of 1.1 m', counter(1.1)],
     ['e2e-02-tall-heavy', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
     ['e2e-03-senior-petite', 'the counter right beside the table', counter(0.9, [0.92, -1.2])],
   ];

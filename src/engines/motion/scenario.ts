@@ -52,7 +52,7 @@ import {
 } from './grasp.js';
 import { synthesizeLocomotion, planFootsteps, GAITS, type FootstepPlan, type LocomotionFrame, type PlantPhase } from './locomotion.js';
 import { MOTION_CUP, AXIALLY_SYMMETRIC, nearestTopPoint, restingOn, surfaceLocal, surfacePoint, surfaceSdf, surfaceTrack, supportCheck, uprightPose, type Surface } from './objects.js';
-import { add, clamp, DEG, dist, headingOf, lerp3, normalize, qConj, qMul, qRotate, qSlerp, scale, smootherstep, xApply, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
+import { add, clamp, DEG, dist, facing, headingOf, lerp3, normalize, qConj, qMul, qRotate, qSlerp, scale, smootherstep, xApply, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
 import { MOTION_QC_THRESHOLDS, contactGapMm, motionQc, type MotionQcResult } from './qc.js';
 import { recoverTrack, type RecoveryResult } from './recovery.js';
 import { clonePose, jointBone, skeletonFingerprint, worldTransforms, type CanonicalJoint, type MotionPose, type Side, type Skeleton } from './skeleton.js';
@@ -151,11 +151,12 @@ export const CUP_SCENARIO_RATIOS = {
    * back-off lies beyond it, and the arm snapped straight (the elbow 23° in one frame) */
   backOffReach: 0.95,
   /** 1.2.0: a hand that would come down into a surface on its way to the standing pose sweeps down beside that way
-   * instead: from a place `out` to the hand's side (metres, least first) and `above` the higher surface (as tried: the
-   * low ones are for a body whose arm cannot reach the others), on a curve that leaves it going down and is at the
-   * standing pose's height, but for `bend` of the drop, before it comes in; it is at the two ends of the curve at `at`,
-   * shares of the stage's time */
-  recoverAround: { out: [0.1, 0.15, 0.2], above: [0.13, 0.16, 0.1, 0.05], bend: 0.3, at: [0.6, 0.95] },
+   * instead: from a place `back` from the edge (where the hand hangs close to it) and `out` to the hand's side (metres,
+   * least first) and `above` the higher surface (as tried: the low ones are for a body whose arm cannot reach the others),
+   * on a curve that leaves it going down and is at the standing pose's height, but for `bend` of the drop, before it comes
+   * in. `at` are the shares of the stage's time as in `recoverAt`: the way to that place is longer than to the one above the
+   * standing pose, and in the 0.1 of `recoverAt` the arm of e2e-02 jerked into it */
+  recoverAround: { back: [0, 0.02, 0.04, 0.06], out: [0.1, 0.15, 0.2], above: [0.13, 0.16, 0.1, 0.05], bend: 0.3, at: [0.2, 0.4, 0.6, 0.95] },
   /** 1.2.0: the elbow direction of the raised cup: out to the side, so the forearm stays level and the wrist keeps the
    * cup upright at chest height (with the grip's own direction the forearm rises steeply and the wrist meets its limit) */
   raisedElbow: GRASP_POLES[1],
@@ -451,7 +452,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   let carryRaise = 0,
     carryInto = 0;
   // the way back of the emptied hand led around a surface (1.2.0; set at the recovery): mm on the straight way and the place
-  let recoverAround: { straightIntoSurfaceMm: number; outMm: number; aboveMm: number } | null = null;
+  let recoverAround: { straightIntoSurfaceMm: number; backMm: number; outMm: number; aboveMm: number } | null = null;
   stage(
     'grasp-choice',
     true,
@@ -569,7 +570,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       : []),
     ...(recoverAround
       ? [
-          `recover 1.2.0: straight down to the standing pose the hand would come ${recoverAround.straightIntoSurfaceMm.toFixed(1)} mm into a surface, so it sweeps down ${recoverAround.outMm.toFixed(0)} mm further out, from ${recoverAround.aboveMm.toFixed(0)} mm above the higher surface`,
+          `recover 1.2.0: straight down to the standing pose the hand would come ${recoverAround.straightIntoSurfaceMm.toFixed(1)} mm into a surface, so it sweeps down ${recoverAround.outMm.toFixed(0)} mm further out${recoverAround.backMm ? ` and ${recoverAround.backMm.toFixed(0)} mm further back` : ''}, from ${recoverAround.aboveMm.toFixed(0)} mm above the higher surface`,
         ]
       : []),
   ];
@@ -1062,13 +1063,14 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const halfTurned = qSlerp(carryHere.q, neutralWrist.q, 0.5);
   const outward = scale(leftOf(standPlace.heading), side === 'R' ? -1 : 1);
   const top = Math.max(spec.pickFrom.height, spec.placeOn.height);
-  const [off, backAt, above, down] = carryRaise > 0 ? R.recoverRaisedAt : R.recoverAt;
   const nRe = n(T.recover);
-  /** straight down to the standing pose, or down beside that way: `out` to the hand's side from `high` over the surfaces */
-  const wayBack = (beside: { out: number; high: number } | null) => {
+  /** straight down to the standing pose, or down beside that way: `back` and `out` to the hand's side from `high` over the surfaces */
+  const wayBack = (beside: { back: number; out: number; high: number } | null) => {
     resetErr();
-    const [overAt, downAt] = beside ? R.recoverAround.at : [above, down];
-    const from: V3 = beside ? add([neutralWrist.t[0], neutralWrist.t[1], top + beside.high], scale(outward, beside.out)) : [neutralWrist.t[0], neutralWrist.t[1], over];
+    const [off, backAt, overAt, downAt] = beside ? R.recoverAround.at : carryRaise > 0 ? R.recoverRaisedAt : R.recoverAt;
+    const from: V3 = beside
+      ? add([neutralWrist.t[0], neutralWrist.t[1], top + beside.high], add(scale(outward, beside.out), scale(facing(standPlace.heading), -beside.back)))
+      : [neutralWrist.t[0], neutralWrist.t[1], over];
     const overWrist: Xform = { q: halfTurned, t: from };
     // the curve's middle point (a quadratic Bézier curve): below `from`, so the hand goes down first and comes in last
     const low: V3 = [from[0], from[1], neutralWrist.t[2] + R.recoverAround.bend * (from[2] - neutralWrist.t[2])];
@@ -1104,7 +1106,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const standingMm = handObstaclePenetration(skel, worldTransforms(skel, neutral2), hand, surfaces) * 1000;
   let way = wayBack(null);
   const straightDown = way;
-  const beside = R.recoverAround.out.flatMap((out) => R.recoverAround.above.map((high) => ({ out, high })));
+  const beside = R.recoverAround.back.flatMap((back) => R.recoverAround.out.flatMap((out) => R.recoverAround.above.map((high) => ({ back, out, high }))));
   if (way.obstacleMm > 1 && standingMm <= 1)
     for (const b of beside) {
       const around = wayBack(b);
@@ -1114,7 +1116,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     }
   [maxObstacleMm, maxWristErrDeg, maxWristErrMm] = [way.obstacleMm, way.wristDeg, way.wristMm];
   if (way.beside) {
-    recoverAround = { straightIntoSurfaceMm: straightDown.obstacleMm, outMm: way.beside.out * 1000, aboveMm: way.beside.high * 1000 };
+    recoverAround = { straightIntoSurfaceMm: straightDown.obstacleMm, backMm: way.beside.back * 1000, outMm: way.beside.out * 1000, aboveMm: way.beside.high * 1000 };
     extended = true;
   }
   f0 = frames.length;
@@ -1130,7 +1132,12 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       : standingMm > 1
         ? `the standing hand itself is ${standingMm.toFixed(1)} mm inside a surface: no way back leads there`
         : `the hand enters a surface by ${maxObstacleMm.toFixed(1)} mm on the way straight down to the standing pose, and no way around keeps the hand out and the arm within its range`,
-    { ...errMeasures(), ...(recoverAround ? { straightIntoSurfaceMm: +recoverAround.straightIntoSurfaceMm.toFixed(2), aroundOutMm: recoverAround.outMm, aroundAboveMm: recoverAround.aboveMm } : {}) },
+    {
+      ...errMeasures(),
+      ...(recoverAround
+        ? { straightIntoSurfaceMm: +recoverAround.straightIntoSurfaceMm.toFixed(2), aroundBackMm: recoverAround.backMm, aroundOutMm: recoverAround.outMm, aroundAboveMm: recoverAround.aboveMm }
+        : {}),
+    },
   );
   f0 = frames.length;
   for (let i = 0; i < n(T.neutral); i++) push(clonePose(neutral2), planted, placed);
