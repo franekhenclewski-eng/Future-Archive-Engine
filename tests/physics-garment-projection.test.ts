@@ -521,7 +521,7 @@ describe('a frame of a motion', () => {
 
   it('follows what moves under the cloth at its pace', () => {
     // a fingertip that rises 1.5 mm a frame through the middle of a face: a cloth that may move by less than what moves near
-    // it falls behind, and keeps the finger outside when the motion ends
+    // it falls behind, and is still behind when the motion ends
     const d = spike();
     const n = 8;
     const at = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(Array.from({ length: n + 1 }, (_, i) => [`f${i}`, p.bind.map((x, k) => x + ((p.pose[k] - x) * i) / n)])) });
@@ -533,6 +533,7 @@ describe('a frame of a motion', () => {
     };
     const fits = frames(up);
     expect(fits.map((f) => f.after.items.shirt.pokeThrough.vertices)).toEqual(up.poses.map(() => 0));
+    expect(fits[n].stats.garments.shirt.maxDisplacementM).toBeCloseTo(fitted(d).stats.garments.shirt.maxDisplacementM, 6);
     expect(Math.max(...steps(up, fits))).toBeLessThan(0.0015 + 1e-6);
   });
 
