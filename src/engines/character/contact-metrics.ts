@@ -37,7 +37,7 @@
  *
  * Pure (no three, no file access). Motion QC calls the primitives with its own thresholds.
  */
-import { add3, qMulXyzw, qPitch, qRotate, wrap } from './gait/frame.js';
+import { add3, qMulXyzw, qPitch, qRotate, soleYaw, wrap } from './gait/frame.js';
 import { footOutline, footPointsOf } from './gait/foot.js';
 import { hipJoints, kneeOf } from './gait/pelvis.js';
 import { sampleAt } from './gait/plan.js';
@@ -344,8 +344,9 @@ function direction(a: V3, b: V3): V3 {
 }
 
 /**
- * The yaw of a foot along its sole (rad). A knee points where the sole does, in both renderers (runtime/legs.ts, legs.py).
- * Not from ankle to toe joint: that line stands nearly upright at heel-off, and the toe joint is beside the foot's axis.
+ * The yaw of the long axis of a drawn foot (rad). Not from ankle to toe joint: that line stands nearly upright at heel-off, and
+ * the toe joint is beside the foot's axis. A knee points where the foot does, in both renderers (`soleYaw` of gait/frame.ts); on
+ * ground that is tilted sideways this axis leaves that way as the heel rises, so a knee is judged by the planned one (`kneeOff`).
  */
 const footYaw = (f: Pick<FootSampleSide, 'heel' | 'ball'>): number => Math.atan2(f.ball[0] - f.heel[0], f.ball[2] - f.heel[2]);
 
@@ -362,6 +363,12 @@ function kneeTurn(f: FootSampleSide): number {
   const back = n[1] / u[1];
   return wrap(Math.atan2(n[0] - back * u[0], n[2] - back * u[2]) - footYaw(f));
 }
+
+/** `kneeTurn` of the planned foot; 0 without a plan, or where its leg says nothing. */
+const plannedTurn = (want: FootSampleSide | undefined): number => (want && kneeTurn(want)) || 0;
+
+/** How far a drawn knee points beside the planned one (rad), each against its own foot. */
+const kneeOff = (f: FootSampleSide, want: FootSampleSide | undefined): number => wrap(kneeTurn(f) - plannedTurn(want));
 
 /** How far the front of a knee is over the floor (mm) when its joint is at `p` and rests at `rest` metres over it; null: no floor there. */
 function kneeOver(p: V3, rest: number, floor: MeasureInput['floor']): number | null {
@@ -541,9 +548,8 @@ function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer:
     const rest = g.sole?.[side] ?? plate(g, side);
     const sole = { heel: rest.heel.map(onFoot), foot: rest.foot.map(onFoot), toe: rest.toe.map(onToe) };
     const joints = { hip: hips[side], knee: hips[side], ankle: f.ankleTarget, toe: p.mtp };
-    // where both renderers bend it (runtime/legs.ts, legs.py): the axis of the sole, which the line to the ball leaves when the toes are bent on a side slope
-    const ahead = qRotate(f.sole.quat, [0, 0, 1]);
-    joints.knee = kneeOf(joints.hip, joints.ankle, Math.atan2(ahead[0], ahead[2]), geo.leg.thigh, geo.leg.shin);
+    // where both renderers bend it (runtime/legs.ts, legs.py)
+    joints.knee = kneeOf(joints.hip, joints.ankle, soleYaw(f.sole.quat), geo.leg.thigh, geo.leg.shin);
     feet[side] = {
       heel: p.heel,
       ball: p.ball,
@@ -852,7 +858,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         }
         const leg = planned?.drawers[s.drawer].leg;
         if (leg) {
-          const out = kneeTurn(f) * RAD * (side === 'L' ? 1 : -1);
+          const out = kneeOff(f, want) * RAD * (side === 'L' ? 1 : -1);
           if (Math.abs(out) > KNEE_DEG) knees.push({ frame: s.frame, out });
           for (const [name, mm] of [
             ['thigh', (d3(f.joints.hip, f.joints.knee) - leg.thigh) * 1000],
@@ -1115,10 +1121,11 @@ function discontinuitiesOf(
     bones[d] = { thigh: median(frames.map((s) => d3(s.feet[d].joints.hip, s.feet[d].joints.knee))), shin: median(frames.map((s) => d3(s.feet[d].joints.knee, s.feet[d].joints.ankle))) };
   // and the way it points from its foot is taken as it is drawn (measureFootContact says whether it is the plan's)
   const outwards = {} as Record<Side, number>;
-  for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeTurn(s.feet[d])).filter(Number.isFinite));
+  for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeOff(s.feet[d], refs.get(`${cast}:${s.frame}`)?.feet[d])).filter(Number.isFinite));
   const allowedKnee = (s: FootContactSample, d: Side): V3 => {
     const j = s.feet[d].joints;
-    return kneeOf(j.hip, j.ankle, footYaw(s.feet[d]) + outwards[d], bones[d].thigh, bones[d].shin);
+    const yaw = footYaw(s.feet[d]) + plannedTurn(refs.get(`${cast}:${s.frame}`)?.feet[d]) + outwards[d];
+    return kneeOf(j.hip, j.ankle, yaw, bones[d].thigh, bones[d].shin);
   };
 
   for (const ch of CHANNELS) {

@@ -19,7 +19,7 @@ import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type CharacterPlacement, type PropPlacement } from '../src/core/schema.js';
 import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { floorSampler, planShot } from '../src/engines/character/index.js';
-import { DEG } from '../src/engines/character/gait/frame.js';
+import { DEG, dist3, sub3, wrap } from '../src/engines/character/gait/frame.js';
 import { FIT, MAX_TILT } from '../src/engines/character/gait/ground.js';
 import { sampleAt, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { environments, floorAt, resolveTarget } from '../src/engines/render/index.js';
@@ -209,6 +209,28 @@ describe('the drawn feet on the steepest ground that a foot stands on', () => {
   ] as Array<[string, number, Actions]>)('%s: the six owner limits, and every vertex of the boots', { timeout: 180_000 }, (name, heading, actions) => {
     expect(Math.atan(Math.hypot(...rise)) / DEG).toBeGreaterThan(7.8);
     expectDrawnWithin(1001, name, STEEP, actions, 4, heading);
+  });
+
+  // regression: the knee bent toward the long axis of the sole, which leaves the way of the walk as the heel rises off ground that
+  // is tilted sideways: by 11 degrees here, on every step
+  it('the knees of a walk across it bend the way the walk goes, over a raised heel too', { timeout: 120_000 }, () => {
+    const heading = up + Math.PI / 2;
+    const chars = [{ character: 'operator-hale', placement: { cast: 'a', at: STEEP, rotationY: heading, actions: [{ clip: 'walk', start: 0.3, path: [to(heading)] }] } as CharacterPlacement }];
+    for (const models of [undefined, { a: skinnedModel }]) {
+      const { samples } = runRuntime(chars, { envId: SET, seed: 1001, fps: 30, until: 3, freshEvery: 90, ...(models ? { models, measurements: { a: SKINNED_LEG } } : {}) });
+      let [off, raised] = [0, 0];
+      for (const { feet } of samples)
+        for (const { joints: j, heel, ball } of Object.values(feet)) {
+          const [thigh, leg] = [sub3(j.knee, j.hip), sub3(j.ankle, j.hip)];
+          // square to the plane of the leg, on the level: the way its knee bends
+          const n = [thigh[1] * leg[2] - thigh[2] * leg[1], 0, thigh[0] * leg[1] - thigh[1] * leg[0]];
+          if (Math.hypot(...n) < 0.02) continue; // nearly straight: it bends no way
+          off = Math.max(off, Math.abs(wrap(Math.atan2(-n[2], n[0]) - heading)) / DEG);
+          raised = Math.max(raised, Math.asin((heel[1] - ball[1]) / dist3(heel, ball)) / DEG);
+        }
+      expect(raised).toBeGreaterThan(40);
+      expect(off, models ? 'model' : 'procedural').toBeLessThan(2);
+    }
   });
 });
 

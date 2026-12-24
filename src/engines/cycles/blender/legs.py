@@ -175,9 +175,10 @@ def solve_leg(rig, rest, s, ankle_w, sole_q, toe, obj=None):
         miss, d = lo - d, lo
     cos_a = max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))
     a = math.acos(cos_a)
-    # pole: the way the foot points on the floor of the world (kneeOf of gait/pelvis.ts, solveLeg of runtime/legs.ts)
-    f = Y_TO_Z @ quat_matrix(sole_q) @ Vector((0.0, 0.0, 1.0))
-    f.z = 0.0
+    # pole: the way the foot points on the floor of the world, square to the hinge of its heel (soleYaw of gait/frame.ts,
+    # kneeOf of gait/pelvis.ts, solveLeg of runtime/legs.ts)
+    left = Y_TO_Z @ quat_matrix(sole_q) @ Vector((1.0, 0.0, 0.0))
+    f = Vector((left.y, -left.x, 0.0))
     if f.length < 1e-6:
         f = FORWARD.copy()
     pole = Rinv @ f.normalized()

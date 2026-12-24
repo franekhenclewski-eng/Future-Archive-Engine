@@ -99,6 +99,16 @@ export function printQuat(p: Print, theta: number): Quat {
   return qMulXyzw(qMulXyzw(soleQuat(p.yaw, p.tilt[0]), qRoll(p.tilt[1])), qPitch(theta));
 }
 
+/**
+ * The way a foot points on the level, from the orientation of its sole: square to the hinge about which its heel rises, so it does
+ * not turn as the heel rises, and is the yaw of the print (to 0.6° where a foot stands on ground tilted both ways). The long axis
+ * of the sole does turn there: by 11° at a tilt of 8° sideways and a pitch of 55°.
+ */
+export function soleYaw(q: Quat): number {
+  const left = qRotate(q, [1, 0, 0]);
+  return Math.atan2(-left[2], left[0]);
+}
+
 /** World position of the point (forward f, up u, left x) of a print's own frame. */
 export function onPrint(p: Print, f: number, u: number, x = 0): V3 {
   return p.tilt ? add3(p.origin, qRotate(printQuat(p, 0), [x, u, f])) : worldOf(p.origin, p.yaw, f, u, x);

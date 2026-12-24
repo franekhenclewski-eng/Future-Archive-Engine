@@ -11,6 +11,7 @@
  * the foot's forward direction, so a yawed foot (a turn step, a hip twist) turns the knee with it.
  */
 import * as THREE from 'three';
+import { soleYaw } from '../gait/frame.js';
 import type { Quat, V3 } from '../gait/types.js';
 
 export interface LegJoints {
@@ -55,9 +56,8 @@ export function solveLeg(j: LegJoints, thigh: number, shin: number, goal: LegGoa
   const d = Math.min(Math.max(dRaw, Math.abs(thigh - shin) + 1e-9), reach);
   const w = dRaw > 1e-12 ? toHip.clone().divideScalar(dRaw) : new THREE.Vector3(0, -1, 0);
   // the bend direction: the foot's forward, perpendicular to the hip → ankle line
-  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(sole);
-  fwd.y = 0;
-  if (fwd.lengthSq() < 1e-12) fwd.set(0, 0, 1);
+  const yaw = soleYaw(goal.quat);
+  const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
   const n = fwd.addScaledVector(w, -fwd.dot(w));
   if (n.lengthSq() < 1e-12) n.set(0, 0, 1).addScaledVector(w, -w.z);
   n.normalize();

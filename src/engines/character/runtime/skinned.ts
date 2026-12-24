@@ -26,6 +26,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { JointName } from './clips.js';
 import type { HandRig } from './hand.js';
 import { rotateTo, solveTwoBone } from './ik.js';
+import { soleYaw } from '../gait/frame.js';
 import { kneeOf } from '../gait/pelvis.js';
 import type { DrawerGeometry, PlanSample, V3 } from '../gait/types.js';
 
@@ -289,7 +290,7 @@ export class SkinnedIdentity {
       const f = sample.feet[side];
       const sole = new THREE.Quaternion(f.sole.quat[0], f.sole.quat[1], f.sole.quat[2], f.sole.quat[3]);
       const target = new THREE.Vector3(f.ankleTarget[0], f.ankleTarget[1], f.ankleTarget[2]);
-      this.planLeg(side, f.ankleTarget, new THREE.Vector3(0, 0, 1).applyQuaternion(sole), rootQ);
+      this.planLeg(side, f.ankleTarget, soleYaw(f.sole.quat), rootQ);
       // in the bind pose the sole frame is the root frame, so the foot's wanted world rotation is sole · rel(foot, bind)
       const { foot, toes } = this.bindFoot[side];
       const achieved = foot.bone.getWorldPosition(new THREE.Vector3());
@@ -417,18 +418,18 @@ export class SkinnedIdentity {
   }
 
   /**
-   * One leg of the plan: the knee where the plan has it (kneeOf: bent towards `forward`, the way the foot points), the
+   * One leg of the plan: the knee where the plan has it (kneeOf: bent towards `footYaw`, the way the foot points), the
    * ankle on its target. The shin turns about its own axis with the driver's shin, so the front of the knee faces the
    * way it bends.
    */
-  private planLeg(side: 'L' | 'R', ankle: V3, forward: THREE.Vector3, rootQ: THREE.Quaternion) {
+  private planLeg(side: 'L' | 'R', ankle: V3, footYaw: number, rootQ: THREE.Quaternion) {
     const upper = this.byName.get(`upperleg01.${side}`)!;
     const mid = this.byName.get(`lowerleg01.${side}`)!;
     const end = this.byName.get(`foot.${side}`)!;
     const at = (b: THREE.Bone) => b.getWorldPosition(new THREE.Vector3());
     const [hip, knee] = [at(upper), at(mid)];
     const thigh = knee.sub(hip);
-    const to = new THREE.Vector3(...kneeOf([hip.x, hip.y, hip.z], ankle, Math.atan2(forward.x, forward.z), thigh.length(), at(end).distanceTo(at(mid))));
+    const to = new THREE.Vector3(...kneeOf([hip.x, hip.y, hip.z], ankle, footYaw, thigh.length(), at(end).distanceTo(at(mid))));
     rotateTo(upper, thigh, to.sub(hip), 1);
     this.restore(`lowerleg01.${side}`, rootQ);
     const from = at(mid);
