@@ -262,7 +262,7 @@ options are listed in [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/securit
 The repository is public, and GitHub's Terms of Service let other GitHub users view and fork public repositories on
 GitHub.
 
-Third-party material committed here (the caption fonts) keeps its own licence: see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Material fetched at setup or first use (npm packages, speech
-models, MakeHuman assets, the resources pinned in `config/resources.json`) is not committed; each source, licence
-and hash is recorded where it is fetched, as listed in that file.
+Third-party material committed here (the caption fonts, and numbers taken from published recordings of people walking
+and running) keeps its own licence: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Material fetched at setup or
+first use (npm packages, speech models, MakeHuman assets, the resources pinned in `config/resources.json`) is not
+committed; each source, licence and hash is recorded where it is fetched, as listed in that file.
