@@ -110,7 +110,7 @@ export const POC_COUNT = 24;
  * (tests/blender-validation.test.ts finds them by their use of `findBlender`).
  */
 export const GATED_FILES = Object.freeze([
-  { file: 'tests/cycles-blender5.test.ts', gated: 3, blender: 'runs', needs: 'Blender (role production); two tests also the MakeHuman assets', after: ['env'] },
+  { file: 'tests/cycles-blender5.test.ts', gated: 4, blender: 'runs', needs: 'Blender (role production); two tests also the MakeHuman assets', after: ['env'] },
   { file: 'tests/face-corrections-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role generation)', after: ['env'] },
   { file: 'tests/cycles-abort-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role production), the MakeHuman assets and ffmpeg', after: ['env'] },
   { file: 'tests/character-production-blender.test.ts', gated: 2, blender: 'runs', needs: 'Blender (role generation) and the MakeHuman assets', after: ['env'] },
@@ -129,7 +129,7 @@ export const GATED_FILES = Object.freeze([
     after: ['env'],
   },
   { file: 'tests/cycles-acting-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
-  { file: 'tests/cycles-locomotion-blender.test.ts', gated: 8, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
+  { file: 'tests/cycles-locomotion-blender.test.ts', gated: 17, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
   { file: 'tests/interaction.test.ts', gated: 1, blender: 'none', needs: 'the MakeHuman skeleton (default.mhskel)', after: ['env'] },
   { file: 'tests/deformation-c10.test.ts', gated: 3, blender: 'reads', needs: 'a rig export under output/_deformation/<id>/rig (made in this run)', after: ['rig.bench-01-athletic-tall'] },
   {

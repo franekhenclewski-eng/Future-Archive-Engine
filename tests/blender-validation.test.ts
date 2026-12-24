@@ -63,6 +63,46 @@ function looksForBlender(file: string, read: (file: string) => string): boolean 
   return mentions(text, names) && [...namesIn(parsed(file, text))].some((n) => names.has(n));
 }
 
+/** Skip conditions that no Blender run lifts: the operating system, and a python3 for a script that needs no Blender. */
+const NOT_ENABLED_HERE = /process\.platform|!python\b/;
+
+/** How many tests of a test file wait for a Blender or its artefacts: those skipped by their own condition or by that of a `describe` around them, each as often as its loop or `each` makes it. */
+function gatedTestsIn(file: string, text: string): number {
+  const rows = (list: ts.Expression): number => {
+    if (!ts.isArrayLiteralExpression(list)) throw new Error(`${file}: tests made from ${list.getText()}: write the list out, or teach this count to read it`);
+    return list.elements.length;
+  };
+  const count = (node: ts.Node, gated: boolean): number => {
+    let inGate = gated;
+    const inside = (): number => {
+      let sum = 0;
+      ts.forEachChild(node, (c) => void (sum += count(c, inGate)));
+      return sum;
+    };
+    if (ts.isForOfStatement(node)) {
+      const each = inside();
+      return each && each * rows(node.expression);
+    }
+    if (!ts.isCallExpression(node)) return inside();
+    // it.skipIf(…).each([…])(name, fn): what is called in the end, and what the calls before it say
+    let made: ts.Expression = node.expression;
+    let list: ts.Expression | null = null;
+    while (ts.isCallExpression(made) || ts.isPropertyAccessExpression(made)) {
+      if (ts.isCallExpression(made) && ts.isPropertyAccessExpression(made.expression)) {
+        const how = made.expression.name.text;
+        if (/^(skip|run)If$/.test(how) && !NOT_ENABLED_HERE.test(made.arguments[0].getText())) inGate = true;
+        if (how === 'each') list = made.arguments[0];
+      }
+      made = made.expression;
+    }
+    const name = ts.isIdentifier(made) && node.arguments.length > 1 ? made.text : '';
+    if (name !== 'it' && name !== 'test' && name !== 'describe') [inGate, list] = [gated, null];
+    const n = name === 'it' || name === 'test' ? Number(inGate) : inside();
+    return n && n * (list ? rows(list) : 1);
+  };
+  return count(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true), false);
+}
+
 describe('the list of what is validated', () => {
   const items = B.plan();
 
@@ -92,11 +132,35 @@ describe('the list of what is validated', () => {
     }
     expect(items.filter((i) => i.step === 'V4').map((i) => i.id.slice(3))).toEqual(B.BODY_SPECS.map(B.bodyId));
     expect(items.filter((i) => i.step === 'V5')).toHaveLength(4 * 3);
-    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 27
+    // the gated files are the ones verify knows how to enable
     for (const g of B.GATED_FILES) expect(Object.keys(SKIP_HINTS)).toContain(g.file);
-    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(27);
     const poc = fs.readFileSync(B.POC_TESTS, 'utf8');
     expect(poc.match(/^def test_\w+\(\):/gm)).toHaveLength(B.POC_COUNT);
+  });
+
+  // regression: written by hand, the plan said 8 gated tests of a file that had 17, 3 of one that had 4, and the test
+  // added up what was written
+  it('says as many gated tests of each file as the file has, in the list and in the documents', () => {
+    const page = fs.readFileSync('docs/production/BLENDER_VALIDATION.md', 'utf8');
+    for (const g of B.GATED_FILES) {
+      const has = gatedTestsIn(g.file, fs.readFileSync(g.file, 'utf8'));
+      expect(g.gated, g.file).toBe(has);
+      expect(page).toContain(`| \`${g.file}\` | ${has} | `);
+    }
+    const all = B.GATED_FILES.reduce((n, g) => n + g.gated, 0);
+    expect(page).toContain(`Blender- or artefact-gated tests, ${all} gated tests,`);
+    expect(fs.readFileSync('docs/TESTING.md', 'utf8')).toContain(`files, ${all} gated tests)`);
+  });
+
+  it('counts gated tests in every form they are written in', () => {
+    const count = (text: string) => gatedTestsIn('tests/x.test.ts', text);
+    const three = `it('a', () => {});\n  it('b', async () => { expect(run.it('no test')).toBe(1); });\n  it.each([[1], [2]])('c %s', () => {});`;
+    expect(count(`describe('x', () => {\n  ${three}\n});`)).toBe(0);
+    expect(count(`describe.skipIf(!blender)('x', () => {\n  ${three}\n});`)).toBe(4);
+    expect(count(`describe.skipIf(!blender)('x', () => {\n  describe('y', () => { ${three} });\n  for (const id of ['a', 'b', 'c'])\n    it(id, () => {});\n});`)).toBe(7);
+    expect(count(`describe('x', () => {\n  it('a', () => {});\n  it.skipIf(!dressed.length)('b', () => {});\n  it.skipIf(!blender).each([1, 2])('c', () => {});\n});`)).toBe(3);
+    expect(count(`it.skipIf(process.platform === 'win32')('a', () => {});\ndescribe.skipIf(!python)('x', () => { it('b', () => {}); });`)).toBe(0);
+    expect(() => count(`describe.skipIf(!blender)('x', () => { it.each(CASES)('a', () => {}); });`)).toThrow(/write the list out/);
   });
 
   // Four files added after the lists were made were in neither: this runner did not run them, and `verify` passed a branch
