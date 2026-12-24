@@ -58,9 +58,10 @@ HEADING = 0.7
 
 
 def sole_quat(h, pitch=0.0, roll=0.0):
-    """A contract sole quaternion [x, y, z, w] (y-up): yaw h about +y, then the pitch (qPitch: -pitch about +x, > 0 =
-    toes up), then a small roll about the forward axis."""
-    q = Quaternion((0, 1, 0), h) @ Quaternion((1, 0, 0), -pitch) @ Quaternion((0, 0, 1), roll)
+    """A contract sole quaternion [x, y, z, w] (y-up), as a print on ground that is tilted sideways makes it (printQuat of
+    gait/frame.ts): yaw h about +y, then the roll of the ground, then the pitch of the foot on it (qPitch: -pitch about +x,
+    > 0 = toes up)."""
+    q = Quaternion((0, 1, 0), h) @ Quaternion((0, 0, 1), roll) @ Quaternion((1, 0, 0), -pitch)
     return [q.x, q.y, q.z, q.w]
 
 
@@ -88,13 +89,13 @@ def evaluated():
     return RIG.evaluated_get(dg).pose.bones, RIG.matrix_world.copy()
 
 
-def plan_knee(hip, ankle, sole, thigh, shin):
-    """The knee of the plan (kneeOf, src/engines/character/gait/pelvis.ts), written out here from the contract's values."""
+def plan_knee(hip, ankle, yaw, thigh, shin):
+    """The knee of the plan (kneeOf, src/engines/character/gait/pelvis.ts), written out here from the contract's values: it
+    bends toward the yaw of the print, whatever the ground rolls the foot and however far its heel is up."""
     w = ankle - hip
     d = min(max(w.length, abs(thigh - shin) + 1e-9), thigh + shin)
     w.normalize()
-    f = Quaternion((sole[3], sole[0], sole[1], sole[2])) @ Vector((0, 0, 1))
-    f = Vector((f.x, 0, f.z)).normalized()
+    f = Vector((math.sin(yaw), 0, math.cos(yaw)))
     n = (f - w * f.dot(w)).normalized()
     c = max(-1.0, min(1.0, (thigh * thigh + d * d - shin * shin) / (2 * thigh * d)))
     return hip + (w * c + n * math.sqrt(1 - c * c)) * thigh
@@ -145,14 +146,15 @@ def ik_exact():
             reach = 0.97 * (REST.side[s]['l1'] + REST.side[s]['l2'])
             if (t - hip).length > reach:
                 t = hip + (t - hip).normalized() * reach
-            q = sole_quat(HEADING + math.radians(rnd.uniform(-25, 25)), math.radians(rnd.uniform(-30, 45)), math.radians(rnd.uniform(-6, 6)))
+            yaw = HEADING + math.radians(rnd.uniform(-25, 25))
+            q = sole_quat(yaw, math.radians(rnd.uniform(-30, 45)), math.radians(rnd.uniform(-6, 6)))
             miss = legs.solve_leg(RIG, REST, s, list(t), q, 0.0)
             assert miss == 0.0, f'{s}: reachable target reported as a miss of {miss}'
             pb, mw = evaluated()
             got = world_y_up(mw @ pb[f'foot.{s}'].head)
             worst_pos = max(worst_pos, (got - t).length)
             knee = world_y_up(mw @ pb[f'lowerleg01.{s}'].head)
-            worst_knee = max(worst_knee, (knee - plan_knee(hip, t, q, REST.side[s]['l1'], REST.side[s]['l2'])).length)
+            worst_knee = max(worst_knee, (knee - plan_knee(hip, t, yaw, REST.side[s]['l1'], REST.side[s]['l2'])).length)
             # foot orientation: the posed foot relative to its rest equals the sole rotation relative to the rest sole
             R_foot = (mw.to_3x3() @ pb[f'foot.{s}'].matrix.to_3x3() @ RIG.data.bones[f'foot.{s}'].matrix_local.to_3x3().inverted())
             # the plan: sole coordinates -> world is Y_TO_Z q; at rest they map to armature S0, so rest -> posed is
