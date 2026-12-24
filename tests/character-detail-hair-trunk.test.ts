@@ -1,0 +1,302 @@
+// The upper body under moving hair (hair dynamics 1.8.0, collision 1.6.0, torso 1.2.0): the trunk surface carried by the
+// chest, long hair that comes to rest on it, in and out of a hood, with a head that turns, sways or stands, and a hood
+// whose hem stays on the body. Heads, torso and rig from the committed fixtures (tests/fixtures/character-detail,
+// tests/fixtures/motion). Measurements are printed as `HAIR-MEASURE {...}` lines.
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { HairStyle, RigidFrame, V3 } from '../src/engines/character-detail/contracts.js';
+import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
+import {
+  bodyJointsFromRest,
+  bodyJointsToLocal,
+  colliderKey,
+  colliderToLocal,
+  colliderToWorld,
+  constrainedByContainer,
+  containerMesh,
+  hemHeight,
+  hemOn,
+  hoodContainerFromSurface,
+  HOOD_SURFACE,
+  openBottom,
+  penetration,
+  radialAxes,
+  radialRadius,
+  shoulderCapsules,
+  surfaceNormal,
+  type EquipmentContainer,
+  type RadialSurface,
+} from '../src/engines/character-detail/hair/collision.js';
+import { groomPreset, growGroom, type Groom } from '../src/engines/character-detail/hair/groom.js';
+import { AIR_DRAG, HAIR_DYNAMICS_DEFAULTS, HairDynamics, PULL_SPEED, REST, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
+import { sequenceBody, sequenceGroomColliders } from '../src/engines/character-detail/hair/pipeline.js';
+import { trunkSurface } from '../src/engines/character-detail/hair/torso.js';
+import { fixtureSkeleton } from './motion-fixture.js';
+
+const measure = (name: string, v: Record<string, unknown>): void => console.info(`HAIR-MEASURE ${JSON.stringify({ test: name, ...v })}`);
+const mm = (m: number): number => Math.round(m * 1e5) / 100;
+const TIMEOUT = 180_000;
+
+const FX = JSON.parse(fs.readFileSync('tests/fixtures/character-detail/scalp-e2e-01.json', 'utf8')) as ScalpFixture;
+const SCALP = scalpFromFixture(FX);
+const HEAD = fixtureHeadSurface(FX);
+const NECK = fixtureNeckCapsule(FX)!;
+const TORSO = fixtureTorsoSurface(FX)!;
+const { rig } = fixtureSkeleton();
+const unit = (a: number[]): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]);
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const SHOULDERS = (() => {
+  const o = 16 * rig.bones.indexOf('head'),
+    m = rig.rest;
+  const head = headFrameFromBone({ origin: [m[o + 3], m[o + 7], m[o + 11]], x: unit([m[o], m[o + 4], m[o + 8]]), y: unit([m[o + 1], m[o + 5], m[o + 9]]), z: unit([m[o + 2], m[o + 6], m[o + 10]]) });
+  return shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), head));
+})();
+const TRUNK = trunkSurface(TORSO, SHOULDERS);
+const HOOD = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...SHOULDERS, NECK, TRUNK], over: [NECK, TRUNK] });
+
+const I: RigidFrame = { origin: [0, 0, 1.6], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+/** the head turned: yaw about its up axis, then pitch about its x, then roll about its y (degrees) */
+function posed(yaw: number, pitch: number, roll = 0): RigidFrame {
+  const about = (axis: 0 | 1 | 2, deg: number, v: V3): V3 => {
+    const c = Math.cos((deg * Math.PI) / 180),
+      s = Math.sin((deg * Math.PI) / 180);
+    return axis === 0 ? [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]] : axis === 1 ? [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]] : [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
+  };
+  const turn = (v: V3): V3 => about(2, yaw, about(0, pitch, about(1, roll, v)));
+  return { origin: I.origin, x: turn([1, 0, 0]), y: turn([0, 1, 0]), z: turn([0, 0, 1]) };
+}
+const grooms = new Map<string, Groom>();
+const groomOf = (style: HairStyle, guides: number): Groom => {
+  const id = `${style}-${guides}`;
+  let g = grooms.get(id);
+  if (!g) grooms.set(id, (g = growGroom(groomPreset(style, { guides }), { scalp: SCALP, head: HEAD, colliders: sequenceGroomColliders([NECK], body(I), I) })));
+  return g;
+};
+const body = (chest: RigidFrame): ReturnType<typeof sequenceBody> =>
+  sequenceBody(
+    SHOULDERS.map((c) => colliderToWorld(c, chest)),
+    { trunk: TRUNK, neck: NECK },
+    chest,
+  );
+/** a sequence on a still body */
+const sequence = (id: string, groom: Groom, head: RigidFrame[], fps: number, more: Partial<HairSequence> = {}): HairSequence => {
+  const still = body(I);
+  return { sequenceId: id, fps, groom, head, headSurface: HEAD, headSolids: [NECK], body: head.map(() => still), ...more };
+};
+const worn = (hood: EquipmentContainer): Partial<HairSequence> => ({ equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood } } });
+/** the largest move of a guide point relative to the head in each frame (m; 0 for frame 0) */
+const moves = (d: HairDynamics): number[] =>
+  Array.from({ length: d.frames }, (_, f) => {
+    if (f === 0) return 0;
+    const A = d.frame(f - 1).local,
+      B = d.frame(f).local;
+    let most = 0;
+    for (let i = 0; i < B.length; i += 3) most = Math.max(most, Math.hypot(B[i] - A[i], B[i + 1] - A[i + 1], B[i + 2] - A[i + 2]));
+    return most;
+  });
+const most = (m: readonly number[], from: number, to = m.length): number => Math.max(0, ...m.slice(from, to));
+/** neutral for a third of a second, to the pose in half a second, then still for `hold` seconds; and the frame it stands from */
+const nodTo = (fps: number, hold: number, yaw: number, pitch: number, roll = 0): { head: RigidFrame[]; stands: number } => ({
+  head: Array.from({ length: Math.round((5 / 6 + hold) * fps) + 1 }, (_, f) => {
+    const t = Math.min(1, Math.max(0, (f / fps - 1 / 3) / 0.5)),
+      u = t * t * (3 - 2 * t);
+    return posed(yaw * u, pitch * u, roll * u);
+  }),
+  stands: Math.ceil((5 / 6) * fps - 1e-9),
+});
+
+describe('the trunk (torso 1.2.0)', () => {
+  it('has a radius in every direction, ends at the shoulder joints, and keeps the measured torso everywhere else', () => {
+    const joint = Math.max(...SHOULDERS.flatMap((c) => [Math.abs(c.a[0] - TORSO.center[0]), Math.abs(c.b[0] - TORSO.center[0])]));
+    const below = TRUNK.elevations - TORSO.elevations;
+    expect(TORSO.radius.some((r) => r === 0)).toBe(true);
+    expect(Math.min(...TRUNK.radius)).toBeGreaterThan(0.02);
+    let kept = 0,
+      cut = 0;
+    for (let e = 0; e < TORSO.elevations; e++)
+      for (let a = 0; a < TORSO.azimuths; a++) {
+        const el = TORSO.elMin + (e / (TORSO.elevations - 1)) * (TORSO.elMax - TORSO.elMin);
+        const across = Math.abs(Math.sin((2 * Math.PI * a) / TORSO.azimuths)) * Math.cos(el);
+        const was = TORSO.radius[e * TORSO.azimuths + a],
+          is = TRUNK.radius[(e + below) * TORSO.azimuths + a];
+        if (was === 0) continue;
+        expect(is * across).toBeLessThanOrEqual(joint + 1e-9);
+        if (was * across <= joint) {
+          expect(is).toBe(was);
+          kept++;
+        } else cut++;
+      }
+    expect(kept).toBeGreaterThan(1000);
+    expect(cut).toBeGreaterThan(50);
+    // straight walls below the measured band
+    for (let a = 0; a < TRUNK.azimuths; a++) {
+      const flat = (e: number): number => TRUNK.radius[e * TRUNK.azimuths + a] * Math.cos(TRUNK.elMin + (e / (TRUNK.elevations - 1)) * (TRUNK.elMax - TRUNK.elMin));
+      for (let e = 0; e < below; e++) expect(flat(e)).toBeCloseTo(flat(below), 9);
+    }
+    expect(() => trunkSurface(TORSO, [])).toThrow(/shoulder/);
+    expect(() => trunkSurface({ ...TORSO, radius: new Float64Array(TORSO.radius.length) }, SHOULDERS)).toThrow(/without data/);
+  });
+
+  it('is carried by the chest: the same point of it has the same depth and the same normal, turned; and back again', () => {
+    const chest = posed(25, -20, 10);
+    const there = colliderToWorld(TRUNK, chest);
+    const turned = (v: V3): V3 => [0, 1, 2].map((k) => v[0] * chest.x[k] + v[1] * chest.y[k] + v[2] * chest.z[k]) as V3;
+    for (const p of [
+      [0.1, 0.02, -0.15],
+      [-0.12, 0.08, -0.25],
+      [0.02, -0.09, -0.3],
+      [0.05, 0.1, -0.12],
+    ] as V3[]) {
+      const q = turned(p).map((v, k) => v + chest.origin[k]) as V3;
+      expect(penetration(there, q)).toBeCloseTo(penetration(TRUNK, p), 9);
+      const n = turned(surfaceNormal(TRUNK, p)!),
+        m = surfaceNormal(there, q)!;
+      for (let k = 0; k < 3; k++) expect(m[k]).toBeCloseTo(n[k], 6);
+    }
+    const back = colliderToLocal(there, chest);
+    for (let k = 0; k < 3; k++) {
+      expect(back.center[k]).toBeCloseTo(TRUNK.center[k], 12);
+      expect(radialAxes(back).z[k]).toBeCloseTo([0, 0, 1][k], 12);
+    }
+    expect(JSON.stringify(colliderKey(there))).not.toBe(JSON.stringify(colliderKey({ ...there, axes: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } })));
+    expect(radialRadius(there, turned([0, 1, -1]))).toBeCloseTo(radialRadius(TRUNK, [0, 1, -1]), 9);
+    const cap = colliderToLocal(colliderToWorld(NECK, chest), chest);
+    for (let k = 0; k < 3; k++) expect(cap.a[k]).toBeCloseTo(NECK.a[k], 12);
+  });
+
+  it('is part of what a sequence is made of: another trunk or another way of the chest is another content key', () => {
+    const g = groomOf('short', 40);
+    const head = [I, I, I];
+    const key = (b: HairSequence['body']): string => new HairDynamics({ ...sequence('trunk-key', g, head, 24), body: b }).simulation.key;
+    const still = key(head.map(() => body(I)));
+    expect(key(head.map(() => body(I)))).toBe(still);
+    expect(key(head.map((_, f) => body(posed(0, f === 2 ? 1 : 0))))).not.toBe(still);
+    const wider: RadialSurface = { ...TRUNK, radius: TRUNK.radius.map((r) => r * 1.01) };
+    expect(key(head.map(() => sequenceBody(SHOULDERS, { trunk: wider, neck: NECK }, I)))).not.toBe(still);
+    expect(sequenceBody(SHOULDERS, { trunk: TRUNK, neck: null }, I)).toHaveLength(SHOULDERS.length + 1);
+  });
+});
+
+describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
+  it(
+    'a head that nods by 1° in 4 s does not make it creep: no point moves 1 mm a frame (4.6 mm with the rest pull dropped at once inside the body, 81 of 100 tips above 1 mm)',
+    () => {
+      const fps = 24,
+        N = 7 * fps;
+      const head = Array.from({ length: N }, (_, f) => posed(0, Math.sin((2 * Math.PI * f) / (4 * fps))));
+      const m = moves(new HairDynamics(sequence('trunk-nod', groomOf('long', 100), head, fps)));
+      measure('trunk-nod', { lastPeriodMm: mm(most(m, N - 4 * fps)) });
+      expect(most(m, N - 4 * fps)).toBeLessThan(0.001);
+    },
+    TIMEOUT,
+  );
+
+  for (const [name, yaw, pitch, hood] of [
+    ['pitched −36°', 0, -36, false],
+    ['turned 70°', 70, 0, false],
+    ['pitched −33° and turned −37° in the hood', -37, -33, true],
+    ['pitched −21° and turned 37° in the hood', 37, -21, true],
+  ] as [string, number, number, boolean][])
+    it(
+      `after a head ${name} in half a second (24 fps) it lies on the body and is still ${REST.stands} s later`,
+      () => {
+        const fps = 24;
+        const { head, stands } = nodTo(fps, REST.stands + 0.5, yaw, pitch);
+        const d = new HairDynamics(sequence(`trunk-${name}`, groomOf('long', 100), head, fps, hood ? worn(HOOD) : {}));
+        const m = moves(d);
+        // the load last changes in the frame after the one the head stands from (its acceleration ends there)
+        const still = stands + 1 + Math.round(REST.stands * fps) + 1;
+        let deepest = 0;
+        const W = d.frame(d.frames - 1).positions,
+          there = colliderToWorld(TRUNK, I);
+        for (let i = 0; i < W.length; i += 3) deepest = Math.max(deepest, penetration(there, [W[i], W[i + 1], W[i + 2]]));
+        measure('trunk-still', { name, turningMm: mm(most(m, 1, stands + 1)), afterMm: mm(most(m, stands + 1)), stillMm: mm(most(m, still)), deepestMm: mm(deepest) });
+        // the pull towards the rest shape and the weight of a lock each move it up to their own speed, no further
+        expect(most(m, stands + 1)).toBeLessThanOrEqual((PULL_SPEED.value + AIR_DRAG.fallSpeed) / fps);
+        expect(most(m, still)).toBe(0);
+        expect(deepest).toBeLessThan(0.001);
+      },
+      TIMEOUT,
+    );
+});
+
+describe('the hem of a hood (collision 1.6.0)', () => {
+  const at = (head: RigidFrame): ReturnType<typeof body> => body(I).map((c) => colliderToLocal(c, head));
+  const chest = (head: RigidFrame): RadialSurface => at(head).find((c): c is RadialSurface => c.kind === 'radial')!;
+
+  it('rests on the trunk: with the head as the hood was made it is the open bottom of the hood', () => {
+    expect(HOOD.hem?.on).toBe('trunk');
+    // (found by following the wall down its columns, there by its points: within a millimetre)
+    expect(Math.abs(hemHeight(HOOD, at(I)) - HOOD.hem!.height)).toBeLessThan(0.001);
+    const c = hemOn(HOOD, chest(I), HOOD.hem!.height);
+    const bottom = openBottom(c)!,
+      was = openBottom(HOOD)!;
+    for (let k = 0; k < 3; k++) expect(bottom.normal[k]).toBeCloseTo(was.normal[k], 9);
+    expect(bottom.offset).toBeCloseTo(was.offset, 9);
+    expect(() => hemHeight(HOOD, [NECK])).toThrow(/hem/);
+    expect(openBottom({ ...HOOD, openBelowZ: -Infinity })).toBe(null);
+  });
+
+  it('stays on the body when the head pitches back: the wall is raised off the back, not pushed into it, and the drawn hood ends there', () => {
+    for (const pitch of [-40, -20, 20]) {
+      const head = posed(0, pitch);
+      const local = at(head);
+      const height = hemHeight(HOOD, local);
+      const c = hemOn(HOOD, chest(head), height);
+      expect(height).toBeGreaterThanOrEqual(HOOD.hem!.height);
+      const mesh = containerMesh(c);
+      const bottom = openBottom(c)!;
+      let low = Infinity,
+        deepest = 0;
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const p: V3 = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
+        low = Math.min(low, bottom.offset - (p[0] * bottom.normal[0] + p[1] * bottom.normal[1] + p[2] * bottom.normal[2]));
+        for (const b of local) deepest = Math.max(deepest, penetration(b, p));
+      }
+      measure('hem', { pitch, raisedMm: mm(height - HOOD.hem!.height), deepestMm: mm(deepest) });
+      expect(low).toBeGreaterThan(-1e-6);
+      expect(Math.abs(low)).toBeLessThan(1e-6);
+      expect(deepest).toBeLessThan(HOOD_SURFACE.bodyGap);
+      // open below the hem, a container above it
+      const n = bottom.normal,
+        p = n.map((v) => v * bottom.offset) as V3;
+      expect(
+        constrainedByContainer(
+          { ...c, opening: undefined },
+          p.map((v, k) => v + 0.001 * n[k]),
+        ),
+      ).toBe(false);
+      expect(
+        constrainedByContainer(
+          { ...c, opening: undefined },
+          p.map((v, k) => v - 0.001 * n[k]),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it(
+    'a head pitched back in the hood does not pull the hair along with the collar in one frame (309 mm with a collar that turned with the head)',
+    () => {
+      const fps = 24;
+      const { head, stands } = nodTo(fps, 0.25, 0, -40);
+      const run = (hood: EquipmentContainer): number => most(moves(new HairDynamics(sequence('hem-pitch', groomOf('long', 100), head, fps, worn(hood)))), 1, stands + 1);
+      const { hem: _, ...rigid } = HOOD;
+      const now = run(HOOD),
+        before = run(rigid);
+      measure('hem-pitch', { mm: mm(now), withTheCollarOnTheHeadMm: mm(before) });
+      expect(now).toBeLessThan(0.1);
+      expect(before).toBeGreaterThan(0.3);
+    },
+    TIMEOUT,
+  );
+
+  it('is part of the content key, and the parameters that go with the trunk are the defaults', () => {
+    const { hem: _, ...rigid } = HOOD;
+    expect(JSON.stringify(colliderKey(HOOD))).not.toBe(JSON.stringify(colliderKey(rigid)));
+    expect(HAIR_DYNAMICS_DEFAULTS.pullSpeed).toBe(PULL_SPEED.value);
+    expect(HAIR_DYNAMICS_DEFAULTS.fallSpeed).toBe(AIR_DRAG.fallSpeed);
+  });
+});

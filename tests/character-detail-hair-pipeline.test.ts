@@ -10,6 +10,7 @@ import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameF
 import { bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
 import { HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
 import { groomPreset, growGroom } from '../src/engines/character-detail/hair/groom.js';
+import { hairExport, hairSequence, type HairCliContext } from '../src/cli/detail-hair.js';
 import { cardOpacity, type MeshLevel } from '../src/engines/character-detail/hair/representations.js';
 import {
   HAIR_VIEWS,
@@ -529,5 +530,29 @@ describe('pipeline: dynamics sequences (hair-sequence)', () => {
     expect(settled(cols)).toBeLessThan(0.002);
     // the sequence's groom before: the neck only
     expect(settled([neck])).toBeGreaterThan(0.05);
+  });
+});
+
+describe('hair commands: what they refuse', () => {
+  const refuse = (): never => {
+    throw new Error('not reached');
+  };
+  const cli = (options: Record<string, string>): HairCliContext => ({
+    positional: ['no-such-head'],
+    options: new Map(Object.entries(options)),
+    requireWritingMode: () => undefined,
+    blendOf: refuse,
+    blenderBin: refuse,
+    runOnBlend: refuse,
+    headFile: refuse,
+  });
+
+  it('hair-export: the ellipsoid hood is retired (skin stood up to 38.5 mm out of it), and says so instead of building another hood', () => {
+    expect(() => hairExport(cli({ contain: 'hood', hood: 'ellipsoid' }))).toThrow(/--hood is retired/);
+  });
+
+  it('hair-sequence: no motion without the torso the hair lies on (--body)', () => {
+    expect(() => hairSequence(cli({ style: 'long', scenario: 'head-turn' }))).toThrow(/needs --body/);
+    expect(() => hairSequence(cli({ style: 'long', scenario: 'head-turn', body: 'body.json' }))).toThrow('not reached');
   });
 });

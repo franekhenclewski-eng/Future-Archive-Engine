@@ -28,6 +28,7 @@ import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } f
 import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
 import { sequenceStrands } from '../src/engines/character-detail/hair/pipeline.js';
 import {
+  AIR_DRAG,
   PULL_SPEED,
   HAIR_DYNAMICS_1_2_BEHAVIOUR,
   HAIR_DYNAMICS_1_3_BEHAVIOUR,
@@ -58,7 +59,7 @@ import { GAITS, planFootsteps, synthesizeLocomotion } from '../src/engines/motio
 const CREEP = { rest: 'creep' as const };
 /** the solve of 1.7.0: the controls that show what 1.7.0's own parameters are needed for run on it (1.8.0's grooves, the
  * drag of the air, the limit of the rest pull and ftlVelocity 0.8 bring those cases to rest as well) */
-const SOLVE_1_7 = { ...CREEP, grooves: 'leave' as const, fallSpeed: null, pullSpeed: null, ftlVelocity: 0 };
+const SOLVE_1_7 = { ...CREEP, friction: 0.3, grooves: 'leave' as const, fallSpeed: null, pullSpeed: null, ftlVelocity: 0 };
 
 const measure = (name: string, v: Record<string, unknown>): void => console.info(`HAIR-MEASURE ${JSON.stringify({ test: name, ...v })}`);
 const mm = (m: number): number => Math.round(m * 1e5) / 100;
@@ -1552,11 +1553,11 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
   );
 
   it(
-    "with gravity relative to the rest ('relative', 1.6.0) the same ponytail pitched −30° in a hood without `body` over still shoulders keeps moving (about 5 mm a frame)",
+    "with the rest pull left out by degrees inside the body (IN_BODY) the same ponytail rests with gravity relative to the rest ('relative') too, by the solve of 1.7.0 (about 5 mm a frame for ever with the pull dropped at once at the surface)",
     () => {
       const relative = ponytailInPlainHood({ ...SOLVE_1_7, gravityInBody: 'relative' });
       measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, relativeUm: Math.round(relative * 1e7) / 10 });
-      expect(relative).toBeGreaterThan(0.001);
+      expect(relative).toBeLessThan(0.00001);
     },
     PLAIN_HOOD_TIMEOUT,
   );
@@ -1860,8 +1861,9 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     expect(now.from28).toBeLessThan(before.from28);
   });
 
-  // these four cases stay under it; it is no bound of the solver: a lock drawn over the shoulder along itself unrolls at its
-  // end, and the length correction moves that end faster than any pull (e2e-02 pitched −39°: 150 mm in one frame, 1.7.0: 211)
+  // what drives a lock is its rest pull, which speeds it up to PULL_SPEED at most, and its weight, which the drag of the air
+  // balances at AIR_DRAG.fallSpeed. The sum is no bound of the solver: a lock drawn over the shoulder along itself unrolls
+  // at its end, and the length correction moves that end
   for (const [name, axis, deg, guides] of [
     ['pitched −40°', [1, 0, 0], -40, 100],
     ['pitched −35°', [1, 0, 0], -35, 200],
@@ -1869,7 +1871,7 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     ['yawed 70°', [0, 0, 1], 70, 100],
   ] as [string, V3, number, number][])
     it(
-      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock moves a quarter faster than the rest pull may speed it up (PULL_SPEED), and the hair comes to rest (without a limit it threw locks off the shoulders at 86–126 mm a frame)`,
+      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock moves faster than the rest pull and its weight may speed it up (PULL_SPEED, AIR_DRAG), and the hair comes to rest (without a limit it threw locks off the shoulders at 86–126 mm a frame)`,
       () => {
         const N = 130;
         const head = Array.from({ length: N }, (_, f) => {
@@ -1885,8 +1887,8 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
           turnMm: mm(most(m, 10, 26)),
           after: { '26-49': mm(most(m, 26, 50)), '50-79': mm(most(m, 50, 80)), '80-109': mm(most(m, 80, 110)), '110-129': mm(most(m, 110)) },
         });
-        // 66.7 mm a frame is the limit of the pull; the lock's own weight comes on top of it
-        expect(most(m, 26)).toBeLessThanOrEqual((1.25 * PULL_SPEED.value) / 30);
+        // 66.7 mm a frame (83.3 before, a quarter more than a rest pull of 2 m/s)
+        expect(most(m, 26)).toBeLessThanOrEqual((PULL_SPEED.value + AIR_DRAG.fallSpeed) / 30);
         expect(most(m, 120)).toBeLessThan(0.0005);
       },
       TIMEOUT,

@@ -370,12 +370,18 @@ import {
   COLLISION_VERSION,
   closestOnSegment,
   colliderKey,
+  colliderToLocal,
+  hemHeight,
+  hemOn,
+  openBottom,
   containerHolds,
   penetration,
   projectInPlace,
   projectOut,
+  radialAxes,
   radialSurfaceKey,
   surfaceNormal,
+  touches,
   type EquipmentContainer,
   type HairCollider,
   type RadialSurface,
@@ -386,6 +392,9 @@ export const HAIR_DYNAMICS_VERSION = '1.8.0';
 export const HAIR_DYNAMICS_KIND = 'hair-guides';
 
 export type Capsule = Extract<Collider, { kind: 'capsule' }>;
+/** What the body gives the hair to lie on, in the world: the shoulder capsules of the rig, and the torso (the surface of
+ * the upper body and what is worn on it, torso.ts) carried by the chest (colliderToWorld). */
+export type BodyCollider = Capsule | RadialSurface;
 
 /** Order of the constraints in a pass: per point root to tip, length and colliders alternated (1.3.0), or every length
  * of the strand first and every collider after (1.2.0). */
@@ -531,9 +540,14 @@ export interface HairDynamicsParams {
   settleDamping: number;
 }
 
-/** The friction default and what it is: an estimate, not a measured hair-on-skin or hair-on-fabric coefficient. */
+/**
+ * The friction default and what it is: an estimate, not a measured hair-on-skin or hair-on-fabric coefficient. 0.3 up to
+ * 1.7.0. 0.4 since 1.8.0: the lowest of 0.3, 0.4 and 0.5 with which, at PULL_SPEED, an afro pressed into a helmet (head
+ * pitched 15°, test fixture) comes to rest by the solve alone; at 0.3 the last two points of one strand went round each
+ * other on the wall, 2.6 mm a frame, for ever.
+ */
 export const CONTACT_FRICTION = {
-  value: 0.3,
+  value: 0.4,
   source: 'estimate (not measured, no friction data read for it): one coefficient for skin, the neck, the shoulders and the inside of a helmet or hood',
 } as const;
 
@@ -556,7 +570,7 @@ export const AIR_DRAG = { fallSpeed: 1, source: 'estimate (drag of a cylinder in
  * instead of 69 mm a frame at most) and takes longer. At rest the pull is what it was: what it holds up there (at most
  * 2 g after any tilt of the head) is far below the limit.
  */
-export const PULL_SPEED = { value: 2, source: 'estimate (a 30 cm lock swinging down through a quarter turn reaches 2.4 m/s without the air), not measured' } as const;
+export const PULL_SPEED = { value: 1, source: 'estimate (a 30 cm lock swinging down through a quarter turn reaches 2.4 m/s without the air), not measured' } as const;
 
 export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
   substeps: 2,
@@ -599,7 +613,13 @@ export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
  * relative to the head. Estimates: 1 mm is three pixels of a head that fills a 1080 px wide picture; 0.1 m/s² (a tilt of
  * 0.6°) moves the rest of a free tip by 0.3 mm (0.1 m/s² × dt² / the stiffness of long hair at the tip).
  */
-export const REST = { within: 1e-3, frames: 15, settle: 60, acceleration: 0.1, contact: 0.25e-3, reach: 0.4 } as const;
+export const REST = { within: 1e-3, frames: 15, settle: 60, acceleration: 0.1, contact: 0.25e-3, reach: 0.4, slows: 1, stands: 2 } as const;
+
+/**
+ * The rest pull of a point whose rest target is inside the body is left out in the measure the target is in it
+ * (`bendingInBody` 'skip'): all of it from `depth` (m) under the surface on.
+ */
+export const IN_BODY = { depth: 0.02 } as const;
 
 /** The groove solve (`grooves`): a point farther off its segment length than `tolerance` (share of it) gets it, with the
  * colliders within `reach` (m) of the point, in at most `rounds` rounds. A point that finds none there nor where it was
@@ -621,6 +641,9 @@ const WAYS: readonly V3[] = [-1, 0, 1].flatMap((x) =>
 /** How far in front of a hood's face-opening plane a point leaves through the opening (m): just enough to be in it. */
 const RIM_STEP = 1e-9;
 
+/** How far inside a container's opening planes a point is taken to decide whether it leaves there or meets the wall (m). */
+const RIM_INSIDE = 1e-4;
+
 /** A container's face opening with a unit normal (the plane dot(n, p) = offset unchanged). */
 function unitOpening(o: { normal: V3; offset: number }): { n: V3; offset: number } {
   const l = Math.hypot(o.normal[0], o.normal[1], o.normal[2]);
@@ -631,7 +654,7 @@ function unitOpening(o: { normal: V3; offset: number }): { n: V3; offset: number
 const smoothstep = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /** The parameters that select the 1.3.0 behaviour (no collar exit, the radial container projection, the linear
- * containment ramp over 4 frames, the friction step at the last contact with the depth along the normal). */
+ * containment ramp over 4 frames, friction 0.3 at the last contact with the depth along the normal). */
 export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
   Pick<
     HairDynamicsParams,
@@ -639,6 +662,7 @@ export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
     | 'containProjection'
     | 'donning'
     | 'containFrames'
+    | 'friction'
     | 'frictionContact'
     | 'frictionDepth'
     | 'bendingInBody'
@@ -651,6 +675,7 @@ export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
     | 'release'
   >
 > = {
+  friction: 0.3,
   frictionContact: 'last',
   frictionDepth: 'normal',
   bendingInBody: 'pull',
@@ -695,8 +720,8 @@ export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<
   start: 'groomed',
   constraints: 'lengths-then-collisions',
   iterations: 3,
-  friction: 0,
   ...HAIR_DYNAMICS_1_3_BEHAVIOUR,
+  friction: 0,
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -801,10 +826,19 @@ export function worldToLocal(world: ArrayLike<number>, f: RigidFrame): Float64Ar
   return out;
 }
 
-const capsuleToLocal = (c: Capsule, f: RigidFrame): Capsule => {
-  const l = worldToLocal([...c.a, ...c.b], f);
-  return { kind: 'capsule', id: c.id, a: [l[0], l[1], l[2]], b: [l[3], l[4], l[5]], radius: c.radius };
-};
+/** Collider c a fraction t of the way from c0 to c: a capsule's end points on straight lines, a surface as a rigid frame. */
+function betweenColliders(c0: BodyCollider, c: BodyCollider, t: number): BodyCollider {
+  if (c0.kind === 'capsule' && c.kind === 'capsule') {
+    const lerp = (a: V3, b: V3): V3 => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+    return { kind: 'capsule', id: c.id, a: lerp(c0.a, c.a), b: lerp(c0.b, c.b), radius: c.radius };
+  }
+  if (c0.kind !== 'radial' || c.kind !== 'radial') throw new Error(`hair dynamics: body collider ${c.id} is a ${c0.kind} in one frame and a ${c.kind} in the next`);
+  return withFrame(c, interpolateFrame(frameOf(c0), frameOf(c), t));
+}
+
+/** A radial surface's own frame (its centre and the axes of its grid), and the surface with another. */
+const frameOf = (s: RadialSurface): RigidFrame => ({ origin: s.center, ...radialAxes(s) });
+const withFrame = (s: RadialSurface, f: RigidFrame): RadialSurface => ({ ...s, center: f.origin, axes: { x: f.x, y: f.y, z: f.z } });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Equipment timeline
@@ -917,8 +951,9 @@ export interface HairSequence {
   headSurface: RadialSurface;
   /** further solids rigid with the head (head frame), e.g. the neck capsule */
   headSolids?: readonly HairCollider[];
-  /** body capsules in the world per frame (shoulders); same count every frame */
-  body?: readonly (readonly Capsule[])[];
+  /** body colliders in the world per frame (the shoulders, the torso); the same ones in the same order every frame.
+   * Without the torso long hair falls behind the shoulders into the chest */
+  body?: readonly (readonly BodyCollider[])[];
   equipment?: {
     events?: readonly EquipmentEvent[];
     initial?: readonly WornItem[];
@@ -943,8 +978,8 @@ export interface HairState {
 export interface HairFrameInputs {
   head: RigidFrame;
   prevHead: RigidFrame;
-  body: readonly Capsule[];
-  prevBody: readonly Capsule[];
+  body: readonly BodyCollider[];
+  prevBody: readonly BodyCollider[];
   equipment: EquipmentFrame;
 }
 
@@ -956,6 +991,8 @@ export interface HairDefinition extends SequenceDefinition<HairState, HairFrameI
   containedRest: ReadonlyMap<string, Float64Array>;
   /** container of each giving of a containing item, by its key */
   containers: ReadonlyMap<string, EquipmentContainer>;
+  /** the container of a giving as it is in frame f (head frame): its hem where the body is (EquipmentContainer.hem) */
+  containerAt: (key: string, f: number) => EquipmentContainer;
   equipment: EquipmentFrame[];
   /** the sequence as given, with the definition's own copies of its head frames, body capsules, head surface and head
    * solids */
@@ -1128,15 +1165,34 @@ export function capsulePointBefore(c: Capsule, c0: Capsule, x: number, y: number
   return [m0x + rx, m0y + ry, m0z + rz];
 }
 
-/** Whether a point (world) is inside one of the body capsules (radius + margin). */
-function insideBody(bounds: readonly Bound[], margin: number, x: number, y: number, z: number): boolean {
+/**
+ * A point that projectInPlace put on the wall of a container or of a radial surface along the ray from its centre (point i
+ * of P, from b), put there along the wall's normal instead: onto the tangent plane at the radial projection, then radially
+ * for what the curvature leaves (a few µm).
+ */
+function alongNormal(P: V3 | Float64Array, i: number, c: EquipmentContainer | RadialSurface, margin: number, bx: number, by: number, bz: number): void {
+  const o = 3 * i;
+  const n = surfaceNormal(c, [P[o], P[o + 1], P[o + 2]]);
+  if (!n) return;
+  // how far the point is on the wrong side of that plane: outside a container, inside a solid
+  const dn = (bx - P[o]) * n[0] + (by - P[o + 1]) * n[1] + (bz - P[o + 2]) * n[2];
+  if (!(c.kind === 'container' ? dn > 0 : dn < 0)) return;
+  P[o] = bx - n[0] * dn;
+  P[o + 1] = by - n[1] * dn;
+  P[o + 2] = bz - n[2] * dn;
+  projectInPlace(P, i, c, margin);
+}
+
+/** How deep a point (world) is inside the body colliders, their margin included (m; 0 outside). */
+function depthInBody(bounds: readonly Bound[], margin: number, x: number, y: number, z: number): number {
+  let depth = 0;
   for (const b of bounds) {
     if (!near(b, x, y, z)) continue;
-    const c = b.collider as Capsule;
-    const q = closestOnSegment(c.a, c.b, [x, y, z]);
-    if (Math.hypot(x - q[0], y - q[1], z - q[2]) < c.radius + margin) return true;
+    const c = b.collider as BodyCollider;
+    if (c.kind === 'radial' && !touches(c, [x, y, z], margin)) continue;
+    depth = Math.max(depth, penetration(c, [x, y, z]) + margin);
   }
-  return false;
+  return depth;
 }
 
 /** How far the farthest guide point (roots left out) stands outside a container (m) plus the margin; 0 when none does. */
@@ -1263,17 +1319,25 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // far outside the container holds nothing back any more)
   const reach = new Map<string, number>();
   for (const [key, c] of containers) reach.set(key, farthestOutside(restLocal, np, c, p.margin));
-  const noBody: Capsule[] = [];
+  const noBody: BodyCollider[] = [];
   const localBounds = [headSurface, ...solids].map((c) => boundOf(c, p.margin));
   // the definition's own copies of the per-frame inputs. The content key is made from them once (inputsHash, below),
   // and inputs(f) must depend on f only: read from the caller's arrays, a frame the caller changed afterwards was
   // simulated under the key of the unchanged one. structuredClone keeps every value, so the key is what it was.
   const head = structuredClone(seq.head) as RigidFrame[];
-  const body = seq.body ? (structuredClone(seq.body) as Capsule[][]) : undefined;
+  const body = seq.body ? (structuredClone(seq.body) as BodyCollider[][]) : undefined;
   // virtual frame −1: the motion from frame 0 to 1 taken backwards (a still start gives frame 0 itself)
   const before = frames > 1 ? frameBefore(head[0], head[1]) : head[0];
   const back = (a: V3, b: V3): V3 => [2 * a[0] - b[0], 2 * a[1] - b[1], 2 * a[2] - b[2]];
-  const bodyBefore: readonly Capsule[] = body && frames > 1 ? body[0].map((c, i) => ({ ...c, a: back(c.a, body[1][i].a), b: back(c.b, body[1][i].b) })) : (body?.[0] ?? noBody);
+  const bodyBefore: readonly BodyCollider[] =
+    body && frames > 1
+      ? body[0].map((c, i): BodyCollider => {
+          const next = body[1][i];
+          if (c.kind === 'capsule' && next.kind === 'capsule') return { ...c, a: back(c.a, next.a), b: back(c.b, next.b) };
+          if (c.kind !== 'radial' || next.kind !== 'radial') throw new Error(`hair dynamics: body collider ${c.id} is a ${c.kind} in frame 0 and a ${next.kind} in frame 1`);
+          return withFrame(c, frameBefore(frameOf(c), frameOf(next)));
+        })
+      : (body?.[0] ?? noBody);
   const inputs = (f: number): HairFrameInputs => ({
     head: head[f],
     prevHead: f > 0 ? head[f - 1] : before,
@@ -1298,10 +1362,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   const interleaved = p.constraints === 'interleaved';
   const skipInBody = p.bendingInBody === 'skip';
   const fullGravityInBody = skipInBody && p.gravityInBody === 'full';
-  // per point of the strand in hand: 0 its rest pull applies; 1 it is skipped in this substep (bendingInBody 'skip');
-  // 2 skipped, the point has a rest pull to skip (stiffness above 0; always with the default tipFreedom 0.5), and the
-  // rest target is inside the body in the frame's own pose too (gravityInBody 'full': the whole of gravity)
-  const skipped = new Uint8Array(np);
+  // per point of the strand in hand: the share of its rest pull that is left out in this substep (bendingInBody 'skip',
+  // IN_BODY), and the share of the whole of gravity it gets for it (gravityInBody 'full': as far as the rest target is
+  // inside the body in the frame's own pose too)
+  const leftOut = new Float64Array(np),
+    unheld = new Float64Array(np);
   // per point of the strand in hand: where the head's rigid motion alone would have it after this substep (xyz)
   const rigid = new Float64Array(3 * np);
   // per guide point: the velocity dynamic follow-the-leader handed back to it in this substep (xyz, taken from Q)
@@ -1323,11 +1388,36 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // the same per 1/30 s (settleDamping itself unless lowered)
   const preRollDamping = dPre === dSettle ? p.settleDamping : 1 - Math.pow(1 - dPre, 1 / expo);
 
+  /** Whether the hem of a hood lies on one of the body colliders of the sequence. */
+  const restsOnBody = (c: EquipmentContainer, colliders: readonly BodyCollider[]): boolean => !!c.hem && !!c.surface && colliders.some((b) => b.kind === 'radial' && b.id === c.hem!.on);
+  // hemHeight for the head and the body of a frame (the arrays and frames of the sequence, which do not change)
+  const hemHeights = new Map<EquipmentContainer, WeakMap<object, WeakMap<object, number>>>();
+  const hemOver = (c: EquipmentContainer, F: RigidFrame, colliders: readonly BodyCollider[]): number => {
+    const ofItem = hemHeights.get(c) ?? new WeakMap<object, WeakMap<object, number>>();
+    hemHeights.set(c, ofItem);
+    const ofBody = ofItem.get(colliders) ?? new WeakMap<object, number>();
+    ofItem.set(colliders, ofBody);
+    let h = ofBody.get(F);
+    if (h === undefined) {
+      const local = colliders.map((b) => colliderToLocal(b, F));
+      h = hemHeight(c, local);
+      ofBody.set(F, h);
+    }
+    return h;
+  };
+  const containerAt = (key: string, f: number): EquipmentContainer => {
+    const c = containers.get(key)!;
+    const here = body?.[f];
+    if (!here || !restsOnBody(c, here)) return c;
+    const on = here.find((b): b is RadialSurface => b.kind === 'radial' && b.id === c.hem!.on)!;
+    return hemOn(c, colliderToLocal(on, seq.head[f]), hemOver(c, seq.head[f], here));
+  };
+
   /**
    * The substeps of one frame on a copy of P and Q (pure). `settling`: a pre-roll frame (no wind, the pre-roll damping).
    * `held`: the strands at rest (1), which stay as they are.
    */
-  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array, held?: Uint8Array): Pick<HairState, 'P' | 'Q'> => {
+  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array, held?: Uint8Array, slowed = 1): Pick<HairState, 'P' | 'Q'> => {
     const damp = settling ? dPre : dSub;
     // per metre of a substep's move (|v| dt): g / fallSpeed². A strand at rest has no velocity, so the pre-roll needs none
     // (its rest stays 1.7.0's), except for the velocity ftlVelocity keeps at rest: the pre-roll's is (1 − dSub) / (1 − dPre)
@@ -1340,7 +1430,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     // release 'eased' (HairRelease): frames 0 … containFrames − 1 after an item came off its wall is still there, moving out
     const freeing = p.release === 'eased' && !settling && eqp.offKey !== null && eqp.sinceOff < p.containFrames;
     const letting = freeing && !eqp.activeKey;
-    const container = eqp.activeKey ? containers.get(eqp.activeKey)! : letting ? containers.get(eqp.offKey!)! : null;
+    const given = eqp.activeKey ? containers.get(eqp.activeKey)! : letting ? containers.get(eqp.offKey!)! : null;
+    // … and as it is in the substep in hand: its hem stays on the body (hemOn)
+    let container = given;
+    const hems = given && restsOnBody(given, inp.body) ? [hemOver(given, inp.prevHead, inp.prevBody), hemOver(given, inp.head, inp.body)] : null;
     // points nearer the centre than this are inside the container whatever their direction
     const containerInner = container ? { c: container.center, r2: (Math.min(...container.radii) - p.margin) ** 2 } : null;
     const local: V3 = [0, 0, 0];
@@ -1358,7 +1451,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     let rim = false;
     let rimPlane: { n: V3; offset: number } | null = null;
     const opening = interleaved && container?.opening ? unitOpening(container.opening) : null;
-    const collar = interleaved && container && p.collarExit && Number.isFinite(container.openBelowZ) ? { n: [0, 0, -1] as V3, offset: -container.openBelowZ } : null;
+    const bottomOf = (c: EquipmentContainer | null): { n: V3; offset: number } | null => {
+      const o = interleaved && c && p.collarExit ? openBottom(c) : null;
+      return o && { n: o.normal, offset: o.offset };
+    };
+    let collar = bottomOf(container);
     const rimPoint: V3 = [0, 0, 0];
     const exitPoint: V3 = [0, 0, 0];
     // donning 'eased' (HairDonning): on the frames a container comes on, its wall stands `slack` outside its surface,
@@ -1388,20 +1485,15 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           if (out > 0 && out + p.margin > slackFrom) slackFrom = out + p.margin;
         }
     }
-    // body capsules at a fraction of the frame (endpoints linear between the previous and the current frame)
-    const capsAt = (alpha: number): Capsule[] =>
-      inp.body.map((c, i) => {
-        const c0 = inp.prevBody[i] ?? c;
-        const lerp = (a: V3, b: V3): V3 => [a[0] + alpha * (b[0] - a[0]), a[1] + alpha * (b[1] - a[1]), a[2] + alpha * (b[2] - a[2])];
-        return { kind: 'capsule', id: c.id, a: lerp(c0.a, c.a), b: lerp(c0.b, c.b), radius: c.radius };
-      });
+    // body colliders at a fraction of the frame, between the previous and the current one
+    const capsAt = (alpha: number): BodyCollider[] => inp.body.map((c, i) => betweenColliders(inp.prevBody[i] ?? c, c, alpha));
     // the frame's own pose (its head frame and body capsules), where gravityInBody 'full' confirms a skip: a substep
     // interpolates the head frame by rotation and the capsule endpoints linearly, so in a fast turn a rest target can
     // test inside the capsules of a substep only (the 60° one-frame jolt: 348 such points, none in either frame's pose)
     const poseBounds = fullGravityInBody ? capsAt(1).map((c) => boundOf(c, p.margin)) : [];
     const poseHead = inp.head;
     let Fa = inp.prevHead;
-    let capsBefore: Capsule[] = mu > 0 ? capsAt(0) : noBody;
+    let capsBefore: BodyCollider[] = mu > 0 ? capsAt(0) : noBody;
     for (let sub = 1; sub <= S; sub++) {
       if (lastStart && sub === S) lastStart.set(P);
       const alpha = sub / S;
@@ -1413,6 +1505,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         gz = -g - g * (Fb.x[2] * lRest[0] + Fb.y[2] * lRest[1] + Fb.z[2] * lRest[2]);
       const caps = capsAt(alpha);
       const capBounds = caps.map((c) => boundOf(c, p.margin));
+      if (given && hems) {
+        const on = caps.find((c): c is RadialSurface => c.id === given.hem!.on && c.kind === 'radial')!;
+        container = hemOn(given, colliderToLocal(on, Fb), hems[0] + alpha * (hems[1] - hems[0]));
+        collar = bottomOf(container);
+      }
       const w = !container ? 0 : letting || p.donning === 'eased' ? 1 : Math.min(1, (inp.equipment.sinceOn + alpha) / p.containFrames);
       // the container's margin in this substep: the eased wall `slack` outside the container (a negative margin)
       const slack = easing
@@ -1499,16 +1596,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
               // bending and gravity pushed long hair out at the collar every substep and the projection pumped it up into
               // the hood (e2e-01 hood, 400 guides: strands crumpled inside it, tips moving 58 mm a frame 3–13 frames
               // after the hood was up)
-              const n = surfaceNormal(container, local);
-              if (n) {
-                const dn = (bx - local[0]) * n[0] + (by - local[1]) * n[1] + (bz - local[2]) * n[2];
-                if (dn > 0) {
-                  local[0] = bx - n[0] * dn;
-                  local[1] = by - n[1] * dn;
-                  local[2] = bz - n[2] * dn;
-                  projectInPlace(local, 0, container, containMargin);
-                }
-              }
+              alongNormal(local, 0, container, containMargin, bx, by, bz);
             }
             if (opening || collar) {
               // 1.3.0: a hood's face opening is open. A point behind its plane leaves through the opening where that is
@@ -1558,7 +1646,13 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         }
         for (let c = 0; c < capBounds.length; c++) {
           const b = capBounds[c];
-          if (near(b, P[o], P[o + 1], P[o + 2]) && projectInPlace(P, i, b.collider, p.margin)) hit = 2 + c;
+          if (!near(b, P[o], P[o + 1], P[o + 2])) continue;
+          const bx = P[o],
+            by = P[o + 1],
+            bz = P[o + 2];
+          if (!projectInPlace(P, i, b.collider, p.margin)) continue;
+          hit = 2 + c;
+          if (b.collider.kind === 'radial') alongNormal(P, i, b.collider, p.margin, bx, by, bz);
         }
         return hit;
       };
@@ -1592,10 +1686,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           }
         } else {
           const c = caps[hit - 2];
-          const q = closestOnSegment(c.a, c.b, [P[o], P[o + 1], P[o + 2]]);
-          nx = P[o] - q[0];
-          ny = P[o + 1] - q[1];
-          nz = P[o + 2] - q[2];
+          const s = c.kind === 'radial' ? surfaceNormal(c, [P[o], P[o + 1], P[o + 2]]) : null;
+          const q = c.kind === 'capsule' ? closestOnSegment(c.a, c.b, [P[o], P[o + 1], P[o + 2]]) : c.center;
+          nx = s ? s[0] : P[o] - q[0];
+          ny = s ? s[1] : P[o + 1] - q[1];
+          nz = s ? s[2] : P[o + 2] - q[2];
         }
         const nl = Math.hypot(nx, ny, nz);
         if (!(nl > 1e-12)) {
@@ -1714,7 +1809,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           return out;
         };
         if (startFrom(rigid[r] - P[o - 3], rigid[r + 1] - P[o - 2], rigid[r + 2] - P[o - 1], false)) return;
-        if (off > GROOVE.astray * L) {
+        // (no longer once the strand is brought to rest: a lock crumpled in the mouth of a hood came free at once)
+        if (off > GROOVE.astray * L && slowed === 1) {
           const g: V3 = [restLocal[o] - restLocal[o - 3], restLocal[o + 1] - restLocal[o - 2], restLocal[o + 2] - restLocal[o - 1]];
           const along = (d: V3): number => d[0] * g[0] + d[1] * g[1] + d[2] * g[2];
           for (const [a, b, c] of [g, ...[...WAYS].sort((u, v) => along(v) - along(u))])
@@ -1731,14 +1827,43 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         return Math.abs(Math.hypot(P[o] - P[o - 3], P[o + 1] - P[o - 2], P[o + 2] - P[o - 1]) - L);
       };
 
-      /** The tangent planes (world: unit normal, offset) of the colliders point i is in or within GROOVE.reach of. */
+      /**
+       * The way out of the container (its face opening or its open bottom) that is nearer than its wall for a point at l
+       * (head frame) on, or within GROOVE.reach before, that way's plane, as `project` decides it; null when the wall is.
+       */
+      const openWay = (i: number, l: V3): { n: V3; offset: number } | null => {
+        for (const plane of [opening, collar]) {
+          if (!plane) continue;
+          const [nx, ny, nz] = plane.n;
+          const beyond = nx * l[0] + ny * l[1] + nz * l[2] - plane.offset;
+          if (!(beyond <= GROOVE.reach)) continue;
+          // where the point would be just inside the container
+          const back = Math.max(0, beyond + RIM_INSIDE);
+          const b: V3 = [l[0] - back * nx, l[1] - back * ny, l[2] - back * nz];
+          const wall = projectOut(b, container!, containMargin);
+          const toWall = Math.hypot(wall[0] - b[0], wall[1] - b[1], wall[2] - b[2]);
+          const exit = rimExit(i, b[0], b[1], b[2], plane);
+          if (toWall > 0 && exit >= 0 && exit < toWall) return plane;
+        }
+        return null;
+      };
+
+      /** The tangent planes (world: unit normal, offset) of the colliders point i is in or within GROOVE.reach of. Where a
+       * way out of the container is nearer than its wall, the plane of that way: it is what holds the point there. */
       const planesAt = (i: number): { n: V3; offset: number }[] => {
         const o = 3 * i;
         const planes: { n: V3; offset: number }[] = [];
-        const l = worldToLocal([P[o], P[o + 1], P[o + 2]], Fb);
+        const l = [...worldToLocal([P[o], P[o + 1], P[o + 2]], Fb)] as V3;
         const inHead: [HairCollider, number][] = localBounds.map((b) => [b.collider, p.margin]);
         if (container && w > 0) inHead.push([container, containMargin]);
         for (const [c, margin] of inHead) {
+          const way = c === container && w >= 1 ? openWay(i, l) : null;
+          if (way) {
+            const [a, b, d] = way.n;
+            const nw: V3 = [Fb.x[0] * a + Fb.y[0] * b + Fb.z[0] * d, Fb.x[1] * a + Fb.y[1] * b + Fb.z[1] * d, Fb.x[2] * a + Fb.y[2] * b + Fb.z[2] * d];
+            planes.push({ n: nw, offset: way.offset + RIM_STEP + nw[0] * Fb.origin[0] + nw[1] * Fb.origin[1] + nw[2] * Fb.origin[2] });
+            continue;
+          }
           const q = projectOut(l, c, margin + GROOVE.reach);
           if (q[0] === l[0] && q[1] === l[1] && q[2] === l[2]) continue;
           const n = surfaceNormal(c, q);
@@ -1751,6 +1876,13 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           planes.push({ n: nw, offset: nw[0] * x + nw[1] * y + nw[2] * z + (c === container ? 1 : -1) * GROOVE.reach });
         }
         for (const c of caps) {
+          if (c.kind === 'radial') {
+            const x: V3 = [P[o], P[o + 1], P[o + 2]];
+            const q = projectOut(x, c, p.margin + GROOVE.reach);
+            const n = q[0] === x[0] && q[1] === x[1] && q[2] === x[2] ? null : surfaceNormal(c, q);
+            if (n) planes.push({ n, offset: n[0] * q[0] + n[1] * q[1] + n[2] * q[2] - GROOVE.reach });
+            continue;
+          }
           const q = closestOnSegment(c.a, c.b, [P[o], P[o + 1], P[o + 2]]);
           const d: V3 = [P[o] - q[0], P[o + 1] - q[1], P[o + 2] - q[2]];
           const r = Math.hypot(d[0], d[1], d[2]);
@@ -1868,9 +2000,13 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           P[o + 1] = Fb.origin[1] + Fb.x[1] * bx + Fb.y[1] * by + Fb.z[1] * bz;
           P[o + 2] = Fb.origin[2] + Fb.x[2] * bx + Fb.y[2] * by + Fb.z[2] * bz;
         } else {
-          // body capsule: the point of the capsule at the start of the substep carried to the capsule now
+          // body collider: its point at the start of the substep carried to where the collider is now
           const c = contact - 2;
-          const q = capsulePointBefore(capsBefore[c] ?? caps[c], caps[c], Q[o], Q[o + 1], Q[o + 2]);
+          const [now, was] = [caps[c], capsBefore[c] ?? caps[c]];
+          const q =
+            now.kind === 'radial' || was.kind === 'radial'
+              ? localToWorld(worldToLocal([Q[o], Q[o + 1], Q[o + 2]], frameOf(was as RadialSurface)), frameOf(now as RadialSurface))
+              : capsulePointBefore(was, now, Q[o], Q[o + 1], Q[o + 2]);
           P[o] = q[0];
           P[o + 1] = q[1];
           P[o + 2] = q[2];
@@ -1930,13 +2066,14 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
             const tx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az,
               ty = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az,
               tz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az;
-            skipped[k] = insideBody(capBounds, p.margin, tx, ty, tz) ? 1 : 0;
-            if (skipped[k] === 1 && fullGravityInBody && stiffAt[base + k] > 0) {
+            leftOut[k] = smoothstep(depthInBody(capBounds, p.margin, tx, ty, tz) / IN_BODY.depth);
+            unheld[k] = 0;
+            if (leftOut[k] > 0 && fullGravityInBody && stiffAt[base + k] > 0) {
               const H = poseHead;
               const hx = H.origin[0] + H.x[0] * ax + H.y[0] * ay + H.z[0] * az,
                 hy = H.origin[1] + H.x[1] * ax + H.y[1] * ay + H.z[1] * az,
                 hz = H.origin[2] + H.x[2] * ax + H.y[2] * ay + H.z[2] * az;
-              if (insideBody(poseBounds, p.margin, hx, hy, hz)) skipped[k] = 2;
+              unheld[k] = Math.min(leftOut[k], smoothstep(depthInBody(poseBounds, p.margin, hx, hy, hz) / IN_BODY.depth));
             }
           }
         // 2. Verlet with damping of the velocity relative to the head's rigid motion over this substep
@@ -1961,30 +2098,29 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           // the share of the velocity relative to the head that is kept: the groom's damping, and the drag of the air
           // (fallSpeed, 1.8.0; quadratic: v / (1 + |v| dt g / fallSpeed²))
           // (none while the hair is let go: the walls that balanced the velocity ftlVelocity keeps at rest are leaving)
-          const kept = freeing ? 0 : (1 - damp) / (1 + dragAt * Math.hypot(x - Q[o] - rx, y - Q[o + 1] - ry, z - Q[o + 2] - rz));
+          const kept = freeing ? 0 : (slowed * (1 - damp)) / (1 + dragAt * Math.hypot(x - Q[o] - rx, y - Q[o + 1] - ry, z - Q[o + 2] - rz));
           const vx = rx + (x - Q[o] - rx) * kept,
             vy = ry + (y - Q[o + 1] - ry) * kept,
             vz = rz + (z - Q[o + 2] - rz) * kept;
           const u = k / (np - 1);
           // gravity relative to the rest, or the whole of it where the rest pull is skipped (gravityInBody 'full'): the
           // rest pull stands in for what holds the groom up against the gravity it hangs under, and it is not there
-          const full = skipped[k] === 2;
+          const full = unheld[k];
           // … in the measure the rest pull acts (`pace`), or the hair would sag while it is let go
           const c = stiffAt[base + k];
-          const rel = full ? 0 : c > pace ? pace / c : 1;
+          const rel = (1 - full) * (c > pace ? pace / c : 1);
           Q[o] = x;
           Q[o + 1] = y;
           Q[o + 2] = z;
-          P[o] = x + vx + (rel * gx + (windOn ? wind.dir[0] * windK * u : 0)) * dt * dt;
-          P[o + 1] = y + vy + (rel * gy + (windOn ? wind.dir[1] * windK * u : 0)) * dt * dt;
-          P[o + 2] = z + vz + ((full ? -g : rel * gz) + (windOn ? wind.dir[2] * windK * u : 0)) * dt * dt;
+          P[o] = x + vx + (rel * gx + (windOn ? wind.dir[0] * windK * u : 0)) * slowed * dt * dt;
+          P[o + 1] = y + vy + (rel * gy + (windOn ? wind.dir[1] * windK * u : 0)) * slowed * dt * dt;
+          P[o + 2] = z + vz + (rel * gz - full * g + (windOn ? wind.dir[2] * windK * u : 0)) * slowed * dt * dt;
         }
         // 3. bending towards the rest shape carried by the head frame
         for (let k = 1; k < np; k++) {
-          const stiff = Math.min(stiffAt[base + k], pace);
+          // 1.5.0: no pull towards a rest target inside the body (unreachable while the body is there; IN_BODY)
+          const stiff = Math.min(stiffAt[base + k], pace) * (1 - leftOut[k]);
           if (stiff <= 0) continue;
-          // 1.5.0: no pull towards a rest target inside a body capsule (unreachable while the body is there)
-          if (skipInBody && skipped[k] !== 0) continue;
           const o = 3 * (base + k);
           const ax = restLocal[o],
             ay = restLocal[o + 1],
@@ -2007,6 +2143,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
             const room = Math.max(0, (p.pullSpeed * dt) ** 2 - (mx * mx + my * my + mz * mz));
             if (dd > 0) c = Math.min(c, Math.max(0, Math.sqrt(md * md + dd * room) - md) / dd);
           }
+          c *= slowed;
           P[o] += c * (tx - P[o]);
           P[o + 1] += c * (ty - P[o + 1]);
           P[o + 2] += c * (tz - P[o + 2]);
@@ -2120,7 +2257,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       } else if (still[s] < REST.frames) still[s]++;
     }
   };
-  const atRest = (still: Uint8Array): Uint8Array => still.map((n) => (n >= REST.frames ? 1 : 0));
+  /** The strands at rest, `calm` seconds after what drives them last changed (REST). */
+  const atRest = (still: Uint8Array, calm: number): Uint8Array => still.map((n) => (n >= REST.frames || calm >= REST.stands ? 1 : 0));
+  /** The share of its own moves the hair still makes then. */
+  const slowedAt = (calm: number): number => 1 - smoothstep((calm - REST.slows) / (REST.stands - REST.slows));
 
   // settled start: the frame-0 pose held (head and body still, the frame-0 equipment worn and hard, no wind) from the
   // groomed (contained) rest until no point moves more than settleTolerance in a frame, at most settleFrames frames.
@@ -2150,8 +2290,9 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     let held: Uint8Array | undefined;
     while (n < p.settleFrames) {
       const prevP = P;
-      held = p.rest === 'hold' && n >= REST.settle ? atRest(still) : undefined;
-      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, pose, true, lastStart, held));
+      const calm = (n - REST.settle) / fps;
+      held = p.rest === 'hold' && calm >= 0 ? atRest(still, calm) : undefined;
+      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, pose, true, lastStart, held, held ? slowedAt(calm) : 1));
       n++;
       const R = lastStart ?? Q;
       // the move over the frame and over its last substep (a cycle of two substeps does not move over a frame)
@@ -2189,7 +2330,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       converged,
       held: held ? held.reduce((a, b) => a + b, 0) : 0,
       velocity,
-      still: p.rest === 'creep' ? new Uint8Array(count) : converged ? new Uint8Array(count).fill(1) : atRest(still),
+      still: p.rest === 'creep' ? new Uint8Array(count) : converged ? new Uint8Array(count).fill(1) : atRest(still, 0),
       ftlShare: ftlSettle,
       damping: preRollDamping,
     };
@@ -2221,8 +2362,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // what drives the hair in frame f, in the head frame: the apparent gravity (gravity less the acceleration of the head
   // frame over frames f − 2 … f) at the head's origin and REST.reach from it along each axis, and the body capsules.
   // f = −1: the still pose of the settled start
-  const loads = new Map<number, { g: number[]; body: Capsule[] }>();
-  const loadAt = (f: number): { g: number[]; body: Capsule[] } => {
+  const loads = new Map<number, { g: number[]; body: BodyCollider[] }>();
+  const loadAt = (f: number): { g: number[]; body: BodyCollider[] } => {
     let l = loads.get(f);
     if (l) return l;
     const F = head[Math.max(0, f)];
@@ -2238,7 +2379,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       const v: V3 = [-acc[i], -acc[i + 1], -g - acc[i + 2]];
       load.push(v[0] * F.x[0] + v[1] * F.x[1] + v[2] * F.x[2], v[0] * F.y[0] + v[1] * F.y[1] + v[2] * F.y[2], v[0] * F.z[0] + v[1] * F.z[1] + v[2] * F.z[2]);
     }
-    l = { g: load, body: (body?.[Math.max(0, f)] ?? noBody).map((c) => capsuleToLocal(c, F)) };
+    l = { g: load, body: (body?.[Math.max(0, f)] ?? noBody).map((c) => colliderToLocal(c, F)) };
     loads.set(f, l);
     return l;
   };
@@ -2249,7 +2390,19 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       b = loadAt(under);
     for (let i = 0; i < a.g.length; i += 3) if (Math.hypot(a.g[i] - b.g[i], a.g[i + 1] - b.g[i + 1], a.g[i + 2] - b.g[i + 2]) > REST.acceleration) return false;
     const off = (u: V3, v: V3): boolean => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) > REST.contact;
-    return a.body.length === b.body.length && !a.body.some((c, i) => c.radius !== b.body[i].radius || off(c.a, b.body[i].a) || off(c.b, b.body[i].b));
+    // a surface: its centre, and the points REST.reach from there along its axes
+    const ends = (c: BodyCollider): V3[] => {
+      if (c.kind === 'capsule') return [c.a, c.b];
+      const axes = Object.values(radialAxes(c)) as V3[];
+      return [c.center, ...axes.map((v): V3 => [c.center[0] + REST.reach * v[0], c.center[1] + REST.reach * v[1], c.center[2] + REST.reach * v[2]])];
+    };
+    return (
+      a.body.length === b.body.length &&
+      !a.body.some((c, i) => {
+        const [u, v] = [ends(c), ends(b.body[i])];
+        return (c.kind === 'capsule' && c.radius !== (b.body[i] as Capsule).radius) || u.some((q, k) => off(q, v[k]));
+      })
+    );
   };
   const beforeThat = frames > 1 ? frameBefore(before, head[0]) : before;
   /** The head frame at the end of frame f, and one substep before that. */
@@ -2286,8 +2439,9 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       return { ...next, anchor: worldToLocal(next.P, inp.head), still: new Uint8Array(count), under: frame };
     }
     const quiet = p.rest === 'hold' && unchanged(frame, state.under, inp.equipment);
-    const held = quiet ? atRest(state.still) : undefined;
-    const next = advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false, undefined, held);
+    const calm = (frame - state.under) / fps;
+    const held = quiet ? atRest(state.still, calm) : undefined;
+    const next = advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false, undefined, held, quiet ? slowedAt(calm) : 1);
     if (held) carry(next.P, next.Q, frame, held);
     const local = worldToLocal(next.P, inp.head);
     if (!quiet) return { ...next, anchor: local, still: new Uint8Array(count), under: frame };
@@ -2309,13 +2463,19 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     containers: [...containers.entries()].map(([key, c]) => ({ key, ...colliderKey(c) })),
     // the strands the dynamics reads: groom.key is a key of the groom's inputs, not of these arrays (1.3.0 trusted it)
     strands: { count, points: np, positions: groom.strands.positions, segment },
+    // the grid of a body surface (the same in every frame)
+    ...(body?.[0]?.some((c) => c.kind === 'radial') ? { bodySurfaces: body[0].flatMap((c) => (c.kind === 'radial' ? [radialSurfaceKey(c)] : [])) } : {}),
   };
   const finite = (n: number): number => (Number.isFinite(n) ? n : -1);
   const inputsHash = inputsDigest(
     frames,
     (f) => {
       const i = inputs(f);
-      return { head: i.head, body: i.body.map((c) => [c.a, c.b, c.radius]), eq: { ...i.equipment, sinceOn: finite(i.equipment.sinceOn), sinceOff: finite(i.equipment.sinceOff) } };
+      return {
+        head: i.head,
+        body: i.body.map((c) => (c.kind === 'capsule' ? [c.a, c.b, c.radius] : [c.center, c.axes ?? null])),
+        eq: { ...i.equipment, sinceOn: finite(i.equipment.sinceOn), sinceOff: finite(i.equipment.sinceOff) },
+      };
     },
     extra,
   );
@@ -2333,6 +2493,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     bytes: (s) => s.P.byteLength + s.Q.byteLength + s.anchor.byteLength + s.still.byteLength + 8,
     restLocal,
     containedRest: contained,
+    containerAt,
     containers,
     equipment: eq.frames,
     sequence: { ...seq, head, headSurface, ...(seq.headSolids ? { headSolids: solids } : {}), ...(body ? { body } : {}) },
@@ -2386,9 +2547,9 @@ export class HairDynamics {
   collidersAt(f: number, withContainer = true): HairCollider[] {
     const d = this.definition;
     const head = d.sequence.head[f];
-    const out: HairCollider[] = [d.sequence.headSurface, ...(d.sequence.headSolids ?? []), ...(d.sequence.body?.[f] ?? []).map((c) => capsuleToLocal(c, head))];
+    const out: HairCollider[] = [d.sequence.headSurface, ...(d.sequence.headSolids ?? []), ...(d.sequence.body?.[f] ?? []).map((c) => colliderToLocal(c, head))];
     const a = d.equipment[f].activeKey;
-    if (withContainer && a) out.push(d.containers.get(a)!);
+    if (withContainer && a) out.push(d.containerAt(a, f));
     return out;
   }
 
@@ -2408,7 +2569,7 @@ export class HairDynamics {
     const p = d.params.dynamics;
     const letting = p.release === 'eased' && !e.activeKey && e.offKey !== null && e.sinceOff < p.containFrames;
     if (!e.activeKey && !letting) return out;
-    const c = d.containers.get(e.activeKey ?? e.offKey!)!;
+    const c = d.containerAt(e.activeKey ?? e.offKey!, f);
     let slack = 0;
     if (letting || (p.donning === 'eased' && e.sinceOn < p.containFrames)) {
       const L = this.frame(f).local;
@@ -2433,7 +2594,7 @@ export class HairDynamics {
   contained(f: number, tolerance = 1e-9): boolean {
     const a = this.definition.equipment[f].activeKey;
     if (!a) return true;
-    const c = this.definition.containers.get(a)!;
+    const c = this.definition.containerAt(a, f);
     const L = this.frame(f).local;
     for (let i = 0; i < L.length; i += 3) if (!containerHolds(c, [L[i], L[i + 1], L[i + 2]], tolerance)) return false;
     return true;

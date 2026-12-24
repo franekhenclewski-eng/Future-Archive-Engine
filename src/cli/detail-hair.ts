@@ -4,21 +4,21 @@
  *
  *   npm run detail -- hair-body <dressed dir|dressed.blend>… [--name <id>] [--out <dir>] [--mode …]      (needs Blender)
  *   npm run detail -- hair-export <head> [--body <body.json>] [--styles all|a,b] [--levels L0,L1,L2,L3,hybrid]
- *                     [--contain hood|helmet] [--hood surface|ellipsoid] [--out <dir>] [--mode …]
+ *                     [--contain hood|helmet] [--out <dir>] [--mode …]
  *   npm run detail -- hair-plan <export dir> <plan.json> (--set validation|calibration|lod | --shots "<spec> …")
  *                     [--hide App_short02] [--gains <table.json>] [--samples 24] [--size 480] [--mode …]
  *   npm run detail -- views <dressed dir|dressed.blend> <plan.json> <out dir> [--mode …]                (needs Blender)
  *   npm run detail -- hair-colour <render dir> [--write <file>] [--next <table.json> --version <x.y.z> [--base <table.json>]
  *                     [--previous <colour.json> [--base-previous <table.json>]] [--tolerance <ΔE>]] [--mode …]
  *   npm run detail -- hair-sequence <head> --style <style> --scenario head-turn|head-turn-rigid|jolt|walk|helmet-off|hood
- *                     [--frames 0,10,20] [--body <body.json>] [--out <dir>] [--mode …]
+ *                     --body <body.json> [--frames 0,10,20] [--out <dir>] [--mode …]
  *
  * <head> is a head export by name (output/_detail/head/<name>.json) or path (npm run detail -- head-export).
  *
  * hair-body     runs blender/body_export.py on a dressed character (opened read-only) and writes <out>/<id>-body.json
  *               (fae.character-detail.body-export/1: posed skin, garments and worn equipment around the shoulders,
  *               bone frames, ground) and <out>/<id>-torso.json (hair/torso.ts: the upper body as a radial surface in
- *               the head bone's hair head frame, the hair's shoulder collider). Default out: output/_detail/hair/body.
+ *               the head bone's hair head frame). Default out: output/_detail/hair/body.
  * hair-export   grows the styles' grooms on the head export's scalp (colliders: head surface, neck capsule and, with
  *               --body, the torso surface) and writes every level for blender/detail_views.py in the head bone's local
  *               frame: <style>[-variant]-<level>-strands.json + .f32, -mesh.json, -underlayer.json, and
@@ -27,7 +27,7 @@
  *               hair/measures.ts), envelope hairline, see-through and lumpiness (L3), containment before/after and, for
  *               a hood, its clearance to the head skin and the drawn container mesh (<style>-hood-container-mesh.json).
  *               --contain helmet uses the export's helmet shell; --contain hood the hood from the head surface
- *               (collision.ts hoodContainerFromSurface; --hood ellipsoid: the 1.0.0 analytic hood, for comparison).
+ *               (collision.ts hoodContainerFromSurface; with --body its hem lies on the torso).
  *               Default out: output/_detail/hair/<head name>.
  * hair-plan     a detail_views.py plan from shot specs `id:style:level:view[:variant][:mesh]` (pipeline.ts) or a named
  *               set (HAIR_SHOT_SETS), with the colour gains of HAIR_RENDER_CALIBRATION or of --gains (a candidate
@@ -39,9 +39,9 @@
  *               default HAIR_RENDER_CALIBRATION), to plan the next calibration render with --gains; with --previous
  *               (the --write rows of the render before, made with --base-previous) meshes take the affine step;
  *               levels within --tolerance (ΔE, default 1.5) of L0 at both views keep their gains.
- * hair-sequence runs HairDynamics (public API) over a scripted motion of the head export's head — head-turn (70° yaw
- *               on the neck, the shoulders still), head-turn-rigid (the same yaw with the shoulders carried: a whole-body
- *               turn), jolt (30° and 50 mm in two frames), walk (the motion engine's walk on the export's rig), helmet-off
+ * hair-sequence runs HairDynamics (public API) over a scripted motion of the head export's head, its hair on the shoulders
+ *               and the torso of --body (hair-body of the same character) — head-turn (70° yaw on the neck, the body
+ *               still), head-turn-rigid (the same yaw with the body carried: a whole-body turn), jolt (30° and 50 mm in two frames), walk (the motion engine's walk on the export's rig), helmet-off
  *               (helmet worn, removed at frame 10), hood (hood up at frame 10, down at frame 40) — and writes the L0
  *               strands of the selected frames in the head bone's local frame (to draw on the rest head: the hair's
  *               motion relative to the head) and <style>-<scenario>.json (frames, head frames in the world, equipment,
@@ -58,7 +58,20 @@ import { readRgb } from '../lib/media/image.js';
 // re-exports the hair modules
 import * as H from '../engines/character-detail/index.js';
 import { APPROXIMATION_LABEL, HAIR_STYLES, boneFrame, positions, readHeadExport, triangles, type HairStyle, type HeadExport, type RigidFrame, type V3 } from '../engines/character-detail/index.js';
-import { GAITS, MAKEHUMAN_MAPPING, buildSkeleton, footSoles, jointBone, neutralStance, planFootsteps, qRotate, stanceParams, synthesizeLocomotion, worldTransforms } from '../engines/motion/index.js';
+import {
+  GAITS,
+  MAKEHUMAN_MAPPING,
+  buildSkeleton,
+  footSoles,
+  jointBone,
+  neutralStance,
+  planFootsteps,
+  qRotate,
+  restPose,
+  stanceParams,
+  synthesizeLocomotion,
+  worldTransforms,
+} from '../engines/motion/index.js';
 
 /** What the hair commands need from detail.ts (kept there: they are shared with the other detail commands). */
 export interface HairCliContext {
@@ -101,6 +114,10 @@ interface HeadContext {
   toBone: (P: ArrayLike<number>) => Float64Array;
   torso: H.RadialSurface | null;
   solids: H.HairCollider[];
+  /** the rig's shoulder capsules in the rest pose (hair head frame) */
+  shoulders: H.Capsule[];
+  /** the torso the dynamics and a hood lie on (torso.ts trunkSurface), with --body */
+  trunk: H.RadialSurface | null;
 }
 
 function headContext(c: HairCliContext, ref: string): HeadContext {
@@ -116,7 +133,10 @@ function headContext(c: HairCliContext, ref: string): HeadContext {
   const body = c.options.get('body');
   if (body) torso = H.torsoSurfaceFromBody(H.parseBodyExport(JSON.parse(fs.readFileSync(body, 'utf8'))), hairFrame);
   const solids: H.HairCollider[] = [...(cols.neck ? [cols.neck] : []), ...(torso ? [torso] : [])];
-  return { ex, name: path.basename(file, '.json'), skin, scalp, cols, hairFrame, toBone: (P) => H.mapPoints(P, t.toBone), torso, solids };
+  const rig = ex.doc.bones as { present: string[]; rest: number[] };
+  const shoulders = H.shoulderCapsules(H.bodyJointsToLocal(H.bodyJointsFromRest(rig.present, rig.rest), hairFrame));
+  const trunk = torso && H.trunkSurface(torso, shoulders);
+  return { ex, name: path.basename(file, '.json'), skin, scalp, cols, hairFrame, toBone: (P) => H.mapPoints(P, t.toBone), torso, solids, shoulders, trunk };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -144,24 +164,16 @@ export function hairBody(c: HairCliContext): void {
 // ---------------------------------------------------------------------------------------------------------------
 // hair-export
 
-/** The export's shoulder capsules at the rest pose, in the hair head frame. */
-function restShoulders(h: HeadContext): H.Capsule[] {
-  const rig = h.ex.doc.bones as { present: string[]; rest: number[] };
-  return H.shoulderCapsules(H.bodyJointsToLocal(H.bodyJointsFromRest(rig.present, rig.rest), h.hairFrame));
-}
-
 /**
- * The hood: from the head surface (collision 1.2.0: over the neck and the --body torso, the clearance kept at the real
- * head skin and hair roots, the collar resting on the rest shoulders and the neck), or the 1.0.0 analytic ellipsoid hood.
+ * The hood, from the head surface (collision 1.2.0): over the neck and, with --body, the torso (it lies on them instead of
+ * cutting into them), the clearance kept at the real head skin and hair roots, the hem resting on the shoulders, the neck
+ * and the torso. The hood of 1.0.0 from the head ellipsoid (`--hood ellipsoid`) is retired: skin stood up to 38.5 mm out of
+ * it (e2e-02), and hair between a wall and the head it cuts into never came to rest.
  */
-function hoodOf(h: HeadContext, kind: string): H.EquipmentContainer {
-  const front = h.scalp.landmarks.browFrontY;
-  if (kind === 'ellipsoid') return H.hoodContainer(h.cols.ellipsoid, front);
-  if (kind !== 'surface') throw new Error(`detail: --hood ${kind}: surface or ellipsoid`);
+function hoodOf(h: HeadContext): H.EquipmentContainer {
+  const under = [...(h.cols.neck ? [h.cols.neck] : []), ...(h.trunk ? [h.trunk] : [])];
   const points = Float64Array.from([...headSkinPoints(h), ...h.scalp.positions]);
-  // over the neck and, with --body, the torso (the hood lies on them instead of cutting into them); the clearance at
-  // the real skin and roots; the collar resting on the rest shoulders and the neck
-  return H.hoodContainerFromSurface(h.cols.surface, front, { points, body: [...restShoulders(h), ...(h.cols.neck ? [h.cols.neck] : [])], over: h.solids });
+  return H.hoodContainerFromSurface(h.cols.surface, h.scalp.landmarks.browFrontY, { points, body: [...h.shoulders, ...under], over: under });
 }
 
 /** Head skin points (not the neck) for the clearance of a container to the head. */
@@ -176,6 +188,7 @@ function headSkinPoints(h: HeadContext): Float64Array {
 export function hairExport(c: HairCliContext): void {
   const [ref] = c.positional;
   if (!ref) throw new Error('usage: hair-export <head> [--body <body.json>] [--styles …] [--levels …] [--contain hood|helmet] [--out <dir>]');
+  if (c.options.has('hood')) throw new Error('detail: --hood is retired: --contain hood builds the hood from the head surface, the ellipsoid hood cut into the head');
   c.requireWritingMode();
   const t0 = performance.now();
   const h = headContext(c, ref);
@@ -193,22 +206,19 @@ export function hairExport(c: HairCliContext): void {
     container = shell;
     containInfo.fitRmsMm = shell.fit.rms * 1000;
   } else if (contain === 'hood') {
-    const kind = c.options.get('hood') ?? 'surface';
-    container = hoodOf(h, kind);
+    container = hoodOf(h);
     const mesh = H.containerMesh(container);
-    const variant = kind === 'surface' ? 'hood' : `hood-${kind}`;
     for (const style of styles)
-      writeJson(path.join(out, `${style}-${variant}-container-mesh.json`), {
+      writeJson(path.join(out, `${style}-hood-container-mesh.json`), {
         frame: 'head',
         positions: Array.from(h.toBone(mesh.positions), (v) => Math.round(v * 1e6) / 1e6),
         triangles: Array.from(mesh.triangles),
       });
-    containInfo.kind = kind;
     containInfo.meshTriangles = mesh.triangles.length / 3;
     containInfo.clearanceToHead = H.containerClearance(container, headSkinPoints(h));
     if (container.surface) containInfo.surfaceSource = container.surface.source;
   }
-  const variant = contain === 'hood' && (c.options.get('hood') ?? 'surface') !== 'surface' ? `hood-${c.options.get('hood')}` : contain;
+  const variant = contain;
   const fromHairline = H.boundaryDistance(h.scalp.positions, h.scalp.triangles);
   const zones = H.scalpTriangleZones(h.scalp, fromHairline);
   const views: Record<string, V3> = { front: H.viewDirection(0, 5), tq: H.viewDirection(35, 8), back: H.viewDirection(180, 8), top: H.viewDirection(0, 80) };
@@ -460,21 +470,30 @@ export function hairSequence(c: HairCliContext): void {
   const style = c.options.get('style') as HairStyle | undefined;
   const scenario = c.options.get('scenario') as Scenario | undefined;
   if (!ref || !style || !scenario || !HAIR_STYLES.includes(style) || !SCENARIOS.includes(scenario))
-    throw new Error(`usage: hair-sequence <head> --style ${HAIR_STYLES.join('|')} --scenario ${SCENARIOS.join('|')} [--frames 0,10,20] [--body <body.json>]`);
+    throw new Error(`usage: hair-sequence <head> --style ${HAIR_STYLES.join('|')} --scenario ${SCENARIOS.join('|')} --body <body.json> [--frames 0,10,20]`);
   c.requireWritingMode();
+  const bodyFile = c.options.get('body');
+  if (!bodyFile) throw new Error('detail: hair-sequence needs --body <body.json> (npm run detail -- hair-body <dressed character>): hair that moves lies on the torso');
   const h = headContext(c, ref);
   const out = c.options.get('out') ?? path.join(paths.output, '_detail', 'hair', 'sequence');
   fs.mkdirSync(out, { recursive: true });
   const rest = h.hairFrame;
   let head: RigidFrame[] = [];
-  let body: H.Capsule[][] | undefined;
+  let body: H.BodyCollider[][];
   const rig = h.ex.doc.bones as { present: string[]; parents: Array<string | null>; rest: number[] };
-  const restBody = restShoulders(h);
-  const carried = (frames: readonly RigidFrame[]): H.Capsule[][] => frames.map((f) => restBody.map((cap) => H.colliderToWorld(cap, f)));
+  // the torso and the foot of the neck lie in the chest's frame; where the body is rigid, that is the hair head frame of
+  // the rest pose
+  const onChest = { trunk: h.trunk!, neck: h.cols.neck };
+  const carried = (frames: readonly RigidFrame[]): H.BodyCollider[][] =>
+    frames.map((f) =>
+      H.sequenceBody(
+        h.shoulders.map((cap) => H.colliderToWorld(cap, f)),
+        onChest,
+        f,
+      ),
+    );
   if (scenario === 'walk') {
-    const groundFile = c.options.get('body');
-    if (!groundFile) throw new Error('detail: hair-sequence --scenario walk needs --body <body.json> (the rig ground)');
-    const ground = H.parseBodyExport(JSON.parse(fs.readFileSync(groundFile, 'utf8'))).ground;
+    const ground = H.parseBodyExport(JSON.parse(fs.readFileSync(bodyFile, 'utf8'))).ground;
     const skel = buildSkeleton({ bones: rig.present, parents: rig.parents.map((p) => (p === null ? -1 : rig.present.indexOf(p))), rest: rig.rest }, MAKEHUMAN_MAPPING);
     const sp = stanceParams(skel, ground);
     const st = neutralStance(skel, sp, { x: 0, y: 0, heading: 0 });
@@ -482,21 +501,30 @@ export function hairSequence(c: HairCliContext): void {
     const frames = synthesizeLocomotion(skel, sp, plan, footSoles(skel, ground), { fps: 30, base: st.pose });
     const hb = jointBone(skel, 'head');
     const idx = (n: string): number => skel.bones.indexOf(n);
+    const frameOf = (x: { t: readonly number[]; q: Parameters<typeof qRotate>[0] }): RigidFrame => ({
+      origin: [...x.t] as V3,
+      x: qRotate(x.q, [1, 0, 0]),
+      y: qRotate(x.q, [0, 1, 0]),
+      z: qRotate(x.q, [0, 0, 1]),
+    });
+    // the chest: the bone the collar bones and the neck hang from
+    const chest = idx('spine01');
+    const chestRest = frameOf(worldTransforms(skel, restPose(skel))[chest]);
+    const toChest = <T extends H.CarriedCollider>(cap: T): T => H.colliderToLocal(H.colliderToWorld(cap, rest), chestRest);
+    const parts = { trunk: toChest(onChest.trunk), neck: onChest.neck && toChest(onChest.neck) };
     body = [];
     for (const fr of frames) {
       const w = worldTransforms(skel, fr.pose);
-      const x = w[hb];
-      head.push(H.headFrameFromBone({ origin: [...x.t] as V3, x: qRotate(x.q, [1, 0, 0]), y: qRotate(x.q, [0, 1, 0]), z: qRotate(x.q, [0, 0, 1]) }));
+      head.push(H.headFrameFromBone(frameOf(w[hb])));
       const t = (n: string): V3 => [...w[idx(n)].t] as V3;
-      body.push(
-        H.shoulderCapsules({
-          neckBase: t('neck01'),
-          head: t('head'),
-          clavicle: { L: t('clavicle.L'), R: t('clavicle.R') },
-          shoulder: { L: t('shoulder01.L'), R: t('shoulder01.R') },
-          upperarm: { L: t('upperarm01.L'), R: t('upperarm01.R') },
-        }),
-      );
+      const shoulders = H.shoulderCapsules({
+        neckBase: t('neck01'),
+        head: t('head'),
+        clavicle: { L: t('clavicle.L'), R: t('clavicle.R') },
+        shoulder: { L: t('shoulder01.L'), R: t('shoulder01.R') },
+        upperarm: { L: t('upperarm01.L'), R: t('upperarm01.R') },
+      });
+      body.push(H.sequenceBody(shoulders, parts, frameOf(w[chest])));
     }
   } else {
     const turn = scenario === 'head-turn' || scenario === 'head-turn-rigid';
@@ -507,8 +535,8 @@ export function hairSequence(c: HairCliContext): void {
       else if (scenario === 'jolt') head.push(f < 10 ? rest : rotateAbout(rest, rest.x, f === 10 ? -15 : -30, f === 10 ? [0, -0.025, 0] : [0, -0.05, 0]));
       else head.push(rest);
     }
-    // head-turn: the head turns on the neck and the shoulders stay where they are (the hair slides over them);
-    // head-turn-rigid and the others: the shoulders carried rigidly with the head (a whole-body turn)
+    // head-turn: the head turns on the neck and the body stays where it is (the hair slides over it);
+    // head-turn-rigid and the others: the body carried rigidly with the head (a whole-body turn)
     body = scenario === 'head-turn' ? carried(head.map(() => rest)) : carried(head);
   }
   let equipment: H.HairSequence['equipment'];
@@ -522,15 +550,15 @@ export function hairSequence(c: HairCliContext): void {
         { frame: 10, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' },
         { frame: 40, item: { id: 'hood', kind: 'hood', up: false }, id: 'hood' },
       ],
-      containers: { hood: hoodOf(h, 'surface') },
+      containers: { hood: hoodOf(h) },
     };
   }
   const over: Record<string, number> = {};
   if (c.options.get('guides')) over.guides = Number(c.options.get('guides'));
-  // the groom rests on what the dynamics collides with at frame 0 (head solids and the frame-0 shoulders; not the torso
-  // surface of --body, which the dynamics does not carry): otherwise its settled start moves the hair before frame 0
+  // the groom rests on what the dynamics collides with at frame 0 (head solids and the frame-0 body): otherwise its
+  // settled start moves the hair before frame 0
   const headSolids: H.HairCollider[] = h.cols.neck ? [h.cols.neck] : [];
-  const colliders = H.sequenceGroomColliders(headSolids, body?.[0] ?? [], head[0]);
+  const colliders = H.sequenceGroomColliders(headSolids, body[0], head[0]);
   const groom = H.growGroom(H.groomPreset(style, over), { scalp: h.scalp, head: h.cols.surface, colliders });
   const binding = H.bindChildren(groom);
   const t0 = performance.now();

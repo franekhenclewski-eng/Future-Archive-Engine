@@ -182,4 +182,4 @@ const EXPOSURE_GROOM: Record<string, { head: ElMinExposure; torso: ElMinExposure
   bob: { head: { points: 6400, inBand: 538, inside: 0, maxDisplacementMm: 0 }, torso: { points: 6400, inBand: 0, inside: 0, maxDisplacementMm: 0 } },
   afro: { head: { points: 12800, inBand: 0, inside: 0, maxDisplacementMm: 0 }, torso: { points: 12800, inBand: 0, inside: 0, maxDisplacementMm: 0 } },
 };
-const EXPOSURE_TURN: ElMinExposure = { points: 120000, inBand: 39680, inside: 0, maxDisplacementMm: 0 };
+const EXPOSURE_TURN: ElMinExposure = { points: 120000, inBand: 40286, inside: 0, maxDisplacementMm: 0 };

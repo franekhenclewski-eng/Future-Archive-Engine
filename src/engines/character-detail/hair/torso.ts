@@ -15,11 +15,12 @@
  *
  * Validation only: written by `npm run detail -- hair-body` and read by the hair commands of src/cli/detail-hair.ts and
  * by the scalp fixture (reduced). The torso is rigid with the body, not with the head: the dynamics (hair/dynamics.ts)
- * use the rig's shoulder capsules per frame, and this surface is a collider of the rest groom only.
+ * collide with it where the chest carries it (colliderToWorld), in the form trunkSurface gives it, beside the rig's
+ * shoulder capsules.
  */
 import { z } from 'zod';
 import type { RigidFrame, V3 } from '../contracts.js';
-import { frameToLocal, radialSurfaceFromMesh, type RadialSurface } from './collision.js';
+import { frameToLocal, radialSurfaceFromMesh, type RadialSurface, type shoulderCapsules } from './collision.js';
 import { headFrameFromBone, toFrame } from './scalp.js';
 
 export const BODY_EXPORT_SCHEMA = 'fae.character-detail.body-export/1';
@@ -32,8 +33,9 @@ export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
  * skips triangles the ray hits whose centroid is more than 36.9° off it. A torso cast from a body mesh with such large
  * triangles can differ from 1.1.0's; cast from the local round B2 body exports of e2e-01 and e2e-01-helmet (not
  * committed) it is bit-identical (2952 cells each).
+ * 1.2.0: trunkSurface, the torso the dynamics collide with. torsoSurfaceFromBody is unchanged.
  */
-export const TORSO_VERSION = '1.1.1';
+export const TORSO_VERSION = '1.2.0';
 
 const V3Schema = z.tuple([z.number(), z.number(), z.number()]);
 const BoneFrameSchema = z.object({ head: V3Schema, tail: V3Schema, matrix: z.array(z.number()).length(16) });
@@ -126,6 +128,65 @@ export function torsoSurfaceFromBody(body: BodyExport, frame: RigidFrame = headF
     elMinDeg: TORSO_RULES.elMinDeg,
     source: `${used.join(' + ')} of ${repoRelative(body.source)} (body export ${body.exporter}, rest pose), ray-cast from inside the upper chest`,
   });
+}
+
+/** How far down trunkSurface goes on below the body band (degrees of elevation from the centre of the chest). */
+const TRUNK_EL_MIN_DEG = -75;
+
+/**
+ * The torso without its open edges, for hair that moves (hair dynamics 1.8.0): a strand that slides over a torso surface
+ * reaches the end of its data, and nothing holds it there. With the surface as it is cast, long hair went round the edge of the
+ * neck hole and of the body band for ever, 84 mm a frame (e2e-01, head pitched back 36°). Same centre and grid, and
+ * - no arms: the surface ends at the shoulder joints (`shoulders`, the rig's shoulder capsules in the torso's frame: the
+ *   ends farthest from the middle). The arms move on their own, and the cast surface has them in the rest pose;
+ * - the neck hole (and any other direction without data) closed by a membrane: each radius the mean of its neighbours. The
+ *   neck and the head stand in it with their own colliders;
+ * - walls straight down below the band.
+ */
+export function trunkSurface(torso: RadialSurface, shoulders: ReturnType<typeof shoulderCapsules>): RadialSurface {
+  const { azimuths: A, center } = torso;
+  const half = Math.max(...shoulders.flatMap((c) => [Math.abs(c.a[0] - center[0]), Math.abs(c.b[0] - center[0])]));
+  if (!(half > 0 && Number.isFinite(half))) throw new Error('torso: the trunk ends at the shoulder joints, and no shoulder capsules are given');
+  if (!torso.radius.some((r) => r > 0)) throw new Error('torso: a surface without data has no trunk');
+  const step = (torso.elMax - torso.elMin) / (torso.elevations - 1);
+  const below = Math.max(0, Math.floor((torso.elMin - (TRUNK_EL_MIN_DEG * Math.PI) / 180) / step + 1e-9));
+  const E = torso.elevations + below;
+  const elMin = torso.elMin - below * step;
+  const elOf = (e: number): number => elMin + e * step;
+  const R = new Float64Array(A * E);
+  R.set(torso.radius, below * A);
+  for (let e = below; e < E; e++)
+    for (let a = 0; a < A; a++) {
+      const across = Math.abs(Math.sin((2 * Math.PI * a) / A)) * Math.cos(elOf(e));
+      if (R[e * A + a] * across > half) R[e * A + a] = half / across;
+    }
+  const holes: number[] = [];
+  let sum = 0;
+  for (let k = below * A; k < E * A; k++)
+    if (R[k] > 0) sum += R[k];
+    else holes.push(k);
+  for (const k of holes) R[k] = sum / ((E - below) * A - holes.length);
+  for (let pass = 0, moved = Infinity; moved > 1e-7 && pass < 10_000; pass++) {
+    moved = 0;
+    for (const k of holes) {
+      const e = Math.floor(k / A),
+        a = k % A;
+      const above = e + 1 < E ? R[(e + 1) * A + a] : R[e * A + ((a + A / 2) % A)];
+      const under = e > below ? R[(e - 1) * A + a] : above;
+      const r = (R[e * A + ((a + 1) % A)] + R[e * A + ((a + A - 1) % A)] + above + under) / 4;
+      moved = Math.max(moved, Math.abs(r - R[k]));
+      R[k] = r;
+    }
+  }
+  for (let e = 0; e < below; e++) for (let a = 0; a < A; a++) R[e * A + a] = (R[below * A + a] * Math.cos(torso.elMin)) / Math.cos(elOf(e));
+  return {
+    ...torso,
+    id: 'trunk',
+    elevations: E,
+    elMin,
+    radius: R,
+    source: `${torso.source}; no arms beyond ${Math.round(half * 1000)} mm, closed at the neck, walls straight down below ${Math.round((torso.elMin * 180) / Math.PI)}°`,
+  };
 }
 
 /** A torso surface as stored (fae.character-detail.torso-surface/1): radii rounded to 0.1 mm. */

@@ -219,6 +219,15 @@ export interface EquipmentContainer extends ContainerCollider {
    * guides moved less than a millimetre. The hair dynamics does this per strand itself (rimExit, `collarExit`).
    */
   openExits?: boolean;
+  /**
+   * What the open bottom of a hood rests on (1.6.0): the body collider `on` (a radial surface, the trunk), and how far
+   * above its centre along its own up axis the hem lies. The wall turns with the head, the hem stays on the body: hemOn
+   * gives the container with the hem where that body is. Without it the open bottom is openBelowZ and turns with the head
+   */
+  hem?: { on: string; height: number };
+  /** the open bottom as a plane, where it is not level in the head frame (hemOn): dot(normal, p) > offset is open, the
+   * normal a unit vector; openBelowZ is not read then */
+  collar?: { normal: V3; offset: number };
   /** where the numbers come from */
   source: string;
 }
@@ -241,6 +250,9 @@ export interface RadialSurface {
   elMax: number;
   /** radius per grid point (m), azimuth fastest; 0 = no surface */
   radius: Float64Array;
+  /** the directions of the grid's x, y and z (orthonormal, 1.6.0): a surface carried by a frame (colliderToWorld), the
+   * torso under a head that turns. Absent: the axes of the frame its centre is given in */
+  axes?: { x: V3; y: V3; z: V3 };
   source: string;
 }
 
@@ -261,9 +273,15 @@ export function containerHolds(c: ContainerCollider | EquipmentContainer, p: Arr
   return len(sub(p, c.center)) * (1 - 1 / rho) <= tolerance;
 }
 
+/** The open bottom of a container as a plane: everything with dot(normal, p) > offset is open. Null where it has none. */
+export function openBottom(c: ContainerCollider | EquipmentContainer): { normal: V3; offset: number } | null {
+  return (c as EquipmentContainer).collar ?? (Number.isFinite(c.openBelowZ) ? { normal: [0, 0, -1], offset: -c.openBelowZ } : null);
+}
+
 /** A point the container constrains: above the open bottom and not in the opening. */
 export function constrainedByContainer(c: ContainerCollider | EquipmentContainer, p: ArrayLike<number>): boolean {
-  if (p[2] < c.openBelowZ) return false;
+  const collar = (c as EquipmentContainer).collar;
+  if (collar ? dot(collar.normal, p) > collar.offset : p[2] < c.openBelowZ) return false;
   const o = (c as EquipmentContainer).opening;
   if (o && dot(o.normal, p) > o.offset) return false;
   return true;
@@ -426,12 +444,13 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
         // continuous where the two are about as near (openCornerExit)
         const a = Math.hypot(P[o] - x, P[o + 1] - y, P[o + 2] - z);
         let b = Infinity;
-        const down: V3 = [0, 0, -1];
+        const bottom = openBottom(c);
+        const down: V3 = bottom?.normal ?? [0, 0, -1];
         let ex = down;
         // just past an open side: OPEN_CORNER.past, not the margin (open space needs no clearance, and with the margin
         // a point on the collar plane jumped 1 mm between left alone just below it and put 1 mm below it just above)
         const m0 = OPEN_CORNER.past;
-        if (Number.isFinite(c.openBelowZ)) b = z - c.openBelowZ + m0;
+        if (bottom) b = bottom.offset - dot(down, [x, y, z]) + m0;
         if (e.opening) {
           const nl = len(e.opening.normal);
           const t = (e.opening.offset - dot(e.opening.normal, [x, y, z])) / nl + m0;
@@ -448,7 +467,9 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
                 : openCornerExit(e, [x, y, z], [P[o], P[o + 1], P[o + 2]], a, ex, b, margin)
               : b > a
                 ? openCornerExit(e, [x, y, z], [P[o], P[o + 1], P[o + 2]], a, ex, b, margin)
-                : [x, y, c.openBelowZ - m0];
+                : e.collar
+                  ? [x + down[0] * b, y + down[1] * b, z + down[2] * b]
+                  : [x, y, c.openBelowZ - m0];
           P[o] = q[0];
           P[o + 1] = q[1];
           P[o + 2] = q[2];
@@ -666,18 +687,39 @@ export function surfaceNormal(c: HairCollider, p: ArrayLike<number>, edge: 'fade
   return l > 1e-12 ? mul(v, 1 / l) : null;
 }
 
-/** A sphere or capsule carried by a frame (local → world). Ellipsoids and containers stay local: test points in the frame. */
-export function colliderToWorld<C extends Extract<Collider, { kind: 'sphere' | 'capsule' }>>(c: C, f: RigidFrame): C {
-  if (c.kind === 'sphere') return { ...c, center: frameToWorld(f, c.center) };
-  return { ...c, a: frameToWorld(f, (c as Extract<Collider, { kind: 'capsule' }>).a), b: frameToWorld(f, (c as Extract<Collider, { kind: 'capsule' }>).b) };
+/** What a frame can carry: a sphere, a capsule, or a radial surface (the torso, 1.6.0). */
+export type CarriedCollider = Extract<Collider, { kind: 'sphere' | 'capsule' }> | RadialSurface;
+
+/** A collider carried by a frame (local → world). Ellipsoids and containers stay local: test points in the frame. */
+export function colliderToWorld<C extends CarriedCollider>(c: C, f: RigidFrame): C {
+  if (c.kind === 'capsule') return { ...c, a: frameToWorld(f, c.a), b: frameToWorld(f, c.b) };
+  const center = frameToWorld(f, c.center);
+  if (c.kind === 'sphere') return { ...c, center };
+  const turn = (v: V3): V3 => sub(frameToWorld(f, v), f.origin);
+  const { x, y, z } = radialAxes(c);
+  return { ...c, center, axes: { x: turn(x), y: turn(y), z: turn(z) } };
 }
+
+/** The inverse of colliderToWorld: a collider in the world, in a frame's own coordinates. */
+export function colliderToLocal<C extends CarriedCollider>(c: C, f: RigidFrame): C {
+  if (c.kind === 'capsule') return { ...c, a: frameToLocal(f, c.a), b: frameToLocal(f, c.b) };
+  const center = frameToLocal(f, c.center);
+  if (c.kind === 'sphere') return { ...c, center };
+  const turn = (v: V3): V3 => [dot(v, f.x), dot(v, f.y), dot(v, f.z)];
+  const { x, y, z } = radialAxes(c);
+  return { ...c, center, axes: { x: turn(x), y: turn(y), z: turn(z) } };
+}
+
+/** The axes of a radial surface's grid: the frame's own where the surface names none. */
+export const radialAxes = (s: RadialSurface): { x: V3; y: V3; z: V3 } => s.axes ?? { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Radial surfaces
 
 /** Every field of a radial surface that radialRadius reads, for content keys (id, centre, grid, elevation range, radii). */
 export function radialSurfaceKey(s: RadialSurface): Record<string, unknown> {
-  return { kind: 'radial', id: s.id, center: s.center, azimuths: s.azimuths, elevations: s.elevations, elMin: s.elMin, elMax: s.elMax, radius: s.radius };
+  const key = { kind: 'radial', id: s.id, center: s.center, azimuths: s.azimuths, elevations: s.elevations, elMin: s.elMin, elMax: s.elMax, radius: s.radius };
+  return s.axes ? { ...key, axes: s.axes } : key;
 }
 
 /**
@@ -698,6 +740,8 @@ export function colliderKey(c: HairCollider): Record<string, unknown> {
       opening: e.opening ?? null,
       surface: e.surface ? radialSurfaceKey(e.surface) : null,
       openExits: e.openExits ?? false,
+      ...(e.hem ? { hem: e.hem } : {}),
+      ...(e.collar ? { collar: e.collar } : {}),
     };
   }
   return c as unknown as Record<string, unknown>;
@@ -717,7 +761,8 @@ export function colliderKey(c: HairCollider): Record<string, unknown> {
  * 1.5.0 edge: a container's wall must not fade towards its centre (that would pull the hair in), so the containers use
  * it, and so do the callers that read the surface as a position on it (groom.ts).
  */
-export function radialRadius(s: RadialSurface, d: ArrayLike<number>, edge: 'fade' | 'cut' = 'fade'): number {
+export function radialRadius(s: RadialSurface, dir: ArrayLike<number>, edge: 'fade' | 'cut' = 'fade'): number {
+  const d = s.axes ? [dot(dir, s.axes.x), dot(dir, s.axes.y), dot(dir, s.axes.z)] : dir;
   const r = Math.hypot(d[0], d[1], d[2]);
   if (r < 1e-15) return 0;
   const el = Math.asin(Math.max(-1, Math.min(1, d[2] / r)));
@@ -1029,6 +1074,52 @@ export const hoodOpening = (faceFrontY: number): { normal: V3; offset: number } 
 export const HOOD_SURFACE = { elMinDeg: -85, maxRadius: 0.4, closePasses: 1, bodyGap: 0.01 } as const;
 
 /**
+ * How high above the centre of the body collider it rests on the hem of a hood lies (m, along that collider's up axis;
+ * EquipmentContainer.hem) with the head where it is: where the hood has it, or higher, where the wall that turned with the
+ * head comes within HOOD_SURFACE.bodyGap of one of the body colliders (`body`, in the head frame): cloth folds on the
+ * body, it does not go into it. The wall is followed down each azimuth of its grid to where it meets the body, so the
+ * height changes with the pose without a step.
+ */
+export function hemHeight(c: EquipmentContainer, body: readonly HairCollider[]): number {
+  const on = body.find((b): b is RadialSurface => b.kind === 'radial' && b.id === c.hem?.on);
+  if (!c.hem || !c.surface || !on) throw new Error(`collision: the hem of ${c.id} rests on no body collider of the given ones`);
+  const s = c.surface;
+  const up = radialAxes(on).z;
+  const gap = HOOD_SURFACE.bodyGap;
+  const depth = (p: V3): number => Math.max(...body.map((b) => (touches(b, p, gap) ? penetration(b, p) + gap : Math.min(0, penetration(b, p) + gap))));
+  let height = c.hem.height;
+  const step = (s.elMax - s.elMin) / (s.elevations - 1);
+  for (let i = 0; i < s.azimuths; i++) {
+    const az = -Math.PI + (i / s.azimuths) * 2 * Math.PI;
+    let before: { h: number; depth: number } | null = null;
+    for (let j = Math.ceil(-s.elMin / step); j >= 0; j--) {
+      const el = s.elMin + j * step;
+      const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+      const r = s.radius[j * s.azimuths + i];
+      const p = add(c.center, mul(d, r));
+      if (!(r > 0) || (c.opening && dot(c.opening.normal, p) > c.opening.offset)) {
+        before = null;
+        continue;
+      }
+      const at: { h: number; depth: number } = { h: dot(up, sub(p, on.center)), depth: depth(p) };
+      if (at.depth > 0) {
+        const t = before && before.depth < 0 ? -before.depth / (at.depth - before.depth) : 1;
+        height = Math.max(height, before ? before.h + t * (at.h - before.h) : at.h);
+        break;
+      }
+      before = at;
+    }
+  }
+  return height;
+}
+
+/** A hood with its hem `height` above the centre of the body collider it rests on (hemHeight), in the head frame. */
+export function hemOn(c: EquipmentContainer, on: RadialSurface, height: number): EquipmentContainer {
+  const normal = mul(radialAxes(on).z, -1);
+  return { ...c, collar: { normal, offset: dot(normal, on.center) - height } };
+}
+
+/**
  * How far along the ray from `origin` in direction `d` (unit) the last point inside any of the solids is (m; 0: none),
  * sampled every millimetre up to `maxT`, above `minZ` only.
  */
@@ -1225,6 +1316,8 @@ export function hoodContainerFromSurface(
           }
       }
     }
+    const on = opts.body.find((b): b is RadialSurface => b.kind === 'radial');
+    if (on) hood.hem = { on: on.id, height: Math.max(top, hood.openBelowZ) - on.center[2] };
     if (top > hood.openBelowZ) {
       hood.openBelowZ = top;
       hood.source += `; collar lifted to ${Math.round(top * 1000)} mm (its wall reaches the body, ${opts.body.map((b) => b.id).join(', ')}, within ${HOOD_SURFACE.bodyGap * 1000} mm below that)`;
@@ -1379,7 +1472,7 @@ export function containerMesh(c: EquipmentContainer, opts: { subdivide?: number 
     }
   }
   // signed distances to the two cutting planes (> 0: kept)
-  const planes: Array<(p: ArrayLike<number>) => number> = [(p) => p[2] - c.openBelowZ];
+  const planes: Array<(p: ArrayLike<number>) => number> = [(p) => (c.collar ? c.collar.offset - dot(c.collar.normal, p) : p[2] - c.openBelowZ)];
   if (c.opening) {
     const o = c.opening;
     planes.push((p) => o.offset - dot(o.normal, p));
