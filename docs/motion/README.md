@@ -296,20 +296,22 @@ ground while the heel rises; the foot anchors of the physics engine hold the toe
 
 | 1.2 m (3, 3 and 4 steps), with foot anchors | Limit | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|
-| P02 foot in the ground: resting | 5 mm | 0.01 mm | 0.04 mm | 0.02 mm |
-| P02 foot in the ground: peak | 20 mm (warning) | 0.62 mm | 0.63 mm | 0.66 mm |
-| F02 drift within a stance | 10 mm | 4.89 mm | 8.74 mm | 5.31 mm |
-| F03 released foot from its track | 10 mm | 0.92 mm | 0.78 mm | 0.58 mm |
+| P02 foot in the ground: resting | 5 mm | 0.02 mm | 0.09 mm | 0.02 mm |
+| P02 foot in the ground: peak | 20 mm (warning) | 0.61 mm | 0.63 mm | 0.66 mm |
+| F02 drift within a stance | 10 mm | 4.90 mm | 1.38 mm | 3.66 mm |
+| F03 released foot from its track | 10 mm | 1.24 mm | 1.07 mm | 0.69 mm |
 | belt part from its place | 1 mm | 0.002 mm | 0.003 mm | 0.002 mm |
 
-F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well (F02 4.82, 3.61
-and 5.27 mm): driven legs already hold the feet.
+F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well (F02 4.83, 2.76
+and 4.51 mm): driven legs already hold the feet.
 
 **What F02 measures here** is no longer a planted foot that creeps: between touching down and lifting the anchored toes move
-at most 0.05 mm (e2e-01 and e2e-03). It is the toe tip as the foot lifts. The heel of the walk is 40–44° up at the lift and still
-rising, so the toes hang towards the floor, and the check counts a toe as touching until it is 5 mm up or rises. With the
-spring's damping of the slower, flatter walk (0.16 N·m·s/rad) the tip dragged 15 to 21 mm and F02 failed; at 0.34 the toes
-straighten at the pace of the walk's own, half way 0.12 s after the lift, and it passes. e2e-02 keeps the least margin.
+at most 0.07 mm (e2e-03). It is the toe tip as the foot lifts. The heel of the walk is 40–44° up at the lift and still
+rising, so the toes hang towards the floor, and the check counts a toe as touching until it is 5 mm up or rises. The spring
+of the toes is fastest right after the lift, when the walk's own toes have hardly begun to straighten. With the damping of the
+slower, flatter walk (0.16 N·m·s/rad) the tip dragged 15 to 21 mm and F02 failed; at 0.34 and 0.5 it failed at some lengths
+of the walk (up to 15.4 mm). At 0.7, the middle of the range 0.6 to 1 that passes, F02 is at most 7.1 mm and F03 1.5 mm on
+walks of 0.7, 0.9, 1.05, 1.2, 1.5 and 2 m on the three bodies.
 
 Every planted interval ends at the plan's lift and starts again after its landing. P10 compares a foot with the first
 place it was planted at, so it reads the stride itself (1200 mm) as a slide and fails by construction. **Decision:** for a

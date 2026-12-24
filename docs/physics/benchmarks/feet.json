@@ -172,7 +172,7 @@
           "anchors": 0,
           "P02": {
             "status": "pass",
-            "measured": "resting 0.07 mm, peak 4.26 mm",
+            "measured": "resting 0.07 mm, peak 4.86 mm",
             "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
           },
           "P10": {
@@ -186,60 +186,60 @@
           "feet": [
             {
               "foot": "L",
-              "maxPenetrationM": 0.003280205470137394,
-              "finalPenetrationM": 0.0000878703251838784,
-              "maxDriftM": 0.0048209475467373844,
-              "driftRateMS": 0.003005266003160967,
+              "maxPenetrationM": 0.003613473980327393,
+              "finalPenetrationM": 0.00009136409274843396,
+              "maxDriftM": 0.004834505371359392,
+              "driftRateMS": 0.003077669201926404,
               "timeInState": {
-                "planted": 1.5666666666666667,
-                "walking": 0.5791666666666668,
+                "planted": 1.5291666666666666,
+                "walking": 0.6291666666666669,
                 "running": 0,
-                "lifting": 0.3166666666666666,
-                "sliding": 0.03749999999999992,
+                "lifting": 0.3,
+                "sliding": 0.041666666666666574,
                 "passive": 0
               },
-              "meanConfidence": 0.8101231281198039
+              "meanConfidence": 0.8067437603993383
             },
             {
               "foot": "R",
-              "maxPenetrationM": 0.004260109852105367,
-              "finalPenetrationM": 0.00008833618422570376,
-              "maxDriftM": 0.002607147209076009,
-              "driftRateMS": 0.0013313092131451963,
+              "maxPenetrationM": 0.004856466694195247,
+              "finalPenetrationM": 0.00009181311317253867,
+              "maxDriftM": 0.0026097801172824727,
+              "driftRateMS": 0.0013270068392961729,
               "timeInState": {
                 "planted": 1.945833333333333,
-                "walking": 0.3333333333333334,
+                "walking": 0.3625000000000001,
                 "running": 0,
-                "lifting": 0.20833333333333337,
-                "sliding": 0.012499999999999956,
+                "lifting": 0.1708333333333334,
+                "sliding": 0.02083333333333326,
                 "passive": 0
               },
-              "meanConfidence": 0.8003710482529174
+              "meanConfidence": 0.8041713810316176
             }
           ],
-          "fingerprint": "0f77308e8e02d58fd28c2de4",
-          "stateHash": "c4e0faeae5fc889e52bb0083",
-          "wallMs": 897,
+          "fingerprint": "facbe6640f08868979adb2a6",
+          "stateHash": "c3c700f7b9e4bb178f642033",
+          "wallMs": 316,
           "checks": [
             {
               "id": "F01",
               "name": "sole under the ground",
               "status": "pass",
-              "measured": "at the end 0.09 mm, deepest 4.26 mm",
+              "measured": "at the end 0.09 mm, deepest 4.86 mm",
               "threshold": "at rest ≤ 5.00 mm (P02)"
             },
             {
               "id": "F02",
               "name": "drift within a stance",
               "status": "pass",
-              "measured": "4.82 mm",
+              "measured": "4.83 mm",
               "threshold": "≤ 10.00 mm (P10)"
             },
             {
               "id": "F03",
               "name": "released foot follows the animation",
               "status": "pass",
-              "measured": "1.22 mm from its track; lowest while the animation has it above 2 cm: 7.55 mm",
+              "measured": "1.01 mm from its track; lowest while the animation has it above 2 cm: 11.03 mm",
               "threshold": "≤ 10.00 mm from its track and off the ground"
             }
           ],
@@ -250,7 +250,7 @@
           "anchors": 10,
           "P02": {
             "status": "pass",
-            "measured": "resting 0.01 mm, peak 0.62 mm",
+            "measured": "resting 0.02 mm, peak 0.61 mm",
             "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
           },
           "P10": {
@@ -264,60 +264,60 @@
           "feet": [
             {
               "foot": "L",
-              "maxPenetrationM": 0.0003600117373166647,
-              "finalPenetrationM": 2.3079575003220887e-7,
-              "maxDriftM": 0.004886320152888352,
-              "driftRateMS": 0.0030224660739515577,
+              "maxPenetrationM": 0.00019081099753406362,
+              "finalPenetrationM": 2.3375751634531483e-7,
+              "maxDriftM": 0.004900552883080148,
+              "driftRateMS": 0.003070842537700354,
               "timeInState": {
-                "planted": 1.5750000000000002,
-                "walking": 0.5708333333333333,
+                "planted": 1.5375,
+                "walking": 0.6208333333333333,
                 "running": 0,
-                "lifting": 0.31249999999999994,
-                "sliding": 0.041666666666666574,
+                "lifting": 0.2833333333333334,
+                "sliding": 0.05833333333333318,
                 "passive": 0
               },
-              "meanConfidence": 0.8170366056572435
+              "meanConfidence": 0.8156738768718854
             },
             {
               "foot": "R",
-              "maxPenetrationM": 0.0006156735676649677,
-              "finalPenetrationM": 2.3560746977013824e-7,
-              "maxDriftM": 0.0013162601466914507,
-              "driftRateMS": 0.0006692848203515852,
+              "maxPenetrationM": 0.0006100300452807541,
+              "finalPenetrationM": 2.2287762452277704e-7,
+              "maxDriftM": 0.0013162933651649131,
+              "driftRateMS": 0.0006693017111008033,
               "timeInState": {
-                "planted": 1.9541666666666666,
-                "walking": 0.35000000000000003,
+                "planted": 1.9416666666666667,
+                "walking": 0.3791666666666667,
                 "running": 0,
-                "lifting": 0.18333333333333335,
-                "sliding": 0.012499999999999956,
+                "lifting": 0.15416666666666667,
+                "sliding": 0.02499999999999991,
                 "passive": 0
               },
-              "meanConfidence": 0.8070998336106548
+              "meanConfidence": 0.8112096505823686
             }
           ],
-          "fingerprint": "71cec2dfa458e4d62f44a2bc",
-          "stateHash": "f23628790d4e35a2a05b905a",
-          "wallMs": 1023,
+          "fingerprint": "dc3f7fc6c8114ab210f9b620",
+          "stateHash": "af93d946cc5567a2bba13f33",
+          "wallMs": 291,
           "checks": [
             {
               "id": "F01",
               "name": "sole under the ground",
               "status": "pass",
-              "measured": "at the end 0.00 mm, deepest 0.62 mm",
+              "measured": "at the end 0.00 mm, deepest 0.61 mm",
               "threshold": "at rest ≤ 5.00 mm (P02)"
             },
             {
               "id": "F02",
               "name": "drift within a stance",
               "status": "pass",
-              "measured": "4.89 mm",
+              "measured": "4.90 mm",
               "threshold": "≤ 10.00 mm (P10)"
             },
             {
               "id": "F03",
               "name": "released foot follows the animation",
               "status": "pass",
-              "measured": "0.92 mm from its track; lowest while the animation has it above 2 cm: 9.82 mm",
+              "measured": "1.24 mm from its track; lowest while the animation has it above 2 cm: 13.92 mm",
               "threshold": "≤ 10.00 mm from its track and off the ground"
             }
           ],
@@ -603,7 +603,7 @@
           "anchors": 0,
           "P02": {
             "status": "pass",
-            "measured": "resting 0.04 mm, peak 3.18 mm",
+            "measured": "resting 0.08 mm, peak 3.76 mm",
             "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
           },
           "P10": {
@@ -617,60 +617,60 @@
           "feet": [
             {
               "foot": "L",
-              "maxPenetrationM": 0.0027763575259988887,
-              "finalPenetrationM": 0.00009718494648809639,
-              "maxDriftM": 0.003609720456779994,
-              "driftRateMS": 0.00217671585333467,
+              "maxPenetrationM": 0.0033971463664523565,
+              "finalPenetrationM": 0.00009996102984572569,
+              "maxDriftM": 0.0017369856329407128,
+              "driftRateMS": 0.0010661804396567035,
               "timeInState": {
-                "planted": 1.6166666666666667,
-                "walking": 0.6083333333333335,
+                "planted": 1.5916666666666666,
+                "walking": 0.6375000000000001,
                 "running": 0,
-                "lifting": 0.31666666666666676,
-                "sliding": 0.04166666666666663,
+                "lifting": 0.3166666666666668,
+                "sliding": 0.03749999999999992,
                 "passive": 0
               },
-              "meanConfidence": 0.8135426731078951
+              "meanConfidence": 0.8084074074074119
             },
             {
               "foot": "R",
-              "maxPenetrationM": 0.003182301952850587,
-              "finalPenetrationM": 0.00009648851886102927,
-              "maxDriftM": 0.0027575492857171376,
-              "driftRateMS": 0.001358956526842121,
+              "maxPenetrationM": 0.0037609181956395777,
+              "finalPenetrationM": 0.00009970280529286203,
+              "maxDriftM": 0.0027568841370290815,
+              "driftRateMS": 0.0013670499853036767,
               "timeInState": {
-                "planted": 2.0124999999999997,
-                "walking": 0.3625000000000001,
+                "planted": 1.9916666666666667,
+                "walking": 0.3916666666666668,
                 "running": 0,
-                "lifting": 0.19166666666666676,
-                "sliding": 0.016666666666666607,
+                "lifting": 0.17500000000000004,
+                "sliding": 0.02499999999999991,
                 "passive": 0
               },
-              "meanConfidence": 0.8026038647343048
+              "meanConfidence": 0.8048502415458989
             }
           ],
-          "fingerprint": "5f56e41e4b2e872f0224d96c",
-          "stateHash": "1f5fe6e2b7d3f6d3c17efff8",
-          "wallMs": 642,
+          "fingerprint": "9291070d30e98c4ea35bb6a6",
+          "stateHash": "dc7d288d16659801fc4611b3",
+          "wallMs": 305,
           "checks": [
             {
               "id": "F01",
               "name": "sole under the ground",
               "status": "pass",
-              "measured": "at the end 0.10 mm, deepest 3.18 mm",
+              "measured": "at the end 0.10 mm, deepest 3.76 mm",
               "threshold": "at rest ≤ 5.00 mm (P02)"
             },
             {
               "id": "F02",
               "name": "drift within a stance",
               "status": "pass",
-              "measured": "3.61 mm",
+              "measured": "2.76 mm",
               "threshold": "≤ 10.00 mm (P10)"
             },
             {
               "id": "F03",
               "name": "released foot follows the animation",
               "status": "pass",
-              "measured": "0.98 mm from its track; lowest while the animation has it above 2 cm: 7.50 mm",
+              "measured": "0.91 mm from its track; lowest while the animation has it above 2 cm: 10.89 mm",
               "threshold": "≤ 10.00 mm from its track and off the ground"
             }
           ],
@@ -681,7 +681,7 @@
           "anchors": 10,
           "P02": {
             "status": "pass",
-            "measured": "resting 0.04 mm, peak 0.63 mm",
+            "measured": "resting 0.09 mm, peak 0.63 mm",
             "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
           },
           "P10": {
@@ -695,40 +695,40 @@
           "feet": [
             {
               "foot": "L",
-              "maxPenetrationM": 0.0006185075775075443,
-              "finalPenetrationM": 4.937367466002068e-7,
-              "maxDriftM": 0.007918042499470276,
-              "driftRateMS": 0.004762732330508436,
+              "maxPenetrationM": 0.0006135555152582978,
+              "finalPenetrationM": 3.9382513691149645e-8,
+              "maxDriftM": 0.0008687577849210872,
+              "driftRateMS": 0.0005332528603096187,
               "timeInState": {
-                "planted": 1.625,
-                "walking": 0.6125000000000002,
+                "planted": 1.6,
+                "walking": 0.65,
                 "running": 0,
-                "lifting": 0.30833333333333324,
-                "sliding": 0.03749999999999998,
+                "lifting": 0.30416666666666664,
+                "sliding": 0.02916666666666662,
                 "passive": 0
               },
-              "meanConfidence": 0.8207890499194904
+              "meanConfidence": 0.8172769726248045
             },
             {
               "foot": "R",
-              "maxPenetrationM": 0.0006312257222714102,
-              "finalPenetrationM": 4.919604417365914e-7,
-              "maxDriftM": 0.008743259498864927,
-              "driftRateMS": 0.004291170306191375,
+              "maxPenetrationM": 0.0006282871130415205,
+              "finalPenetrationM": 4.238781310377665e-7,
+              "maxDriftM": 0.0013811011469669287,
+              "driftRateMS": 0.0006834314954063152,
               "timeInState": {
-                "planted": 2.0166666666666666,
-                "walking": 0.3708333333333334,
+                "planted": 2,
+                "walking": 0.3958333333333334,
                 "running": 0,
-                "lifting": 0.17499999999999993,
-                "sliding": 0.02083333333333337,
+                "lifting": 0.16666666666666663,
+                "sliding": 0.02083333333333326,
                 "passive": 0
               },
-              "meanConfidence": 0.8098808373591037
+              "meanConfidence": 0.809190016103065
             }
           ],
-          "fingerprint": "a560f44909cfa5f9380214a5",
-          "stateHash": "0bd6da84c8783d452e03dac4",
-          "wallMs": 1175,
+          "fingerprint": "089c4b4ea7000b7c877fcb8f",
+          "stateHash": "eef8550ba217c480c4a32a6c",
+          "wallMs": 443,
           "checks": [
             {
               "id": "F01",
@@ -741,14 +741,14 @@
               "id": "F02",
               "name": "drift within a stance",
               "status": "pass",
-              "measured": "8.74 mm",
+              "measured": "1.38 mm",
               "threshold": "≤ 10.00 mm (P10)"
             },
             {
               "id": "F03",
               "name": "released foot follows the animation",
               "status": "pass",
-              "measured": "0.78 mm from its track; lowest while the animation has it above 2 cm: 9.28 mm",
+              "measured": "1.07 mm from its track; lowest while the animation has it above 2 cm: 13.19 mm",
               "threshold": "≤ 10.00 mm from its track and off the ground"
             }
           ],
@@ -917,7 +917,7 @@
           "anchors": 0,
           "P02": {
             "status": "pass",
-            "measured": "resting 0.06 mm, peak 3.27 mm",
+            "measured": "resting 0.02 mm, peak 3.51 mm",
             "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
           },
           "P10": {
@@ -931,60 +931,60 @@
           "feet": [
             {
               "foot": "L",
-              "maxPenetrationM": 0.0032459269133478085,
-              "finalPenetrationM": 0.00006719927309249175,
-              "maxDriftM": 0.005274305172728243,
-              "driftRateMS": 0.0026537384516871665,
+              "maxPenetrationM": 0.003047352277395549,
+              "finalPenetrationM": 0.000069885460627429,
+              "maxDriftM": 0.003584887713569475,
+              "driftRateMS": 0.0018075064102030965,
               "timeInState": {
-                "planted": 1.9374999999999998,
-                "walking": 0.5625,
+                "planted": 1.9333333333333331,
+                "walking": 0.5916666666666668,
                 "running": 0,
-                "lifting": 0.3166666666666667,
+                "lifting": 0.2916666666666666,
                 "sliding": 0.0500000000000001,
                 "passive": 0
               },
-              "meanConfidence": 0.8116676342525403
+              "meanConfidence": 0.8149695210449932
             },
             {
               "foot": "R",
-              "maxPenetrationM": 0.0033920366337174754,
-              "finalPenetrationM": 0.00006582184845847078,
-              "maxDriftM": 0.004859154976569571,
-              "driftRateMS": 0.0024295774882847855,
+              "maxPenetrationM": 0.0035123044364818636,
+              "finalPenetrationM": 0.0000680835001949133,
+              "maxDriftM": 0.004514586379774251,
+              "driftRateMS": 0.002290699220181439,
               "timeInState": {
-                "planted": 1.9666666666666668,
-                "walking": 0.5416666666666665,
+                "planted": 1.9249999999999998,
+                "walking": 0.6166666666666669,
                 "running": 0,
-                "lifting": 0.32499999999999996,
-                "sliding": 0.033333333333333326,
+                "lifting": 0.2791666666666667,
+                "sliding": 0.04583333333333328,
                 "passive": 0
               },
-              "meanConfidence": 0.8075791001451368
+              "meanConfidence": 0.808052249637154
             }
           ],
-          "fingerprint": "61b1ff8c4d0d88623b70c39f",
-          "stateHash": "c6613f4782c28c4860ba7434",
-          "wallMs": 1753,
+          "fingerprint": "e66af308f146a96c70716c6e",
+          "stateHash": "e8b935ab31691207dfc9aa4c",
+          "wallMs": 375,
           "checks": [
             {
               "id": "F01",
               "name": "sole under the ground",
               "status": "pass",
-              "measured": "at the end 0.07 mm, deepest 3.39 mm",
+              "measured": "at the end 0.07 mm, deepest 3.51 mm",
               "threshold": "at rest ≤ 5.00 mm (P02)"
             },
             {
               "id": "F02",
               "name": "drift within a stance",
               "status": "pass",
-              "measured": "5.27 mm",
+              "measured": "4.51 mm",
               "threshold": "≤ 10.00 mm (P10)"
             },
             {
               "id": "F03",
               "name": "released foot follows the animation",
               "status": "pass",
-              "measured": "0.74 mm from its track; lowest while the animation has it above 2 cm: 15.47 mm",
+              "measured": "0.55 mm from its track; lowest while the animation has it above 2 cm: 18.47 mm",
               "threshold": "≤ 10.00 mm from its track and off the ground"
             }
           ],
@@ -1009,40 +1009,40 @@
           "feet": [
             {
               "foot": "L",
-              "maxPenetrationM": 0.0006504892530902941,
-              "finalPenetrationM": 0.0000021143703741247077,
-              "maxDriftM": 0.00530580873423322,
-              "driftRateMS": 0.002675197681125993,
+              "maxPenetrationM": 0.0002742363430914066,
+              "finalPenetrationM": 0.0000020994231763934307,
+              "maxDriftM": 0.003620901932253521,
+              "driftRateMS": 0.0018256648397916913,
               "timeInState": {
-                "planted": 1.9416666666666664,
-                "walking": 0.5708333333333333,
+                "planted": 1.9374999999999998,
+                "walking": 0.6000000000000001,
                 "running": 0,
-                "lifting": 0.31250000000000006,
-                "sliding": 0.041666666666666796,
+                "lifting": 0.28333333333333327,
+                "sliding": 0.04583333333333345,
                 "passive": 0
               },
-              "meanConfidence": 0.8162685050798263
+              "meanConfidence": 0.8196690856313491
             },
             {
               "foot": "R",
-              "maxPenetrationM": 0.0006594206934517795,
-              "finalPenetrationM": 0.000002142580607709596,
-              "maxDriftM": 0.0036433022675005393,
-              "driftRateMS": 0.0018254541632570552,
+              "maxPenetrationM": 0.0006631727173120276,
+              "finalPenetrationM": 0.0000021319966400472345,
+              "maxDriftM": 0.0036588128101138376,
+              "driftRateMS": 0.001856480072785034,
               "timeInState": {
-                "planted": 1.9666666666666668,
-                "walking": 0.5541666666666665,
+                "planted": 1.9249999999999998,
+                "walking": 0.6375,
                 "running": 0,
-                "lifting": 0.31666666666666676,
-                "sliding": 0.029166666666666563,
+                "lifting": 0.2583333333333335,
+                "sliding": 0.04583333333333339,
                 "passive": 0
               },
-              "meanConfidence": 0.812613933236574
+              "meanConfidence": 0.815056603773584
             }
           ],
-          "fingerprint": "fbf3b5076f64be0fd1a90f35",
-          "stateHash": "88de03b2b160424fc6efb256",
-          "wallMs": 2417,
+          "fingerprint": "e181dbd25e896dd2497caedd",
+          "stateHash": "31c1e64eae3ac3a4fdae7803",
+          "wallMs": 322,
           "checks": [
             {
               "id": "F01",
@@ -1055,14 +1055,14 @@
               "id": "F02",
               "name": "drift within a stance",
               "status": "pass",
-              "measured": "5.31 mm",
+              "measured": "3.66 mm",
               "threshold": "≤ 10.00 mm (P10)"
             },
             {
               "id": "F03",
               "name": "released foot follows the animation",
               "status": "pass",
-              "measured": "0.58 mm from its track; lowest while the animation has it above 2 cm: 17.09 mm",
+              "measured": "0.69 mm from its track; lowest while the animation has it above 2 cm: 18.19 mm",
               "threshold": "≤ 10.00 mm from its track and off the ground"
             }
           ],
