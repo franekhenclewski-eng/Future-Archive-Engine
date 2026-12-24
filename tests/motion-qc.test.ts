@@ -24,6 +24,7 @@ import {
   type QcFinding,
 } from '../src/engines/motion/qc.js';
 import { recoverTrack } from '../src/engines/motion/recovery.js';
+import { surfaceTrack } from '../src/engines/motion/objects.js';
 
 const { skel, ground } = fixtureSkeleton();
 const axes = jointAxes(skel);
@@ -313,6 +314,19 @@ describe('contacts, attachments and objects', () => {
     const r = motionQc(skel, makeTrack(frames(), { objects: [table, book, floating, shelf] }), { ...opts, fixedObjects: ['shelf'] });
     expect(r.findings.map((f) => [f.check, f.object, f.frames, f.severity])).toEqual([['unsupported-object', 'book2', [0, N - 1], 'error']]);
     expect(r.findings[0].value).toBeCloseTo(30, 6);
+  });
+
+  it('a support that is turned offers its turned top: what stands on its corner rests, what stands beside it does not', () => {
+    const yaw = -0.6;
+    const counter = surfaceTrack({ id: 'counter', kind: 'counter', centre: [0.9, -1.2], size: [0.6, 1], height: 1, yaw }, N);
+    const at = (x: number, y: number): V3 => [0.9 + Math.cos(yaw) * x - Math.sin(yaw) * y, -1.2 + Math.sin(yaw) * x + Math.cos(yaw) * y, 1.05];
+    // on the turned top but outside a rectangle along the world's axes, and the other way round
+    const [on, off] = [at(-0.2, -0.4), at(-0.34, 0.3)];
+    const inWorldAxes = ([x, y]: V3) => Math.abs(x - 0.9) <= 0.3 && Math.abs(y + 1.2) <= 0.5;
+    expect([on, off].map(inWorldAxes)).toEqual([false, true]);
+    const cup = (id: string, t: V3): ObjectTrack => ({ id, shape: box([0.08, 0.08, 0.1]), poses: still(t) });
+    const r = motionQc(skel, makeTrack(frames(), { objects: [counter, cup('on', on), cup('off', off)] }), opts);
+    expect(r.findings.map((f) => [f.check, f.object])).toEqual([['unsupported-object', 'off']]);
   });
 
   it('measures shapes exactly (signed distance, lowest point)', () => {

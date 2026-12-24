@@ -43,7 +43,7 @@
  * - Object poses are compared through the corners of the object's box (a cylinder's bounding box): the largest
  *   corner displacement, so a rotation error counts at the object's extremities.
  * - Support: an object rests when its lowest point is within `supportToleranceMm` of the floor or of the `supportTop`
- *   (world height and axis-aligned rectangle; static surfaces) of another object under its centre. A hand holding an
+ *   (world height and a rectangle turned with the object; static surfaces) of another object under its centre. A hand holding an
  *   object without an attachment does not support it: a geometric contact holds nothing (docs/motion/INTERACTION.md).
  * - An object counts as simulated while a `physically-simulated` contact span targets it, or for the whole track when
  *   listed in `opts.simulatedObjects`. Objects in `opts.fixedObjects` (set pieces fixed to the world: a wall shelf) are
@@ -788,7 +788,14 @@ export function motionQc(skel: Skeleton, track: MotionTrack, opts: MotionQcOptio
       for (const s of supports) {
         if (s === o) continue;
         const top = s.supportTop!;
-        if (Math.abs(c[0] - top.centre[0]) <= top.halfSize[0] && Math.abs(c[1] - top.centre[1]) <= top.halfSize[1]) gap = Math.min(gap, Math.abs(low - top.height));
+        // the top is turned with the object: along and across its own x axis
+        const x = qRotate(s.poses[f].q, [1, 0, 0]);
+        const yaw = Math.atan2(x[1], x[0]),
+          dx = c[0] - top.centre[0],
+          dy = c[1] - top.centre[1];
+        const along = Math.cos(yaw) * dx + Math.sin(yaw) * dy,
+          across = Math.cos(yaw) * dy - Math.sin(yaw) * dx;
+        if (Math.abs(along) <= top.halfSize[0] && Math.abs(across) <= top.halfSize[1]) gap = Math.min(gap, Math.abs(low - top.height));
       }
       unsupported[f] = gap * 1000;
       if (gap * 1000 > th.supportToleranceMm) unsupportedFrames++;
