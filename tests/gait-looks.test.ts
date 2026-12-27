@@ -203,6 +203,69 @@ describe('looks in a row', () => {
     expect(bad).toEqual([]);
   });
 
+  // regression: a turn too fast for the hips was made smaller, not slower, and stopped up to 24° short of a target within their reach
+  it('a kneel or a crouch after a look that the hips made alone faces its target as far as the hips turn', () => {
+    const rnd = prng(4107);
+    const small: [down: string, look: number, start: number, target: number][] = [
+      ['crouch-inspect', -18, 2.73, 40],
+      ['crouch-inspect', 17, 2.43, -16],
+      ['kneel', 19, 4.02, -55],
+      ['kneel', 13, 3.98, -24],
+      ['kneel', 15, 2.0, -20],
+      ...Array.from({ length: 24 }, (): [string, number, number, number] => [rnd() < 0.5 ? 'kneel' : 'crouch-inspect', round(40 * rnd() - 20), round(1.8 + 2.5 * rnd()), round(120 * rnd() - 60)]),
+    ];
+    const gaps = [0.02, 0, 0.04, 0.19, 0, ...Array.from({ length: 24 }, () => round(0.8 * rnd()))];
+    const to = (deg: number, y: number) => [1.5 * Math.sin(deg * DEG), y, 1.5 * Math.cos(deg * DEG)];
+    const off = small.flatMap(([down, look, start, target], i) => {
+      const actions = [
+        { clip: 'stare', start: 0.5, end: round(start - gaps[i]), target: to(look, 1.3) },
+        { clip: down, start, end: start + 3, target: to(target, 0.6) },
+      ] as SyntheticOpts['actions'];
+      const plan = synthetic({ height: 1.75, actions, horizon: start + 6 });
+      const h = heading(plan, start + 1.6);
+      const beyond = Math.abs(short(h, target)) - Math.max(0, Math.abs(target) - 20);
+      return beyond <= 5 ? [] : [`${down} toward ${target}° at ${start} s, ${gaps[i]} s after a look at ${look}°: at ${h.toFixed(1)}°`];
+    });
+    expect(off).toEqual([]);
+  });
+
+  // regression: the feet made a pair of steps toward a look that was over before they were down, and the figure knelt up to 50° off its target
+  it('a kneel or a crouch soon after a short look behind faces its target as far as the hips turn', () => {
+    const rnd = prng(4108);
+    const scenes = [
+      { look: 150, lasts: 1.02, gap: 0.35, target: -27 },
+      { look: -87, lasts: 1.05, gap: 0.11, target: 13 },
+      ...Array.from({ length: 22 }, () => ({ look: round((60 + 110 * rnd()) * pick(rnd, [-1, 1])), lasts: round(0.8 + 0.4 * rnd()), gap: round(0.5 * rnd()), target: round(80 * rnd() - 40) })),
+    ];
+    const off = scenes.flatMap((s, i) => {
+      const start = round(1 + s.lasts + s.gap);
+      const to = (deg: number, y: number) => [1.5 * Math.sin(deg * DEG), y, 1.5 * Math.cos(deg * DEG)];
+      const actions = [
+        { clip: 'stare', start: 1, end: 1 + s.lasts, target: to(s.look, 1.3) },
+        { clip: i % 2 ? 'kneel' : 'crouch-inspect', start, end: start + 3, target: to(s.target, 0.6) },
+      ] as SyntheticOpts['actions'];
+      const h = heading(synthetic({ height: 1.75, actions, horizon: start + 6 }), start + 1.6);
+      return Math.abs(short(h, s.target)) <= Math.max(0, Math.abs(s.target) - 20) + 12 ? [] : [`${JSON.stringify(s)}: at ${h.toFixed(1)}°`];
+    });
+    expect(off).toEqual([]);
+  });
+
+  // regression: the hips went over from one target to the next at once, and the arm that came back passed through the trunk (Blender)
+  it('in a kneel or a crouch the hips come back between two things that the hands do', () => {
+    for (const down of ['kneel', 'crouch-inspect']) {
+      const actions = [
+        { clip: down, start: 0.2, end: 6.2 },
+        { clip: 'press', start: 1.2, end: 2.6, target: [-0.1, 0.65, 0.6] },
+        { clip: 'reach', start: 2.8, end: 4.2, target: [0.25, 0.7, 0.5] },
+        { clip: 'press', start: 4.4, end: 5.8, target: [-0.55, 0.8, 0.2] },
+      ] as unknown as SyntheticOpts['actions'];
+      const plan = synthetic({ height: 1.75, actions, horizon: 9 });
+      expect(headings(plan, 3.5, 3.7)[0], down).toBeGreaterThan(5);
+      for (const t of [2.7, 4.3]) expect(Math.abs(heading(plan, t)), `${down} at ${t} s`).toBeLessThan(1);
+      expect(heading(plan, 5.2), down).toBeLessThan(-15);
+    }
+  });
+
   it('a turn takes no more steps than it needs: no two small pairs in a row', () => {
     const scenes: Scene[] = [
       { seen: looks('-110@2.85-4.35 75@4.95-7.45'), walk: [1, 2] },

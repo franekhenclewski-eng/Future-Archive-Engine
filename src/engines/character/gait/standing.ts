@@ -186,8 +186,10 @@ function turnings(input: PlanInput, actions: readonly Action[], gate: number, ro
     };
     out.push({ a, from, fall, hold: fall, toward });
   }
-  // one that is followed by another holds its turn until that one has taken it over (or is over as well)
+  // one that is followed by another holds its turn until that one has taken it over (or is over as well). Not during a kneel or a crouch: its hips
+  // come back between two of them, and the arms, which go with the hips, pass the raised thigh and the helmet
   for (let i = out.length - 1; i >= 0; i--) {
+    if (input.placement.actions.some((a) => a !== out[i].a && FEET_HELD.includes(a.clip) && a.start <= out[i].fall && out[i].fall < (a.end ?? Infinity) - ACTION_BLEND)) continue;
     const n = out.findIndex((x, k) => k > i && x.fall > out[i].fall && x.from <= out[i].fall + 2 * ACTION_BLEND + GRID_DT / 2);
     if (n < 0) continue;
     out[i].next = n;
@@ -245,9 +247,13 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     for (const t of events.filter((e) => !body || e > body.t)) {
       const was = top(t - GRID_DT);
       const at: number = last ? comesTo(last.at, settled(t - GRID_DT), t - last.t, all[was]?.a.clip) : base(t);
-      // a body that has come round to a target sets off for the next one as the action lets go of it
+      // a body that has come round to a target sets off for the next one as the action lets go of it. One that is to kneel or crouch then does so on
+      // its way as well, for it does not step round once its feet are held; but not from rest without the time for it, which its hips have in the kneel
       const next = was >= 0 && all[was].fall === t ? all[was].next : undefined;
-      if (next !== undefined && ways[next].from > t && Math.abs(at - settled(t - GRID_DT)) < 1e-6) ways[next].from = t;
+      if (next !== undefined && ways[next].from > t) {
+        const round = Math.abs(at - settled(t - GRID_DT)) < 1e-6;
+        if (FEET_HELD.includes(all[next].a.clip) ? !round || ways[next].from - t >= TOO_LATE : round) ways[next].from = t;
+      }
       if (!last || top(t) !== was) last = { t, at };
       all.forEach((x, i) => {
         if (ways[i].from === t) ways[i].to = unwrapNear(x.toward(t), at) - x.toward(t);
@@ -496,6 +502,21 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, deman
   return { back: Infinity };
 }
 
+/**
+ * Until when the heading that `turn` goes to is asked for, when that ends before the steps do and they would leave the feet, held from `t1` on, farther
+ * from what is asked for then than they are now: such steps serve no look and cost the kneel or crouch its own. Infinity otherwise.
+ */
+function askedUntil(b: Builder, turn: SteppedTurn, ts: number, t1: number, demand: Authored): number {
+  const target = demand.steps ?? demand;
+  let x = ts;
+  while (x < turn.end && (target(x + GRID_DT) - target(x)) * Math.sign(turn.to - turn.yaw) > -1e-6) x += GRID_DT;
+  if (x >= turn.end) return Infinity;
+  // how far beyond the hips the target is then, with the feet at `yaw` and the pairs of steps that are left from `from`
+  const then = target(t1 + 2 * ACTION_BLEND);
+  const beyond = (yaw: number, from: number) => Math.max(0, Math.abs(then - yaw) - PLAN_WALK.standTwistMax * DEG - Math.floor((t1 - from) / pairDuration(b) + 1e-9) * PAIR_TURN);
+  return beyond(turn.to, turn.end) > beyond(turn.yaw, x) + 1e-6 ? x : Infinity;
+}
+
 /** Turn in place at `pos` from ts to the heading `to` (the start turn of a walk); returns its end. */
 export function turnInPlace(b: Builder, pieces: HeadingPiece[], pos: V3, ts: number, to: number): number {
   const turn = planTurn(b, pieces, ts, () => to, Infinity);
@@ -591,6 +612,16 @@ const HIP_RATE = (1.5 * PLAN_WALK.standTwistMax * DEG) / ACTION_BLEND;
 /** A turn slower than this (rad/s) shows no jump when it is given up. */
 const SLOW_RATE = 10 * DEG;
 
+/** How long hips on held feet may take into a turn that would be too fast for them, and out of it (s), the shortest first. */
+const HOLD_TIMES = [0.4, 0.6, 0.8, 1, 1.25, 1.5].flatMap((out, _, all) => all.map((into): [number, number] => [into, out])).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+
+/** `ref` over [t0, t1], but it takes `into` s to leave where it is at t0 and `out` s to come to where it is at t1, at rest at both. */
+function gently(ref: (t: number) => number, t0: number, t1: number, into: number, out: number): (t: number) => number {
+  const [from, to] = [ref(t0), ref(t1)];
+  const part = (x: number) => smoother(Math.min(1, Math.max(0, x)));
+  return (t) => to + (from + (ref(t) - from) * part((t - t0) / into) - to) * part((t1 - t) / out);
+}
+
 /** The largest rate (rad/s) of a heading over [t0, t1). */
 function fastest(h: (t: number) => number, t0: number, t1: number): number {
   let most = 1e-9;
@@ -614,8 +645,16 @@ export function holdFeet(b: Builder, pieces: HeadingPiece[], t0: number, t1: num
   const end = Math.abs(ref(until) - ref(t0));
   let far = 0;
   for (let t = t0; t < until; t += 4 * GRID_DT) far = Math.max(far, Math.abs(ref(t) - ref(t0)));
-  const most = until - t0 < 1 && far > 2 * end ? 0 : Math.min(1, HIP_RATE / fastest(ref, t0, until));
-  pieces.push({ t0, fn: smallTurn(ref, t0, until, true, here, rate, yaw, range, most) });
+  const brief = until - t0 < 1 && far > 2 * end;
+  const made = (ref: (t: number) => number, most: number) => smallTurn(ref, t0, until, true, here, rate, yaw, range, most);
+  let fn = made(ref, brief ? 0 : 1);
+  // a turn that is too fast for the hips takes longer, into it and out of it. Only where that is not enough is it made smaller: it stops short
+  // of its target then
+  if (!brief && fastest(fn, t0, until) > HIP_RATE) {
+    const even = HOLD_TIMES.some(([into, out]) => into + out <= until - t0 && fastest((fn = made(gently(ref, t0, until, into, out), 1)), t0, until) <= HIP_RATE);
+    if (!even) fn = made(ref, Math.min(1, HIP_RATE / fastest(ref, t0, until)));
+  }
+  pieces.push({ t0, fn });
   reportLag(b, pieces, demand, t0, until);
 }
 
@@ -640,9 +679,9 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
 /**
  * Standing at `pos` over [t0, t1): the heading follows the authored one (`demand`) within the hip range and turns in
  * steps beyond it. `t1` is the start of the next walk (a turn that would not end before it is cut short: the walk's start
- * turn takes over), or the horizon with `open` true. Pushes the heading pieces.
+ * turn takes over) or of a kneel or crouch (`held`: no foot steps from then on), or the horizon with `open` true. Pushes the heading pieces.
  */
-export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored): void {
+export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored, held = false): void {
   if (t1 <= t0) return;
   let demand = askedFrom(authored, pieces, t0);
   const asked: HeadingPiece[] = [{ t0, fn: demand }];
@@ -687,7 +726,9 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     while (ts < exit && Math.abs(ref(ts + GRID_DT) - ref(t)) < 0.01 * DEG) ts += GRID_DT;
     // the side of the feet to which the heading turns: where it leaves the range, or, out of it already, where it is on its way to
     const side = exit > until || exit >= t1 ? 0 : (exit > t ? ref(exit) : demand(t)) - yaw;
-    const turn = planTurn(b, pieces, ts, demand, open ? Infinity : t1 - ts, false, side);
+    let turn = planTurn(b, pieces, ts, demand, open ? Infinity : t1 - ts, false, side);
+    const wanted = held && !('back' in turn) ? askedUntil(b, turn, ts, t1, demand) : Infinity;
+    if (wanted < Infinity) turn = planTurn(b, pieces, ts, demand, wanted - ts, false, side);
     let end: number;
     if ('back' in turn) {
       // no steps: the hips make the same turn, as much smaller as they need to stay in their range

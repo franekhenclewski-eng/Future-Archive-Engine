@@ -676,7 +676,7 @@ describe('starting off the heading', () => {
     const actions = seen.map(([deg, start, end]) => ({ clip: 'stare' as const, start, end, target: [2 * Math.sin(deg * DEG), 1.3, 2 * Math.cos(deg * DEG)] as V3 }));
     const targets = Object.fromEntries(actions.map((a) => [pointKey(a.target), { kind: 'static', position: a.target }]));
     const asked = facing(
-      { targets, others: {} } as unknown as PlanInput,
+      { targets, others: {}, placement: { actions } } as unknown as PlanInput,
       actions,
       () => 0,
       -1,
