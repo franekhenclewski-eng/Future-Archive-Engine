@@ -47,6 +47,30 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
    between branches and reaches `main`: [Branches and worktrees](#branches-and-worktrees),
    [Integrating into main](#integrating-into-main) and [Releases](#releases).
 
+## Load of the machine
+
+`npm run -s load` reads how loaded the machine is and says whether a heavy job (a render, Blender, a full test run) can
+start. It needs nothing installed, not even `npm ci`, and works the same in a cloud session (Linux) and on a Mac.
+
+```bash
+npm run -s load                      # one reading: verdict, processor, memory, disk, the busiest programs
+npm run -s load -- --watch 10        # a line every 10 seconds, until Ctrl+C
+npm run -s load -- --wait 60 && npm run check   # start when there is room; exit 3 when there is none within 60 minutes
+npm run -s load -- --watch 60 --json >> output/load.ndjson   # a log, one JSON object per line
+```
+
+| Verdict | When | What to do |
+|---|---|---|
+| `room` | nothing below holds | a heavy job can start |
+| `busy` | load from 1.5 per core, under 30 % of memory free, memory pressure `warn`, disk over 80 % used, or load or memory not measured | start no further heavy job |
+| `overloaded` | load from 3 per core, under 10 % of memory free, memory pressure `critical`, or under 2 GB of disk free | let running work finish first |
+
+The limits are in one place, `LIMITS` in `scripts/lib/machine-load.mjs`. Free memory is what programs can still get:
+`MemAvailable` on Linux; on macOS all but what Activity Monitor calls "Memory Used", since macOS keeps almost no empty
+pages. A value the system does not give is printed as "not measured". The tool only reads: it stops, starts and sends
+nothing, and it prints program names, never paths, arguments or accounts. It does not measure the graphics processor or
+the temperature: macOS gives those only to an administrator.
+
 ## Branches and worktrees
 
 - **`main`** changes only through a merged pull request. Never push to it directly; never use an administrator or

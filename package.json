@@ -23,6 +23,7 @@
     "deps:report": "node scripts/deps-report.mjs",
     "verify": "node scripts/verify.mjs",
     "graphify": "node scripts/graphify.mjs",
+    "load": "node scripts/load.mjs",
     "physics": "NODE_NO_WARNINGS=1 node --import tsx src/cli/physics.ts",
     "deformation": "NODE_NO_WARNINGS=1 node --import tsx src/cli/deformation.ts",
     "motion": "NODE_NO_WARNINGS=1 node --import tsx src/cli/motion.ts",

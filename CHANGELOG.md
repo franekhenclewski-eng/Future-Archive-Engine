@@ -342,6 +342,14 @@ Changed and fixed besides:
   test in its temporary directory then wrote `core.worktree` into the configuration of this repository.
   `vitest.config.ts` takes git's location variables out before the test workers start.
 
+### `npm run load`: how loaded the machine is
+
+- One command for a cloud session and for a Mac (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
+  programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
+  heavy job, `--json` is for scripts. A value the system does not give is "not measured", never zero
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+- CI runs it on a real Mac (`load-macos`), because the tests can only imitate the output of the macOS tools.
+
 ### CI: the unit tests in two jobs
 
 - `static-and-unit` ran every test file and took 14 min 50 s of its 20 minutes with locomotion 2.0.0 (run 51474985164).

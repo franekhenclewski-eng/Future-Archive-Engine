@@ -112,6 +112,34 @@ jobs:
       - name: Heavy unit tests
         run: npm run test:heavy
 
+  load-macos:
+    # scripts/load.mjs reads a Mac through vm_stat, sysctl and ps, which no Linux runner has. The newest macOS image is
+    # the point here, so it is not pinned. Only while the repository is public: there these runners are free.
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Every value is measured on a real Mac
+        run: |
+          node scripts/load.mjs
+          node scripts/load.mjs --json > load.json
+          node -e '
+            const r = JSON.parse(require("node:fs").readFileSync("load.json", "utf8"));
+            const { available, swapUsed, pressure, total } = r.memory;
+            const missing = Object.entries({ cpu: r.cpu, load: r.load, available, swapUsed, pressure, disk: r.disk, programs: r.programs })
+              .filter(([, v]) => v === null).map(([k]) => k);
+            if (r.platform !== "darwin" || missing.length || !(available > 0 && available < total)) {
+              console.error("not measured on this Mac:", missing.join(", ") || "a plausible free memory");
+              process.exit(1);
+            }
+          '
+
   integration-render:
     needs: [static-and-unit, unit-heavy]
     runs-on: ubuntu-24.04
