@@ -449,7 +449,7 @@ describe('corners and turns', () => {
       const input = syntheticInput({ figure, rotationY: turned * DEG, initialHeading: turned * DEG, actions: [action] as SyntheticOpts['actions'], horizon: (shot ?? end ?? 12) + 6 });
       const { slowStep, stopSteps } = PLAN_WALK;
       try {
-        // (params.ts plainWalk, for every walk)
+        // (params.ts walkWithout, for every walk)
         if (usual) Object.assign(PLAN_WALK, { slowStep: 0, stopSteps: 0 });
         return planCharacter(shot === undefined ? input : { ...input, shotEnd: shot });
       } finally {

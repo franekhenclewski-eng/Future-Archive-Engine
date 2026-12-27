@@ -18,13 +18,14 @@
  * A walk with a run in it (run.ts) is fitted in the same way, with the speeds, corners and cadence of a run where it runs.
  */
 import { smoothstep } from '../../../core/math.js';
+import { issuePostures } from './acting.js';
 import { DEG, clamp, headingTo, leftOf, smoother, wrap } from './frame.js';
 import { FLIGHT_PACES, climbAt, climbsOf, flightFits, flightZones, flightsOn, leadAt, reachOf, type FlightFit, type PlacedFlight, type StepsAhead } from './flight.js';
 import { placeSwings } from './floor.js';
 import type { FootContext } from './foot.js';
 import { groundCurve, isLevel } from './ground.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
-import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, cadence, cadenceIn, doubleSupport, froudeSpeedLimit, plainWalk, slowWalk, stepLength, type PlanWalkParams } from './params.js';
+import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, cadence, cadenceIn, doubleSupport, froudeSpeedLimit, slowWalk, stepLength, walkWithout, type GivenUp, type PlanWalkParams } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
 import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { givenAt, lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
@@ -192,6 +193,8 @@ const RUN_STRETCH = 1.4;
 const LONGER_RAMPS = 1.4;
 /** An arrival nearer than this to its end is on time (s). */
 const ON_TIME = 1e-3;
+/** A given speed further than this from the one that is walked is lost: as far as the arrival rule may move all of them (share). */
+const SPEED_OFF = PLAN_WALK.arrivalScale[1] - 1 + 1e-6;
 
 /** The longer steps of a slow walk are shortened toward a tight arc over this length of the path, and grow again behind it (m). */
 const ARC_EASE = 0.5;
@@ -250,8 +253,8 @@ interface Leg {
   steps: StepsAhead[];
   room: number[];
   arrival: number | null;
-  /** it takes the usual steps and the usual stop also where it is slow (params.ts plainWalk) */
-  plain: boolean;
+  /** what it gives up so that it is not refused (params.ts walkWithout) */
+  less: GivenUp;
   /** when the walk would be at rest by its speeds alone (s) */
   asked: number;
   last: boolean;
@@ -283,14 +286,18 @@ interface Courses {
   onTime: (stretch: number) => Course | null;
 }
 
+/** The speeds of a walk and of a run on legs of length L (m/s). */
+const bandOf = (run: boolean, L: number) => (run ? runLimits(L) : { min: PLAN_WALK.minSpeed, max: froudeSpeedLimit(L) });
+const withinBand = (speed: number, run: boolean, L: number) => clamp(speed, bandOf(run, L).min, bandOf(run, L).max);
+
 function coursesOf(leg: Leg, tGo: number, L: number): Courses {
   const vTop = froudeSpeedLimit(L);
-  const limits = (run: boolean) => (run ? runLimits(L) : { min: PLAN_WALK.minSpeed, max: vTop });
-  const within = (speed: number, run: boolean) => clamp(speed, limits(run).min, limits(run).max);
+  const limits = (run: boolean) => bandOf(run, L);
+  const within = (speed: number, run: boolean) => withinBand(speed, run, L);
   const v = within(leg.authoredSpeed, leg.run);
   const running = leg.run || leg.pace.some((p) => p.run);
   const walk = running ? RUN_RAMPS : PLAN_WALK;
-  const gait = leg.plain ? plainWalk(walk) : walk;
+  const gait = walkWithout(walk, leg.less);
   // the speeds of the leg as multiples of its cruise, and the one it has at a corner (the faster of the two sides)
   const levels = leg.pace.map((p) => ({ at: p.at, ratio: within(p.speed, p.run) / v, run: p.run }));
   const levelAfter = (i: number) => levels.reduce((r, l) => (l.at <= i ? l : r), { ratio: 1, run: leg.run });
@@ -703,25 +710,29 @@ function noRunOver(flights: number, pts: readonly V3[], b: Builder, half: number
 
 /** How an authored walk came out: what the validator refuses it for (story/locomotion.ts), and whether it had to wait for the walk before it. */
 interface WalkResult {
-  /** no room for its changes of speed or its run, or no steps that its legs can take */
+  /** what is refused of the walk, and of the actions after it: no room for a change of speed or a run, no steps that its legs can take, a kneel before it stands */
   faults: number;
-  /** how far it comes to rest from its `end`, or how long after the shot (s) */
+  /** speeds that it is given and has no room for */
+  lost: number;
+  /** how far it comes to rest from its `end`, or how long after the shot, and what its followers lack of their time (s) */
   miss: number;
   waits: boolean;
 }
 
-/** All walks of the placement and the standing turns between and after them; those of `plain` (by their order) take the usual steps where they are slow. */
-function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkResult[] {
+/** The findings that a walk is refused for, or an action after it that it leaves too little time. */
+const REFUSED = ['pace-room', 'run-room', 'reach', 'acting-walk', 'kneel-room', 'sit-room'];
+const FOLLOWERS = REFUSED.slice(3);
+
+/** All walks of the placement and the standing turns between and after them; `less`: what each of them gives up, in their order (absent: nothing). */
+function planWalks(d: Draft, repair: boolean, less: readonly GivenUp[]): WalkResult[] {
   const { input, b } = d;
   const walksIn = input.placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((p, q) => p.start - q.start);
-  const vTop = froudeSpeedLimit(b.L);
-  const bandOf = (run: boolean) => (run ? runLimits(b.L) : { min: PLAN_WALK.minSpeed, max: vTop });
-  const outside = (v: number, run: boolean) => v < bandOf(run).min - 1e-9 || v > bandOf(run).max + 1e-9;
-  const bandText = (run: boolean) => `${run ? 'running' : 'walking'} band [${+bandOf(run).min.toFixed(2)}, ${bandOf(run).max.toFixed(2)}] m/s`;
+  const outside = (v: number, run: boolean) => Math.abs(v - withinBand(v, run, b.L)) > 1e-9;
+  const bandText = (run: boolean) => `${run ? 'running' : 'walking'} band [${+bandOf(run, b.L).min.toFixed(2)}, ${bandOf(run, b.L).max.toFixed(2)}] m/s`;
   let pos = d.origin;
   let cursor = 0;
   let demand: Authored = d.heading[0].fn;
-  const results: WalkResult[] = [];
+  const results: Array<Pick<WalkResult, 'miss' | 'waits'>> = [];
   for (const [order, w] of walksIn.entries()) {
     const waits = cursor > w.start + ON_TIME;
     const speed = (w.speed ?? PLAN_DEFAULT_WALK_SPEED) * input.castDef.gait;
@@ -731,11 +742,11 @@ function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkR
     const authored = cleanPolyline(raw);
     if (authored.length < 2) {
       issue(b, { code: 'no-way', t: w.start, detail: `walk at ${w.start}s has no length: its path ends where the character stands; it does not walk`, value: 0 });
-      results.push({ faults: 0, miss: 0, waits });
+      results.push({ miss: 0, waits });
       continue;
     }
     // the further speeds by the point of the clean path they start at; one that repeats the speed and gait before it is no change
-    const pace: Leg['pace'] = [];
+    const pace: Array<Leg['pace'][number] & { where: string }> = [];
     for (const p of w.pace ?? []) {
       const v = p.speed * input.castDef.gait;
       const runs = p.gait === 'run';
@@ -748,7 +759,7 @@ function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkR
         });
       const at = cleanPolyline(raw.slice(0, p.from + 2)).length - 1;
       const before = pace[pace.length - 1] ?? { speed, run };
-      if (at < authored.length - 1 && (Math.abs(v - before.speed) > 1e-9 || runs !== before.run)) pace.push({ at, speed: v, run: runs });
+      if (at < authored.length - 1 && (Math.abs(v - before.speed) > 1e-9 || runs !== before.run)) pace.push({ at, speed: v, run: runs, where: `from path point ${p.from} on` });
     }
     const levelFrom = (i: number) => pace.reduce((l, p) => (p.at <= i ? p : l), { speed, run });
     const speedAt = (i: number) => levelFrom(i).speed;
@@ -763,6 +774,8 @@ function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkR
     const arrival = w.end ?? (steps.length || run || cut || pace.some((p) => p.run) ? null : asked);
     const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
     const legs = splitAtStops(authored, b.L, room);
+    // of a walk with several speeds: the nearest to each of them that it has on the stretch of it
+    const speeds = pace.length ? [{ at: 0, speed, run, where: 'from its start on' }, ...pace].map((p) => ({ ...p, speed: withinBand(p.speed, p.run && !ground, b.L), goes: Infinity })) : [];
     let first = 0;
     legs.forEach((pts, i) => {
       const from = first;
@@ -782,7 +795,7 @@ function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkR
         steps: ahead,
         room: room.slice(from, first - 1),
         arrival,
-        plain: plain.has(order),
+        less: less[order] ?? 0,
         asked,
         last: i === legs.length - 1,
         start,
@@ -790,26 +803,52 @@ function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkR
       };
       planLeg(d, leg, repair);
       const ws = d.walks[d.walks.length - 1];
+      speeds
+        .filter((s, k) => s.at < first && (speeds[k + 1]?.at ?? Infinity) > from)
+        .forEach((s, k) => {
+          const v = ws.profile.goes?.[k] ?? (legPace.length ? s.speed : ws.profile.vp);
+          if (Math.abs(v - s.speed) < Math.abs(s.goes - s.speed)) s.goes = v;
+        });
       cursor = ws.settle;
       pos = ws.to;
       demand = ws.demand;
     });
+    for (const s of speeds)
+      if (Math.abs(s.goes / s.speed - 1) > SPEED_OFF)
+        issue(b, {
+          code: 'pace-lost',
+          t: w.start,
+          detail: `walk at ${w.start}s has no room for its ${s.speed.toFixed(2)} m/s ${s.where}: it goes at ${s.goes.toFixed(2)} m/s there`,
+          value: s.goes,
+        });
     const { tRest } = d.walks[d.walks.length - 1].profile;
-    results.push({
-      faults: b.issues.filter((x) => x.t === w.start && ['pace-room', 'run-room', 'reach'].includes(x.code)).length,
-      miss: w.end !== undefined ? Math.abs(tRest - w.end) : cut ? 0 : Math.max(0, tRest - (input.shotEnd ?? Infinity)),
-      waits,
-    });
+    results.push({ miss: w.end !== undefined ? Math.abs(tRest - w.end) : cut ? 0 : Math.max(0, tRest - (input.shotEnd ?? Infinity)), waits });
   }
   standSitting(b, d.heading, input, d.sits, pos, cursor, input.horizon, true, demand);
   reportUnplanned(b, d.sits, cursor);
-  return results;
+  // (a leg is over when its closing feet are flat: a kneel that ends just before that is one inside the walk)
+  issuePostures(
+    b,
+    input,
+    d.planned.map((w, i) => ({ start: w.start, tArrive: d.walks[i].settle })),
+  );
+  return results.map((r, i) => {
+    const own = b.issues.filter((x) => x.t >= walksIn[i].start && x.t < (walksIn[i + 1]?.start ?? Infinity));
+    return {
+      waits: r.waits,
+      faults: own.filter((x) => REFUSED.includes(x.code)).length,
+      lost: own.filter((x) => x.code === 'pace-lost').length,
+      miss: own.reduce((s, x) => s + (FOLLOWERS.includes(x.code) ? x.value : 0), r.miss),
+    };
+  });
 }
 
-/** Of two ways to lay the first `n` walks of a character: whether `a` has fewer walks to refuse than `b`, or the same ones nearer to their ends. */
+const isRefused = (r: WalkResult): boolean => r.faults > 0 || r.miss > ON_TIME;
+
+/** Of two ways to lay the first `n` walks of a character: whether `a` has fewer walks to refuse than `b`, or fewer speeds lost, or the same ones nearer to their ends. */
 function fewerRefused(a: readonly WalkResult[], b: readonly WalkResult[], n: number): boolean {
   const sum = (of: readonly WalkResult[], what: (r: WalkResult) => number) => of.slice(0, n).reduce((x, r) => x + what(r), 0);
-  const order = [(r: WalkResult) => Number(r.faults > 0 || r.miss > ON_TIME), (r: WalkResult) => r.faults, (r: WalkResult) => r.miss];
+  const order = [(r: WalkResult) => Number(isRefused(r)), (r: WalkResult) => r.faults, (r: WalkResult) => r.lost, (r: WalkResult) => r.miss];
   for (const what of order) {
     const less = sum(b, what) - sum(a, what);
     if (Math.abs(less) > ON_TIME) return less > 0;
@@ -819,21 +858,24 @@ function fewerRefused(a: readonly WalkResult[], b: readonly WalkResult[], n: num
 
 /**
  * The walks of a draft, as slow walks go (params.ts slowWalk, stopStretch) wherever they can. Such a walk needs more room to stop and more time, on
- * the way also for a turn: one that would be refused for that is laid with the usual steps and the usual stop, all of it, and so is the
- * walk before it, if it is that one's arrival that it waits for. So nothing is refused that the usual steps can walk. `begin`: an empty draft.
+ * the way also for a turn: one that would be refused for that, or lose one of its speeds, or leave a kneel or crouch after it too little time, is
+ * laid with the usual steps and the usual stop, all of it, and so is the walk before it, if it is that one's arrival that it waits for. One that is
+ * refused with these too is laid without a first or last speed that has too little room, if that helps. So nothing is refused that the usual steps
+ * can walk, and nothing for a speed that the walk can do without: the validator names it. `begin`: an empty draft.
  */
 export function layWalks(begin: () => Draft, repair: boolean): Draft {
-  const lay = (plain: ReadonlySet<number>) => {
+  const lay = (less: readonly GivenUp[]) => {
     const d = begin();
-    return { d, plain, results: planWalks(d, repair, plain) };
+    return { d, less, results: planWalks(d, repair, less) };
   };
-  let best = lay(new Set());
+  let best = lay([]);
   if (repair)
     for (let k = 0; k < best.results.length; k++)
-      for (let from = k; from >= 0 && (best.results[k].faults > 0 || best.results[k].miss > ON_TIME); from--) {
-        const tried = lay(new Set([...best.plain, ...Array.from({ length: k - from + 1 }, (_, i) => from + i)]));
-        if (fewerRefused(tried.results, best.results, k + 1)) best = tried;
-        if (!tried.results[from].waits) break;
-      }
+      for (const give of [1, 2] as const)
+        for (let from = k; from >= 0 && (isRefused(best.results[k]) || (give === 1 && best.results[k].lost > 0)); from--) {
+          const tried = lay(best.results.map((_, i) => (i >= from && i <= k ? give : (best.less[i] ?? 0))));
+          if (fewerRefused(tried.results, best.results, k + 1)) best = tried;
+          if (!tried.results[from].waits) break;
+        }
   return best.d;
 }

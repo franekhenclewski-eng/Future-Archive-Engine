@@ -38,6 +38,8 @@ export interface SpeedProfile {
   levelShift?: number | null;
   /** which stretches are given as a run: the one after the start ramp, then the one after each of `ramps` (absent: none) */
   runs?: boolean[];
+  /** a walk with slow stretches: the speed that it has on the stretch of each speed it was given, the nearest to that one (its own first, then those of the levels) */
+  goes?: number[];
 }
 
 /** A further speed of a walk: from path length `s` (m) on, `v` m/s. */
@@ -160,26 +162,44 @@ function levelProfile(tGo: number, D: number, cruise: number, L: number, gait: P
   };
 }
 
-/** A stretch of the path, `s0` to `s1` (m), that is walked at one speed `v`, or run; `held`: the speed is that of a corner or a flight of steps. */
-type Section = SpeedZone & { run: boolean; held: boolean };
+/** A stretch of the path, `s0` to `s1` (m), that is walked at one speed `v`, or run. */
+type Section = SpeedZone & { run: boolean };
 
-/** The path cut at the borders of its speed levels and zones; a level starts half its ramp into the slower side, as without zones. */
-function sectionsOf(D: number, cruise: number, gait: PlanWalkParams, levels: readonly SpeedLevel[], zones: readonly SpeedZone[], run: boolean): Section[] {
-  const starts = levels.map((l, i) => {
-    const from = i === 0 ? cruise : levels[i - 1].v;
-    const half = rampLength({ T: rampTime(Math.max(from, l.v), gait), from, to: l.v }) / 2;
-    return l.s + (l.v < from ? half : -half);
+/** The highest speed at the path length `s` for a walk that would go at `v` there. */
+const heldAt = (zones: readonly SpeedZone[], s: number, v: number): number => zones.reduce((least, z) => (z.s0 <= s && z.s1 >= s ? Math.min(least, z.v) : least), v);
+
+/**
+ * Where each level begins: half its ramp into the slower side of its point, as without zones; of the ramp at its point, where a slow stretch lies over that.
+ * One that would begin after the next one does is as short as a stretch can be: the two begin halfway between, and its speed is passed there.
+ */
+function levelStarts(D: number, cruise: number, gait: PlanWalkParams, levels: readonly SpeedLevel[], zones: readonly SpeedZone[]): { wanted: number[]; starts: number[] } {
+  const wanted = levels.map((l, i) => {
+    const before = i === 0 ? cruise : levels[i - 1].v;
+    const [from, to] = [heldAt(zones, l.s, before), heldAt(zones, l.s, l.v)];
+    const half = rampLength({ T: rampTime(Math.max(from, to), gait), from, to }) / 2;
+    return l.s + (l.v < before ? half : -half);
   });
-  const cuts = [...new Set([0, D, ...starts, ...zones.flatMap((z) => [z.s0, z.s1])].map((s) => Math.min(D, Math.max(0, s))))].sort((a, b) => a - b);
-  const out: Section[] = [];
-  for (let i = 1; i < cuts.length; i++) {
-    const [s0, s1] = [cuts[i - 1], cuts[i]];
-    const mid = (s0 + s1) / 2;
-    const at = levels.reduce<{ v: number; run?: boolean }>((v, l, k) => (starts[k] <= mid ? l : v), { v: cruise, run });
-    const v = zones.reduce((least, z) => (z.s0 <= mid && z.s1 >= mid ? Math.min(least, z.v) : least), at.v);
-    out.push({ s0, s1, v, run: at.run ?? false, held: v < at.v });
+  const groups: Array<{ s: number; n: number }> = [];
+  for (const s of wanted) {
+    let g = { s, n: 1 };
+    for (let p = groups[groups.length - 1]; p && p.s > g.s; p = groups[groups.length - 1]) {
+      g = { s: (p.s * p.n + g.s * g.n) / (p.n + g.n), n: p.n + g.n };
+      groups.pop();
+    }
+    groups.push(g);
   }
-  return out;
+  return { wanted, starts: groups.flatMap((g) => Array.from({ length: g.n }, () => Math.min(D, Math.max(0, g.s)))) };
+}
+
+/** The path cut at the borders of its speed levels and zones; every level has a stretch, one without length too. */
+function sectionsOf(D: number, cruise: number, starts: readonly number[], levels: readonly SpeedLevel[], zones: readonly SpeedZone[], run: boolean): Section[] {
+  const borders = [0, ...starts, D];
+  return borders.slice(1).flatMap((to, level) => {
+    const from = borders[level];
+    const own = level === 0 ? { v: cruise, run } : levels[level - 1];
+    const cuts = [from, ...new Set(zones.flatMap((z) => [z.s0, z.s1]).filter((s) => s > from && s < to)), to].sort((a, b) => a - b);
+    return cuts.slice(1).map((s1, i) => ({ s0: cuts[i], s1, v: heldAt(zones, (cuts[i] + s1) / 2, own.v), run: own.run ?? false }));
+  });
 }
 
 /** Neighbours with one speed and one gait are one stretch. */
@@ -187,7 +207,7 @@ function joined(list: readonly Section[]): Section[] {
   const out: Section[] = [];
   for (const x of list) {
     const p = out[out.length - 1];
-    if (p && Math.abs(p.v - x.v) < 1e-9 && p.run === x.run) Object.assign(p, { s1: x.s1, held: p.held || x.held });
+    if (p && Math.abs(p.v - x.v) < 1e-9 && p.run === x.run) p.s1 = x.s1;
     else out.push({ ...x });
   }
   return out;
@@ -210,21 +230,28 @@ function zonedProfile(
   // what the ramps of a stretch walked at v take of it, from the speed before it and to the one after it (0: standing)
   const start = (v: number) => (v * T(v) * stretch) / 2;
   const between = (u: number, v: number) => (u < v ? ((u + v) / 2) * T(v) : 0);
-  let list = joined(sectionsOf(D, cruise, gait, levels, zones, run));
+  const { wanted, starts } = levelStarts(D, cruise, gait, levels, zones);
+  if (!gait.shortEnds && levels.length) {
+    const [v, end] = [levels[levels.length - 1].v, starts.length - 1];
+    if (cruise <= levels[0].v && starts[0] < start(cruise)) starts[0] = 0;
+    if (v <= (levels[end - 1]?.v ?? cruise) && D - starts[end] < slow * start(v)) starts[end] = D;
+  }
+  let list = joined(sectionsOf(D, cruise, starts, levels, zones, run).filter((x) => gait.shortEnds || x.s1 - x.s0 > 1e-9));
   const need = (i: number, v: number) => (i === 0 ? start(v) : between(list[i - 1].v, v)) + (i === list.length - 1 ? slow * start(v) : between(list[i + 1].v, v));
-  // A first stretch with too little room to come up to its speed, or a last one with too little to stop from it, beside one that is no slower:
-  // the walk is on its way up, or down, all along it, so it goes with the other one. A corner or a flight keeps its speed and takes the room it
-  // lacks from the other one. (Slowed down to the room it has, it could hold the stretches beside it to that speed: the walk crept for metres.)
+  // A first stretch with too little room to come up to its speed, or a last one with too little to stop from it, takes the room that it lacks from the
+  // one beside it, where that one is no slower. (Slowed down to the room it has, it could hold the stretches beside it to that speed: the walk crept
+  // for metres. Walked at the speed of the other one, a run ran on into its stop where it was to walk; only `shortEnds: false` does that.)
   const fitEnds = () => {
     for (const first of [true, false]) {
       const [x, beside] = first ? [list[0], list[1]] : [list[list.length - 1], list[list.length - 2]];
       const lacks = (first ? 1 : slow) * start(x.v) - (x.s1 - x.s0);
       if (!beside || x.v > beside.v + 1e-9 || lacks <= 1e-9) continue;
-      const taken = x.held && x.v < beside.v - 1e-9 ? Math.min(lacks, beside.s1 - beside.s0) : x.s0 - x.s1;
-      if (first) x.s1 = beside.s0 = x.s1 + taken;
-      else x.s0 = beside.s1 = x.s0 - taken;
-      if (Math.abs(x.v - beside.v) < 1e-9) beside.held ||= x.held;
-      list = joined(list.filter((y) => y.s1 - y.s0 > 1e-9));
+      const taken = Math.min(lacks, beside.s1 - beside.s0);
+      const [was, is] = first ? [x.s1, x.s1 + taken] : [x.s0, x.s0 - taken];
+      if (first) x.s1 = beside.s0 = is;
+      else x.s0 = beside.s1 = is;
+      starts.forEach((s, k) => Math.abs(s - was) < 1e-9 && (starts[k] = is));
+      list = joined(list.filter((y) => y !== beside || y.s1 - y.s0 > 1e-9));
       return true;
     }
     return false;
@@ -237,20 +264,15 @@ function zonedProfile(
       const len = x.s1 - x.s0;
       if (need(i, x.v) <= len + 1e-9) continue;
       changed = true;
-      const near = [list[i - 1]?.v, list[i + 1]?.v].filter((v): v is number => v !== undefined);
-      const least = near.length ? Math.max(...near.filter((v) => v < x.v), 0) : 0;
-      if (near.length && need(i, least) > len + 1e-9) {
-        // no room even for the faster neighbour's speed: the stretch belongs to the slower one, whose ramp goes on in the other
-        x.v = Math.min(...near, x.v * (1 - 1e-6));
-      } else {
-        let [lo, hi] = [least, x.v];
+      // the highest speed that it has room for, but not below the faster one of the slower stretches beside it: with that one it is one stretch then
+      let [lo, hi] = [Math.max(0, ...[list[i - 1]?.v, list[i + 1]?.v].filter((v): v is number => v !== undefined && v < x.v)), x.v];
+      if (need(i, lo) <= len)
         for (let k = 0; k < 50; k++) {
           const m = (lo + hi) / 2;
           if (need(i, m) <= len) lo = m;
           else hi = m;
         }
-        x.v = lo;
-      }
+      x.v = lo;
       list = joined(list);
       while (fitEnds());
     }
@@ -271,7 +293,26 @@ function zonedProfile(
     t = r.t + r.T;
     s = r.s + rampLength(r);
   }
-  return { tGo, Ta, Td, vp: first.v, D, tRest: t + (D - slow * start(last.v) - s) / last.v + Td, ...(ramps.length ? { ramps } : {}), ...runsOf(list.map((x) => x.run)) };
+  // each given speed: the nearest to it that the walk comes to on its stretch, or else next to it
+  const borders = [0, ...starts, D];
+  const level = list.map((x, i) => ({ v: x.v, s0: i === 0 ? start(x.v) : ramps[i - 1].s + rampLength(ramps[i - 1]), s1: ramps[i]?.s ?? D - slow * start(x.v) }));
+  const goes = [cruise, ...levels.map((l) => l.v)].map((own, k) => {
+    const mid = (borders[k] + borders[k + 1]) / 2;
+    const off = level.map((x) => Math.abs(Math.min(x.s1, Math.max(x.s0, mid)) - mid)).map((d) => (d < borders[k + 1] - mid - 1e-6 ? 0 : d));
+    return level.reduce((v, x, i) => (off[i] <= Math.min(...off) + 1e-6 && Math.abs(x.v - own) < Math.abs(v - own) ? x.v : v), Infinity);
+  });
+  return {
+    tGo,
+    Ta,
+    Td,
+    vp: first.v,
+    D,
+    tRest: t + (D - slow * start(last.v) - s) / last.v + Td,
+    ...(ramps.length ? { ramps } : {}),
+    ...(levels.length ? { levelShift: Math.max(...starts.map((s, k) => Math.abs(s - wanted[k]))) } : {}),
+    ...runsOf(list.map((x) => x.run)),
+    goes,
+  };
 }
 
 /** Arc length travelled at time t. */
