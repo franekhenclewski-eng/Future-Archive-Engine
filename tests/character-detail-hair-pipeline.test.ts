@@ -40,6 +40,7 @@ import {
   torsoSurfaceFile,
   torsoSurfaceFromBody,
   torsoSurfaceFromFile,
+  trunkSurface,
 } from '../src/engines/character-detail/hair/torso.js';
 import {
   HAIR_RENDER_CALIBRATION,
@@ -483,6 +484,67 @@ describe('torso collider from a body export', () => {
     const steep = (75 * Math.PI) / 180;
     expect(radialRadius(s, [0, -Math.cos(steep), Math.sin(steep)])).toBe(0);
     expect(s.source).toContain('Shirt');
+  });
+
+  it('a backpack is a closed solid behind the back; its top alone, as the exporter up to 1.0.0 cut it, is left out (with it a torso that jumped to the pack’s back edge and back within one row)', () => {
+    // 0.3 m wide, from the back (y 0.15) to y 0.3, z 1.0 to 1.42: the band (from 1.1 m on) holds its upper four vertices only
+    const corners = [1.0, 1.42].flatMap((z) => [-0.15, 0.15].flatMap((x) => [0.15, 0.3].flatMap((y) => [x, y, z])));
+    const faces = [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+    const withPack = (positions: number[], triangles: number[]) => {
+      const b = cylinderBody() as { objects: Record<string, unknown> };
+      b.objects.Eq_backpack = { kind: 'equipment', positions, triangles };
+      return torsoSurfaceFromBody(parseBodyExport(b));
+    };
+    const without = torsoSurfaceFromBody(parseBodyExport(cylinderBody()));
+    const lid = withPack(corners.slice(12), [0, 1, 3, 0, 3, 2]);
+    expect(lid.radius).toEqual(without.radius);
+    expect(lid.source).toMatch(/without Eq_backpack, cut open by the band/);
+    const whole = withPack(corners, faces);
+    expect(whole.source).toMatch(/GenBody \+ Eq_backpack.*upper chest$/);
+    // straight behind the back, from the cast centre (z 1.365): the pack's back from 24° down to its top edge (10° up), its top
+    // above that, and no step where they meet
+    const behind = (deg: number): number => radialRadius(whole, [0, Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
+    for (const deg of [-23.75, -4.25, 8.75]) expect(behind(deg)).toBeCloseTo(0.3 / Math.cos((deg * Math.PI) / 180), 3);
+    expect(behind(15.25)).toBeCloseTo(0.055 / Math.sin((15.25 * Math.PI) / 180), 3);
+  });
+
+  it('the trunk follows the body as far down as the band goes, and falls straight down from there (walls straight down from 40° under the chest left 30 mm of the small of the back outside)', () => {
+    const b = cylinderBody() as { objects: { GenBody: { positions: number[] } } };
+    // from z 1.22 m down to the end of the band (1.1 m) the body widens from 0.15 to 0.18 m
+    const P = b.objects.GenBody.positions;
+    for (let i = 0; i < P.length; i += 3) {
+      const wider = 1 + (Math.max(0, 1.22 - P[i + 2]) / 0.12) * 0.2;
+      P[i] *= wider;
+      P[i + 1] *= wider;
+    }
+    const body = parseBodyExport(b);
+    const shoulders = [{ kind: 'capsule', id: 'shoulder', a: [0, 0, -0.2], b: [0.25, 0, -0.2], radius: 0.05 }] as Parameters<typeof trunkSurface>[1];
+    const trunk = trunkSurface(torsoSurfaceFromBody(body, undefined, undefined, TORSO_RULES.trunkElMinDeg), shoulders);
+    const at = (r: number, z: number): V3 => [0, r, z - 1.6];
+    for (const [r, z] of [
+      [0.15, 1.3],
+      [0.165, 1.16],
+      [0.17, 1.14],
+      // below the band: straight down from the last row of the grid that meets it (53° down)
+      [0.17, 1.0],
+      [0.17, 0.9],
+    ]) {
+      expect(penetration(trunk, at(r - 0.005, z))).toBeGreaterThan(0);
+      expect(penetration(trunk, at(r + 0.005, z))).toBeLessThanOrEqual(0);
+    }
+    // the rows from 40° under the chest up are the ones of a trunk made from the torso as the groom has it
+    const short = trunkSurface(torsoSurfaceFromBody(body), shoulders);
+    expect([trunk.elevations, trunk.elMin]).toEqual([short.elevations, expect.closeTo(short.elMin, 12)]);
+    const rows = 10 * trunk.azimuths;
+    expect(Math.max(...short.radius.map((r, i) => (i < rows ? 0 : Math.abs(r - trunk.radius[i]))))).toBeLessThan(1e-12);
+    expect(penetration(short, at(0.165, 1.12))).toBeLessThanOrEqual(0);
   });
 
   it('upper arms: two capsules on the sleeve, where it is and not around the bone, each with the mean radius of its half; what is under the sleeve and the side of the body do not count', () => {

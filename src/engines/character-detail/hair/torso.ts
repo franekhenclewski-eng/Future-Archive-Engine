@@ -34,8 +34,10 @@ export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
  * skips triangles the ray hits whose centroid is more than 36.9° off it. A torso cast from a body mesh with such large
  * triangles can differ from 1.1.0's; cast from the local round B2 body exports of e2e-01 and e2e-01-helmet (not
  * committed) it is bit-identical (2952 cells each).
- * 1.2.0: trunkSurface, the torso the dynamics collide with, and armCapsules, the upper arms beside it. torsoSurfaceFromBody is
- * unchanged.
+ * 1.2.0: trunkSurface, the torso the dynamics collide with, and armCapsules, the upper arms beside it. torsoSurfaceFromBody
+ * casts further down for the trunk (`elMinDeg`; its default is unchanged) and leaves equipment out that the band of an
+ * exporter before 1.1.0 cut open: of a backpack that was its top alone, a sheet in the air behind the shoulders, and long hair
+ * lay on it and fell off it (e2e-01-field: 146 mm in a frame).
  */
 export const TORSO_VERSION = '1.2.0';
 
@@ -88,24 +90,50 @@ export function bodyBoneFrame(b: BodyExport, bone: string): RigidFrame {
  * bone, spine05 the lowest, at the pelvis), lowered by `drop`; rays from elMinDeg up to the
  * vertical on a grid of `azimuths` × `elevations` (the grid of the renders of VISUAL_VALIDATION.md, Hair); skin
  * triangles whose centroid is more than `neckCut` above the band's neck base (neck01's head) are the neck and are not
- * cast (garments and equipment are: a collar above the neck base holds the hair, 1.1.0).
+ * cast (garments and equipment are: a collar above the neck base holds the hair, 1.1.0). trunkElMinDeg: how far down the
+ * trunk of the dynamics goes (1.2.0; trunkSurface), in rows of the same height.
  */
-export const TORSO_RULES = { drop: 0.06, elMinDeg: -40, azimuths: 72, elevations: 41, neckCut: 0 } as const;
+export const TORSO_RULES = { drop: 0.06, elMinDeg: -40, azimuths: 72, elevations: 41, neckCut: 0, trunkElMinDeg: -75 } as const;
+const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 /** A source path from the repository's output/ folder on (fixtures and reports carry no machine paths). */
 export const repoRelative = (file: string): string => file.replace(/^.*?(?=\boutput\/)/, '');
 
+/** Whether a mesh has an edge of one triangle only (vertices by index), i.e. encloses nothing. */
+function hasOpenEdge(triangles: ArrayLike<number>): boolean {
+  const once = new Set<string>();
+  for (let t = 0; t < triangles.length; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [triangles[t + k], triangles[t + ((k + 1) % 3)]];
+      const edge = `${Math.min(a, b)} ${Math.max(a, b)}`;
+      if (!once.delete(edge)) once.add(edge);
+    }
+  return once.size > 0;
+}
+
 /**
  * The torso as a radial surface in the hair head frame `frame` (the hair head frame of the same rest pose: the head
  * export's neutral state, or headFrameFromBone(bodyBoneFrame(body, 'head'))). `kinds` selects the meshes (default all:
- * skin, garments, body equipment).
+ * skin, garments, body equipment). Equipment is made of closed solids: an item with an open edge was cut by the band of an
+ * exporter before 1.1.0, what is left of it is no surface of the body, and it is left out (`source` says so). `elMinDeg`: how far
+ * down it is cast, in whole rows (the trunk of the dynamics: TORSO_RULES.trunkElMinDeg).
  */
-export function torsoSurfaceFromBody(body: BodyExport, frame: RigidFrame = headFrameFromBone(bodyBoneFrame(body, 'head')), kinds: readonly string[] = ['skin', 'garment', 'equipment']): RadialSurface {
+export function torsoSurfaceFromBody(
+  body: BodyExport,
+  frame: RigidFrame = headFrameFromBone(bodyBoneFrame(body, 'head')),
+  kinds: readonly string[] = ['skin', 'garment', 'equipment'],
+  elMinDeg: number = TORSO_RULES.elMinDeg,
+): RadialSurface {
   const P: number[] = [];
   const T: number[] = [];
   const used: string[] = [];
+  const cutOpen: string[] = [];
   for (const [name, o] of Object.entries(body.objects)) {
     if (!kinds.includes(o.kind)) continue;
+    if (o.kind === 'equipment' && hasOpenEdge(o.triangles)) {
+      cutOpen.push(name);
+      continue;
+    }
     const off = P.length / 3;
     for (const v of o.positions) P.push(v);
     // the neck is skin: a garment's collar (and worn equipment) above the neck base stays, or hair hangs through it
@@ -123,17 +151,16 @@ export function torsoSurfaceFromBody(body: BodyExport, frame: RigidFrame = headF
   const h = (b: string): V3 => body.bones[b].head;
   const mid: V3 = [0, 1, 2].map((k) => 0.25 * (h('clavicle.L')[k] + h('clavicle.R')[k]) + 0.5 * h('spine01')[k]) as V3;
   mid[2] -= TORSO_RULES.drop;
+  const step = (90 - TORSO_RULES.elMinDeg) / (TORSO_RULES.elevations - 1);
+  const further = Math.floor((TORSO_RULES.elMinDeg - elMinDeg) / step + 1e-9);
   return radialSurfaceFromMesh(toFrame(P, frame), T, frameToLocal(frame, mid), {
     id: 'torso',
     azimuths: TORSO_RULES.azimuths,
-    elevations: TORSO_RULES.elevations,
-    elMinDeg: TORSO_RULES.elMinDeg,
-    source: `${used.join(' + ')} of ${repoRelative(body.source)} (body export ${body.exporter}, rest pose), ray-cast from inside the upper chest`,
+    elevations: TORSO_RULES.elevations + further,
+    elMinDeg: TORSO_RULES.elMinDeg - further * step,
+    source: `${used.join(' + ')} of ${repoRelative(body.source)} (body export ${body.exporter}, rest pose), ray-cast from inside the upper chest${cutOpen.length ? `; without ${cutOpen.join(', ')}, cut open by the band` : ''}`,
   });
 }
-
-/** How far down trunkSurface goes on below the body band (degrees of elevation from the centre of the chest). */
-const TRUNK_EL_MIN_DEG = -75;
 
 /**
  * The torso without its open edges, for hair that moves (hair dynamics 1.8.0): a strand that slides over a torso surface
@@ -144,7 +171,8 @@ const TRUNK_EL_MIN_DEG = -75;
  *   arms are capsules of their own (armCapsules);
  * - the neck hole (and any other direction without data) closed by a membrane: each radius the mean of its neighbours. The
  *   neck and the head stand in it with their own colliders;
- * - walls straight down below the band.
+ * - below TORSO_RULES.elMinDeg what the body band still holds there (a torso cast down to trunkElMinDeg: the small of the back
+ *   and the hips stand out from the ribs, by up to 26 mm on e2e-03), and walls straight down from where it ends.
  */
 export function trunkSurface(torso: RadialSurface, shoulders: ReturnType<typeof shoulderCapsules>): RadialSurface {
   const { azimuths: A, center } = torso;
@@ -152,13 +180,14 @@ export function trunkSurface(torso: RadialSurface, shoulders: ReturnType<typeof 
   if (!(half > 0 && Number.isFinite(half))) throw new Error('torso: the trunk ends at the shoulder joints, and no shoulder capsules are given');
   if (!torso.radius.some((r) => r > 0)) throw new Error('torso: a surface without data has no trunk');
   const step = (torso.elMax - torso.elMin) / (torso.elevations - 1);
-  const below = Math.max(0, Math.floor((torso.elMin - (TRUNK_EL_MIN_DEG * Math.PI) / 180) / step + 1e-9));
-  const E = torso.elevations + below;
-  const elMin = torso.elMin - below * step;
+  const added = Math.max(0, Math.floor((torso.elMin - rad(TORSO_RULES.trunkElMinDeg)) / step + 1e-9));
+  const E = torso.elevations + added;
+  const elMin = torso.elMin - added * step;
   const elOf = (e: number): number => elMin + e * step;
+  const below = Math.max(added, Math.round((rad(TORSO_RULES.elMinDeg) - elMin) / step));
   const R = new Float64Array(A * E);
-  R.set(torso.radius, below * A);
-  for (let e = below; e < E; e++)
+  R.set(torso.radius, added * A);
+  for (let e = added; e < E; e++)
     for (let a = 0; a < A; a++) {
       const across = Math.abs(Math.sin((2 * Math.PI * a) / A)) * Math.cos(elOf(e));
       if (R[e * A + a] * across > half) R[e * A + a] = half / across;
@@ -181,14 +210,17 @@ export function trunkSurface(torso: RadialSurface, shoulders: ReturnType<typeof 
       R[k] = r;
     }
   }
-  for (let e = 0; e < below; e++) for (let a = 0; a < A; a++) R[e * A + a] = (R[below * A + a] * Math.cos(torso.elMin)) / Math.cos(elOf(e));
+  for (let a = 0; a < A; a++)
+    for (let e = below - 1, last = below; e >= 0; e--)
+      if (R[e * A + a] > 0) last = e;
+      else R[e * A + a] = (R[last * A + a] * Math.cos(elOf(last))) / Math.cos(elOf(e));
   return {
     ...torso,
     id: 'trunk',
     elevations: E,
     elMin,
     radius: R,
-    source: `${torso.source}; no arms beyond ${Math.round(half * 1000)} mm, closed at the neck, walls straight down below ${Math.round((torso.elMin * 180) / Math.PI)}°`,
+    source: `${torso.source}; no arms beyond ${Math.round(half * 1000)} mm, closed at the neck, walls straight down where it ends`,
   };
 }
 

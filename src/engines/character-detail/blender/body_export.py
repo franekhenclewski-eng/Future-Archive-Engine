@@ -8,6 +8,8 @@ Opens a dressed character read-only (nothing is saved), resets the pose to the r
 its neutral state) and writes the surface the hair rests on: the evaluated, posed meshes of the skin (GenBody, with its
 clothes mask as rendered) and of everything worn on the body (App_ garments, Eq_ body equipment), in a band from
 BAND_BELOW below to BAND_ABOVE above the head of neck01, in world coordinates (metres, Z up, the character faces -Y).
+An item of equipment that reaches into the band is written whole (1.1.0): it is a small closed solid of large faces, and
+the band left of a backpack its top alone, a sheet in the air behind the shoulders.
 Left out: hair cards (App_ hair items), shoes, the head parts (Gen_*: eyes, teeth, tongue, brows, lashes) and the
 helmet shell and visor (the hair containers come from the head export).
 
@@ -26,7 +28,7 @@ import traceback
 
 import bpy
 
-BODY_EXPORT_VERSION = '1.0.0'
+BODY_EXPORT_VERSION = '1.1.0'
 SCHEMA = 'fae.character-detail.body-export/1'
 BAND_BELOW = 0.40
 BAND_ABOVE = 0.06
@@ -92,9 +94,10 @@ def main():
         W = e.matrix_world
         keep = {}
         P = []
-        for v in m.vertices:
-            p = W @ v.co
-            if lo < p.z < hi:
+        at = [W @ v.co for v in m.vertices]
+        whole = kind == 'equipment' and min(p.z for p in at) < hi and max(p.z for p in at) > lo
+        for v, p in zip(m.vertices, at):
+            if whole or lo < p.z < hi:
                 keep[v.index] = len(P) // 3
                 P.extend((round(p.x, 6), round(p.y, 6), round(p.z, 6)))
         m.calc_loop_triangles()

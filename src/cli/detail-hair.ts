@@ -137,7 +137,7 @@ function headContext(c: HairCliContext, ref: string): HeadContext {
   const solids: H.HairCollider[] = [...(cols.neck ? [cols.neck] : []), ...(torso ? [torso] : [])];
   const rig = ex.doc.bones as { present: string[]; rest: number[] };
   const shoulders = H.shoulderCapsules(H.bodyJointsToLocal(H.bodyJointsFromRest(rig.present, rig.rest), hairFrame));
-  const trunk = torso && H.trunkSurface(torso, shoulders);
+  const trunk = body && H.trunkSurface(H.torsoSurfaceFromBody(body, hairFrame, undefined, H.TORSO_RULES.trunkElMinDeg), shoulders);
   const upperArms = body && H.armCapsules(body, H.armJointsFromRest(rig.present, rig.rest));
   const inHair = (caps: readonly H.Capsule[]): H.Capsule[] => caps.map((cap) => H.colliderToLocal(cap, hairFrame));
   const arms = upperArms && { L: inHair(upperArms.L), R: inHair(upperArms.R) };
