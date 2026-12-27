@@ -217,7 +217,9 @@ a frame against 1299 ms for each frame alone.
   by dual quaternions, which gives the exported poses back to 0.009 mm on the body and to at most 3.03 mm on the outer
   suit. Skin moves by up to 167 mm a frame here. No check fails in any frame of either. What stays are single particles
   of the crotch: the thighs that pass each other take one of them 20 to 37 mm into the body, and it has to come out in
-  that frame.
+  that frame. Three more stretches of the track, frames 61–104, 270–329 and 420–465, were measured with the present
+  solve: no check fails, and the largest steps are 11.20 (one particle, one frame), 4.18 and 4.33 mm. Its other 255
+  frames were not measured.
 - **Not measured separately.** Self-collision has no case of its own: it is part of the fit (gap bounds between sheets
   over two facing body parts, and the last step of the fit in folds). The JSON has a contact count (`contacts`) and no
   separate collision count.
