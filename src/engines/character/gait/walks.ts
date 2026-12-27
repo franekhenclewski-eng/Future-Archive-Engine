@@ -585,12 +585,14 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
     // the facing turn of the last FACING_LEAD seconds, scaled to what the closing steps can take
     const root = (t: number) => rootOf(d, t);
     const soon = turning.filter((a) => a.start <= tRest + CLOSING_AHEAD);
-    const faced = facing(input, soon, base, gate, root);
+    // (of the actions before the next walk)
+    const here = turning.filter((a) => a.start < leg.next);
+    const faced = facing(input, soon, base, gate, root, here);
     let most = 0;
     for (let t = Math.max(gate, tGo); t <= tFree; t += 1 / 60) most = Math.max(most, Math.abs(faced(t) - base(t)));
     const share = most > closing ? closing / most : 1;
     heading = share === 1 ? faced : (t) => base(t) + (faced(t) - base(t)) * share;
-    ws.demand = facing(input, turning, base, gate, root);
+    ws.demand = facing(input, here, base, gate, root);
   }
   d.heading.push({ t0: tGo, fn: heading });
   const finalYaw = headingOf(d, tFree);

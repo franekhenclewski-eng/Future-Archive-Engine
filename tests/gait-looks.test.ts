@@ -1,0 +1,201 @@
+/**
+ * Where the body turns when a figure looks at, points at or works at one thing after the other (docs/FOOT_CONTACT.md, Turns): what
+ * holds for every such scene, checked on seeded families that contain the scenes in which it once did not. The planned rules of one
+ * turn are in gait-transitions.test.ts.
+ */
+import { describe, expect, it } from 'vitest';
+import { prng } from '../src/core/math.js';
+import { GRID_DT, rootAt, type CharacterPlan } from '../src/engines/character/gait/index.js';
+import { DEG } from '../src/engines/character/gait/frame.js';
+import { synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
+
+/** a look at `deg` from `start` to `end` (s), or to the end of the shot */
+type Look = [deg: number, start: number, end?: number];
+interface Scene {
+  seen: Look[];
+  /** a walk straight ahead first: its speed (m/s) and length (m) */
+  walk?: [speed: number, length: number];
+  clip?: string;
+  height?: number;
+}
+
+/** the turn from `a` to `b` the short way (degrees) */
+const short = (a: number, b: number) => ((((b - a + 540) % 360) + 360) % 360) - 180;
+const name = (s: Scene) => JSON.stringify([...(s.walk ? [{ walk: s.walk }] : []), ...s.seen]);
+/** the last instant that is judged: what is asked for has ended, and the body has had the time for the longest turn */
+const after = (s: Scene) => Math.max(...s.seen.map(([, start, end]) => end ?? start)) + 8;
+
+function planOf(s: Scene): CharacterPlan {
+  const z = s.walk?.[1] ?? 0;
+  const walk = s.walk ? [{ clip: 'walk', start: 0.4, speed: s.walk[0], path: [[0, 0, z]] }] : [];
+  const seen = s.seen.map(([deg, start, end]) => ({ clip: s.clip ?? 'stare', start, ...(end === undefined ? {} : { end }), target: [2 * Math.sin(deg * DEG), 1.3, z + 2 * Math.cos(deg * DEG)] }));
+  const plan = synthetic({ height: s.height ?? 1.75, actions: [...walk, ...seen] as SyntheticOpts['actions'], horizon: after(s) + 0.5 });
+  // (the validator warns of a turn that waits for its steps and of a walk that arrives later; anything else it refuses)
+  expect(
+    plan.issues.filter((i) => !['turn-slow', 'arrival-shift'].includes(i.code)),
+    name(s),
+  ).toEqual([]);
+  return plan;
+}
+/** looks written as `120@1-3`: at 120° from 1 to 3 s (`120@1-` to the end of the shot) */
+const looks = (text: string): Look[] =>
+  text.split(' ').map((x) => {
+    const [, deg, start, end] = /^(.+)@(.+)-(.*)$/.exec(x)!;
+    return end ? [Number(deg), Number(start), Number(end)] : [Number(deg), Number(start)];
+  });
+const heading = (plan: CharacterPlan, t: number) => rootAt(plan, t).heading / DEG;
+/** the heading every 1/30 s over [t0, t1] */
+const headings = (plan: CharacterPlan, t0: number, t1: number) => {
+  const h: number[] = [];
+  for (let t = t0; t <= t1 + 1e-9; t += 8 * GRID_DT) h.push(heading(plan, t));
+  return h;
+};
+const way = (h: readonly number[]) => h.slice(1).reduce((sum, x, i) => sum + Math.abs(x - h[i]), 0);
+const round = (x: number) => Math.round(x * 100) / 100;
+const pick = <T>(rnd: () => number, xs: readonly T[]) => xs[Math.min(xs.length - 1, Math.floor(rnd() * xs.length))];
+/** `n` scenes of looks in a row, each on any side for 1.2 to 5 s, that overlap, touch or are up to 0.6 s apart */
+function family(seed: number, n: number, count: (rnd: () => number) => number, open: boolean): Scene[] {
+  const rnd = prng(seed);
+  return Array.from({ length: n }, () => {
+    const seen: Look[] = [];
+    let at = 0.5 + rnd();
+    for (let i = count(rnd); i > 0; i--) {
+      const end = at + 1.2 + 3.8 * rnd();
+      seen.push(i === 1 && open ? [Math.round(360 * rnd() - 180), round(at)] : [Math.round(360 * rnd() - 180), round(at), round(end)]);
+      at = end + pick(rnd, [-0.5, -0.3, -0.1, 0, 0, 0.1, 0.2, 0.4, 0.6]);
+    }
+    return { seen, clip: pick(rnd, ['stare', 'point', 'press', 'type']), height: round(1.5 + 0.5 * rnd()) };
+  });
+}
+
+describe('looks in a row', () => {
+  it('the body ends facing what is still looked at at the end of the shot', () => {
+    const scenes: Scene[] = [
+      { seen: looks('120@1-3 -120@3-') },
+      { seen: looks('120@0.5-2 -120@2-') },
+      { seen: looks('168@1-2.1 -121@2-') },
+      ...['point', 'press', 'type'].map((clip) => ({ seen: looks('-90@1-3 130@3-'), clip })),
+      ...family(4101, 18, (rnd) => pick(rnd, [2, 2, 3]), true),
+    ];
+    const off = scenes.flatMap((s) => {
+      const left = Math.abs(short(heading(planOf(s), after(s)), s.seen[s.seen.length - 1][0]));
+      return left <= 0.01 ? [] : [`${name(s)}: ${left.toFixed(1)}°`];
+    });
+    expect(off).toEqual([]);
+  });
+
+  it('the body turns to each look: as far as turn steps take it in the time the look has', () => {
+    const scenes: Scene[] = [
+      { seen: looks('-120@1-4 120@4-7') },
+      { seen: looks('-150@1-5 150@5-9') },
+      { seen: looks('-150@1-5 90@5-9') },
+      { seen: looks('-175@1-3.5 70@3.5-6') },
+      { seen: looks('-110@2.85-4.35 75@4.95-7.45'), walk: [1, 2] },
+      ...family(4102, 18, (rnd) => pick(rnd, [2, 3, 3]), false),
+    ];
+    const bad = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      return s.seen.flatMap(([deg, start, end], i) => {
+        // (its own time: until it ends or the next one takes over)
+        const until = Math.min(end!, s.seen[i + 1]?.[1] ?? Infinity);
+        const from = Math.abs(short(heading(plan, start), deg));
+        const near = Math.min(...headings(plan, start, until).map((h) => Math.abs(short(h, deg))));
+        // nearly 50° for each pair of steps (0.96 s) that it has the time for, and at least what the hips turn alone
+        const turn = Math.max(15, 45 * Math.floor((until - start - 1.2) / 0.96));
+        return near <= Math.max(5, from - turn) ? [] : [`${name(s)}: at ${deg}° from ${from.toFixed(0)}° to ${near.toFixed(0)}° off in ${(until - start).toFixed(1)} s`];
+      });
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('after the last look the body only turns back to its heading, the short way, and stays there', () => {
+    const scenes: Scene[] = [
+      { seen: looks('-120@1-4 120@4-7') },
+      { seen: looks('-150@1-3 150@3-5') },
+      { seen: looks('-175@1-3.5 70@3.5-6') },
+      { seen: looks('-150@1-5 90@5-9') },
+      ...[-100, -119.9, -120.1, -150].map((deg): Scene => ({
+        seen: [
+          [90, 1, 4],
+          [deg, 3.6, 7],
+          [0, 6.6, 10],
+        ],
+      })),
+      ...family(4103, 18, (rnd) => pick(rnd, [2, 3, 3]), false),
+    ];
+    const bad = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const end = Math.max(...s.seen.map((x) => x[2]!));
+      const h = headings(plan, end, after(s));
+      const more = way(h) - Math.abs(short(h[0], 0));
+      const left = Math.abs(short(h[h.length - 1], 0));
+      // (a turn that is under way as the look ends comes to rest)
+      return more <= 5 && left <= 0.01 ? [] : [`${name(s)}: ${way(h).toFixed(1)}° from ${h[0].toFixed(1)}°, ${left.toFixed(1)}° left`];
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('two looks the same way: the body goes on from the first to the second, not back in between', () => {
+    const scenes: Scene[] = [
+      { seen: looks('45@1-4 90@4-7') },
+      { seen: looks('60@1-4 120@4-7') },
+      { seen: looks('30@1-4 60@4-7') },
+      ...[0.2, 0.4, -0.4].map((gap): Scene => ({
+        seen: [
+          [-60, 1, 4],
+          [-120, round(4 + gap), 7],
+        ],
+      })),
+      ...Array.from(
+        { length: 10 },
+        ((rnd) => () => {
+          const side = pick(rnd, [-1, 1]);
+          const [a, b] = [20 + 70 * rnd(), 25 + 60 * rnd()];
+          const end = 2.8 + 2 * rnd();
+          return {
+            seen: [
+              [round(side * a), 1, round(end)],
+              [round(side * (a + b)), round(end + pick(rnd, [-0.4, -0.2, 0, 0, 0.2, 0.4])), round(end + 3.5)],
+            ] as Look[],
+          };
+        })(prng(4104)),
+      ),
+    ];
+    const bad = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const [[a, start], [b, , end]] = s.seen;
+      // (its last 0.4 s are the way back already)
+      const h = headings(plan, start, end! - 0.4).map((x) => x * Math.sign(b - a));
+      const back = Math.max(0, ...h.map((x, i) => Math.max(...h.slice(0, i + 1)) - x));
+      return back <= 1 ? [] : [`${name(s)}: ${back.toFixed(1)}° back`];
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('a turn takes no more steps than it needs: no two small pairs in a row', () => {
+    const scenes: Scene[] = [
+      { seen: looks('-110@2.85-4.35 75@4.95-7.45'), walk: [1, 2] },
+      { seen: looks('-60@2.85-4.35 110@4.65-7.15'), walk: [1, 2] },
+      ...family(4105, 16, () => 2, false).map((s, i): Scene => ({
+        ...s,
+        walk: i % 2 ? [1, 2] : undefined,
+        seen: s.seen.map(([d, a, b]) => [d, round(a + 2 * (i % 2)), round(b! + 2 * (i % 2))] as Look),
+      })),
+    ];
+    const bad = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const runs = (['L', 'R'] as const).map((side) => {
+        const prints = plan.stances.filter((x) => x.side === side);
+        let [run, most] = [0, 0];
+        prints.forEach((x, i) => {
+          const turn = i ? Math.abs(short(prints[i - 1].footprint.yaw / DEG, x.footprint.yaw / DEG)) : 0;
+          run = x.reason === 'turn-step' && turn < 15 ? run + 1 : 0;
+          most = Math.max(most, run);
+        });
+        return most;
+      });
+      return Math.max(...runs) < 2 ? [] : [`${name(s)}: ${Math.max(...runs)}`];
+    });
+    expect(bad).toEqual([]);
+  });
+});
