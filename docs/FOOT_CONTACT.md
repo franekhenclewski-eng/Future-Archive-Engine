@@ -763,6 +763,9 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   front, and one that begins 1.7 s later faces it; after 4 s at 150° it takes 2.7 s. The validator warns (`turn-slow`). In 1166 of 1200
   scenes of a look and a kneel or crouch up to 1.2 s after it the body faces the target as well as before, within 6°, or better; in
   the other 34, after looks of 2.5 s behind the figure, it now turns to the look itself (1 to 50° off it, before 15 to 130°).
+  After two looks one straight after the other and a kneel within 0.6 s of them the kneel faces 51.5° past its target on average
+  (before 37.4°, in the worst case about 110° less), because the body now turns to the looks as well (28.8° off them at the
+  nearest, before 49.0°). Leave a kneel after such looks the time of the return.
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
   to it.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
