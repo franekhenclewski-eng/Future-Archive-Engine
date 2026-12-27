@@ -102,7 +102,7 @@ The causes are structural:
     QC use the same primitives. The measure compares the drawn feet with the plan's schedule, never with flags the
     renderer reports about itself. The measured points are drawn: vertices of the sole chosen once on the undeformed boot,
     and points fixed to the drawn foot and toe bones. The plan carries the measured sole and knee of each body, and the
-    measure compares the drawn boot, ankle and knee with them (metrics 2.7.0): what a renderer draws is never its own
+    measure compares the drawn boot, ankle and knee with them (metrics 2.8.0): what a renderer draws is never its own
     reference. What is not drawn, not sampled or not on a floor of the set is reported as not measured and does not pass.
     The floor is the floor table of the set, held to the drawn ground by a ray test. A swing has its own gate, the drag:
     the owner's limits name the planted foot, and a foot that slides in its swing is the same defect on screen. It uses the

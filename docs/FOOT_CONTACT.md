@@ -24,7 +24,7 @@ Decision record: [ADR-050](production/adr/ADR-050-locomotion-plan.md).
 |---|---|---|
 | the plan | `src/engines/character/gait/`, `src/engines/character/locomotion-shot.ts` | on for every production |
 | the validator's locomotion and furniture rules | `src/engines/story/locomotion.ts`, `src/engines/story/furniture.ts` | on |
-| the metrics | `src/engines/character/contact-metrics.ts` | version 2.7.0; motion QC uses the same primitives |
+| the metrics | `src/engines/character/contact-metrics.ts` | version 2.8.0; motion QC uses the same primitives |
 | the QC check | `src/engines/qc/foot-contact-check.ts` | on, blocking |
 | drawing the plan and measuring the drawn feet | the Three.js runtime (`runtime/legs.ts`, `runtime/feet.ts`, `host/foot-contact.ts`) and the Blender adapter (`legs.py`, `contact_probe.py`) | on; every rendered shot with characters keeps its measurement |
 | steps (tiers, platforms, stairs) | `gait/flight.ts`, both renderers | on, [Steps](#steps) |
@@ -371,7 +371,7 @@ C stand 35 cm further out (003 S05); and a stool that nobody sits on is pushed a
 
 ## Metrics
 
-`measureFootContact` (`src/engines/character/contact-metrics.ts`, version 2.7.0) reads, per frame and foot, what is
+`measureFootContact` (`src/engines/character/contact-metrics.ts`, version 2.8.0) reads, per frame and foot, what is
 drawn, and compares it with the contact windows of the plan (`contactSchedule`), not with what the renderer thinks it
 did. It reads two kinds of points, and each metric takes the worst of both:
 
@@ -427,7 +427,8 @@ that leg is wrong in every frame. So the knee has to bend within 5 degrees of th
 (`kneeOf`), the thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within
 5 mm of the hip of the plan. Else the report names the leg as not measured and fails. That way is the one the foot points on the
 level, square to the hinge of its heel (`soleYaw` in `gait/frame.ts`): on ground that is tilted sideways the long axis of a sole
-turns away from it as the heel rises, by 13 degrees on the steepest ground, and a knee must not follow.
+turns away from it as the heel rises, by 13 degrees on the steepest ground, and a knee must not follow (since metrics 2.8.0; up to
+2.7.0 it had to).
 
 **The knee of a kneel is a contact too** (since metrics 2.7.0). In every frame the drawn knee has to be where the plan has it:
 its distance counts as an IK error, 5 mm. While the plan has the knee on the floor (the outline that the body draws around the

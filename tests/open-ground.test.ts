@@ -17,11 +17,12 @@ import { describe, expect, it } from 'vitest';
 import { shotSeed } from '../src/core/math.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type CharacterPlacement, type PropPlacement } from '../src/core/schema.js';
-import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
+import { FOOT_CONTACT_LIMITS, measureFootContact, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 import { floorSampler, planShot } from '../src/engines/character/index.js';
 import { DEG, dist3, sub3, wrap } from '../src/engines/character/gait/frame.js';
 import { FIT, MAX_TILT } from '../src/engines/character/gait/ground.js';
-import { sampleAt, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { contactSchedule, sampleAt, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { environments, floorAt, resolveTarget } from '../src/engines/render/index.js';
 import { groundAt, stationTerrain } from '../src/engines/render/library/terrain.js';
 import { propBuilders } from '../src/engines/render/runtime/props.js';
@@ -30,7 +31,7 @@ import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { buildShot } from './helpers/character-harness.js';
 import { builtShot, drawnSet } from './helpers/drawn-sets.js';
 import { drawnFoot } from './helpers/drawn-sole.js';
-import { straight, synthetic } from './helpers/gait-fixtures.js';
+import { planSamples, straight, synthetic } from './helpers/gait-fixtures.js';
 import { runRuntime } from './helpers/runtime-foot-samples.js';
 import { SKINNED_LEG, skinnedModel } from './helpers/skinned-rig.js';
 
@@ -141,6 +142,22 @@ describe('a footprint on open ground', () => {
     expect(y[599]).toBeCloseTo(4 * Math.tan(7 * DEG), 2);
     const v = y.slice(1).map((h, k) => (h - y[k]) * 100);
     expect(Math.max(...v.slice(1).map((w, k) => Math.abs(w - v[k])))).toBeLessThan(0.02); // m/s in 10 ms
+  });
+
+  // what contact metrics 2.8.0 judge otherwise than 2.7.0, which took the long axis of the sole for the way a knee points: a record of
+  // the turned knee passed, and one of the knee as it is drawn now did not
+  it('a knee that turns with the raised heel of a walk across a slope is not the one of the plan', () => {
+    const floor = slope(7.9, 90 * DEG);
+    const plan = straight(2, 1, 0, { floor });
+    const { thigh, shin } = plan.drawers.procedural.leg;
+    const turned = ({ heel, ball, joints: j }: FootContactSample['feet']['L']): V3 => kneeOf(j.hip, j.ankle, Math.atan2(ball[0] - heel[0], ball[2] - heel[2]), thigh, shin);
+    const ikError = (knee?: typeof turned) => {
+      const samples = planSamples(plan, 30, 'procedural');
+      if (knee) for (const s of samples) for (const side of SIDES) s.feet[side].joints.knee = knee(s.feet[side]);
+      return measureFootContact({ samples, schedules: { [plan.cast]: contactSchedule(plan) }, floor: (x, z) => floor(x, z).y, fps: 30 }).ikError.max;
+    };
+    expect(ikError()).toBeLessThan(1e-3);
+    expect(ikError(turned)).toBeGreaterThan(FOOT_CONTACT_LIMITS.ikErrorMm);
   });
 });
 

@@ -76,7 +76,7 @@ The plan:
 
 The check:
 
-- **New blocking QC check `foot-contact`** (contact metrics 2.7.0): a film fails when a foot is over the owner's limits (drift
+- **New blocking QC check `foot-contact`** (contact metrics 2.8.0): a film fails when a foot is over the owner's limits (drift
   5 mm, penetration 2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss), when a swinging foot drags
   over the floor by more than 5 mm, or when a shot with characters was not measured, not fully measured, or measured with
   another version of the metrics, for another renderer or with another locomotion. `fae approve film` refuses a film with characters whose QC ran before this check

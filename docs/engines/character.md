@@ -9,7 +9,7 @@ gear), locomotion (the contact-space plan and its foot-contact metrics), and the
 |---|---|
 | `characters`, `CharacterDef`, `OUTFIT_BASES`, `HEADGEAR`, `GEAR` | the character library (part of every render cache key that shows the character) |
 | `planShot`, `planInputs`, `planShotCharacters`, `sampleAt`, `rootAt`, `contactSchedule`, `footstepEvents`, `speedBand`, `runLimits`, `PLAN_DEFAULT_WALK_SPEED`, `LOCOMOTION_VERSION`, `LOCOMOTION_LABEL` | locomotion 2.0.0: the contact-space plan of a shot and what is read from it ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), [ADR-050](../production/adr/ADR-050-locomotion-plan.md)); `gaitParams` holds the gait parameters the motion engine shares |
-| `FOOT_CONTACT_LIMITS`, `CONTACT_METRICS_VERSION`, `measureContact`, `summarizeContact`, `FootContactSummary`, `skateSeries`, `penetrationOf`, `plannedError` | the foot-contact metrics 2.7.0 (`contact-metrics.ts`), which compare the drawn boot with the plan, and the owner's limits |
+| `FOOT_CONTACT_LIMITS`, `CONTACT_METRICS_VERSION`, `measureContact`, `summarizeContact`, `FootContactSummary`, `skateSeries`, `penetrationOf`, `plannedError` | the foot-contact metrics 2.8.0 (`contact-metrics.ts`), which compare the drawn boot with the plan, and the owner's limits |
 | `CONTACT_VALUES`, `contactValueText`, `footContactIssues` | the foot-contact values with their limits in words (`contact-text.ts`): one text for QC and for the warning of a shot |
 | `loadMeasurements`, `referenceMeasurements`, `legChainFor`, `bodyMeasurementsFile`, `cinematicFootSource` | the measured bodies (`measurements.json`, or the file of that name beside a generated body), the leg chain of a definition, and what the plan knows of a cinematic foot: `measured`, `estimated` or `procedural-fallback` |
 | `identityAssetName`, `identityAssetBase`, `identitySourceHash`, `IDENTITY_SOURCES` | the name of an identity build and what it is made from (`identity-build.ts`): the key of the identity assets of the Cycles engine and of the measurements |
@@ -148,7 +148,7 @@ character changes are not in it.
     relative to the shot's cruise and bent the front elbow to 52° (the front forearm hung up to 28° further forward), and turned the
     chest by the pelvis, which in a walk comes an eighth of a cycle after the arms: the wrists were 41 mm apart in a walk and 49 mm in a
     run.
-  - **Contact metrics 2.7.0** (`contact-metrics.ts`): drift, lift and penetration of drawn vertices of the sole, and of the knee
+  - **Contact metrics 2.8.0** (`contact-metrics.ts`): drift, lift and penetration of drawn vertices of the sole, and of the knee
     that a kneel rests on; the IK error of the ankle, the knee and every followed vertex in every frame, against the plan; the
     drag of a swinging foot (`FootContactSummary.maxMm.drag`, `DRAG_CLEARANCE_MM`); the discontinuity channels `boot` and
     `toe-box`; a knee, thigh, shin or hip that is not the measured one (`KNEE_DEG`, `LEG_MM`) is not measured. `FootGeometry.sole`

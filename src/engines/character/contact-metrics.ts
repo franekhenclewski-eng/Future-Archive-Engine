@@ -268,8 +268,11 @@ export interface FootContactSummary {
  * 2.7.0: a knee that the plan has on the floor is a contact with the limits of a foot, and the IK error is also that of the
  * knee in every frame. Up to 2.6.0 a kneeling knee could slide over the floor, and hover over it or sink into it as far as its
  * 5 degrees allowed: 15 mm and 40 mm did.
+ * 2.8.0: a knee points the way of the hinge of its heel (soleYaw), as both renderers draw it. Up to 2.7.0 it had to follow the long
+ * axis of the sole, which turns off the way of the walk as the heel rises off ground that is tilted sideways: a knee that swung out
+ * with it by 13 degrees passed, and one that keeps its way did not. On level ground both are the same.
  */
-export const CONTACT_METRICS_VERSION = '2.7.0';
+export const CONTACT_METRICS_VERSION = '2.8.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
