@@ -381,14 +381,16 @@ Changed and fixed besides:
   priority"). No service, no dependency, no administrator rights; it never ends a program and never holds one that was not
   started for it.
 - `manage --rules <file>` gives the same shares to programs that something else started, found by the folder they work in
-  (Linux).
+  (Linux), and gives them back when it ends or a program works elsewhere. Where only nice values count, an ordinary account
+  could not do that: there it leaves the shares as they are and says so.
 - Measured on 4 cores that other work kept busy, two programs that both want all four: 0.85 and 0.77 cores without it, 2.51
   and 0.16 with it (`critical` and `low`). One `run` takes 0.4 % of a core.
 - On Windows a task gets a priority class and its turn, its workers and its exit code as elsewhere; nothing is held there and
   there is no `manage`. docs/DEVELOPMENT.md has one table for the three systems, "Load and power on Linux, macOS and Windows".
 - On macOS (**not tested on a Mac**) a less important task goes into the background state while a more important one misses the processor, and comes out
   of it again. That needs no administrator rights, whatever the kind of account; `sudo` is neither needed nor advised.
-- Small computers: with 1.5 to 5 GB of memory free, tasks that did not say what they need start one at a time instead of never.
+- Small computers: with 1.5 to 5 GB of memory free, equal tasks that did not say what they need run one after the other instead
+  of never, and a less important one that does not end keeps no more important one waiting.
   Tests take seven machines from 2 cores and 4 GB to 128 cores and 512 GB through the same rules.
 - `.github/workflows/load-windows.yml` runs its tests with real programs on Windows (green on 2026-12-27).
   `load-macos.yml` does it on macOS, by hand only: not tested on a Mac, because GitHub had no free runner.
