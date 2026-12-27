@@ -20,6 +20,11 @@ try {
   console.error(`${e.message}. Use: npm run -s load -- [--watch [seconds] | --wait [minutes]] [--json]`);
   process.exit(2);
 }
+// the reader went away (`| head`): nothing is wrong, there is only nobody left to tell
+process.stdout.on('error', (e) => {
+  if (e.code === 'EPIPE') process.exit(0);
+  throw e;
+});
 const print = (r, text) => console.log(o.json ? JSON.stringify(r) : text(r));
 
 if (o.mode === 'watch') {

@@ -48,8 +48,7 @@ const mac = (over: Record<string, string | null> = {}): System => ({
       vm_stat: VM_STAT,
       'vm.swapusage': 'total = 2048.00M  used = 1536.00M  free = 512.00M  (encrypted)\n',
       'kern.memorystatus_vm_pressure_level': '2\n',
-      'pid=,pcpu=,rss=,comm=':
-        '  101  180.5 1048576 /Applications/Blender.app/Contents/MacOS/Blender\n  102   20.0  524288 /opt/homebrew/Cellar/node@22/22.23.5/bin/node\n  103   10.0  524288 node\n',
+      'pid=,pcpu=,rss=,comm=': '  101  180.5 1048576 /Applications/Blender.app/Contents/MacOS/Blender\n  102   20.0  524288 /opt/homebrew/Cellar/node@22/22.23.5/bin/node\n  103   10.0  524288 node\n',
       ...over,
     };
     return out[key] ?? null;
@@ -167,6 +166,12 @@ describe('machine load: the command', () => {
   it('prints one JSON object', () => {
     const r = JSON.parse(execFileSync(process.execPath, ['scripts/load.mjs', '--json'], { encoding: 'utf8' })) as Reading;
     expect(['room', 'busy', 'overloaded']).toContain(r.verdict.level);
+  });
+
+  it('ends quietly when the reader of --watch goes away', () => {
+    const r = spawnSync('sh', ['-c', '"$0" scripts/load.mjs --watch 0.1 | head -n 1', process.execPath], { encoding: 'utf8', timeout: 20_000 });
+    expect(r.stdout.trim().split('\n')).toHaveLength(1);
+    expect(r.stderr).toBe('');
   });
 
   it('waits for two readings in a row with room, and gives up in time', async () => {
