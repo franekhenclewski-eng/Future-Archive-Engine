@@ -1065,13 +1065,41 @@ describe('machine power: `power run` in a simulated Mac', () => {
   });
 
   it('puts a program there also when its priority has sunk as low by itself', async () => {
-    const { world, both, quit, by } = at();
-    // it had its core at first, and has sunk since `walk` began
-    const { slow, walk } = await both({ wants: 1 });
+    const { world, start, quit, by } = at();
+    const slow = start('slow', 'low', { wants: 1 });
+    await pass(world, 5);
+    const walk = start('walk', 'critical', { wants: 4 });
+    await pass(world, 6);
+    // so many want the processor that the one thread of `slow`, which had its core at first, gets a part of it
+    const many = Array.from({ length: 5 }, () => world.add({ ppid: by('walk')!.pid, wants: 4 }));
+    await pass(world, 1);
+    expect([world.names(by('slow')), world.pri(by('slow')!)]).toEqual(['front', 2]);
+    await pass(world, 20);
     expect(world.names(by('slow'))).toBe('behind');
+    for (const p of many) world.quit(p, 0, null);
     await quit('walk');
     await pass(world, 9);
     expect(world.names(by('slow'))).toBe('front');
+    await quit('slow');
+    await Promise.all([slow, walk]);
+  });
+
+  it('takes out with the rest a program that somebody else put there after it was seen outside: it looks like one that sank by itself', async () => {
+    const { world, start, quit, by } = at();
+    const slow = start('slow', 'low', { wants: 4 });
+    await pass(world, 5);
+    const child = world.add({ ppid: by('slow')!.pid });
+    await pass(world, 10);
+    // `taskpolicy -b -p` of somebody else; the list of the programs is the same as for one that sank (the test above)
+    world.settle(Object.assign(child, { from: { outside: true, inside: false } }));
+    await pass(world, 10);
+    expect(world.names(by('slow'), child)).toBe('front behind');
+    const walk = start('walk', 'critical', { wants: 4 });
+    await pass(world, 25);
+    expect(world.names(by('slow'), child)).toBe('behind behind');
+    await quit('walk');
+    await pass(world, 9);
+    expect(world.names(by('slow'), child)).toBe('front front');
     await quit('slow');
     await Promise.all([slow, walk]);
   });

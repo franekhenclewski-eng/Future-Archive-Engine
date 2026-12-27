@@ -529,7 +529,8 @@ describe('CI workflows (public repository rules)', () => {
     expect(unitTests(ci)).toEqual([]);
   });
 
-  it('ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-windows.yml follows the files it is about, load-macos.yml runs by hand only', () => {
+  // load-macos.yml runs by hand only since 2026-12-27; the title is the one that the row of P24-4 in the ledger names
+  it('ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-macos.yml and load-windows.yml follow the files they are about', () => {
     const runners = (w: (typeof workflows)[number]) => w.jobs.map((j) => j.entries.find((e) => e.key === 'runs-on')?.value ?? '');
     expect(runners(ci).length).toBeGreaterThanOrEqual(4);
     expect(runners(ci).filter((r) => !/^ubuntu-/.test(r))).toEqual([]);
@@ -561,6 +562,23 @@ describe('CI workflows (public repository rules)', () => {
   it('load-macos.yml asks for a Mac of either processor, and one without a runner does not stop the other', () => {
     const text = readFileSync(`${DIR}/load-macos.yml`, 'utf8');
     expect(text).toContain('\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [macos-latest, macos-26-intel]\n');
+  });
+
+  it('load-macos.yml: the scripts that its steps give to `node -p` run as they are written, and say what the step asks', () => {
+    const found = [...readFileSync(`${DIR}/load-macos.yml`, 'utf8').matchAll(/\$\(node -p '(.+)'\)$/gm)].map((m) => m[1]!);
+    expect(found).toHaveLength(1);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'fae-ci-'));
+    try {
+      const task = (name: string, background: boolean, pid: number) => ({ name, share: { background }, sessions: [pid] });
+      writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ tasks: [task('walk', false, 40), task('slow', true, 50)] }));
+      const says = (wanted: string) => spawnSync('bash', ['-ec', `f() { node -p '${found[0]}'; }\nf "$1"`, 'step', wanted], { cwd: dir, encoding: 'utf8' });
+      expect([says('true'), says('false')].map((r) => [r.status, r.stdout.trim(), r.stderr])).toEqual([
+        [0, '50', ''],
+        [0, 'false', ''],
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('a step that starts programs in the background waits for them, also when it fails: they would run on beside the next steps', () => {

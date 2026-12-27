@@ -122,7 +122,9 @@ is the command's own. What it does with a task:
   small cores on Apple silicon. So a less important task goes there only while a more important one misses the processor, the
   least important first, and comes back when that ends, when `set` gives it the higher priority, or, at the next `power`
   command, when its `run` was killed. That can miss a program that detached itself from the command:
-  `taskpolicy -B -p <pid>` takes it out by hand. A program that was in the background before the command began stays there.
+  `taskpolicy -B -p <pid>` takes it out by hand. A program that was in the background before `power` first saw it stays there.
+  One that somebody else puts there later comes out with the rest of its task: nothing on a Mac tells it from a program whose
+  priority has sunk by itself, and to leave that one behind would be worse.
 - **The kind of account does not matter**: an administrator's account on a Mac runs programs with ordinary rights too. `sudo`
   is neither needed nor advised, since the command and every file it writes would belong to root; `status` says when it runs so.
 

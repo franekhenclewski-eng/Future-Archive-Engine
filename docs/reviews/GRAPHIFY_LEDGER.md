@@ -206,26 +206,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 70; coverage complete 11, partial 31, unknown 28; status completed 53, unfinished 17 |
+| Reviews recorded | 71; coverage complete 11, partial 32, unknown 28; status completed 54, unfinished 17 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 258 = 242 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 221 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 173: 121 real defects, 46 false claims, 6 unconfirmed |
-| Decided claims that held | 121 of 167 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 87, ACCEPTED_RISK 8, FALSE_POSITIVE 46 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
+| Findings as Graphify counted them | 260 = 244 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 223 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 175: 121 real defects, 48 false claims, 6 unconfirmed |
+| Decided claims that held | 121 of 169 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 87, ACCEPTED_RISK 8, FALSE_POSITIVE 48 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 85 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 24 | 6 claims (7 rows) |
+| New in pull request 24 | 8 claims (9 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 87 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 18 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 14 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 46 claims (83 rows) |
+| False positives | 48 claims (85 rows) |
 | Repeat rows, not counted again | 48 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 6 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1203 of 5914 (20 %) in 44 reviews |
+| Files inspected, where a review gives both counts | 1220 of 5931 (21 %) in 45 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 125, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
+| Evidence of rows | test 127, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -279,6 +279,26 @@ with it.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 4 of `c752df8`
+
+Reviewed SHA `c752df8d9f355c3bb2ec3de94fa829ff61261540`, requested in our comment 8127749804 on 2026-12-27 at 18:45 UTC;
+the check run ended at 18:53 UTC. One new inline thread (review 6523142812); summary review 6521981317, rewritten for this
+commit (its `commit_id` still names `a388754`); check run 161273065685 ("Graphify", failure): 2/5, "Fix before merging",
+high impact. Graphify reported 2 findings (1 P1 bug, 1 P2 bug), both in the part for macOS, which has not been tried on a
+Mac. The check failed because of the P1. It looked for new problems only in what was pushed since `e023929`: 17 of 17
+changed files inspected, `.github/workflows/load-macos.yml` without the sweep per file; 290 changed files unchanged since
+then were not reviewed again, and 106 files that are not source code were not reviewed. Tests were not run by Graphify.
+Its formal verification covers 1 of 38 changed functions.
+
+Coverage: status completed; scope incremental since `e023929`; changed 17; inspected 17; not inspected 0; non-source 106; complete no; findings 2 (1 P1 bug, 1 P2 bug); re-checked unknown; not re-checked 1; re-raised none; source check run 161273065685, summary review 6521981317.
+
+Severity: P24-8 P1, P24-9 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-8 | `.github/workflows/load-macos.yml`:90, `until_background` | The script that the step gives to `node -p` uses `fs` without a definition, so Node throws and the step ends before it looks at the priority | FALSE_POSITIVE | In a script given with `-p` or `-e` Node makes its built-in modules available as globals, `fs` among them, so the script runs as it is written. Run with Node 22.23.5 on a `status.json` with a task `slow`: it prints the process id, or `false`, and exits 0. `tests/ci-workflow.test.ts` "load-macos.yml: the scripts that its steps give to `node -p` run as they are written, and say what the step asks" takes the script out of the workflow and runs it in `bash -e` as the step does | [r5067930583](https://github.com/franekhenclewski-eng/future-archive-engine/pull/24#discussion_r5067930583) | yes |
+| P24-9 | `scripts/lib/machine-power.mjs`:527, `backgroundOf` | A program that somebody else puts into the background after `power` saw it outside is taken out of it with the rest of its task | FALSE_POSITIVE | It does so, and has to: `ps` shows only a priority, and one busy thread that misses its core sinks as low by itself. To leave such a program there would leave it behind for good after the task has its share back, the worse of the two errors: `tests/machine-power-system.test.ts` "puts a program there also when its priority has sunk as low by itself" fails if `power` takes every program that low for one that somebody put there (that test did not make the priority sink until this change). The promise is only for what was there when `power` first saw it. `docs/DEVELOPMENT.md` now says so, and "takes out with the rest a program that somebody else put there after it was seen outside: it looks like one that sank by itself" in the same file pins it. In a simulated Mac, not on a real one | summary only | n/a |
 
 ### Review 3 of `e023929`
 
@@ -1585,8 +1605,8 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 24: P24-1 and P24-2 are false
-positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27).
+positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 and P24-9 are
+false positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
