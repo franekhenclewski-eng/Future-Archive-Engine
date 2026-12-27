@@ -15,7 +15,7 @@ Skipped is not passed: name every step or test that did not run, and why.
 - Local: <`npm run verify` verdict (pass, fail or incomplete); or, at minimum, `npm run check` and
   `node scripts/deps-report.mjs --check` with their results>
 - Skipped tests: <file and title with the reason, or "none">
-- CI: run <run id>. static-and-unit: <result>; integration-render: <result>; secret-scan: <result>; draft-film:
+- CI: run <run id>. static-and-unit: <result>; unit-heavy: <result>; integration-render: <result>; secret-scan: <result>; draft-film:
   <result, or "not dispatched">
 - Graphify review for this SHA: <completed, findings triaged (each fixed with a regression test, or why it is not
   actionable) | pending | missing>. Never "passed" while it is pending or missing.

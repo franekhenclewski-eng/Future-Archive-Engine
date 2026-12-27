@@ -89,7 +89,7 @@ export interface Gate {
 }
 
 export declare const TEST_TIERS: readonly ['full', 'quick'];
-export declare function testTierExclude(tier: string | undefined, tiers: { heavy: Record<string, string> }): string[];
+export declare function testTierFiles(tier: string | undefined, tiers: { heavy: Record<string, string> }): { include: string[]; exclude: string[] };
 /** Takes the variables with which git names a repository (GIT_DIR and its companions) out of `env`. */
 export declare function dropGitLocation(env: Record<string, string | undefined>): void;
 export declare function tierProblems(tiers: unknown, tracked: string[]): string[];

@@ -121,8 +121,8 @@ it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
 2. Merge only when all three hold:
    - **Local:** the `npm run verify` verdict is pass. At minimum, `npm run check` and
      `node scripts/deps-report.mjs --check` pass, and the steps that did not run are named.
-   - **CI on the head SHA:** `static-and-unit`, `integration-render` and `secret-scan` succeeded. `draft-film` runs
-     only when dispatched; skipped is not a pass, and it is not required.
+   - **CI on the head SHA:** `static-and-unit`, `unit-heavy`, `integration-render` and `secret-scan` succeeded.
+     `draft-film` runs only when dispatched; skipped is not a pass, and it is not required.
    - **Graphify:** the review for the head SHA has completed and its findings are triaged (actionable defects fixed,
      each with a regression test). If it is pending or missing, the pull request and the report say so; it is never
      reported as passed.

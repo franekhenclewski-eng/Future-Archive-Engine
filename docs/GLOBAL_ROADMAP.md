@@ -532,7 +532,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Engine registry and compatibility check: `src/pipeline/engines.ts`.
   - Dependency graph with a regeneration plan: `src/core/generation/graph.ts`; persistent artefact index for
     character artefacts: `src/pipeline/artifact-index.ts` ([ARTIFACT_INDEX.md](ARTIFACT_INDEX.md)).
-  - CI: `.github/workflows/ci.yml` (static-and-unit, integration-render, draft-film).
+  - CI: `.github/workflows/ci.yml` (static-and-unit, unit-heavy, integration-render, draft-film).
   - Not started: a persistent graph across all domains, a scheduler that regenerates from a plan
     ([UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md)), distributed workers,
     monitoring.
