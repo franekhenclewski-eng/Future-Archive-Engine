@@ -163,14 +163,16 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   and 60 % of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, less than about
   0.45 m of level floor before and behind them, and up and down again without a place to stand. The largest boots (343 mm)
   need treads of 0.27 m or more. Nobody holds a railing: the arms swing as on a level floor.
-- **On steps an ankle bends as far as people's, not less:** planted up to 26° going up (28° in a last step right behind them) and
-  35° going down (people at their own speed: 18.5 ± 3.8° and 30.6 ± 7.3°, Lewis et al. 2015).
+- **On steps an ankle bends as far as people's, not less:** at 1 m/s up to 26° going up and 35° going down (people at their own
+  speed: 18.5 ± 3.8° and 30.6 ± 7.3°, Lewis et al. 2015). At other speeds and for other figures up to 31° going up and 37° going
+  down (39° on a single riser of 192 mm).
 - **Down a step a leg is lifted somewhat more than the average person's:** the thigh swings to 44° from the vertical on a step of
-  120 mm, 47° on steps of 175 mm and 51° on steps of 200 mm, the knee to 79°, 96° and 101°. People: hip flexion 39.2 ± 6.9° and
+  120 mm, 47° on steps of 175 mm and 51° on steps of 200 mm, the knee to 79°, 96° and 101°, in a walk of 1 m/s; between 0.5 and
+  1.5 m/s and over all figures to 50°, 54° and 55°, and the knee to 85°, 99° and 103°. People: hip flexion 39.2 ± 6.9° and
   knee 93.7 ± 6.1° on steps of 200 mm (Lewis et al. 2015); on steps of 162 mm the thigh reaches 31° (95 % of the strides 22 to 41°)
   and the knee 91° (78 to 101°) (Reznick et al. 2021). The stiff sole of a boot, 285 to 343 mm, has to clear the edge of a tread of
   300 mm, and with a flatter foot the ankle of the foot left behind would bend by more than 35°. Up a step the leg is lifted as
-  people lift it: 52° and 86° on one step of 120 mm, 63° and 107° on steps of 200 mm
+  people lift it: 52° and 86° on one step of 120 mm, 63° and 107° on steps of 200 mm (55° and 65° at most at other speeds)
   ([FOOT_CONTACT.md](FOOT_CONTACT.md#steps)).
 - **Up a step the rear knee snaps straight as its foot leaves the floor.** The body rises around the landing of the front foot, so
   the rear knee is still bent by about 40° when that foot lands; it opens to 6° and bends again within 0.2 s, by up to 755°/s on the

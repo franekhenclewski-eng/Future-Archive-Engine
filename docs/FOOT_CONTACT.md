@@ -175,16 +175,16 @@ A walk may change its level: over the edge of a platform or tier, or up and down
 - **The ankles bend as far as people's.** Over steps the shin leans far forward: going down over the foot that is left behind,
   going up over the foot that lands ahead. So a foot lands on its ball in both directions, the heel 8° up on the way up and 12°
   on the way down; it leaves its level early, with the heel rising to 35° or 50°; and the body is on its way up before the foot
-  lands (`PLAN_STEPS`: `landing`, `pushOff`, `rise`). The test holds planted and swinging ankles to 26.1° up and 35° down:
-  the mean and two standard deviations of 30 people on steps of 200 by 255 mm at their own speed (18.5 ± 3.8° up, 30.6 ± 7.3°
-  down; Lewis et al. 2015, *J. Electromyogr. Kinesiol.* 25:982-989, doi:10.1016/j.jelekin.2015.07.011), and going down no more
-  than the `MAX_DORSIFLEXION` of a crouch.
+  lands (`PLAN_STEPS`: `landing`, `pushOff`, `rise`). In walks of 1 m/s the test holds planted and swinging ankles to
+  26.1° up and 35° down: the mean and two standard deviations of 30 people on steps of 200 by 255 mm at their own speed (18.5 ± 3.8°
+  up, 30.6 ± 7.3° down; Lewis et al. 2015, *J. Electromyogr. Kinesiol.* 25:982-989, doi:10.1016/j.jelekin.2015.07.011), and going
+  down no more than the `MAX_DORSIFLEXION` of a crouch.
 - **A leg is lifted as far as the step asks for,** as people's is (`tests/gait-steps.test.ts`; Reznick et al. 2021, *Sci. Data*
   8:282, ten people on steps of 97 to 162 mm). Up, the toe joint is carried over the edge and has risen by 0.75 of the swing
   (`Stance.swing.raisedBy`), and the toes hang down early and by the height of the riser (`tuck`): not at all up to 50 mm, 44° at
   most. Down, the foot turns to its landing in the first 0.7 of the swing (`turnedBy`), and the hips go ahead of the root by 0.08 of
   the leg length (`PLAN_STEPS.lead`, `leadAt` in `gait/flight.ts`), so that the rear foot comes past them from below. The thigh
-  (from the vertical) and the knee of the leg that swings, at their most, for figures of 1.6 to 1.9 m:
+  (from the vertical) and the knee of the leg that swings, at their most, for walks of 1 m/s of figures of 1.6 to 1.9 m:
 
   | Steps of the sets | up: thigh, knee | down: thigh, knee |
   |---|---|---|
@@ -193,10 +193,27 @@ A walk may change its level: over the edge of a platform or tier, or up and down
   | of 200 mm (observatory) | 63°, 107° | 51°, 101° |
   | people on steps of 200 mm (Lewis et al. 2015): hip flexion, knee | 65.5 ± 9.9°, 96.7 ± 14.2° | 39.2 ± 6.9°, 93.7 ± 6.1° |
 
-  The test holds a leg that swings down below 53° and 105.9° (the mean and two standard deviations) and its thigh below that of a
-  leg that swings up. It holds the way up to the mean and two standard deviations as well: flights of 97, 120, 146 and 162 mm to the
+  The test holds these walks, down, below 53° and 105.9° (the mean and two standard deviations) and the thigh below that of a leg
+  that swings up. It holds the way up to the mean and two standard deviations as well: flights of 97, 120, 146 and 162 mm to the
   recorded people on the same steps, the first step and the later ones apart; the laboratory's step to theirs of 120 mm, the control
   centre's to theirs of 162 mm, the observatory's to those of Lewis et al.
+- **Other speeds and figures reach a few degrees further.** The steps fix the prints and their pace, but the phase in which a walk
+  comes to them depends on its speed, its start and the length of the leg. The largest values in about 2300 walks of 0.5 to 1.5 m/s,
+  of all figures of the library on both renderers' legs and of other heights from 1.55 to 1.95 m, with starts and stops at random:
+
+  | Steps of the sets | up: thigh, knee | up: ankle in the air, planted | down: thigh, knee | down: ankle in the air, planted |
+  |---|---|---|---|---|
+  | one of 120 mm (laboratory) | 55°, 87° | 27°, 21° | 50°, 85° | 34°, 31° |
+  | of 175 mm (control centre) | 63°, 104° | 26°, 31° | 54°, 99° | 37°, 33° |
+  | of 200 mm (observatory) | 65°, 108° | 30°, 29° | 55°, 103° | 37°, 36° |
+
+  On one riser of 192 mm the ankle in the air bends by up to 39°. Against the mean and two standard deviations of people: going down
+  the knee (105.9°) and the ankles (45.2°) stay inside, and the thigh (53°) is up to 2° over them; going up the ankles (26.1°) are up
+  to 4° over them, and the thigh at the control centre up to 4° (59.2° on steps of 162 mm). The test walks the cases with the largest
+  values. Other numbers for `lead`, `landing` and `turnedBy` move these values without curing them: hips further ahead (0.12) lower
+  the thigh going down by 1 to 3° and bend the ankle in the air by 2° more; a foot that turns later (0.8) or lands further toe-down
+  (16°) eases that ankle by up to 3°, lifts the thigh by 1° and bends the knee by 2° more; both together lower thigh and ankle by 1
+  to 2° and bend the planted ankle by up to 1° more.
 - **Which swing a step takes.** A step on one level, and one on open ground, swings as recorded people do (low, the toe joint
   carried forward, `swingShare`). A step to another level and a step of a run have no recording: they keep their own swing
   (`ownSwing` in `gait/foot.ts`; the higher clearance `STEP_CLEARANCE` or `PLAN_RUN.clearance`) and the smooth push-off. Every

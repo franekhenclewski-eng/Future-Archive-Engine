@@ -10,6 +10,7 @@ import { DEG, qRotate } from '../src/engines/character/gait/frame.js';
 import { PLAN_STEPS, PLAN_WALK } from '../src/engines/character/gait/params.js';
 import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { contactSchedule, footOutline, rootAt, sampleAt, type CharacterPlan, type Drawer, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { characters, type CharacterDef } from '../src/engines/character/characters.js';
 import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { FLOORS } from '../src/engines/render/library/floors.js';
 import { planSample, planSamples, straight, synthetic, unmeasuredBody } from './helpers/gait-fixtures.js';
@@ -46,9 +47,10 @@ function expectClean(plan: CharacterPlan, floor: FloorSampler, drawers: Drawer[]
 const wrong = (plan: CharacterPlan) => plan.issues.filter((i) => i.code !== 'arrival-shift').map((i) => `${i.code}: ${i.detail}`);
 
 /** One walk from `at` through `path`, on the floor of a set or on `floor`. */
-function walk(at: V3, path: V3[], floor: FloorSampler, o: { height?: number; speed?: number; heading?: number } = {}): CharacterPlan {
+function walk(at: V3, path: V3[], floor: FloorSampler, o: { height?: number; speed?: number; heading?: number; figure?: CharacterDef } = {}): CharacterPlan {
   const heading = o.heading ?? Math.atan2(path[0][0] - at[0], path[0][2] - at[2]);
-  return synthetic({ at, height: o.height ?? 1.75, actions: [{ clip: 'walk', start: 0, speed: o.speed ?? 1, path }], floor, rotationY: heading, initialHeading: heading, horizon: 24 });
+  const body = o.figure ? { figure: o.figure } : { height: o.height ?? 1.75 };
+  return synthetic({ at, ...body, actions: [{ clip: 'walk', start: 0, speed: (o.speed ?? 1) / (o.figure?.gait ?? 1), path }], floor, rotationY: heading, initialHeading: heading, horizon: 24 });
 }
 
 /** Steps along z: `n` risers of `dy`, the first at z = 0, `run` m apart. */
@@ -127,9 +129,9 @@ describe('walks over the steps of the sets', () => {
   });
 
   /** A leg at t as both renderers solve it (degrees): how far the ankle is bent up, the shin against the sole; the knee, 0 straight; the thigh from the vertical. */
-  const legOf = (plan: CharacterPlan, t: number, side: Side): { ankle: number; knee: number; thigh: number } => {
-    const s = sampleAt(plan, t, 'procedural');
-    const { leg } = plan.drawers.procedural;
+  const legOf = (plan: CharacterPlan, t: number, side: Side, d: Drawer = 'procedural'): { ankle: number; knee: number; thigh: number } => {
+    const s = sampleAt(plan, t, d);
+    const { leg } = plan.drawers[d];
     const [root, o] = [s.root, s.pelvis.offset];
     const hip = hipJoints([root[0] + o[0], root[1] + o[1], root[2] + o[2]], s.heading, s.pelvis.yaw, s.pelvis.list, leg.hipHalfWidth)[side];
     const { ankleTarget: a, sole } = s.feet[side];
@@ -146,6 +148,20 @@ describe('walks over the steps of the sets', () => {
     return { ankle: Math.atan2(along(a, knee, ahead), along(a, knee, up)) / DEG, knee: lean(hip, knee) - lean(knee, a), thigh: lean(hip, knee) };
   };
 
+  /** How far the ankles bend (degrees) of the legs that leave a level or have come to it: on the ground, and in the air to another one. */
+  const bent = (plan: CharacterPlan, d: Drawer = 'procedural'): { planted: number; air: number } => {
+    const got = { planted: 0, air: 0 };
+    for (const [i, s] of plan.stances.entries()) {
+      const next = s.next === null ? null : plan.stances[s.next];
+      const before = plan.stances.find((x) => x.next === i);
+      const leaves = next !== null && Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
+      const landed = before !== undefined && Math.abs(before.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
+      if (leaves || landed) for (let t = Math.max(0, s.hs); t < Math.min(s.to, plan.walks[0].tArrive); t += 1 / 60) got.planted = Math.max(got.planted, legOf(plan, t, s.side, d).ankle);
+      if (leaves) for (let t = s.to; t < next.hs; t += 1 / 60) got.air = Math.max(got.air, legOf(plan, t, s.side, d).ankle);
+    }
+    return got;
+  };
+
   // regression: with the foot of a level walk the planted ankle bent by 34 to 39 degrees going up and 45 to 50 going down,
   // the one in the air by up to 55
   it('no ankle over steps bends further than people bend it', { timeout: 120_000 }, () => {
@@ -156,22 +172,14 @@ describe('walks over the steps of the sets', () => {
       for (const height of [1.6, 1.75, 1.9]) {
         const plan = walk(at, path, floorSampler(env), { height });
         const way = path[0][1] > at[1] ? 'up' : 'down';
-        const got = { planted: 0, air: 0 };
-        for (const [i, s] of plan.stances.entries()) {
-          const next = s.next === null ? null : plan.stances[s.next];
-          const before = plan.stances.find((x) => x.next === i);
-          const leaves = next !== null && Math.abs(next.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
-          const landed = before !== undefined && Math.abs(before.footprint.origin[1] - s.footprint.origin[1]) > 0.01;
-          if (leaves || landed) for (let t = Math.max(0, s.hs); t < Math.min(s.to, plan.walks[0].tArrive); t += 1 / 60) got.planted = Math.max(got.planted, legOf(plan, t, s.side).ankle);
-          if (leaves) for (let t = s.to; t < next.hs; t += 1 / 60) got.air = Math.max(got.air, legOf(plan, t, s.side).ankle);
-        }
+        const got = bent(plan);
         expect(got.planted, `${name}, ${height} m, planted`).toBeLessThan(most[way]);
         expect(got.air, `${name}, ${height} m, in the air`).toBeLessThan(most[way]);
       }
   });
 
   /** How far the legs that swing to another level are lifted (degrees): all of them, or those that leave the level the walk starts on (`first`) or not (`later`). */
-  const lifted = (plan: CharacterPlan, which: 'all' | 'first' | 'later' = 'all'): { thigh: number; knee: number } => {
+  const lifted = (plan: CharacterPlan, which: 'all' | 'first' | 'later' = 'all', d: Drawer = 'procedural'): { thigh: number; knee: number } => {
     const got = { thigh: 0, knee: 0 };
     const level = plan.stances[0].footprint.origin[1];
     for (const s of plan.stances) {
@@ -180,7 +188,7 @@ describe('walks over the steps of the sets', () => {
       const first = !plan.stances.some((x) => x.hs < next.hs && Math.abs(x.footprint.origin[1] - level) > 0.01);
       if (which !== 'all' && first !== (which === 'first')) continue;
       for (let t = s.to; t < next.hs; t += 1 / 100) {
-        const leg = legOf(plan, t, s.side);
+        const leg = legOf(plan, t, s.side, d);
         for (const k of ['thigh', 'knee'] as const) got[k] = Math.max(got[k], leg[k]);
       }
     }
@@ -245,6 +253,50 @@ describe('walks over the steps of the sets', () => {
       const [, env, at, path] = SETS.find(([name]) => name === set)!;
       for (const height of [1.6, 1.75, 1.9]) within(lifted(walk(at, path, floorSampler(env), { height })), top, `${set}, ${height} m`);
     }
+  });
+
+  /**
+   * The tests above are walks of 1 m/s of three heights that start at one place. At other speeds, for the figures of the library and from
+   * other places a leg is lifted and an ankle bends further: the largest values that were found (degrees; the second table of
+   * docs/FOOT_CONTACT.md, "Steps"), and the walks that have them.
+   */
+  const LARGEST: Record<string, { thigh: number; knee: number; air: number; planted: number }> = {
+    'lab-interior down': { thigh: 50, knee: 85, air: 34, planted: 31 },
+    'control-center down': { thigh: 54, knee: 99, air: 37, planted: 33 },
+    'observatory down': { thigh: 55, knee: 103, air: 37, planted: 36 },
+    'lab-interior up': { thigh: 55, knee: 87, air: 27, planted: 21 },
+    'control-center up': { thigh: 63, knee: 104, air: 26, planted: 31 },
+    'observatory up': { thigh: 65, knee: 108, air: 30, planted: 29 },
+  };
+  it.each<[env: string, way: 'up' | 'down', of: 'thigh' | 'knee' | 'air' | 'planted', who: string | number, speed: number, at: V3, to: V3]>([
+    ['lab-interior', 'down', 'thigh', 'mira-solberg', 1.45, [0, 0.12, -1.56], [0, 0, 1.3]],
+    ['lab-interior', 'down', 'planted', 'mira-solberg', 1.45, [0, 0.12, -1.56], [0, 0, 1.3]],
+    ['lab-interior', 'down', 'knee', 1.55, 1.442, [0, 0.12, -1.604], [0, 0, 0.841]],
+    ['lab-interior', 'down', 'air', 1.6, 0.6, [0, 0.12, -1.5], [0, 0, 1.2]],
+    ['control-center', 'down', 'thigh', 'ana-petrov', 1.375, [7.2, 0.7, 1.109], [7.2, 0.35, -2.508]],
+    ['control-center', 'down', 'knee', 'researcher-hb04', 0.54, [7.2, 0.7, 0.476], [7.2, 0.35, -2.108]],
+    ['control-center', 'down', 'air', 'security-sec02', 1, [7.2, 0.7, 1.5], [7.2, 0, -5.5]],
+    ['observatory', 'down', 'thigh', 'researcher-hb04', 1.469, [0, 0.6, 1.507], [0, 0, 3.531]],
+    ['observatory', 'down', 'thigh', 'researcher-hb04', 0.58, [0, 0.6, 1.396], [0, 0, 3.767]],
+    ['observatory', 'down', 'air', 1.55, 0.502, [0, 0.6, 1.539], [0, 0, 4.45]],
+    ['observatory', 'down', 'planted', 'operator-ops11', 0.512, [0, 0.6, 1.321], [0, 0, 3.44]],
+    ['lab-interior', 'up', 'thigh', 'kaito-reyes', 0.728, [0, 0, 1.37], [0, 0.12, -1.354]],
+    ['control-center', 'up', 'thigh', 'researcher-hb04', 0.65, [-7.2, 0, -5.6], [-7.2, 0.7, 1.4]],
+    ['control-center', 'up', 'planted', 'kaito-reyes', 1.446, [7.2, 0, -5.223], [7.2, 0.35, -2.251]],
+    ['observatory', 'up', 'knee', 1.55, 0.991, [0, 0, 3.523], [0, 0.6, 1.579]],
+    ['observatory', 'up', 'planted', 'researcher-hb04', 0.983, [0, 0, 3.604], [0, 0.6, 1.503]],
+  ])('%s, %s: the largest %s (%s at %d m/s) is the documented one', { timeout: 60_000 }, (env, way, of, who, speed, at, to) => {
+    const figure = Object.values(characters).find((c) => c.id === who);
+    if (typeof who === 'string') expect(figure).toBeDefined();
+    const plan = walk(at, [to], floorSampler(env), { speed, ...(typeof who === 'number' ? { height: who } : { figure }) });
+    expect(wrong(plan)).toEqual([]);
+    const all = DRAWERS.map((d) => ({ ...lifted(plan, 'all', d), ...bent(plan, d) }));
+    const most = LARGEST[`${env} ${way}`];
+    for (const k of ['thigh', 'knee', 'air', 'planted'] as const) expect(Math.max(...all.map((a) => a[k])), k).toBeLessThan(most[k] + 0.5);
+    // the document does not say more than there is either
+    expect(Math.max(...all.map((a) => a[of]))).toBeGreaterThan(most[of] - 1.5);
+    // people: the mean and two standard deviations of Lewis et al. 2015 for the ankle and the knee
+    if (way === 'down') for (const a of all) expect([a.air < 45.2, a.planted < 45.2, a.knee < 105.9]).toEqual([true, true, true]);
   });
 
   it('the feet clear every edge by more than the drawn feet differ from the plan, 240 times a second', () => {

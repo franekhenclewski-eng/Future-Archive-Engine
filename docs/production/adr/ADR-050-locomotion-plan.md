@@ -159,7 +159,8 @@ The causes are structural:
     range and carried the leg like a march, down the steps and up them. So the leg of the swing is fitted too, to people on steps of
     97 to 162 mm (Reznick et al. 2021): down, the foot turns to its landing early and the hips go ahead of the root; up, the toes
     hang down by as much as the riser asks for, and the toe joint is carried over the edge as low as it clears it. Tests hold the
-    thigh and the knee of the swinging leg to the mean and two standard deviations of people, for figures of 1.6 to 1.9 m. Rejected:
+    thigh and the knee of the swinging leg to the mean and two standard deviations of people, for walks of 1 m/s of figures of 1.6 to
+    1.9 m; the largest values at other speeds and for the figures of the library are measured and documented. Rejected:
     a lower push-off alone (below 50° the ankle of the foot left behind bends by more than 35° on steps of 200 mm), a swing that is
     over its tread early (lower by some millimetres, but the knee is then far ahead of the hips), and one shape of the way up for
     every riser (a step of 120 mm was climbed like one of 200).

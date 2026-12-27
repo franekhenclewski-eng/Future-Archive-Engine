@@ -45,9 +45,11 @@ The plan:
   platform and the edges of the laboratory's and the biotech laboratory's platforms, one foot on each tread, inside the owner's limits
   in both renderers. Before, the swinging heel went 57 mm through the edge of the laboratory's platform, and later the validator
   refused every such walk. The ankles bend no further than people's (planted 48.3° in the first version, 28.3° now on the drawn
-  identities; in the air 51.6° and 31.7°). A leg is lifted as far as the step asks for: going down the thigh swings to 51° at most
-  (69° in the first version, which looked like a march), going up to 52° on one step of 120 mm and 63° on steps of 200 mm (65 to 71°
-  on any step before), as people's does.
+  identities; in the air 51.6° and 31.7°). A leg is lifted as far as the step asks for: at 1 m/s the thigh swings to 51° at most going
+  down (69° in the first version, which looked like a march), and going up to 52° on one step of 120 mm and 63° on steps of 200 mm
+  (65 to 71° on any step before), as people's does. Between 0.5 and 1.5 m/s and over all figures it is up
+  to 55° going down and 65° going up, and an ankle bends by up to 37° and 31°
+  ([FOOT_CONTACT.md, Steps](docs/FOOT_CONTACT.md#steps)).
 - **Slopes.** A character can stand, walk, turn and kneel in the dunes of the station exterior, up to 8 degrees steep, in both
   renderers. The ground is one pure function of the shot's seed for the picture, the plan, the validator and the metrics, and every
   footprint lies in the plane of the ground under it. Before, the validator refused every place outside the pad. Props on open ground
