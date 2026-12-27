@@ -205,26 +205,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 67; coverage complete 12, partial 27, unknown 28; status completed 51, unfinished 16 |
+| Reviews recorded | 68; coverage complete 12, partial 28, unknown 28; status completed 51, unfinished 17 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 255 = 239 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 218 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 171: 118 real defects, 47 false claims, 6 unconfirmed |
-| Decided claims that held | 118 of 165 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 83, ACCEPTED_RISK 8, FALSE_POSITIVE 47 |
-| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 90, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
+| Findings as Graphify counted them | 257 = 241 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 220 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 172: 118 real defects, 48 false claims, 6 unconfirmed |
+| Decided claims that held | 118 of 166 (71 %) |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 83, ACCEPTED_RISK 8, FALSE_POSITIVE 48 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 90, ACCEPTED_RISK 8, FALSE_POSITIVE 85 |
 | Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
-| New in pull request 25 | 5 claims (5 rows) |
+| New in pull request 25 | 6 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 83 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 14 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 15 claims, and 10 cleanup claims with no test that fails before the cleanup |
-| False positives | 47 claims (83 rows) |
-| Repeat rows, not counted again | 47 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
+| False positives | 48 claims (85 rows) |
+| Repeat rows, not counted again | 48 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 6 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1107 of 5571 (20 %) in 41 reviews |
+| Files inspected, where a review gives both counts | 1121 of 5585 (20 %) in 42 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 7 |
-| Evidence of rows | test 124, test-missing 0, test-file 29, typecheck 4, probe 26, none 35 |
+| Evidence of rows | test 125, test-missing 0, test-file 30, typecheck 4, probe 26, none 35 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -277,6 +277,24 @@ with it.
 
 The small package before pull request 24: the owner's standing rules, the load monitor, and look-dev commands that draw the
 newest figures or stop.
+
+### Review 2 of `e899f40`
+
+Reviewed SHA `e899f40f40c4b8642391c2f9c3b7c45e85f40804`, requested in our comment 8128859767 on 2026-12-27 at 19:42 UTC; the
+check run ended at 19:48 UTC. One inline thread (review 6523395042); summary review 6523290812; check run 161295159920
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 2 findings (1 P2 bug, 1 P3 bug), both under
+one thread. It says that the review stopped before it finished: the 14 changed source files were inspected, 6 earlier findings
+were not checked again. So this is not a full review of that commit. Asked again on the same commit (comment 8128983649), Graphify
+refused, because nothing new had been pushed (its comment 8128984658). Tests were not run by Graphify.
+
+Coverage: status unfinished; scope incremental since `c0a925e`; changed 14; inspected 14; not inspected 0; non-source 13; complete no; findings 2 (1 P2 bug, 1 P3 bug); re-checked unknown; not re-checked 6; re-raised none; source check run 161295159920, summary review 6523290812.
+
+Severity: P25-6 P2, P25-7 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P25-6 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The warning of a trial render says that a cast member is drawn by an old figure, although that person never had a newer one | FALSE_POSITIVE; DUPLICATE of P25-2 | The list is meant to hold exactly these cast members, see P25-2. The same log line gives the reason "the library has no identity model of" that character, so it does not claim that a newer figure was passed over. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
+| P25-7 | `src/pipeline/identity-models.ts`:94, `trialFigures` | The refusal says that an old figure would be drawn, although the newest one only could not be built | FALSE_POSITIVE; SIMILAR to P25-2 | Both are true at once, and the message says both: the old figure would be drawn in place of the newest one, and then for each cast member why the newest one could not be built. That is the case the rule on trial renders is about, so the tool stops. `tests/trial-figures.test.ts` pins the refusal and its reason | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
 
 ### Review 1 of `c0a925e`
 
@@ -1523,8 +1541,8 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2 and P25-3 are false positives
-(2026-12-27).
+positives. Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false
+positives (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
