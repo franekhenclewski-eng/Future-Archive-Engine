@@ -21,10 +21,10 @@ try {
   console.error(`${e.message}. Use: npm run -s load -- [--watch [seconds] | --wait [minutes]] [--json]`);
   process.exit(2);
 }
-// the reader went away (`| head`): nothing is wrong, there is only nobody left to tell
+// the reader went away (`| head`): nothing is wrong, there is only nobody left to tell. --wait still has its exit code to give
 process.stdout.on('error', (e) => {
-  if (e.code === 'EPIPE') process.exit(0);
-  throw e;
+  if (e.code !== 'EPIPE') throw e;
+  if (o.mode !== 'wait') process.exit(0);
 });
 const print = (r, text) => console.log(o.json ? JSON.stringify(r) : text(r));
 

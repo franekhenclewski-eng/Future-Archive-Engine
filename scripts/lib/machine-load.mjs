@@ -84,6 +84,7 @@ export function containerRoom(file) {
       // no limit is "max" in v2 and a number near 2^63 in v1
       if (total !== null && used !== null && total < 2 ** 60) {
         const stat = read(at('memory.stat')) ?? '';
+        // both lists of the page cache, as the kernel itself counts them for MemAvailable
         const cache = ['inactive_file', 'active_file'].reduce((sum, k) => sum + Number(new RegExp(`^${v2 ? '' : 'total_'}${k} (\\d+)$`, 'm').exec(stat)?.[1] ?? 0), 0);
         const available = Math.min(total, Math.max(0, total - used + cache));
         if (least === null || available < least.available) least = { total, available };
@@ -426,7 +427,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') o.json = true;
     else if (argv[i] === '--watch' || argv[i] === '--wait') {
-      if (o.mode !== 'once') throw new Error('use --watch or --wait, not both');
+      if (o.mode !== 'once') throw new Error('use one of --watch and --wait, and only once');
       o.mode = argv[i].slice(2);
       const n = number(i, o.mode === 'watch' ? 'the seconds of --watch' : 'the minutes of --wait');
       if (n !== null) {
