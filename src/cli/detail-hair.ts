@@ -118,6 +118,8 @@ interface HeadContext {
   shoulders: H.Capsule[];
   /** the torso the dynamics and a hood lie on (torso.ts trunkSurface), with --body */
   trunk: H.RadialSurface | null;
+  /** the upper arms (torso.ts armCapsules; head frame, rest pose), with --body */
+  arms: Record<'L' | 'R', H.Capsule[]> | null;
 }
 
 function headContext(c: HairCliContext, ref: string): HeadContext {
@@ -129,14 +131,17 @@ function headContext(c: HairCliContext, ref: string): HeadContext {
   const skin = H.headSkinFromExport(ex);
   const scalp = H.scalpFromSkin(skin);
   const cols = H.headCollidersFromSkin(skin);
-  let torso: H.RadialSurface | null = null;
-  const body = c.options.get('body');
-  if (body) torso = H.torsoSurfaceFromBody(H.parseBodyExport(JSON.parse(fs.readFileSync(body, 'utf8'))), hairFrame);
+  const bodyFile = c.options.get('body');
+  const body = bodyFile ? H.parseBodyExport(JSON.parse(fs.readFileSync(bodyFile, 'utf8'))) : null;
+  const torso = body && H.torsoSurfaceFromBody(body, hairFrame);
   const solids: H.HairCollider[] = [...(cols.neck ? [cols.neck] : []), ...(torso ? [torso] : [])];
   const rig = ex.doc.bones as { present: string[]; rest: number[] };
   const shoulders = H.shoulderCapsules(H.bodyJointsToLocal(H.bodyJointsFromRest(rig.present, rig.rest), hairFrame));
   const trunk = torso && H.trunkSurface(torso, shoulders);
-  return { ex, name: path.basename(file, '.json'), skin, scalp, cols, hairFrame, toBone: (P) => H.mapPoints(P, t.toBone), torso, solids, shoulders, trunk };
+  const upperArms = body && H.armCapsules(body, H.armJointsFromRest(rig.present, rig.rest));
+  const inHair = (caps: readonly H.Capsule[]): H.Capsule[] => caps.map((cap) => H.colliderToLocal(cap, hairFrame));
+  const arms = upperArms && { L: inHair(upperArms.L), R: inHair(upperArms.R) };
+  return { ex, name: path.basename(file, '.json'), skin, scalp, cols, hairFrame, toBone: (P) => H.mapPoints(P, t.toBone), torso, solids, shoulders, trunk, arms };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -484,10 +489,11 @@ export function hairSequence(c: HairCliContext): void {
   // the torso and the foot of the neck lie in the chest's frame; where the body is rigid, that is the hair head frame of
   // the rest pose
   const onChest = { trunk: h.trunk!, neck: h.cols.neck };
+  const limbs = [...h.shoulders, ...h.arms!.L, ...h.arms!.R];
   const carried = (frames: readonly RigidFrame[]): H.BodyCollider[][] =>
     frames.map((f) =>
       H.sequenceBody(
-        h.shoulders.map((cap) => H.colliderToWorld(cap, f)),
+        limbs.map((cap) => H.colliderToWorld(cap, f)),
         onChest,
         f,
       ),
@@ -509,9 +515,10 @@ export function hairSequence(c: HairCliContext): void {
     });
     // the chest: the bone the collar bones and the neck hang from
     const chest = idx('spine01');
-    const chestRest = frameOf(worldTransforms(skel, restPose(skel))[chest]);
-    const toChest = <T extends H.CarriedCollider>(cap: T): T => H.colliderToLocal(H.colliderToWorld(cap, rest), chestRest);
-    const parts = { trunk: toChest(onChest.trunk), neck: onChest.neck && toChest(onChest.neck) };
+    const atRest = worldTransforms(skel, restPose(skel));
+    const toBone = <T extends H.CarriedCollider>(cap: T, bone: number): T => H.colliderToLocal(H.colliderToWorld(cap, rest), frameOf(atRest[bone]));
+    const parts = { trunk: toBone(onChest.trunk, chest), neck: onChest.neck && toBone(onChest.neck, chest) };
+    const arms = (['L', 'R'] as const).map((s) => ({ bone: idx(`upperarm01.${s}`), caps: h.arms![s].map((cap) => toBone(cap, idx(`upperarm01.${s}`))) }));
     body = [];
     for (const fr of frames) {
       const w = worldTransforms(skel, fr.pose);
@@ -524,7 +531,8 @@ export function hairSequence(c: HairCliContext): void {
         shoulder: { L: t('shoulder01.L'), R: t('shoulder01.R') },
         upperarm: { L: t('upperarm01.L'), R: t('upperarm01.R') },
       });
-      body.push(H.sequenceBody(shoulders, parts, frameOf(w[chest])));
+      const upperArms = arms.flatMap(({ bone, caps }) => caps.map((cap) => H.colliderToWorld(cap, frameOf(w[bone]))));
+      body.push(H.sequenceBody([...shoulders, ...upperArms], parts, frameOf(w[chest])));
     }
   } else {
     const turn = scenario === 'head-turn' || scenario === 'head-turn-rigid';

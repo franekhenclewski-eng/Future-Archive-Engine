@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { HAIR_STYLES, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
 import { deltaE, srgbToLinear } from '../src/core/look/color.js';
 import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
-import { bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
+import { type ArmJoints, bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
 import { HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
 import { groomPreset, growGroom } from '../src/engines/character-detail/hair/groom.js';
 import { hairExport, hairSequence, type HairCliContext } from '../src/cli/detail-hair.js';
@@ -31,7 +31,16 @@ import {
   strandFileData,
   type Pixels,
 } from '../src/engines/character-detail/hair/pipeline.js';
-import { BODY_EXPORT_SCHEMA, TORSO_RULES, parseBodyExport, repoRelative, torsoSurfaceFile, torsoSurfaceFromBody, torsoSurfaceFromFile } from '../src/engines/character-detail/hair/torso.js';
+import {
+  armCapsules,
+  BODY_EXPORT_SCHEMA,
+  TORSO_RULES,
+  parseBodyExport,
+  repoRelative,
+  torsoSurfaceFile,
+  torsoSurfaceFromBody,
+  torsoSurfaceFromFile,
+} from '../src/engines/character-detail/hair/torso.js';
 import {
   HAIR_RENDER_CALIBRATION,
   MIN_MESH_GAIN,
@@ -474,6 +483,57 @@ describe('torso collider from a body export', () => {
     const steep = (75 * Math.PI) / 180;
     expect(radialRadius(s, [0, -Math.cos(steep), Math.sin(steep)])).toBe(0);
     expect(s.source).toContain('Shirt');
+  });
+
+  it('upper arms: two capsules on the sleeve, where it is and not around the bone, each with the mean radius of its half; what is under the sleeve and the side of the body do not count', () => {
+    const joints: ArmJoints = { upperarm: { L: [0.18, 0, 1.42], R: [-0.18, 0, 1.42] }, elbow: { L: [0.3, 0, 1.2], R: [-0.3, 0, 1.2] } };
+    /** points around an axis `forward` (m) in front of the bone, at a radius that goes from r0 to r1 */
+    const sleeve = (s: 'L' | 'R', r0: number, r1: number, forward: number): number[] => {
+      const [a, b] = [joints.upperarm[s], joints.elbow[s]];
+      const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const [x, z] = [(b[0] - a[0]) / l, (b[2] - a[2]) / l];
+      const out: number[] = [];
+      for (let i = 0; i < 40; i++)
+        for (let k = 0; k < 64; k++) {
+          const t = i / 40,
+            r = r0 + (r1 - r0) * t,
+            [c, d] = [r * Math.cos((2 * Math.PI * k) / 64), r * Math.sin((2 * Math.PI * k) / 64)];
+          out.push(a[0] + t * l * x - c * z, d - forward, a[2] + t * l * z + c * x);
+        }
+      return out;
+    };
+    const b = cylinderBody() as { objects: Record<string, unknown> };
+    b.objects = {
+      Shirt: { kind: 'garment', positions: [...sleeve('L', 0.07, 0.05, 0.01), ...sleeve('R', 0.06, 0.04, 0)], triangles: [] },
+      Arms: { kind: 'skin', positions: [...sleeve('L', 0.04, 0.03, 0), ...sleeve('R', 0.04, 0.03, 0)], triangles: [] },
+      // a coat's front, 10 cm inside the shoulder joints: farther from the arm than its sleeve
+      Chest: { kind: 'garment', positions: [0.08, 0, 1.4, -0.08, 0, 1.4, 0.08, 0.02, 1.35, -0.08, 0.02, 1.35], triangles: [] },
+    };
+    const arms = armCapsules(parseBodyExport(b), joints);
+    for (const [s, r0, r1, forward] of [
+      ['L', 0.07, 0.05, 0.01],
+      ['R', 0.06, 0.04, 0],
+    ] as ['L' | 'R', number, number, number][]) {
+      const [upper, lower] = arms[s];
+      expect([upper.id, lower.id]).toEqual([`arm-upper.${s}`, `arm-lower.${s}`]);
+      expect(upper.b[1]).toBeCloseTo(-forward, 2);
+      expect(Math.abs(upper.radius - (r0 + (r1 - r0) * 0.25))).toBeLessThan(0.002);
+      expect(Math.abs(lower.radius - (r0 + (r1 - r0) * 0.75))).toBeLessThan(0.002);
+      // from the joint over the middle to the elbow
+      for (const [p, q] of [
+        [upper.a, joints.upperarm[s]],
+        [lower.b, joints.elbow[s]],
+      ] as [V3, V3][])
+        expect(Math.hypot(p[0] - q[0], p[1] + forward - q[1], p[2] - q[2])).toBeLessThan(0.003);
+    }
+    // a band that ends above the elbow: the lower half has the circle of the upper one; no arm at all is refused
+    const short = structuredClone(b) as { objects: Record<string, { positions: number[] }> };
+    short.objects.Shirt.positions = short.objects.Shirt.positions.filter((_, i, P) => P[3 * Math.floor(i / 3) + 2] > 1.36);
+    delete short.objects.Arms;
+    const cut = armCapsules(parseBodyExport(short), joints).L;
+    expect(cut[1].radius).toBe(cut[0].radius);
+    delete short.objects.Shirt;
+    expect(() => armCapsules(parseBodyExport(short), joints)).toThrow(/upper arm/);
   });
 
   it('refuses a body export with a bad triangle index, a missing bone or another schema', () => {

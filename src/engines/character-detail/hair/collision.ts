@@ -974,13 +974,28 @@ export function shoulderCapsules(j: BodyJoints, radius: number = SHOULDER_RADIUS
   return out;
 }
 
+/** The shoulder joints and the elbows (bone heads), in any one frame. */
+export interface ArmJoints {
+  upperarm: { L: V3; R: V3 };
+  elbow: { L: V3; R: V3 };
+}
+
+/** The head of a bone of a rig fixture / motion rig (bones, row-major world rest matrices), in the world. */
+const boneHead = (bones: readonly string[], rest: ArrayLike<number>, bone: string): V3 => {
+  const i = bones.indexOf(bone);
+  if (i < 0) throw new Error(`collision: the rig has no bone ${bone}`);
+  return [rest[16 * i + 3], rest[16 * i + 7], rest[16 * i + 11]];
+};
+
+/** Arm joints of a rig in the world (as bodyJointsFromRest). */
+export function armJointsFromRest(bones: readonly string[], rest: ArrayLike<number>): ArmJoints {
+  const at = (b: string): V3 => boneHead(bones, rest, b);
+  return { upperarm: { L: at('upperarm01.L'), R: at('upperarm01.R') }, elbow: { L: at('lowerarm01.L'), R: at('lowerarm01.R') } };
+}
+
 /** Bone heads of a rig fixture / motion rig (bones, row-major world rest matrices), in the world. */
 export function bodyJointsFromRest(bones: readonly string[], rest: ArrayLike<number>): BodyJoints {
-  const at = (b: string): V3 => {
-    const i = bones.indexOf(b);
-    if (i < 0) throw new Error(`collision: the rig has no bone ${b}`);
-    return [rest[16 * i + 3], rest[16 * i + 7], rest[16 * i + 11]];
-  };
+  const at = (b: string): V3 => boneHead(bones, rest, b);
   return {
     neckBase: at('neck01'),
     head: at('head'),

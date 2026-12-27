@@ -426,13 +426,14 @@ export function lodColourRecord(base: string, level: string, view: string, r: Lo
 }
 
 /**
- * The body of a hair sequence in one frame (world): the rig's shoulder capsules of that frame and what the chest carries,
+ * The body of a hair sequence in one frame (world): the shoulder capsules (collision.ts shoulderCapsules) and the upper arms
+ * (torso.ts armCapsules, carried by their bones) of that frame, `limbs`, and what the chest carries,
  * `onChest` in the frame `chest`: the trunk (torso.ts trunkSurface) and the neck as it stands on the chest. The neck is
  * there twice, for the head carries its own copy with the head's solids: a head pitched back tilts that one off the foot of
  * the neck, and hair that lay through the place it had left never came to rest (e2e-03, hood, 3.5 mm a frame for ever).
  */
-export function sequenceBody(shoulders: readonly Capsule[], onChest: { trunk: RadialSurface; neck: Capsule | null }, chest: RigidFrame): BodyCollider[] {
-  return [...shoulders, colliderToWorld(onChest.trunk, chest), ...(onChest.neck ? [colliderToWorld(onChest.neck, chest)] : [])];
+export function sequenceBody(limbs: readonly Capsule[], onChest: { trunk: RadialSurface; neck: Capsule | null }, chest: RigidFrame): BodyCollider[] {
+  return [...limbs, colliderToWorld(onChest.trunk, chest), ...(onChest.neck ? [colliderToWorld(onChest.neck, chest)] : [])];
 }
 
 /**

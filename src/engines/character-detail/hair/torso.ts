@@ -20,7 +20,8 @@
  */
 import { z } from 'zod';
 import type { RigidFrame, V3 } from '../contracts.js';
-import { frameToLocal, radialSurfaceFromMesh, type RadialSurface, type shoulderCapsules } from './collision.js';
+import { frameToLocal, radialSurfaceFromMesh, type ArmJoints, type RadialSurface, type shoulderCapsules } from './collision.js';
+import type { Capsule } from './dynamics.js';
 import { headFrameFromBone, toFrame } from './scalp.js';
 
 export const BODY_EXPORT_SCHEMA = 'fae.character-detail.body-export/1';
@@ -33,7 +34,8 @@ export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
  * skips triangles the ray hits whose centroid is more than 36.9° off it. A torso cast from a body mesh with such large
  * triangles can differ from 1.1.0's; cast from the local round B2 body exports of e2e-01 and e2e-01-helmet (not
  * committed) it is bit-identical (2952 cells each).
- * 1.2.0: trunkSurface, the torso the dynamics collide with. torsoSurfaceFromBody is unchanged.
+ * 1.2.0: trunkSurface, the torso the dynamics collide with, and armCapsules, the upper arms beside it. torsoSurfaceFromBody is
+ * unchanged.
  */
 export const TORSO_VERSION = '1.2.0';
 
@@ -138,7 +140,8 @@ const TRUNK_EL_MIN_DEG = -75;
  * reaches the end of its data, and nothing holds it there. With the surface as it is cast, long hair went round the edge of the
  * neck hole and of the body band for ever, 84 mm a frame (e2e-01, head pitched back 36°). Same centre and grid, and
  * - no arms: the surface ends at the shoulder joints (`shoulders`, the rig's shoulder capsules in the torso's frame: the
- *   ends farthest from the middle). The arms move on their own, and the cast surface has them in the rest pose;
+ *   ends farthest from the middle). The arms move on their own, and the cast surface has them in the rest pose; the upper
+ *   arms are capsules of their own (armCapsules);
  * - the neck hole (and any other direction without data) closed by a membrane: each radius the mean of its neighbours. The
  *   neck and the head stand in it with their own colliders;
  * - walls straight down below the band.
@@ -187,6 +190,86 @@ export function trunkSurface(torso: RadialSurface, shoulders: ReturnType<typeof 
     radius: R,
     source: `${torso.source}; no arms beyond ${Math.round(half * 1000)} mm, closed at the neck, walls straight down below ${Math.round((torso.elMin * 180) / Math.PI)}°`,
   };
+}
+
+/**
+ * How the upper arm is measured (armCapsules; rules, not measurements): in `parts` slices from the shoulder joint to the
+ * elbow, the vertices within `reach` (m) of the axis that do not face the body by more than `inwards` (cosine), the farthest
+ * one in each of `sectors` directions around the axis: the outermost layer, clothing where there is clothing.
+ */
+export const ARM_RULES = { parts: 8, sectors: 16, reach: 0.13, inwards: 0.2 } as const;
+
+/**
+ * The upper arms from a body export, clothing included, in the export's own frame (world, rest pose): two capsules per side,
+ * from the shoulder joint over the middle of the upper arm to the elbow, because an arm tapers and a capsule does not. Each
+ * is the circle that fits the outermost layer of its half best (ARM_RULES; least squares on x² + y², Kåsa 1976): the bone
+ * is not in the middle of the arm, and a circle around it missed the front of the shoulder by up to 28 mm (e2e-02; the
+ * fitted one 13 mm). The surface of the trunk ends at the shoulder joints (trunkSurface), and hair that slid over that edge
+ * went into the arm. The bone of the upper arm carries both (colliderToLocal, colliderToWorld). `joints`: the arm joints of
+ * the same rest pose. Where the export has too little of a half (its band ends above it) the half has the other one's circle.
+ */
+export function armCapsules(body: BodyExport, joints: ArmJoints): Record<'L' | 'R', Capsule[]> {
+  const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const side = (s: 'L' | 'R'): Capsule[] => {
+    const from = joints.upperarm[s];
+    const along = sub(joints.elbow[s], from);
+    const length = Math.hypot(...along);
+    if (!(length > 0)) throw new Error(`body export: the ${s} elbow is at the shoulder joint`);
+    const a = along.map((v) => v / length) as V3;
+    // across the arm and away from the body, and the third axis
+    const out = sub(from, joints.upperarm[s === 'L' ? 'R' : 'L']);
+    const o = sub(out, a.map((v) => v * dot(out, a)) as V3).map((v, _, w) => v / Math.hypot(w[0], w[1], w[2])) as V3;
+    const u: V3 = [a[1] * o[2] - a[2] * o[1], a[2] * o[0] - a[0] * o[2], a[0] * o[1] - a[1] * o[0]];
+    const halves = [new Map<number, [number, number, number]>(), new Map<number, [number, number, number]>()];
+    for (const { positions: P } of Object.values(body.objects))
+      for (let i = 0; i < P.length; i += 3) {
+        const q = sub([P[i], P[i + 1], P[i + 2]], from);
+        const t = dot(q, a) / length;
+        if (!(t >= 0 && t < 1)) continue;
+        const [x, y] = [dot(q, o), dot(q, u)];
+        const r = Math.hypot(x, y);
+        if (r > ARM_RULES.reach || x < -ARM_RULES.inwards * r) continue;
+        const sector = Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * ARM_RULES.sectors) % ARM_RULES.sectors;
+        const place = Math.floor(t * ARM_RULES.parts) * ARM_RULES.sectors + sector;
+        const half = halves[t < 0.5 ? 0 : 1];
+        if (r > (half.get(place)?.[2] ?? 0)) half.set(place, [x, y, r]);
+      }
+    const circles = halves.map((h) => (h.size < ARM_RULES.sectors ? null : fittedCircle([...h.values()])));
+    if (!circles[0] && !circles[1]) throw new Error(`body export: no surface of the ${s} upper arm in the band`);
+    return (['upper', 'lower'] as const).map((id, k) => {
+      const c = (circles[k] ?? circles[1 - k])!;
+      const at = (t: number): V3 => [0, 1, 2].map((j) => from[j] + t * along[j] + c.x * o[j] + c.y * u[j]) as V3;
+      return { kind: 'capsule', id: `arm-${id}.${s}`, a: at(k / 2), b: at((k + 1) / 2), radius: c.r };
+    });
+  };
+  return { L: side('L'), R: side('R') };
+}
+
+/** The circle with the least sum of squares of x² + y² − 2 x c − 2 y d − e over the points (linear in its unknowns). */
+function fittedCircle(points: readonly (readonly [number, number, number])[]): { x: number; y: number; r: number } {
+  const n = points.length;
+  const mx = points.reduce((s, p) => s + p[0], 0) / n,
+    my = points.reduce((s, p) => s + p[1], 0) / n;
+  let uu = 0,
+    uv = 0,
+    vv = 0,
+    ux = 0,
+    vx = 0;
+  for (const p of points) {
+    const u = p[0] - mx,
+      v = p[1] - my,
+      d = u * u + v * v;
+    uu += u * u;
+    uv += u * v;
+    vv += v * v;
+    ux += (u * d) / 2;
+    vx += (v * d) / 2;
+  }
+  const det = uu * vv - uv * uv;
+  const x = (ux * vv - vx * uv) / det,
+    y = (vx * uu - ux * uv) / det;
+  return { x: mx + x, y: my + y, r: Math.sqrt(x * x + y * y + (uu + vv) / n) };
 }
 
 /** A torso surface as stored (fae.character-detail.torso-surface/1): radii rounded to 0.1 mm. */
