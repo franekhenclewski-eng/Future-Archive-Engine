@@ -10,7 +10,7 @@
  * It never ends a program, it holds only what was started with --pausable, and what it writes and prints are names,
  * never command lines, folders or accounts.
  */
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +25,8 @@ const CRITICAL = PRIORITIES.length - 1;
  * What a priority gives. `nice`: 0 is the full share of the processor, and each step has about four times the share of the
  * next (the kernel's weights are 1024, 215, 56 and 15), so a low task beside a critical one gets 1.5 % and an idle machine
  * whole. Never below 0: that needs administrator rights. `oom`: how much earlier Linux ends it when memory has run out (per
- * mille of the memory). `cores`: the part of the cores its parallel workers are counted for.
+ * mille of the memory). `cores`: the part of the cores its parallel workers are counted for. macOS and Windows have shares of
+ * their own in place of `nice` (below).
  */
 export const GIVES = {
   critical: { nice: 0, oom: 0, cores: 1 },
@@ -39,9 +40,10 @@ export const GIVES = {
  * (it was stopped). `settle`: how long a new task has before others are judged by what it takes. `hungry`: how long a task
  * must miss much before a less important one is held. `step`: between two holds, and between two that go on. `calm`: how long
  * there must be room before a held task goes on. `hold`: the longest hold; `slice`: how long it then runs at least. `list`: how
- * long a command runs on Windows before its processes are listed for the first time.
+ * long a command runs on Windows before its processes are listed for the first time. `rest` is a factor: where a look needs tools
+ * of the system (macOS, Windows), they rest that many times as long as they took; 100 is one per cent of a core.
  */
-export const TIMES = { list: 10_000, tick: 2000, stale: 15_000, settle: 5000, hungry: 10_000, step: 10_000, calm: 10_000, hold: 300_000, slice: 30_000 };
+export const TIMES = { list: 10_000, tick: 2000, stale: 15_000, settle: 5000, hungry: 10_000, step: 10_000, calm: 10_000, hold: 300_000, slice: 30_000, rest: 100 };
 
 const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 const gb = (bytes) => `${round(bytes / GB)} GB`;
@@ -64,7 +66,8 @@ const quiet = (f) => {
  */
 export function feel(task, { ran, waited }, cores, now) {
   const gets = (task.gets + ran) / 2;
-  const misses = (task.misses + Math.min(waited, Math.max(0, cores - ran))) / 2;
+  // below 0: a sample that was too low, where only samples tell the waiting (`measure`)
+  const misses = Math.max(0, (task.misses + Math.min(waited, Math.max(0, cores - ran))) / 2);
   const wants = gets + misses;
   const short = misses >= Math.max(0.25, wants / 4) ? (task.short ?? now) : misses < Math.max(0.1, wants / 10) ? null : task.short;
   return { gets, misses, wants, short };
@@ -82,13 +85,15 @@ export function workersFor({ priority, cores, free, asked }) {
 
 /**
  * The plan: for every task what it does now (`start`, `wait`, `run`, `hold`), its share and why. All that it remembers is
- * in the tasks themselves (`short`, `held`, `freed`, `calm`), so that every `run` comes to the same plan.
+ * in the tasks themselves (`short`, `held`, `freed`, `calm`, `back`), so that every `run` comes to the same plan.
  *
  * The verdict of machine-load.mjs is asked for each part on its own, with two corrections. What less important tasks take of
  * the processor does not count: their shares give it up. And the load average is left out: it remembers the last minute, so
  * that the next task would wait before an idle machine; two looks at the processor in a row take its place.
+ *
+ * `background` (macOS): the only share there that can be taken and given back is to be in the background or not (`back`).
  */
-export function decide({ tasks, reading, now, times = TIMES }) {
+export function decide({ tasks, reading, now, times = TIMES, background = false }) {
   const { cores } = reading;
   // a time that lies ahead by more than `ms` (the clock was set back) counts as long ago
   const within = (at, ms) => at !== null && Math.abs(now - at) < ms;
@@ -99,6 +104,7 @@ export function decide({ tasks, reading, now, times = TIMES }) {
   const judge = (part) => verdict({ cores, cpu: 0, load: [0, 0, 0], memory: { total: 0, available: Infinity, swapUsed: null, pressure: null }, disk: null, ...part });
   const { available } = reading.memory;
   const memory = judge({ memory: reading.memory }).level;
+  const misses = (t) => `"${t.name}" (${t.priority}) misses ${round(t.misses)} cores`;
 
   /** What keeps a waiting task from starting: what it is about, and the words for it. null: nothing. */
   const obstacle = (x) => {
@@ -108,19 +114,22 @@ export function decide({ tasks, reading, now, times = TIMES }) {
     // of all tasks, also of one that is held or whose `run` is stopped: their programs are there
     const free = unspoken(available, all, x);
     const left = judge({ memory: { ...reading.memory, available: free === null ? null : free - (x.asked ?? 0) } }).level;
-    // who says what it needs may use all but the last reserve, and so may a critical one; of the others nobody knows
-    if (left === 'overloaded' || (left === 'busy' && x.asked === null && rank(x) < CRITICAL))
+    // all but the last reserve may be used, but not by two tasks of which nobody knows what they will need: on a small computer,
+    // which never has the room of a heavy job, one of them runs at a time. A critical one waits only for another critical one
+    const unknown = (t) => t !== x && t.kind === 'run' && t.state !== 'waiting' && t.asked === null && (rank(t) === CRITICAL || rank(x) < CRITICAL);
+    if (left === 'overloaded' || (left === 'busy' && x.asked === null && all.some(unknown)))
       return ['memory', free === null ? 'memory not measured' : `${x.asked === null ? '' : `asks for ${gb(x.asked)}, `}${gb(Math.max(0, free))} of memory is free`];
     const disk = judge({ disk: reading.disk });
     if (disk.level === 'overloaded' || (disk.level === 'busy' && rank(x) < CRITICAL)) return ['disk', disk.reasons.join('; ')];
     // of equals that could start, the first one does, at its next look; an equal that cannot start keeps nobody waiting
     const next = others.find((t) => t.state === 'waiting' && t.calm !== null && rank(t) === rank(x) && all.indexOf(t) < all.indexOf(x));
     if (next) return [next.id, `"${next.name}" is next`];
-    if (rank(x) === CRITICAL) return null;
     const hungry = others.find((t) => t.state === 'running' && t.short !== null && rank(t) > rank(x));
-    if (hungry) return [hungry.id, `"${hungry.name}" (${hungry.priority}) misses ${round(hungry.misses)} cores`];
+    if (hungry) return [hungry.id, misses(hungry)];
+    // nobody sees yet what that one takes, of the processor and of the memory
     const fresh = others.find((t) => rank(t) >= rank(x) && (t.state === 'starting' || (t.state === 'running' && within(t.started, times.settle))));
     if (fresh) return [fresh.id, `"${fresh.name}" has just started`];
+    if (rank(x) === CRITICAL) return null;
     const less = up.reduce((sum, t) => (rank(t) < rank(x) ? sum + t.gets : sum), 0);
     const cpu = judge({ cpu: reading.cpu === null ? null : Math.max(0, reading.cpu - less / cores) });
     return cpu.level === 'room' ? null : ['processor', cpu.reasons.join('; ')];
@@ -136,14 +145,46 @@ export function decide({ tasks, reading, now, times = TIMES }) {
     if (!x.pausable || x.kind !== 'run' || !up.includes(x)) return null;
     if (memory === 'overloaded' && beside(x)) return `${available === null ? 'memory' : gb(available)} of memory is left`;
     const hungry = above(x).find((t) => t.short !== null && !within(t.short, times.hungry));
-    return hungry && x.gets >= 0.1 ? `"${hungry.name}" (${hungry.priority}) misses ${round(hungry.misses)} cores` : null;
+    return hungry && x.gets >= 0.1 ? misses(hungry) : null;
   };
   const holdNext = all.some((t) => within(t.held, times.step)) ? undefined : backwards.find(takes);
   const freeNext = all.some((t) => within(t.freed, times.step)) ? undefined : held[0];
 
+  const idle = reading.cpu === null ? 0 : (1 - reading.cpu) * cores;
+  /** What still keeps a task down that gave way and could get `room` cores otherwise, or null. */
+  const kept = (x, room) => {
+    const hungry = above(x).find((t) => t.short !== null);
+    const [first] = above(x);
+    return hungry ? misses(hungry) : room < Math.min(cores, x.wants) / 2 ? `"${first.name}" (${first.priority}) uses the processor` : null;
+  };
+
+  // The background of macOS: least important first, the next one when the effect of the last one can be seen, for somebody who has
+  // missed the processor for that long, since there every look is only a sample. It comes back in the reverse order.
+  const starved = (x) => above(x).find((t) => t.short !== null && !within(t.short, times.settle));
+  const mayGo = (x) => background && x.kind === 'run' && x.back === null && x.gets >= 0.1 && up.includes(x);
+  const backNext = all.some((t) => within(t.back, times.settle)) ? undefined : backwards.find((x) => mayGo(x) && starved(x));
+  /** Why a running task is in the background from now on, and since when nothing keeps it there; why is null: it is not. */
+  const behind = (x) => {
+    if (x.back === 0) return ['in the background, as before it began'];
+    const [first] = above(x);
+    // who stands below one that is there belongs there too: otherwise the less important one would get more
+    const over = above(x).find((t) => t.back > 0);
+    if (x.back === null) {
+      const why = !mayGo(x) ? null : over ? `"${over.name}" (${over.priority}) is there` : x === backNext ? misses(starved(x)) : null;
+      return [why && `goes into the background: ${why}`];
+    }
+    if (!first) return [null];
+    // what it takes itself is room for it: in the background it may have to do with the small cores while the large ones are idle
+    const why = over ? `"${over.name}" (${over.priority}) comes back first` : kept(x, idle + x.gets);
+    if (why) return [`in the background: ${why}`];
+    const calm = x.calm ?? now;
+    return within(calm, times.calm) ? ['in the background: there is room, it comes back in a moment', calm] : [null];
+  };
+
   const row = (x) => {
     const { nice, oom } = GIVES[PRIORITIES[rank(x)]];
-    const get = (does, why, calm = null, about = null) => ({ does, why, calm, about, nice, oom });
+    // a held task stays in the background, and when it goes on, the next look sees what is to be done with it
+    const get = (does, why, calm = null, about = null, back = x.state === 'held' && x.back !== null) => ({ does, why, calm, about, nice, oom, back });
     if (x.state === 'waiting' || x.state === 'starting') {
       const stands = obstacle(x);
       if (stands) return get('wait', stands[1], null, stands[0]);
@@ -154,24 +195,18 @@ export function decide({ tasks, reading, now, times = TIMES }) {
       // its time is up, or that of one that is no more important: that one must not run while this one stands
       if (held.some((t) => rank(t) <= rank(x) && !within(t.held, times.hold))) return get('run', 'it was held for the longest time there is');
       const tight = beside(x) && (reading.memory.pressure === 'critical' || (available !== null && available < 2 * LIMITS.memoryFreeGb.overloaded * GB));
-      const [first] = above(x);
-      if (!first && !tight) return get('run', 'nothing more important runs');
-      const hungry = above(x).find((t) => t.short !== null);
-      const idle = reading.cpu === null ? 0 : (1 - reading.cpu) * cores;
-      const why = tight
-        ? `${available === null ? 'memory' : gb(available)} of memory is left`
-        : hungry
-          ? `"${hungry.name}" (${hungry.priority}) misses ${round(hungry.misses)} cores`
-          : idle < Math.min(cores, x.wants) / 2
-            ? `"${first.name}" (${first.priority}) uses the processor`
-            : null;
+      if (!above(x).length && !tight) return get('run', 'nothing more important runs');
+      const why = tight ? `${available === null ? 'memory' : gb(available)} of memory is left` : kept(x, idle);
       if (why) return get('hold', why);
       const calm = x.calm ?? now;
       return !within(calm, times.calm) && freeNext === x ? get('run', 'there is room again') : get('hold', 'there is room, it goes on in a moment', calm);
     }
     const why = takes(x);
-    if (why && holdNext === x && !within(x.freed, times.slice)) return get('hold', why);
-    return get('run', x.as ? `a ${x.as} task waits for a lock that it has` : nice ? 'gives way to what is more important' : 'keeps its full share');
+    if (why && holdNext === x && !within(x.freed, times.slice)) return get('hold', why, null, null, x.back !== null);
+    const [there, calm = null] = behind(x);
+    if (there) return get('run', there, calm, null, true);
+    if (x.back !== null) return get('run', 'comes out of the background');
+    return get('run', x.as ? `a ${x.as} task waits for a lock that it has` : nice && !background ? 'gives way to what is more important' : 'keeps its full share');
   };
   return new Map(all.map((t) => [t.id, row(t)]));
 }
@@ -180,9 +215,22 @@ export function decide({ tasks, reading, now, times = TIMES }) {
 // What the system says and does
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The layer that touches the system; tests replace it. */
+let spent = 0;
+/** The seconds of processor time that the tools started by `timedTool` took so far. */
+export const timedSeconds = () => spent;
+/** As the tool of machine-load.mjs, but the shell that starts it says what processor time it took. */
+export function timedTool(cmd, args) {
+  const r = spawnSync('/bin/sh', ['-c', '"$@"; code=$?; times >&2; exit $code', 'sh', cmd, ...args], toolOptions(cmd));
+  // the last two lines: the shell itself and what it started, in the form that POSIX gives `times`
+  const told = (r.stderr ?? '').trim().split('\n').slice(-2).join(' ');
+  for (const [, minutes, seconds] of told.matchAll(/(\d+)m([\d.]+)s/g)) spent += minutes * 60 + Number(seconds);
+  return r.status === 0 ? r.stdout : null;
+}
+
+/** The layer that touches the system; tests replace it. `spent`: what the tools of the system took so far, where every look needs some. */
 export const SYSTEM = {
   ...LOAD_SYSTEM,
+  ...(process.platform === 'darwin' ? { tool: timedTool, spent: timedSeconds } : {}),
   pid: process.pid,
   uid: process.getuid?.() ?? -1,
   list: (dir) => fs.readdirSync(dir),
@@ -203,23 +251,23 @@ export function parseStat(text) {
 }
 
 /**
- * Lines of `ps -Ao pid=,ppid=,pgid=,uid=,rss=,state=,time=,lstart=` on macOS (LC_ALL=C, TZ=UTC). Its `sess` is no session
- * number, so the process group takes the place of the session there.
+ * Lines of `ps -Ao pid=,ppid=,pgid=,uid=,rss=,pri=,state=,time=,lstart=` on macOS (LC_ALL=C, TZ=UTC). Its `sess` is no session
+ * number, so the process group takes the place of the session there. `pri` is the highest priority that a thread of it has now.
  */
 export function parsePsTasks(text) {
   return text.split('\n').flatMap((line) => {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\d+)\s+(\S+)\s+([\d:.]+)\s+(\S.*?)\s*$/.exec(line);
-    const start = m ? Date.parse(`${m[8]} UTC`) / 1000 : NaN;
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+([\d:.]+)\s+(\S.*?)\s*$/.exec(line);
+    const start = m ? Date.parse(`${m[9]} UTC`) / 1000 : NaN;
     if (!Number.isFinite(start)) return [];
-    const [pid, ppid, pgid, uid, rss] = m.slice(1, 6).map(Number);
-    return [{ pid, ppid, pgid, sid: pgid, start, state: m[6][0], cpu: m[7].split(':').reduce((sum, part) => sum * 60 + Number(part), 0), uid, memory: rss * 1024 }];
+    const [pid, ppid, pgid, uid, rss, pri] = m.slice(1, 7).map(Number);
+    return [{ pid, ppid, pgid, sid: pgid, start, state: m[7][0], cpu: m[8].split(':').reduce((sum, part) => sum * 60 + Number(part), 0), uid, memory: rss * 1024, pri }];
   });
 }
 
 /** Every process of the machine; on Windows none, since that list takes a second there (`watchTree`). */
 export function processes(system) {
   if (system.platform === 'win32') return [];
-  if (system.platform !== 'linux') return parsePsTasks(system.tool('/bin/ps', ['-Ao', 'pid=,ppid=,pgid=,uid=,rss=,state=,time=,lstart=']) ?? '');
+  if (system.platform !== 'linux') return parsePsTasks(system.tool('/bin/ps', ['-Ao', 'pid=,ppid=,pgid=,uid=,rss=,pri=,state=,time=,lstart=']) ?? '');
   return (quiet(() => system.list('/proc')) ?? []).filter((d) => /^\d+$/.test(d)).flatMap((d) => quiet(() => parseStat(system.file(`/proc/${d}/stat`))) ?? []);
 }
 
@@ -260,10 +308,20 @@ function details(system, family) {
   });
 }
 
+/** The threads of these processes that run or could run at this moment (macOS). */
+function runnable(system, procs) {
+  const ready = procs.filter((p) => p.state === 'R').map((p) => p.pid);
+  // -M: a line for each thread, with the fields that stand before it first
+  const lines = ready.length ? system.tool('/bin/ps', ['-o', 'pid=,state=', '-M', '-p', ready.join(',')]) : '';
+  return lines === null ? ready.length : (lines.match(/^\s*\d+\s+R/gm) ?? []).length;
+}
+
 /**
  * The cores that these processes got and waited for since the last look (`seen`, what the last call returned; null: there was
  * none). On Linux every thread says both (/proc/<pid>/task/<tid>/schedstat, in nanoseconds). Elsewhere nobody tells the
- * waiting: there it is what the load has above the cores, and at most what the processes that are ready to run did not get.
+ * waiting. A Linux without these figures: it is what the load has above the cores, and at most what the processes that are ready
+ * to run did not get. macOS: the threads that can run at this moment, less what they got, while the processor is busy; a single
+ * look can be off either way, and `feel` takes the average.
  */
 export function measure(system, procs, seen, elapsed, reading) {
   const next = new Map();
@@ -290,7 +348,8 @@ export function measure(system, procs, seen, elapsed, reading) {
     }
   }
   [ran, waited] = [ran / elapsed, waited / elapsed];
-  if (!known) waited = Math.min(Math.max(0, (reading.load?.[0] ?? 0) - reading.cores), Math.max(0, procs.filter((p) => p.state === 'R').length - ran));
+  if (system.platform === 'darwin') waited = reading.cpu >= LIMITS.cpu.busy ? runnable(system, procs) - ran : 0;
+  else if (!known) waited = Math.min(Math.max(0, (reading.load?.[0] ?? 0) - reading.cores), Math.max(0, procs.filter((p) => p.state === 'R').length - ran));
   return { ran, waited, seen: next };
 }
 
@@ -313,9 +372,10 @@ export function byAutogroup({ platform, file }) {
 }
 
 /**
- * Gives these processes their share: the value of each session (autogroup), or the nice value of every process, on Linux of
- * every thread. It raises what is below; it lowers only what it set itself (`last`), since a command may have made a part of
- * itself less important. Returns a note when the system does not let a value come back down.
+ * Gives these processes their share on Linux: the value of each session (autogroup), or the nice value of every thread, and the
+ * order in which the system would end them when memory runs out. It raises what is below; it lowers only what it set itself
+ * (`last`), since a command may have made a part of itself less important. Returns a note when the system does not let a value
+ * come back down.
  */
 export function give(system, procs, { nice, oom }, last, autogroup) {
   let note = null;
@@ -342,8 +402,7 @@ export function give(system, procs, { nice, oom }, last, autogroup) {
         done.add(p.sid);
       }
     } else {
-      const ids = system.platform === 'linux' ? (quiet(() => system.list(`/proc/${p.pid}/task`)) ?? []).map(Number) : [p.pid];
-      for (const id of ids)
+      for (const id of (quiet(() => system.list(`/proc/${p.pid}/task`)) ?? []).map(Number))
         change(
           quiet(() => system.getNice(id)),
           nice,
@@ -351,11 +410,9 @@ export function give(system, procs, { nice, oom }, last, autogroup) {
           (n) => system.setNice(id, n),
         );
     }
-    if (system.platform === 'linux') {
-      const at = `/proc/${p.pid}/oom_score_adj`;
-      const now = quiet(() => system.file(at));
-      change(now === null ? null : Number(now), oom, last?.oom, (n) => system.write(at, String(n)));
-    }
+    const at = `/proc/${p.pid}/oom_score_adj`;
+    const now = quiet(() => system.file(at));
+    change(now === null ? null : Number(now), oom, last?.oom, (n) => system.write(at, String(n)));
   }
   return note;
 }
@@ -400,6 +457,81 @@ function goOn(system, list, groups) {
     const first = list.find((p) => p.pid === id);
     if (!first || first.start === start) quiet(() => system.kill(-id, 'SIGCONT'));
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// macOS: the background in place of shares. A nice value that was raised comes down again only for root, but every account may
+// put its own programs into the background and take them out of it. There they get what the others leave, also of the disk and
+// the network, and on Apple silicon the small cores. What they start is there as well
+// ---------------------------------------------------------------------------------------------------------------------
+
+const TASKPOLICY = '/usr/sbin/taskpolicy';
+/**
+ * The highest priority that a program in the background can have. No tool tells who is there: whoever is above this is not, and
+ * whoever is not above it can also be a program of one busy thread, which sinks that far while many others want the processor.
+ */
+const BEHIND = 4;
+const keyOf = (p) => String([p.pid, p.start]);
+
+/**
+ * Takes the programs of a task out of the background, but for those that were there before. Whether none is left there: one that
+ * starts another at this moment hands it on, so it looks again until there is no new one.
+ */
+function outOfBackground(system, task) {
+  const [stay, done] = [new Set(task.before.map(String)), new Set()];
+  for (let round = 0; round < 5; round++) {
+    const list = processes(system);
+    if (!list.some((p) => p.pid === system.pid)) return false;
+    // here nobody is left out: a command that looks may belong to the task itself, and to get the full share back harms nobody
+    const family = details(system, familyOf(list, new Map(task.sessions), new Set([0, 1]))).sort((a, b) => a.start - b.start);
+    const by = new Map(family.map((p) => [p.pid, keyOf(p)]));
+    for (const p of family) if (stay.has(by.get(p.ppid)) && p.pri <= BEHIND) stay.add(keyOf(p));
+    const left = family.filter((p) => p.mine && p.state !== 'Z' && !stay.has(keyOf(p)) && !done.has(keyOf(p)) && (!round || p.pri <= BEHIND));
+    if (!left.length) return true;
+    for (const p of left) if (system.tool(TASKPOLICY, ['-B', '-p', String(p.pid)]) !== null) done.add(keyOf(p));
+  }
+  return false;
+}
+
+/**
+ * Looks after the background of one task: `step` puts it there or takes it out as the plan says (`back`), and returns the task as
+ * it is then; `out` only takes it out. A program that was there before stays there: at the beginning that is one that was never
+ * seen outside of it, later also what such a one starts.
+ */
+function backgroundOf(system, write) {
+  let [outside, put] = [new Set(), new Set()];
+  const out = (me) => {
+    if (!(me.back > 0) || !outOfBackground(system, me)) return me;
+    put = new Set();
+    return { ...me, back: null, before: [], note: null };
+  };
+  const into = (me, own, now) => {
+    const [before, by] = [new Set(me.before.map(String)), new Map(own.map((p) => [p.pid, keyOf(p)]))];
+    for (const p of own) {
+      if (p.pri > BEHIND) before.delete(keyOf(p));
+      else if (me.back === null ? !outside.has(keyOf(p)) : before.has(by.get(p.ppid))) before.add(keyOf(p));
+    }
+    // the system can lift one for a moment, but not all of them
+    const tried = own.filter((p) => put.has(keyOf(p)));
+    const note = tried.length && tried.every((p) => p.pri > BEHIND) ? 'macOS did not put it into the background' : null;
+    me = { ...me, back: me.back ?? now, before: own.filter((p) => before.has(keyOf(p))).map((p) => [p.pid, p.start]), note };
+    // first everybody who would have to take it out knows of it
+    write(me);
+    for (const p of own) {
+      // once each: what somebody else changes afterwards is left alone
+      if (before.has(keyOf(p)) || put.has(keyOf(p)) || !outside.has(keyOf(p))) continue;
+      system.tool(TASKPOLICY, ['-b', '-p', String(p.pid)]);
+      put.add(keyOf(p));
+    }
+    return me;
+  };
+  const step = (me, procs, back, now) => {
+    const own = procs.filter((p) => p.mine && p.state !== 'Z').sort((a, b) => a.start - b.start);
+    outside = new Set(own.filter((p) => p.pri > BEHIND || outside.has(keyOf(p))).map(keyOf));
+    // 0: all of it was there before
+    return me.back === 0 ? me : back ? into(me, own, now) : out(me);
+  };
+  return { step, out };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -467,7 +599,7 @@ function watchTree(system, pid, nice, times) {
       .catch(() => {})
       .finally(() => {
         busy = false;
-        due = want === nice ? performance.now() + 100 * (performance.now() - t0) : 0;
+        due = want === nice ? performance.now() + times.rest * (performance.now() - t0) : 0;
       });
     return told;
   };
@@ -515,6 +647,8 @@ const BLANK = {
   held: null,
   freed: null,
   calm: null,
+  back: null,
+  before: [],
   sessions: [],
   groups: [],
   note: null,
@@ -537,8 +671,8 @@ const FIELDS = {
   pausable: (x) => typeof x === 'boolean',
   note: (x) => x === null || (typeof x === 'string' && x.length < 100),
   ...Object.fromEntries(['since', 'beat', 'used', 'gets', 'misses', 'wants'].map((k) => [k, Number.isFinite])),
-  ...Object.fromEntries(['started', 'asked', 'short', 'held', 'freed', 'calm'].map((k) => [k, isTime])),
-  ...Object.fromEntries(['sessions', 'groups'].map((k) => [k, (x) => Array.isArray(x) && x.every(isProcess)])),
+  ...Object.fromEntries(['started', 'asked', 'short', 'held', 'freed', 'calm', 'back'].map((k) => [k, isTime])),
+  ...Object.fromEntries(['sessions', 'groups', 'before'].map((k) => [k, (x) => Array.isArray(x) && x.every(isProcess)])),
 };
 export const isTask = (t) => typeof t === 'object' && t !== null && Object.entries(FIELDS).every(([key, ok]) => ok(t[key]));
 
@@ -615,7 +749,8 @@ export function openRegistry({ uid, dir = path.join(os.tmpdir(), uid < 0 ? 'fae-
 
 /**
  * One look at the registry and at the processes. Whoever looks lets go of what nobody looks after any more: a task whose
- * `run` has ended goes on and leaves the registry, and one that a stopped `run` holds for too long goes on as well.
+ * `run` has ended goes on, comes out of the background and leaves the registry, and one that a stopped `run` holds for too long
+ * goes on as well.
  */
 export function look(system, registry, now, times = TIMES) {
   const { tasks, ignored } = registry.read();
@@ -639,7 +774,8 @@ export function look(system, registry, now, times = TIMES) {
       if (!here || (t.held !== null && t.groups.length && Math.abs(now - t.held) > times.hold + times.slice)) goOn(system, list, t.groups);
       if (here) return true;
       if (t.kind === 'rule') giveBack(system, list, t);
-      registry.remove(t.id);
+      // its file stays for the next command that looks as long as something of it is left there
+      if (!(t.back > 0) || outOfBackground(system, t)) registry.remove(t.id);
       return false;
     }),
   };
@@ -702,9 +838,12 @@ function onSignals(act) {
  * Waits for the turn of a command, runs it and looks after it. Resolves with the command's exit code; 3: its turn did not
  * come in time. Once the command runs, this prints nothing: the output is the command's.
  */
-export async function run(o, { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = readLoad, env = process.env, say = (line) => console.error(`power: ${line}`) } = {}) {
+export async function run(
+  o,
+  { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = (r) => readLoad({ ...r, system }), env = process.env, say = (line) => console.error(`power: ${line}`) } = {},
+) {
   // there every signal that a program can hear comes from the console, which the command shares, and a signal sent ends a program
-  const windows = system.platform === 'win32';
+  const [windows, mac] = [system.platform === 'win32', system.platform === 'darwin'];
   // inside another task: that one waited, and its share is this one's
   if (env[WORKERS_ENV]) {
     let child;
@@ -713,12 +852,14 @@ export async function run(o, { system = SYSTEM, times = TIMES, registry = openRe
     return start(system, o.command, { env }, (c) => (child = c)).finally(off);
   }
 
-  const autogroup = byAutogroup(system);
   const asked = o.memory === null ? null : o.memory * GB;
   let now = Date.now();
   const pausable = o.pausable && !windows;
   const note = o.pausable && !pausable ? 'Windows holds no program' : null;
-  let me = newTask({ name: o.name, priority: o.priority, asked, pausable, note }, system, processes(system).find((p) => p.pid === system.pid)?.start ?? null, now);
+  const self = processes(system).find((p) => p.pid === system.pid);
+  // whoever starts this in the background wants the command there too
+  let me = newTask({ name: o.name, priority: o.priority, asked, pausable, note, back: mac && self?.pri <= BEHIND ? 0 : null }, system, self?.start ?? null, now);
+  const background = backgroundOf(system, registry.write);
   let [child, tree, guard, stopped] = [null, null, null, null];
   let wake;
   const signalled = new Promise((done) => (wake = done));
@@ -758,15 +899,24 @@ export async function run(o, { system = SYSTEM, times = TIMES, registry = openRe
   // Ctrl+Z stops this program, not the command, which has a session of its own: it must not stay held meanwhile
   const pause = () => {
     letGo();
+    me = background.out(me);
     process.kill(process.pid, 'SIGSTOP');
   };
   process.on('SIGTSTP', pause);
+
+  // where every look starts tools of the system, the next one comes later the more they took; but not so late that this seems gone
+  let paid = system.spent?.() ?? 0;
+  const pace = () => {
+    const [was, all] = [paid, system.spent?.() ?? 0];
+    paid = all;
+    return Math.max(times.tick, Math.min(times.stale / 2, (all - was) * 1000 * times.rest));
+  };
 
   try {
     // ---- its turn
     const end = now + o.wait * 60_000;
     let [told, workers] = [null, 1];
-    for (let ms = o.priority === 'critical' ? 50 : Math.min(1000, times.tick); ; ms = times.tick) {
+    for (let ms = o.priority === 'critical' ? 50 : Math.min(1000, times.tick); ; ms = pace()) {
       const reading = await Promise.race([read({ ms, programs: false }), signalled]);
       if (stopped) return codeOf(stopped);
       if (asked > reading.memory.total) throw new Error(`${o.memory} GB of memory never fit: there are ${gb(reading.memory.total)} in all`);
@@ -774,7 +924,7 @@ export async function run(o, { system = SYSTEM, times = TIMES, registry = openRe
         now = Date.now();
         me = { ...me, beat: now, priority: registry.wished(me.id) ?? me.priority };
         const { tasks } = look(system, registry, now, times);
-        return [decide({ tasks: [...tasks.filter((t) => t.id !== me.id), me], reading, now, times }).get(me.id), tasks];
+        return [decide({ tasks: [...tasks.filter((t) => t.id !== me.id), me], reading, now, times, background: mac }).get(me.id), tasks];
       };
       let [row, tasks] = plan();
       me = { ...me, calm: row.calm };
@@ -821,8 +971,9 @@ export async function run(o, { system = SYSTEM, times = TIMES, registry = openRe
         [seen, before] = [m.seen, performance.now()];
         if (me.state === 'running') me = { ...me, ...feel(me, m, reading.cores, now) };
       }
-      const row = reading ? decide({ tasks: [...tasks.filter((t) => t.id !== me.id), me], reading, now, times }).get(me.id) : { ...GIVES[me.priority], does: 'run', calm: null };
-      me.note = give(system, procs, row, last, autogroup);
+      const row = reading ? decide({ tasks: [...tasks.filter((t) => t.id !== me.id), me], reading, now, times, background: mac }).get(me.id) : { ...GIVES[me.priority], does: 'run', calm: null };
+      if (mac) me = background.step(me, procs, row.back, now);
+      else me.note = give(system, procs, row, last, byAutogroup(system));
       last = row;
       me.calm = row.calm;
       if (row.does === 'run') letGo(list);
@@ -841,7 +992,7 @@ export async function run(o, { system = SYSTEM, times = TIMES, registry = openRe
     for (let reading = null; !over && child;) {
       // nothing that goes wrong here may reach the command, and it is not held by somebody who does not know what happens
       await tick(reading).catch(() => letGo());
-      reading = await Promise.race([read({ ms: times.tick, programs: false }), code.then(() => null)]);
+      reading = await Promise.race([read({ ms: pace(), programs: false }), code.then(() => null)]);
     }
     return await code;
   } finally {
@@ -850,7 +1001,8 @@ export async function run(o, { system = SYSTEM, times = TIMES, registry = openRe
     letGo();
     guard?.removeAllListeners('exit');
     guard?.stdin.end();
-    registry.remove(me.id);
+    // what the command leaves behind keeps its nice value, but not the background
+    if (!(me.back > 0) || quiet(() => outOfBackground(system, me))) registry.remove(me.id);
   }
 }
 
@@ -930,7 +1082,7 @@ function watch(system, rules, times) {
     });
     const mine = each.map((r) => r.me);
     each.forEach((r) => (r.me.as = lentBy(system, list, r.procs, r.me, [...others, ...mine])));
-    return { each, list, ignored, others, rows: decide({ tasks: [...others, ...mine], reading, now, times }) };
+    return { each, list, ignored, others, rows: decide({ tasks: [...others, ...mine], reading, now, times, background: system.platform === 'darwin' }) };
   };
 }
 
@@ -941,7 +1093,6 @@ const onlyLinux = ({ platform }) => {
 /** Keeps the shares of the programs that the rules name, until `minutes` are over or a signal comes; then it gives them back. */
 export async function manage(o, { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = readLoad, say = (line) => console.error(`power: ${line}`) } = {}) {
   onlyLinux(system);
-  const autogroup = byAutogroup(system);
   const step = watch(system, parseRules(fs.readFileSync(o.rules, 'utf8')), times);
   if (look(system, registry, Date.now(), times).tasks.some((t) => t.kind === 'rule')) throw new Error('another "power manage" runs already');
   let [stopped, wake, state] = [null, null, null];
@@ -956,7 +1107,7 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
         state = step(registry, reading);
         for (const r of state.each) {
           const row = state.rows.get(r.me.id);
-          r.me.note = give(system, r.procs, row, r.last, autogroup);
+          r.me.note = give(system, r.procs, row, r.last, byAutogroup(system));
           r.last = row;
           registry.write(r.me);
         }
@@ -988,6 +1139,7 @@ export async function status(o, { system = SYSTEM, times = TIMES, registry = ope
   if (o.rules !== null) step(registry, await read({ ms: 1, programs: false }));
   const reading = await read({ ms: 1000, programs: false });
   const { each, others, ignored, rows } = step(registry, reading);
+  const mac = system.platform === 'darwin';
   const tasks = [...others, ...each.map((r) => ({ ...r.me, preview: true }))];
   return {
     at: reading.at,
@@ -996,13 +1148,15 @@ export async function status(o, { system = SYSTEM, times = TIMES, registry = ope
     memoryFree: reading.memory.available,
     verdict: reading.verdict,
     ignored,
+    // nothing here needs it, and what root starts belongs to root, with every file that it writes
+    administrator: mac && system.uid === 0,
     tasks: [...rows].map(([id, row]) => {
       const t = tasks.find((x) => x.id === id);
-      const { name, priority, as, state, asked, used, gets, misses, wants, pausable, note, sessions } = t;
+      const { name, priority, as, state, asked, used, gets, misses, wants, pausable, back, note, sessions } = t;
       // before PowerShell has listed the processes of a task nobody knows what they take
       const measured = windows && state === 'running' && !sessions.length ? { gets: null, wants: null, used: null } : { gets, wants, used };
       // Windows has the classes that Node calls 0, 10 and 19, and does not say what a program waited for
-      const share = windows ? { nice: classOf(row.nice), oom: 0 } : { nice: row.nice, oom: row.oom };
+      const share = windows ? { nice: classOf(row.nice), oom: 0 } : mac ? { nice: 0, oom: 0, background: back !== null } : { nice: row.nice, oom: row.oom };
       return {
         id,
         name,
@@ -1043,6 +1197,7 @@ export function format(s) {
     `${s.cores} cores, ${s.cpu === null ? 'not measured' : `${Math.round(s.cpu * 100)} % in use`}; ${s.memoryFree === null ? 'memory not measured' : `${gb(s.memoryFree)} of memory free`}`,
     ...(lines.length ? lines : ['  no task']),
     ...s.ignored.map((file) => `  ignored: ${file} is not a task of this account`),
+    ...(s.administrator ? ['  this runs as root, which it does not need: what root starts, and every file of it, belongs to root'] : []),
   ].join('\n');
 }
 
