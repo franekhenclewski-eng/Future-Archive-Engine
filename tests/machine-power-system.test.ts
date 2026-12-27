@@ -1291,6 +1291,8 @@ describe('machine power: with real programs', () => {
   let tmp = '';
   let env: NodeJS.ProcessEnv = {};
   beforeEach(() => {
+    // what a class below normal starts takes it over, and GitHub's runner has one: these tests begin with the normal class
+    if (process.platform === 'win32') os.setPriority(0);
     tmp = folder();
     env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
     delete env.FAE_POWER_WORKERS;

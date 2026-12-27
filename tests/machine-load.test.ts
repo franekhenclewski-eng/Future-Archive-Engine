@@ -28,6 +28,9 @@ import {
 } from '../scripts/lib/machine-load.mjs';
 import type { Level, Reading, System } from '../scripts/lib/machine-load.mjs';
 
+/** A short reading that still sees the clock of the processor go on: it ticks every 10 ms on Linux, every 16 ms on Windows. */
+const MS = 50;
+
 /** The form of `vm_stat` on an Apple silicon Mac with 16 GB (16 KB pages); the figures are made up. */
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                                5021.
@@ -94,7 +97,7 @@ const windows = (answer: string | null, calls: string[] = []): System => ({
   },
   tool: (cmd, args) => {
     calls.push(cmd);
-    return cmd === POWERSHELL && args.at(-1) === windowsQuery(5) ? answer : null;
+    return cmd === POWERSHELL && args.at(-1) === windowsQuery(MS) ? answer : null;
   },
 });
 const reading = (o: { cpu?: number | null; load?: number; free?: number; pressure?: Reading['memory']['pressure']; disk?: Reading['disk'] } = {}) => ({
@@ -173,7 +176,7 @@ describe('machine load: what Windows says', () => {
 
   it('takes everything from one call, and says which figures it does not get', async () => {
     const calls: string[] = [];
-    const r = await readLoad({ ms: 5, system: windows(WINDOWS, calls) });
+    const r = await readLoad({ ms: MS, system: windows(WINDOWS, calls) });
     expect(calls).toEqual([POWERSHELL]);
     expect(r).toMatchObject({ platform: 'win32', load: null, queue: 9, memory: { swapUsed: GB, pressure: null } });
     expect(r.programs![0]).toEqual({ name: 'Blender Launcher.exe', count: 1, cpu: 2.5, memory: GB });
@@ -182,7 +185,7 @@ describe('machine load: what Windows says', () => {
     // names only: no number of a process and no parent
     expect(r.programs!.map((p) => Object.keys(p).join())).toEqual(Array(3).fill('name,count,cpu,memory'));
 
-    const none = await readLoad({ ms: 5, system: windows(null) });
+    const none = await readLoad({ ms: MS, system: windows(null) });
     expect([none.queue, none.programs, none.memory.swapUsed]).toEqual([null, null, null]);
     expect(format(none).match(/not measured/g)).toHaveLength(4);
     expect(none.verdict.reasons.join()).not.toMatch(/load|queue/);
@@ -190,7 +193,7 @@ describe('machine load: what Windows says', () => {
 
   it('starts no program for the short reading that `npm run power` makes every other second', async () => {
     const calls: string[] = [];
-    const r = await readLoad({ ms: 5, programs: false, system: windows(WINDOWS, calls) });
+    const r = await readLoad({ ms: MS, programs: false, system: windows(WINDOWS, calls) });
     expect([calls, r.queue, r.programs, r.memory.available! > 0]).toEqual([[], null, null, true]);
   });
 
@@ -243,7 +246,7 @@ describe('machine load: a container on Linux', () => {
   it('judges by the smaller of the machine and the container', async () => {
     const at = async (freeGb: number) => {
       const file = from({ ...v1, '/proc/meminfo': `MemAvailable: ${(freeGb * GB) / 1024} kB\n` });
-      return (await readLoad({ ms: 5, system: { platform: 'linux', tool: () => '', file, link: file } })).memory.available;
+      return (await readLoad({ ms: MS, system: { platform: 'linux', tool: () => '', file, link: file } })).memory.available;
     };
     expect([await at(9), await at(2)]).toEqual([3.5 * GB, 2 * GB]);
   });
@@ -290,7 +293,7 @@ describe('machine load: the verdict', () => {
 
 describe('machine load: a whole reading', () => {
   it('on a Mac takes everything from its own tools', async () => {
-    const r = await readLoad({ ms: 5, system: mac() });
+    const r = await readLoad({ ms: MS, system: mac() });
     expect(r.memory).toMatchObject({ swapUsed: 1.5 * GB, pressure: 'warn' });
     expect(r.programs!.map((p) => [p.name, p.count, Math.round(p.cpu * 100) / 100])).toEqual([
       ['Blender', 1, 1.81],
@@ -300,7 +303,7 @@ describe('machine load: a whole reading', () => {
   });
 
   it('says "not measured" when a tool is missing, and invents no figure', async () => {
-    const r = await readLoad({ ms: 5, system: mac({ '/usr/bin/vm_stat': null, 'vm.swapusage': null, 'kern.memorystatus_vm_pressure_level': null, 'pid=,pcpu=,rss=,ucomm=': null }) });
+    const r = await readLoad({ ms: MS, system: mac({ '/usr/bin/vm_stat': null, 'vm.swapusage': null, 'kern.memorystatus_vm_pressure_level': null, 'pid=,pcpu=,rss=,ucomm=': null }) });
     expect(r.memory).toMatchObject({ available: null, swapUsed: null, pressure: null });
     expect(r.programs).toBeNull();
     expect(format(r).match(/not measured/g)!.length).toBeGreaterThanOrEqual(4);
@@ -309,7 +312,7 @@ describe('machine load: a whole reading', () => {
   });
 
   it('has no figure of Windows on the other systems', async () => {
-    expect(Object.keys(await readLoad({ ms: 5, system: mac() }))).toEqual(['at', 'platform', 'cores', 'cpu', 'load', 'memory', 'disk', 'programs', 'verdict']);
+    expect(Object.keys(await readLoad({ ms: MS, system: mac() }))).toEqual(['at', 'platform', 'cores', 'cpu', 'load', 'memory', 'disk', 'programs', 'verdict']);
   });
 
   it('measures this machine', { timeout: 60_000 }, async () => {
