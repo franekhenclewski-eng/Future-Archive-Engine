@@ -207,26 +207,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 74; coverage complete 12, partial 34, unknown 28; status completed 56, unfinished 18 |
+| Reviews recorded | 75; coverage complete 12, partial 35, unknown 28; status completed 57, unfinished 18 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 267 = 251 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 230 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 181: 124 real defects, 51 false claims, 6 unconfirmed |
-| Decided claims that held | 124 of 175 (71 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 26, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 51 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 30, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 89 |
+| Findings as Graphify counted them | 269 = 253 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 232 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 182: 124 real defects, 52 false claims, 6 unconfirmed |
+| Decided claims that held | 124 of 176 (70 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 26, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 52 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 30, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 91 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 25 | 6 claims (7 rows) |
+| New in pull request 25 | 5 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 15 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 51 claims (89 rows) |
-| Repeat rows, not counted again | 49 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 33, SIMILAR_DIFFERENT_CAUSE 7 |
+| False positives | 52 claims (91 rows) |
+| Repeat rows, not counted again | 50 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 8 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1245 of 5956 (21 %) in 48 reviews |
+| Files inspected, where a review gives both counts | 1268 of 5979 (21 %) in 49 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 132, test-missing 0, test-file 30, typecheck 6, probe 26, none 36 |
+| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 36 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -306,8 +306,8 @@ Severity: P25-6 P2, P25-7 P3.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P25-6 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The warning of a trial render says that a cast member is drawn by an old figure, although that person never had a newer one | FALSE_POSITIVE; DUPLICATE of P25-2 | The list is meant to hold exactly these cast members, see P25-2. The same log line gives the reason "the library has no identity model of" that character, so it does not claim that a newer figure was passed over. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
-| P25-7 | `src/pipeline/identity-models.ts`:94, `trialFigures` | The refusal says that an old figure would be drawn, although the newest one only could not be built | FALSE_POSITIVE; SIMILAR to P25-2 | Both are true at once, and the message says both: the old figure would be drawn in place of the newest one, and then for each cast member why the newest one could not be built. That is the case the rule on trial renders is about, so the tool stops. `tests/trial-figures.test.ts` pins the refusal and its reason | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
+| P25-6 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The warning of a trial render says that a cast member is drawn by an old figure, although that person never had a newer one | FALSE_POSITIVE; DUPLICATE of P25-2 Later: FALSE_POSITIVE at `4fdf8b6`; DUPLICATE of P25-2; SIMILAR to P24-10 | The list is meant to hold exactly these cast members, see P25-2. The same log line gives the reason "the library has no identity model of" that character, so it does not claim that a newer figure was passed over. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
+| P25-7 | `src/pipeline/identity-models.ts`:94, `trialFigures` | The refusal says that an old figure would be drawn, although the newest one only could not be built | FALSE_POSITIVE; SIMILAR to P25-2 Later: FALSE_POSITIVE at `4fdf8b6`; SIMILAR to P25-2, P24-11 | Both are true at once, and the message says both: the old figure would be drawn in place of the newest one, and then for each cast member why the newest one could not be built. That is the case the rule on trial renders is about, so the tool stops. `tests/trial-figures.test.ts` pins the refusal and its reason | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
 
 ### Review 1 of `c0a925e`
 
@@ -335,6 +335,26 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 5 of `4fdf8b6`
+
+Reviewed SHA `4fdf8b6dadf299af9d54678df6797dfcaf4dddac`, requested in our comment 8129672867 on 2026-12-27 at 20:24 UTC; the
+check run ended at 20:30 UTC. No inline thread: both findings are in the summary only (summary review 6521981317, rewritten for
+this commit; its `commit_id` still names `a388754`); check run 161311445512 ("Graphify", success): 4/5, "Review before
+merging", high impact. Graphify reported 2 findings (1 P2 bug, 1 P3 bug), both in code that came with pull request 25. It
+looked for new problems only in what was pushed since `c752df8`: 23 of 23 changed files inspected, three of them with a diff
+too long to show in full (`scripts/lib/machine-power.mjs`, `tests/machine-power-system.test.ts`,
+`tests/gait-transitions.test.ts`); 292 changed files unchanged since then were not reviewed again, and 107 files that are not
+source code were not reviewed. Tests were not run by Graphify. Its formal verification covers 1 of 38 changed functions.
+
+Coverage: status completed; scope incremental since `c752df8`; changed 23; inspected 23; not inspected 0; non-source 107; complete no; findings 2 (1 P2 bug, 1 P3 bug); re-checked unknown; not re-checked 2; re-raised none; source check run 161311445512, summary review 6521981317.
+
+Severity: P24-10 P2, P24-11 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-10 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The builds of a trial render or a look-dev still get no abort signal, so cancelling one does not stop its Blender | FALSE_POSITIVE | Only a run has an abort signal (`src/pipeline/runner.ts`), and it reaches `prepareIdentityModels` through `character-production.ts`. The callers of `trialIdentityModels` and `lookdevModels` are look-dev commands: they have no `AbortController`, and the only way to cancel one is to end its process. `runBlender` (`src/engines/cycles/blender.ts`) kills its Blender then. Probe at `4fdf8b6` with a stand-in for Blender: after SIGINT the command ended with 130, after SIGTERM with 143, and the stand-in had ended both times. After SIGKILL the parent-death signal ends it: `tests/cycles-abort.test.ts` "the character-detail command killed with SIGKILL takes its Blender with it" | summary only | n/a |
+| P24-11 | `src/pipeline/identity-models.ts`:98, `trialFigures` | Every cast member without a cinematic identity is reported as an old figure, for a reason that misleads | FALSE_POSITIVE; DUPLICATE of P25-2 | The list is meant to hold exactly these cast members, see P25-2; the reason in the same log line, "the library has no identity model of" that character, is what is so. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | summary only | n/a |
 
 ### Review 4 of `c752df8`
 
