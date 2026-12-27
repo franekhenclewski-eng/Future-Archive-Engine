@@ -26,6 +26,8 @@ export interface System {
   platform: string;
   tool(cmd: string, args: string[]): string | null;
   file(path: string): string;
+  /** the target of a symbolic link */
+  link(path: string): string;
 }
 export interface Options {
   mode: 'once' | 'watch' | 'wait';
@@ -37,9 +39,9 @@ export interface Options {
 export const GB: number;
 export const LIMITS: {
   loadPerCore: { busy: number; overloaded: number };
-  memoryFree: { busy: number; overloaded: number };
-  diskUsed: { busy: number };
-  diskFreeGb: { overloaded: number };
+  cpu: { busy: number };
+  memoryFreeGb: { busy: number; overloaded: number };
+  disk: { usedShare: number; freeGb: number; overloadedFreeGb: number };
 };
 export function cpuShare(before: Pick<CpuInfo, 'times'>[], after: Pick<CpuInfo, 'times'>[]): number | null;
 export function parseMeminfo(text: string): { available: number | null; swapUsed: number | null };
@@ -50,7 +52,9 @@ export function parsePressureLevel(text: string): Pressure | null;
 export function parsePs(text: string): { pid: number; cpu: number; memory: number; name: string }[];
 export function parseStatSeconds(text: string): number | null;
 export function topPrograms(processes: { name: string; cpu: number; memory: number }[], count?: number): Program[];
-export function verdict(r: Omit<Reading, 'verdict' | 'at' | 'platform' | 'cpu' | 'programs'>): Reading['verdict'];
+export function containerRoom(file: System['file']): { total: number; available: number } | null;
+export function programName(exe: string | null, title: string): string;
+export function verdict(r: Omit<Reading, 'verdict' | 'at' | 'platform' | 'programs'>): Reading['verdict'];
 export function readLoad(o?: { dir?: string; ms?: number; system?: System }): Promise<Reading>;
 export function format(r: Reading): string;
 export function formatLine(r: Reading): string;

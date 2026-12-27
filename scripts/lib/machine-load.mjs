@@ -1,26 +1,30 @@
 /**
  * How loaded this machine is: processor, memory, disk and the programs that use most of it, and one verdict (room, busy,
- * overloaded). Node only, no dependency, so it also runs before `npm ci`. Linux is read from /proc, macOS from vm_stat,
- * sysctl and ps. A value the system does not give is null and printed as "not measured", never as zero.
+ * overloaded). Node only, no dependency, so it also runs before `npm ci`. Linux is read from /proc and the memory limit
+ * of the container, macOS from vm_stat, sysctl and ps. A value the system does not give is null and printed as "not
+ * measured", never as zero.
  *
- * Only program names are read, never command lines or accounts: the output can be pasted anywhere.
+ * A program goes by the name of its file, never by its command line, its title or its account: the output can be pasted
+ * anywhere.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 export const GB = 2 ** 30;
 
 /**
- * Where "busy" and "overloaded" begin. Load is the number of programs that run or wait, per core. A render worker needs
- * about 1 GB and Blender 2 to 4 GB, so a heavy job wants about a third of a 16 GB machine free. Disk: above 80 % used the
- * repository's rule is to clean up; below 2 GB a run fails for space.
+ * Where "busy" and "overloaded" begin. Load is the number of programs that run or wait, per core; it follows a new job
+ * only after a minute or so, the processor in use follows it at once. Memory is an amount, not a share: a render worker
+ * needs about 1 GB and Blender 2 to 4 GB on every machine. Disk: above 80 % used the repository's rule is to clean up,
+ * unless a large disk still has plenty; below 2 GB a run fails for space.
  */
 export const LIMITS = {
-  loadPerCore: { busy: 1.5, overloaded: 3 },
-  memoryFree: { busy: 0.3, overloaded: 0.1 },
-  diskUsed: { busy: 0.8 },
-  diskFreeGb: { overloaded: 2 },
+  cpu: { busy: 0.85 },
+  loadPerCore: { busy: 1, overloaded: 3 },
+  memoryFreeGb: { busy: 5, overloaded: 1.5 },
+  disk: { usedShare: 0.8, freeGb: 50, overloadedFreeGb: 2 },
 };
 
 const LEVELS = ['room', 'busy', 'overloaded'];
@@ -41,6 +45,39 @@ export function parseMeminfo(text) {
   };
   const [total, free] = [kb('SwapTotal'), kb('SwapFree')];
   return { available: kb('MemAvailable'), swapUsed: total === null || free === null ? null : total - free };
+}
+
+/**
+ * What the memory limit of the container this runs in leaves (cgroup v1 and v2), or null without a limit. /proc/meminfo
+ * speaks of the whole machine, but a program is killed at the limit of its own group or of one above it. The file cache
+ * counts as free, as in MemAvailable: the system drops it when a program needs the memory.
+ */
+export function containerRoom(file) {
+  const read = (p) => quiet(() => file(p));
+  const number = (p) => {
+    const text = read(p);
+    return text !== null && /^\d+\s*$/.test(text) ? Number(text) : null;
+  };
+  let least = null;
+  for (const line of (read('/proc/self/cgroup') ?? '').split('\n')) {
+    const m = /^\d+:([^:]*):(\/.*)$/.exec(line);
+    const v2 = m?.[1] === '';
+    if (!m || !(v2 || m[1].split(',').includes('memory'))) continue;
+    const root = v2 ? '/sys/fs/cgroup' : '/sys/fs/cgroup/memory';
+    for (let group = m[2]; ; group = path.posix.dirname(group)) {
+      const at = (f) => path.posix.join(root, group, f);
+      const [total, used] = (v2 ? ['memory.max', 'memory.current'] : ['memory.limit_in_bytes', 'memory.usage_in_bytes']).map((f) => number(at(f)));
+      // no limit is "max" in v2 and a number near 2^63 in v1
+      if (total !== null && used !== null && total < 2 ** 60) {
+        const stat = read(at('memory.stat')) ?? '';
+        const cache = ['inactive_file', 'active_file'].reduce((sum, k) => sum + Number(new RegExp(`^${v2 ? '' : 'total_'}${k} (\\d+)$`, 'm').exec(stat)?.[1] ?? 0), 0);
+        const available = Math.min(total, Math.max(0, total - used + cache));
+        if (least === null || available < least.available) least = { total, available };
+      }
+      if (group === '/') break;
+    }
+  }
+  return least;
 }
 
 /** /proc/pressure/memory: 'warn' when programs waited for memory 10 % of the last ten seconds, 'critical' when all did. */
@@ -75,12 +112,25 @@ export function parseSwapUsage(text) {
 /** `sysctl -n kern.memorystatus_vm_pressure_level` of macOS: 1 normal, 2 warn, 4 critical. */
 export const parsePressureLevel = (text) => ({ 1: 'normal', 2: 'warn', 4: 'critical' })[Number(text.trim())] ?? null;
 
-/** Lines of `ps -Ao pid=,pcpu=,rss=,comm=`. macOS gives the whole path of a program: only its name is kept. */
+/**
+ * Lines of `ps -Ao pid=,pcpu=,rss=,ucomm=`. ucomm on macOS is the name of the program's file; comm there is its first
+ * argument, where some programs write a title with what they work on.
+ */
 export function parsePs(text) {
   return text.split('\n').flatMap((line) => {
     const m = /^\s*(\d+)\s+([\d.,]+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
-    return m ? [{ pid: Number(m[1]), cpu: Number(m[2].replace(',', '.')) / 100, memory: Number(m[3]) * 1024, name: m[4].split('/').pop() }] : [];
+    return m ? [{ pid: Number(m[1]), cpu: Number(m[2].replace(',', '.')) / 100, memory: Number(m[3]) * 1024, name: m[4] }] : [];
   });
+}
+
+/**
+ * The name of a program on Linux: that of its file (the target of /proc/<pid>/exe). `title`, what ps shows, can be
+ * anything the program sets ("npm run build /home/…", "sshd: <account>"), so it only serves where the file cannot be read
+ * (another account, the kernel), and up to its first space or colon.
+ */
+export function programName(exe, title) {
+  const name = exe === null ? title.split(/[ :]/)[0] : exe.replace(/ \(deleted\)$/, '');
+  return (name.startsWith('/') ? path.posix.basename(name) : name) || '?';
 }
 
 /** Processor time of a program from /proc/<pid>/stat, in seconds. Its name may hold spaces and brackets. */
@@ -107,8 +157,8 @@ export function topPrograms(processes, count = 5) {
 }
 
 /**
- * The verdict of a reading: the worst of its values, with a reason for each one that is not in order. Without the load or
- * the memory nobody knows whether there is room, so it never says "room" then.
+ * The verdict of a reading: the worst of its values, with a reason for each one that is not in order. Without the
+ * processor, the load or the memory nobody knows whether there is room, so it never says "room" then.
  */
 export function verdict(r) {
   const reasons = [];
@@ -117,7 +167,9 @@ export function verdict(r) {
     level = Math.max(level, l);
     reasons.push(why);
   };
-  const { loadPerCore: L, memoryFree: M, diskUsed: U, diskFreeGb: F } = LIMITS;
+  const { cpu: C, loadPerCore: L, memoryFreeGb: M, disk: D } = LIMITS;
+  if (r.cpu === null) add(1, 'processor not measured');
+  else if (r.cpu >= C.busy) add(1, `processor ${Math.round(r.cpu * 100)} % in use`);
   if (r.load === null) add(1, 'load not measured');
   else {
     const perCore = r.load[0] / r.cores;
@@ -125,14 +177,14 @@ export function verdict(r) {
   }
   if (r.memory.available === null) add(1, 'memory not measured');
   else {
-    const free = r.memory.available / r.memory.total;
-    if (free < M.busy) add(free < M.overloaded ? 2 : 1, `${round(r.memory.available / GB)} GB of memory free`);
+    const free = r.memory.available / GB;
+    if (free < M.busy) add(free < M.overloaded ? 2 : 1, `${round(free)} GB of memory free`);
   }
   if (r.memory.pressure === 'warn' || r.memory.pressure === 'critical') add(r.memory.pressure === 'critical' ? 2 : 1, `memory pressure: ${r.memory.pressure}`);
   if (r.disk) {
     const used = r.disk.used / (r.disk.used + r.disk.free);
-    if (r.disk.free < F.overloaded * GB) add(2, `${round(r.disk.free / GB)} GB of disk free`);
-    else if (used > U.busy) add(1, `disk ${Math.round(used * 100)} % used`);
+    if (r.disk.free < D.overloadedFreeGb * GB) add(2, `${round(r.disk.free / GB)} GB of disk free`);
+    else if (used > D.usedShare && r.disk.free < D.freeGb * GB) add(1, `disk ${Math.round(used * 100)} % used`);
   }
   return { level: LEVELS[level], reasons };
 }
@@ -149,22 +201,29 @@ const tool = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C' } });
   return r.status === 0 ? r.stdout : null;
 };
-const SYSTEM = { platform: process.platform, tool, file: (p) => fs.readFileSync(p, 'utf8') };
+const SYSTEM = { platform: process.platform, tool, file: (p) => fs.readFileSync(p, 'utf8'), link: (p) => fs.readlinkSync(p) };
 
 function memory({ platform, tool, file }) {
   const total = os.totalmem();
   if (platform === 'linux') {
     const m = quiet(() => parseMeminfo(file('/proc/meminfo')));
-    return { total, available: m?.available ?? null, swapUsed: m?.swapUsed ?? null, pressure: quiet(() => parsePressure(file('/proc/pressure/memory'))) };
+    const box = containerRoom(file);
+    return {
+      total: Math.min(total, box?.total ?? total),
+      available: m?.available == null ? null : Math.min(m.available, box?.available ?? Infinity),
+      swapUsed: m?.swapUsed ?? null,
+      pressure: quiet(() => parsePressure(file('/proc/pressure/memory'))),
+    };
   }
   if (platform === 'darwin') {
-    const via = (args, parse, cmd = 'sysctl') => {
+    // by their full paths: a start from cron has no /usr/sbin on its PATH
+    const via = (args, parse, cmd = '/usr/sbin/sysctl') => {
       const out = tool(cmd, args);
       return out === null ? null : parse(out);
     };
     return {
       total,
-      available: via([], (t) => parseVmStat(t, total), 'vm_stat'),
+      available: via([], (t) => parseVmStat(t, total), '/usr/bin/vm_stat'),
       swapUsed: via(['-n', 'vm.swapusage'], parseSwapUsage),
       pressure: via(['-n', 'kern.memorystatus_vm_pressure_level'], parsePressureLevel),
     };
@@ -189,7 +248,7 @@ export async function readLoad({ dir = process.cwd(), ms = 1000, system = SYSTEM
   const [cpus, programs, t0] = [os.cpus(), linux ? cpuSeconds(system) : null, performance.now()];
   await new Promise((done) => setTimeout(done, ms));
   const [cpusAfter, programsAfter, seconds] = [os.cpus(), linux ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
-  const ps = system.platform === 'win32' ? null : system.tool('ps', ['-Ao', 'pid=,pcpu=,rss=,comm=']);
+  const ps = system.platform === 'win32' ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
   const spent = (pid) => Math.max(0, (programsAfter?.get(pid) ?? 0) - (programs?.get(pid) ?? programsAfter?.get(pid) ?? 0)) / seconds;
   const r = {
     at: new Date().toISOString(),
@@ -199,7 +258,23 @@ export async function readLoad({ dir = process.cwd(), ms = 1000, system = SYSTEM
     load: system.platform === 'win32' ? null : os.loadavg().map((x) => round(x, 2)),
     memory: memory(system),
     disk: disk(dir),
-    programs: ps === null ? null : topPrograms(parsePs(ps).map((p) => (linux ? { ...p, cpu: spent(p.pid) } : p))),
+    programs:
+      ps === null
+        ? null
+        : topPrograms(
+            parsePs(ps).map((p) =>
+              linux
+                ? {
+                    ...p,
+                    name: programName(
+                      quiet(() => system.link(`/proc/${p.pid}/exe`)),
+                      p.name,
+                    ),
+                    cpu: spent(p.pid),
+                  }
+                : p,
+            ),
+          ),
   };
   return { ...r, verdict: verdict(r) };
 }
@@ -223,7 +298,7 @@ export function format(r) {
   ].join('\n');
 }
 
-/** The reading in one line, for --watch. */
+/** The reading in one line, for --watch and --wait, with the reasons at its end. */
 export function formatLine(r) {
   const top = r.programs?.[0];
   return [
@@ -231,9 +306,10 @@ export function formatLine(r) {
     r.verdict.level.padEnd(10),
     `cpu ${pct(r.cpu)}`,
     `load ${r.load ? round(r.load[0]) : NOT}`,
-    `memory ${gb(r.memory.available)} free`,
+    `memory ${gb(r.memory.available)}${r.memory.available === null ? '' : ' free'}`,
     `disk ${gb(r.disk?.free ?? null)} free`,
     ...(top ? [`${top.name} ${round(top.cpu)} cores`] : []),
+    ...(r.verdict.reasons.length ? [`(${r.verdict.reasons.join('; ')})`] : []),
   ].join('  ');
 }
 

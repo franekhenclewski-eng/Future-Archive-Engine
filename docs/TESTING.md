@@ -249,7 +249,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
-and the Cycles close-out joined): 299 files in all. All files: `npm test`.
+and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`): 300 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|

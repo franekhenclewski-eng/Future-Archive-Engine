@@ -376,7 +376,7 @@ const violations = (w: Workflow): string[] => Object.values(RULES).flatMap((r) =
 
 /**
  * ci.yml: the step running the dependency gate with plain node (`node scripts/deps-report.mjs --check`) comes before the
- * one running `npm ci` in static-and-unit and in every other job that installs without waiting for a job, so no install
+ * one running `npm ci` in static-and-unit and in every other job that installs without waiting for a job that ran it, so no install
  * script runs from a lock that nothing has checked; and no step runs the gate through `npm run`: npm applies the project .npmrc
  * to `npm run`, whose script-shell or node-options would replace the gate or load code into it (docs/DEPENDENCIES.md)
  */
@@ -384,12 +384,23 @@ function depsBeforeInstall(w: Workflow): string[] {
   if (!w.jobs.some((j) => j.id === 'static-and-unit')) return [`${w.file}: no static-and-unit job`];
   const viaNpm = w.jobs.flatMap((j) => j.steps.filter((s) => s.script.some((l) => /\bnpm\s+run\b.*\bdeps:report\b/.test(l.text))));
   if (viaNpm.length > 0) return viaNpm.map((s) => `${at(w, s.line)}: runs the dependency gate through npm run, which applies the project .npmrc to it`);
+  const index = (job: Job, re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+  const gate = (job: Job) => index(job, /^\s*node\s+scripts\/deps-report\.mjs\s+--check\s*$/);
+  /** a job that this one waits for, directly or through others, has run the gate */
+  const waitsForGate = (job: Job, seen: string[] = []): boolean => {
+    const needs = job.entries.find((e) => e.key === 'needs');
+    const ids = needs
+      ? [needs.value, ...w.L.slice(...needs.children)]
+          .map((t) => t.replace(/#.*/, ''))
+          .join(' ')
+          .match(/[\w-]*\w/g)
+      : null;
+    return w.jobs.some((j) => ids?.includes(j.id) && !seen.includes(j.id) && (gate(j) >= 0 || waitsForGate(j, [...seen, job.id])));
+  };
   return w.jobs.flatMap((job) => {
-    const index = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
-    const deps = index(/^\s*node\s+scripts\/deps-report\.mjs\s+--check\s*$/),
-      install = index(/\bnpm\s+ci\b/);
-    const waits = job.entries.some((e) => e.key === 'needs');
-    if (job.id !== 'static-and-unit' && (waits || install < 0)) return [];
+    const deps = gate(job),
+      install = index(job, /\bnpm\s+ci\b/);
+    if (job.id !== 'static-and-unit' && (install < 0 || waitsForGate(job))) return [];
     if (deps < 0) return [`${w.file}: ${job.id} does not run node scripts/deps-report.mjs --check`];
     if (install < 0) return [`${w.file}: ${job.id} does not run npm ci`];
     return deps < install ? [] : [`${at(w, job.steps[deps].line)}: node scripts/deps-report.mjs --check runs after npm ci`];
@@ -731,6 +742,11 @@ describe('CI workflow rules: negative controls', () => {
     expect(depsBeforeInstall(two('    steps:', '      - run: npm ci', '      - run: node scripts/deps-report.mjs --check'))).toEqual([expect.stringContaining('runs after npm ci')]);
     expect(depsBeforeInstall(two('    steps:', '      - run: node scripts/deps-report.mjs --check', '      - run: npm ci'))).toEqual([]);
     expect(depsBeforeInstall(two('    needs: static-and-unit', '    steps:', '      - run: npm ci'))).toEqual([]);
+    // to wait is not enough: a job it waits for has to have run the gate, itself or through the jobs before it
+    expect(depsBeforeInstall(two('    needs: other', '    steps:', '      - run: npm ci', '  other:', '    steps:', '      - run: echo'))).toEqual([
+      't.yml: second does not run node scripts/deps-report.mjs --check',
+    ]);
+    expect(depsBeforeInstall(two('    needs: [other]', '    steps:', '      - run: npm ci', '  other:', '    needs: static-and-unit', '    steps:', '      - run: echo'))).toEqual([]);
     expect(depsBeforeInstall(two('    steps:', '      - run: echo'))).toEqual([]);
   });
 

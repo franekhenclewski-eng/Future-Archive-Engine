@@ -62,14 +62,19 @@ npm run -s load -- --watch 60 --json >> output/load.ndjson   # a log, one JSON o
 | Verdict | When | What to do |
 |---|---|---|
 | `room` | nothing below holds | a heavy job can start |
-| `busy` | load from 1.5 per core, under 30 % of memory free, memory pressure `warn`, disk over 80 % used, or load or memory not measured | start no further heavy job |
-| `overloaded` | load from 3 per core, under 10 % of memory free, memory pressure `critical`, or under 2 GB of disk free | let running work finish first |
+| `busy` | processor 85 % in use, load from 1 per core, under 5 GB of memory free, memory pressure `warn`, disk over 80 % used with under 50 GB free, or processor, load or memory not measured | start no further heavy job |
+| `overloaded` | load from 3 per core, under 1.5 GB of memory free, memory pressure `critical`, or under 2 GB of disk free | let running work finish first |
 
-The limits are in one place, `LIMITS` in `scripts/lib/machine-load.mjs`. Free memory is what programs can still get:
-`MemAvailable` on Linux; on macOS all but what Activity Monitor calls "Memory Used", since macOS keeps almost no empty
-pages. A value the system does not give is printed as "not measured". The tool only reads: it stops, starts and sends
-nothing, and it prints program names, never paths, arguments or accounts. It does not measure the graphics processor or
-the temperature: macOS gives those only to an administrator.
+The limits are in one place, `LIMITS` in `scripts/lib/machine-load.mjs`. They are amounts, not shares: Blender takes 2 to
+4 GB on every machine, so an 8 GB Mac seldom has `room`. Free memory is what programs can still get: on Linux
+`MemAvailable`, or what the memory limit of the container leaves when that is less (a cloud session has such a limit, and
+a program that passes it is killed while the machine itself still has memory); on macOS all but what Activity Monitor
+calls "Memory Used", since macOS keeps almost no empty pages. A value the system does not give is printed as "not
+measured". A line of `--wait` ends with the reasons: a full disk does not go away by waiting.
+
+The tool only reads: it stops, starts and sends nothing. It prints the names of program files, never paths, arguments,
+accounts or the titles that programs give themselves. It does not measure the graphics processor or the temperature:
+macOS has no documented command that gives them without administrator rights.
 
 ## Branches and worktrees
 

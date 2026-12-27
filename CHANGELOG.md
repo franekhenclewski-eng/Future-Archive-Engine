@@ -346,7 +346,8 @@ Changed and fixed besides:
 
 - One command for a cloud session and for a Mac (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
   programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
-  heavy job, `--json` is for scripts. A value the system does not give is "not measured", never zero
+  heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
+  the whole machine. A value the system does not give is "not measured", never zero
   ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
 - CI runs it on a real Mac (`load-macos`), because the tests can only imitate the output of the macOS tools.
 

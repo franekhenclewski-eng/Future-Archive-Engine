@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
+  containerRoom,
   cpuShare,
   format,
   formatLine,
@@ -13,6 +14,7 @@ import {
   parseStatSeconds,
   parseSwapUsage,
   parseVmStat,
+  programName,
   readLoad,
   topPrograms,
   verdict,
@@ -42,20 +44,27 @@ const mac = (over: Record<string, string | null> = {}): System => ({
   file: (p) => {
     throw new Error(`no ${p} on a Mac`);
   },
+  link: (p) => {
+    throw new Error(`no ${p} on a Mac`);
+  },
   tool: (cmd, args) => {
-    const key = [cmd, ...args].at(-1)!;
+    // by their full paths: a start from cron has no /usr/sbin on its PATH
+    if (!['/usr/sbin/sysctl', '/usr/bin/vm_stat', '/bin/ps'].includes(cmd)) return null;
+    const key = args.at(-1) ?? cmd;
     const out: Record<string, string | null> = {
-      vm_stat: VM_STAT,
+      '/usr/bin/vm_stat': VM_STAT,
       'vm.swapusage': 'total = 2048.00M  used = 1536.00M  free = 512.00M  (encrypted)\n',
       'kern.memorystatus_vm_pressure_level': '2\n',
-      'pid=,pcpu=,rss=,comm=': '  101  180.5 1048576 /Applications/Blender.app/Contents/MacOS/Blender\n  102   20.0  524288 /opt/homebrew/Cellar/node@22/22.23.5/bin/node\n  103   10.0  524288 node\n',
+      // ucomm is the name of the program's file; comm would be its first argument, which a program can set to anything
+      'pid=,pcpu=,rss=,ucomm=': '  101  180.5 1048576 Blender\n  102   20.0  524288 node\n  103   10.0  524288 node\n  104    0.0       9 Google Chrome He\n',
       ...over,
     };
     return out[key] ?? null;
   },
 });
-const reading = (o: { load?: number; free?: number; pressure?: Reading['memory']['pressure']; disk?: Reading['disk'] } = {}) => ({
+const reading = (o: { cpu?: number | null; load?: number; free?: number; pressure?: Reading['memory']['pressure']; disk?: Reading['disk'] } = {}) => ({
   cores: 4,
+  cpu: o.cpu === undefined ? 0.2 : o.cpu,
   load: [o.load ?? 1, 1, 1],
   memory: { total: 16 * GB, available: (o.free ?? 10) * GB, swapUsed: 0, pressure: o.pressure ?? null },
   disk: o.disk === undefined ? { used: 50 * GB, free: 50 * GB } : o.disk,
@@ -88,10 +97,60 @@ describe('machine load: what the system says', () => {
     expect(['1\n', '2\n', '4\n', 'x'].map(parsePressureLevel)).toEqual(['normal', 'warn', 'critical', null]);
   });
 
-  it('keeps the name of a program, never its path, and puts equal names together', () => {
-    const list = parsePs(' 1  50.0 1024 /Applications/My Tools/node\n 2  25,5 1024 node\n 3 0.0 1024 idle\nnot a line\n');
-    expect(list.map((p) => p.name)).toEqual(['node', 'node', 'idle']);
+  it('puts programs of the same name together', () => {
+    const list = parsePs(' 1  50.0 1024 node\n 2  25,5 1024 node\n 3 0.0 1024 idle\nnot a line\n');
+    expect(list).toHaveLength(3);
     expect(topPrograms(list)).toEqual([{ name: 'node', count: 2, cpu: 0.755, memory: 2 * 1024 * 1024 }]);
+  });
+});
+
+describe('machine load: a container on Linux', () => {
+  // the limit is on the inner group; the one above has none (cgroup v1 writes a huge number there, v2 "max")
+  const v1: Record<string, string> = {
+    '/proc/self/cgroup': '9:name=systemd:/\n4:memory:/box/shell\n0::/\n',
+    '/sys/fs/cgroup/memory/box/shell/memory.limit_in_bytes': `${12 * GB}\n`,
+    '/sys/fs/cgroup/memory/box/shell/memory.usage_in_bytes': `${10 * GB}\n`,
+    '/sys/fs/cgroup/memory/box/shell/memory.stat': `cache 1\ninactive_file 5\ntotal_inactive_file ${GB}\ntotal_active_file ${GB / 2}\n`,
+    '/sys/fs/cgroup/memory/box/memory.limit_in_bytes': '9223372036854771712\n',
+    '/sys/fs/cgroup/memory/box/memory.usage_in_bytes': `${11 * GB}\n`,
+  };
+  const v2: Record<string, string> = {
+    '/proc/self/cgroup': '0::/\n',
+    '/sys/fs/cgroup/memory.max': `${4 * GB}\n`,
+    '/sys/fs/cgroup/memory.current': `${3 * GB}\n`,
+    '/sys/fs/cgroup/memory.stat': `anon 1\ninactive_file ${GB / 2}\nactive_file 0\n`,
+  };
+  const from = (files: Record<string, string>) => (p: string) => {
+    if (files[p] === undefined) throw new Error(`no ${p}`);
+    return files[p];
+  };
+
+  it('has what its limit leaves, with the file cache that can go', () => {
+    expect(containerRoom(from(v1))).toEqual({ total: 12 * GB, available: 3.5 * GB });
+    expect(containerRoom(from(v2))).toEqual({ total: 4 * GB, available: 1.5 * GB });
+    expect(containerRoom(from({ ...v2, '/sys/fs/cgroup/memory.max': 'max\n' }))).toBeNull();
+    expect(containerRoom(from({}))).toBeNull();
+  });
+
+  it('is limited by the group that leaves the least, also one above its own', () => {
+    const outer = { ...v1, '/sys/fs/cgroup/memory/box/memory.limit_in_bytes': `${12.5 * GB}\n`, '/sys/fs/cgroup/memory/box/memory.stat': '' };
+    expect(containerRoom(from(outer))).toEqual({ total: 12.5 * GB, available: 1.5 * GB });
+  });
+
+  it('judges by the smaller of the machine and the container', async () => {
+    const at = async (freeGb: number) => {
+      const file = from({ ...v1, '/proc/meminfo': `MemAvailable: ${(freeGb * GB) / 1024} kB\n` });
+      return (await readLoad({ ms: 5, system: { platform: 'linux', tool: () => '', file, link: file } })).memory.available;
+    };
+    expect([await at(9), await at(2)]).toEqual([3.5 * GB, 2 * GB]);
+  });
+
+  it('names a program by its file, never by the title it gives itself', () => {
+    expect(programName('/usr/local/bin/node', 'job: someone@pla')).toBe('node');
+    expect(programName('/opt/tool (deleted)', 'x')).toBe('tool');
+    // the file of a program of another account cannot be read: its title up to the first space or colon
+    const titles = ['npm run build /h', 'sshd: someone', 'kworker/0:1-ev', '/srv/x/tool', 'node', ': x'];
+    expect(titles.map((t) => programName(null, t))).toEqual(['npm', 'sshd', 'kworker/0', 'tool', 'node', '?']);
   });
 });
 
@@ -100,22 +159,28 @@ describe('machine load: the verdict', () => {
 
   it('is the worst of load, memory and disk, with its reasons', () => {
     expect(verdict(reading())).toEqual({ level: 'room', reasons: [] });
-    expect([5.9, 6, 11.9, 12].map((load) => level({ load }))).toEqual(['room', 'busy', 'busy', 'overloaded']);
-    expect([5, 4.5, 1.7, 1.5].map((free) => level({ free }))).toEqual(['room', 'busy', 'busy', 'overloaded']);
+    expect([3.9, 4, 11.9, 12].map((load) => level({ load }))).toEqual(['room', 'busy', 'busy', 'overloaded']);
+    expect([5, 4.9, 1.5, 1.4].map((free) => level({ free }))).toEqual(['room', 'busy', 'busy', 'overloaded']);
     expect((['normal', 'warn', 'critical'] as const).map((pressure) => level({ pressure }))).toEqual(['room', 'busy', 'overloaded']);
-    expect(
-      [
-        { used: 80, free: 20 },
-        { used: 81, free: 19 },
-        { used: 10, free: 1.9 },
-      ].map((d) => level({ disk: { used: d.used * GB, free: d.free * GB } })),
-    ).toEqual(['room', 'busy', 'overloaded']);
+    // 81 % of a small disk is a reason to clean up; 81 % of 2 TB leaves 380 GB
+    const disks = [
+      { used: 80, free: 20 },
+      { used: 81, free: 19 },
+      { used: 1620, free: 380 },
+      { used: 10, free: 1.9 },
+    ];
+    expect(disks.map((d) => level({ disk: { used: d.used * GB, free: d.free * GB } }))).toEqual(['room', 'busy', 'room', 'overloaded']);
     expect(verdict(reading({ load: 13, free: 4 })).reasons).toEqual(['load 13 on 4 cores', '4 GB of memory free']);
   });
 
-  it('never says there is room without the load and the memory', () => {
-    const nothing = { cores: 4, load: null, memory: { total: 16 * GB, available: null, swapUsed: null, pressure: null }, disk: null };
-    expect(verdict(nothing)).toEqual({ level: 'busy', reasons: ['load not measured', 'memory not measured'] });
+  it('sees a job that has just started, before the load average does', () => {
+    expect([0.84, 0.85, 1].map((cpu) => level({ cpu, load: 0.6 }))).toEqual(['room', 'busy', 'busy']);
+    expect(verdict(reading({ cpu: 0.97 })).reasons).toEqual(['processor 97 % in use']);
+  });
+
+  it('never says there is room without the processor, the load and the memory', () => {
+    const nothing = { cores: 4, cpu: null, load: null, memory: { total: 16 * GB, available: null, swapUsed: null, pressure: null }, disk: null };
+    expect(verdict(nothing)).toEqual({ level: 'busy', reasons: ['processor not measured', 'load not measured', 'memory not measured'] });
     expect(verdict({ ...reading(), disk: null })).toEqual({ level: 'room', reasons: [] });
   });
 });
@@ -129,15 +194,15 @@ describe('machine load: a whole reading', () => {
       ['node', 2, 0.3],
     ]);
     expect(r.verdict.level).not.toBe('room');
-    expect(format(r) + JSON.stringify(r)).not.toMatch(/Applications|homebrew/);
   });
 
   it('says "not measured" when a tool is missing, and invents no figure', async () => {
-    const r = await readLoad({ ms: 5, system: mac({ vm_stat: null, 'vm.swapusage': null, 'kern.memorystatus_vm_pressure_level': null, 'pid=,pcpu=,rss=,comm=': null }) });
+    const r = await readLoad({ ms: 5, system: mac({ '/usr/bin/vm_stat': null, 'vm.swapusage': null, 'kern.memorystatus_vm_pressure_level': null, 'pid=,pcpu=,rss=,ucomm=': null }) });
     expect(r.memory).toMatchObject({ available: null, swapUsed: null, pressure: null });
     expect(r.programs).toBeNull();
     expect(format(r).match(/not measured/g)!.length).toBeGreaterThanOrEqual(4);
-    expect(formatLine(r)).toContain('memory not measured free');
+    // a line of --wait says what it waits for: a full disk or a missing value does not go away by itself
+    expect(formatLine(r)).toMatch(/ \(.*memory not measured.*\)$/);
   });
 
   it.runIf(process.platform === 'linux' || process.platform === 'darwin')('measures this machine', async () => {
