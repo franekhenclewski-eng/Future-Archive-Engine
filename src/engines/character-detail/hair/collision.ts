@@ -21,7 +21,9 @@
  *   open at the face and below the collar: never tighter than the head. hoodContainer (1.0.0, the analytic fallback) is the head ellipsoid grown by the
  *   clearance; it is tighter than the head where the skin stands out of the ellipsoid and closes under the chin, so
  *   it pulled hanging hair up into a bob. Measured on e2e-01 (head skin points against the container): ellipsoid hood
- *   min clearance −30.7 mm, 162 of 2028 points outside; surface hood +28.8 mm, none of 2014 outside.
+ *   min clearance −30.7 mm, 162 of 2028 points outside (e2e-02 −38.5 mm); surface hood +28.8 mm, none of 2014 outside.
+ *   No command builds the ellipsoid hood any more; tests use it as a hood that presses into the head;
+ * - the hem of a hood (EquipmentContainer.hem, 1.6.0) and the torso the hair and the hood lie on (torso.ts).
  *
  * Projection is radial for ellipsoids and radial containers (along the ray from the centre: not the closest surface
  * point, but continuous and deterministic) and to the closest point for spheres and capsules.
@@ -74,7 +76,12 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * e2e-01 torso). (2) radialSurfaceFromMesh culls a triangle only where the ray cannot hit it (1.5.0 skipped hit
  * triangles whose centroid was more than 36.9° off the ray); the e2e head surfaces are bit-identical.
  * 1.6.0: radialRadius of a solid is continuous across the grid's lowest row (elMin) as well: below it the row's radius
- * fades to 0 straight down (1.5.1: a jump to 0). At and above elMin, and for every 'cut' reading, bit-identical.
+ * fades to 0 straight down (1.5.1: a jump to 0). At and above elMin, and for every 'cut' reading, bit-identical. Two
+ * additions for the torso in the dynamics: a radial surface can stand in a frame of its own (RadialSurface.axes; without
+ * it the results are bit-identical), so colliderToWorld and colliderToLocal carry the torso with the chest; and a hood
+ * built on a radial body knows it (EquipmentContainer.hem): when the head turns, the hem stays on the body, raised to the
+ * highest place where the turned wall meets it (hemHeight, hemOn). Before, the open bottom turned with the head: with a
+ * head pitched back 40° it swept through the back and pulled the hair along, up to 391 mm in a frame (e2e-02).
  */
 export const COLLISION_VERSION = '1.6.0';
 

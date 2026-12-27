@@ -24,11 +24,12 @@ import type { ScalpMesh } from './scalp.js';
 import { renderGains, type HairLevelName, type LodColourRow, type RenderCalibration } from './render-calibration.js';
 
 /**
+ * 1.3.0: sequenceBody (the shoulders, the torso and the foot of the neck a hair sequence collides with).
  * 1.2.0: sequenceStrands (the L0 strands of a dynamics frame, children against childCollidersAt).
  * 1.1.0 (round F): lodLightness (lightness distribution of the shared hair pixels: percentiles, quantile distance,
  * spread, local contrast) and silhouetteIoU beside lodColour; hair-colour reports them.
  */
-export const HAIR_PIPELINE_VERSION = '1.2.0';
+export const HAIR_PIPELINE_VERSION = '1.3.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Coordinates

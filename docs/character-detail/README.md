@@ -8,17 +8,19 @@ renderer integration is Part VI. Engine page: [engines/character-detail.md](../e
 
 **Status (close-out of global stage 4).** Validation-only, not used by production; partial against the Part V acceptance
 criteria; H1 FAIL for the default deformation stack (this engine reads no corrected positions, so its output does not
-depend on it). Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso 1.1.1,
-representations 1.5.0, hair pipeline 1.2.0, secondary 1.2.0, `head_export.py` 1.4.0, `detail_views.py` 1.8.0,
+depend on it). Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso 1.2.0,
+representations 1.5.0, hair pipeline 1.3.0, secondary 1.2.0, `head_export.py` 1.4.0, `detail_views.py` 1.8.0,
 `HAIR_RENDER_CALIBRATION` 1.2.0. The measurements of the Part V rounds are those of the versions they name.
-Fixed since Part V: hair at rest on a still and on a nearly still head in every style and item measured, the segment
-error after a jolt, the whip of long hair after a head turn, the jump when a hood or helmet comes off (hair dynamics
-1.8.0), the jump of a radial surface at its lowest row (collision 1.6.0), the missing diagonal gazes (`head_export.py`
-1.4.0 poses them, and they are checked). Fixed in the Part V rounds: the hood-up jump (round G), the hood collar flips
+Fixed since Part V: hair at rest on a still head in every style and item measured (every strand at the latest two seconds
+after the head and the body last moved), the segment error after a jolt, the whip of long hair after a head turn, hair that
+moved through the chest and the back, the jump when a hood or helmet comes off (hair dynamics 1.8.0), the jump of a radial
+surface at its lowest row (collision 1.6.0), the missing diagonal gazes (`head_export.py` 1.4.0 poses them, and they are
+checked). Fixed in the Part V rounds: the hood-up jump (round G), the hood collar flips
 (round M), the collar exit inside the container (rounds Q and Q2), the hood's wall below the head (round S); with the
 opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child motion during the hood-up
-transition, single locks that slip off the shoulder late after some neck motions, the hood is a rigid container and not
-a garment (it does not follow the neck), no person has judged the animated hair, the afro L3 shape and card look, the
+transition, single locks that slip off the shoulder late after some neck motions, afro strands in a helmet that slip
+under a nodding head, the hood is a rigid container and not a garment (its hem stays on the body, the rest turns with
+the head), no person has judged the animated hair, the afro L3 shape and card look, the
 side-view recess nasal of the iris (shallower, not closed), the lookUp lash-root line, 10 of the 12 diagonal gazes of
 the three e2e heads (PARTIAL with `face-eye-oral@1.4.0`), e2e-03's eye width. Register: [CARRYOVER.md](CARRYOVER.md).
 
@@ -80,7 +82,8 @@ npm run detail -- optics                                        # transmission o
 npm run detail -- bench                                         # planning time, cache, determinism
 npm run detail -- scalp-fixture output/_detail/head/e2e-01.json <out.json> e2e-01   # hair tests' scalp fixture
 npm run detail -- hair-body|hair-export|hair-plan|hair-colour|hair-sequence …   # hair validation pipeline (src/cli/detail-hair.ts)
-npm run detail -- hair-sequence e2e-01 --style long --scenario hood --mode validation   # scenarios: head-turn, head-turn-rigid, jolt, walk (needs --body), helmet-off, hood
+npm run detail -- hair-body <dressed dir> --name e2e-01 --mode validation   # Blender: the torso the hair lies on
+npm run detail -- hair-sequence e2e-01 --style long --scenario hood --body output/_detail/hair/body/e2e-01-body.json --mode validation   # scenarios: head-turn, head-turn-rigid, jolt, walk, helmet-off, hood
 ```
 
 Every command reads and prints; `head-export`, `views` and the writing `hair-*` commands write under `output/` and need
