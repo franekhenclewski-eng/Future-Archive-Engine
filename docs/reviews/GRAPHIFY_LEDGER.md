@@ -207,26 +207,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 71; coverage complete 11, partial 32, unknown 28; status completed 54, unfinished 17 |
+| Reviews recorded | 72; coverage complete 12, partial 32, unknown 28; status completed 55, unfinished 17 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 260 = 244 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 223 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 175: 121 real defects, 48 false claims, 6 unconfirmed |
-| Decided claims that held | 121 of 169 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 87, ACCEPTED_RISK 8, FALSE_POSITIVE 48 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 85 |
+| Findings as Graphify counted them | 265 = 249 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 228 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 180: 124 real defects, 50 false claims, 6 unconfirmed |
+| Decided claims that held | 124 of 174 (71 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 26, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 50 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 30, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 87 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 24 | 8 claims (9 rows) |
+| New in pull request 25 | 5 claims (5 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 87 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 18 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 14 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 48 claims (85 rows) |
+| Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Fixed, not verified | 15 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| False positives | 50 claims (87 rows) |
 | Repeat rows, not counted again | 48 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 6 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1220 of 5931 (21 %) in 45 reviews |
+| Files inspected, where a review gives both counts | 1231 of 5942 (21 %) in 46 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 127, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
+| Evidence of rows | test 131, test-missing 0, test-file 29, typecheck 6, probe 26, none 36 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
