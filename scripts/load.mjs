@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * How loaded this machine is (docs/DEVELOPMENT.md, "Load of the machine"). Linux and macOS, nothing to install.
+ * How loaded this machine is (docs/DEVELOPMENT.md, "Load of the machine"). Linux, macOS and Windows, nothing
+ * to install.
  *
  *   npm run -s load                      one reading: verdict, processor, memory, disk, the busiest programs. Exit 0
  *   npm run -s load -- --watch [seconds] a line every 5 (or that many) seconds, until Ctrl+C
@@ -29,8 +30,9 @@ const print = (r, text) => console.log(o.json ? JSON.stringify(r) : text(r));
 
 if (o.mode === 'watch') {
   for (;;) {
+    const t0 = performance.now();
     print(await readLoad(), formatLine);
-    await sleep(Math.max(0, o.seconds * 1000 - 1000));
+    await sleep(Math.max(0, o.seconds * 1000 - (performance.now() - t0)));
   }
 } else if (o.mode === 'wait') {
   const room = await waitForRoom({ minutes: o.minutes, read: readLoad, sleep, now: Date.now, onReading: (r) => print(r, formatLine) });

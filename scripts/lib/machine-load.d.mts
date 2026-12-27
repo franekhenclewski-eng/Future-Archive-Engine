@@ -17,6 +17,8 @@ export interface Reading {
   cores: number;
   cpu: number | null;
   load: number[] | null;
+  /** Windows only, which has no load: the threads that wait for a core */
+  queue?: number | null;
   memory: { total: number; available: number | null; swapUsed: number | null; pressure: Pressure | null };
   disk: { used: number; free: number } | null;
   programs: Program[] | null;
@@ -39,6 +41,7 @@ export interface Options {
 export const GB: number;
 export const LIMITS: {
   loadPerCore: { busy: number; overloaded: number };
+  queuePerCore: { overloaded: number };
   cpu: { busy: number };
   memoryFreeGb: { busy: number; overloaded: number };
   disk: { usedShare: number; freeGb: number; overloadedFreeGb: number };
@@ -55,6 +58,36 @@ export function topPrograms(processes: { name: string; cpu: number; memory: numb
 export function containerRoom(file: System['file']): { total: number; available: number } | null;
 export function programName(exe: string | null, title: string): string;
 export function verdict(r: Omit<Reading, 'verdict' | 'at' | 'platform' | 'programs'>): Reading['verdict'];
+export interface WindowsProcess {
+  pid: number;
+  ppid: number;
+  pgid: number;
+  sid: number;
+  /** milliseconds since 1601 */
+  start: number;
+  state: string;
+  /** seconds */
+  cpu: number;
+  /** bytes */
+  memory: number;
+  /** base priority: 8 normal, 6 below normal, 4 idle */
+  base: number;
+  name: string;
+}
+export function windowsQuery(ms: number): string;
+/** One look at the processes; `at`: seconds since 1601. */
+export interface WindowsLook {
+  at: number;
+  processes: WindowsProcess[];
+}
+export function parseWindows(text: string): { looks: WindowsLook[]; queue: number | null; swapUsed: number | null };
+export function between(looks: WindowsLook[]): WindowsProcess[] | null;
+/** the System32 folder, and PowerShell in it */
+export const WINDOWS_TOOLS: string;
+export const POWERSHELL: string;
+/** the arguments that let PowerShell run a script */
+export function powershell(script: string): string[];
+export function toolOptions(cmd: string): { encoding: 'utf8'; timeout: number; windowsHide: true; env: NodeJS.ProcessEnv };
 export const SYSTEM: System;
 /** `programs: false`: without the busiest programs (`programs` is null then), which cost the most to read */
 export function readLoad(o?: { dir?: string; ms?: number; programs?: boolean; system?: System }): Promise<Reading>;

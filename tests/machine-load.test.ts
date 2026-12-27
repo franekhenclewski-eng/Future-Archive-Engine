@@ -1,6 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import {
+  between,
   containerRoom,
   cpuShare,
   format,
@@ -14,11 +16,15 @@ import {
   parseStatSeconds,
   parseSwapUsage,
   parseVmStat,
+  parseWindows,
+  POWERSHELL,
   programName,
   readLoad,
+  toolOptions,
   topPrograms,
   verdict,
   waitForRoom,
+  windowsQuery,
 } from '../scripts/lib/machine-load.mjs';
 import type { Level, Reading, System } from '../scripts/lib/machine-load.mjs';
 
@@ -62,6 +68,35 @@ const mac = (over: Record<string, string | null> = {}): System => ({
     return out[key] ?? null;
   },
 });
+/** The form of the answer to `windowsQuery(1000)`; the figures are made up. Between the two looks lies one second. */
+const WINDOWS = `134428599900000000
+4 0 134428000000000000 90000000000 40960 8 System
+700 4 134428000010000000 100000000 9000000 8 svchost.exe
+900 700 134428599800000000 15000000 1073741824 4 Blender Launcher.exe
+901 900 134428599700000000 30000000 524288000 8 node.exe
+902 700 134428599850000000 50000000 104857600 6 node.exe
+queue 9
+paging 2097152 1048576
+134428599910000000
+4 0 134428000000000000 90000000000 40960 8 System
+700 4 134428000010000000 105000000 9000000 8 svchost.exe
+900 700 134428599800000000 40000000 1073741824 4 Blender Launcher.exe
+901 900 134428599700000000 35000000 524288000 8 node.exe
+902 700 134428599850000000 50000000 104857600 6 node.exe
+903 902 134428599905000000 2500000 104857600 6 node.exe`;
+const windows = (answer: string | null, calls: string[] = []): System => ({
+  platform: 'win32',
+  file: (p) => {
+    throw new Error(`no ${p} on Windows`);
+  },
+  link: (p) => {
+    throw new Error(`no ${p} on Windows`);
+  },
+  tool: (cmd, args) => {
+    calls.push(cmd);
+    return cmd === POWERSHELL && args.at(-1) === windowsQuery(5) ? answer : null;
+  },
+});
 const reading = (o: { cpu?: number | null; load?: number; free?: number; pressure?: Reading['memory']['pressure']; disk?: Reading['disk'] } = {}) => ({
   cores: 4,
   cpu: o.cpu === undefined ? 0.2 : o.cpu,
@@ -101,6 +136,74 @@ describe('machine load: what the system says', () => {
     const list = parsePs(' 1  50.0 1024 node\n 2  25,5 1024 node\n 3 0.0 1024 idle\nnot a line\n');
     expect(list).toHaveLength(3);
     expect(topPrograms(list)).toEqual([{ name: 'node', count: 2, cpu: 0.755, memory: 2 * 1024 * 1024 }]);
+  });
+});
+
+describe('machine load: what Windows says', () => {
+  it('reads both looks, the queue and the paging file', () => {
+    const { looks, queue, swapUsed } = parseWindows(WINDOWS);
+    expect([looks.length, looks[1]!.at - looks[0]!.at, queue, swapUsed]).toEqual([2, 1, 9, GB]);
+    expect(looks[0]!.processes[2]).toEqual({ ...{ pid: 900, ppid: 700, pgid: 900, sid: 900, start: 13442859980000, state: '' }, ...{ cpu: 1.5, memory: GB, base: 4, name: 'Blender Launcher.exe' } });
+    // 901 is older than 900: its parent ended, and 900 got the number of that one
+    expect(looks[0]!.processes.map((p) => p.ppid)).toEqual([0, 4, 700, 0, 700]);
+    // a part of the answer is no reason to lose the rest, and an error message is no figure
+    expect(parseWindows('134428599900000000\nqueue \npaging  \nGet-CimInstance : Access denied')).toEqual({ looks: [{ at: 13442859990, processes: [] }], queue: null, swapUsed: null });
+    expect(parseWindows('')).toEqual({ looks: [], queue: null, swapUsed: null });
+  });
+
+  it('counts the processor time between the looks, of a program that is new since the first one from its beginning', () => {
+    const cores = Object.fromEntries(between(parseWindows(WINDOWS).looks)!.map((p) => [p.pid, p.cpu]));
+    expect(cores).toEqual({ 4: 0, 700: 0.5, 900: 2.5, 901: 0.5, 902: 0, 903: 0.25 });
+    // the number of a program that ended was given away: the new one has used nothing of what the old one had
+    const again = WINDOWS.replace(/903 902 (\d+) 2500000/, '901 902 $1 2500000').replace(/^901 900 (\d+) 35000000.*\n/m, '');
+    expect(between(parseWindows(again).looks)!.find((p) => p.pid === 901)!.cpu).toBe(0.25);
+    expect(between(parseWindows(windowsQuery(0)).looks)).toBeNull();
+  });
+
+  it('judges by the processor, its queue, the memory and the disk; the missing load is nothing that was not measured', () => {
+    const at = (cpu: number | null, queue: number | null, free = 10) => verdict({ ...reading({ cpu, free }), load: null, queue });
+    expect(at(0.2, 0)).toEqual({ level: 'room', reasons: [] });
+    expect(at(0.2, null)).toEqual({ level: 'room', reasons: [] });
+    expect(at(1, 7).level).toBe('busy');
+    expect(at(1, 8)).toEqual({ level: 'overloaded', reasons: ['processor 100 % in use', '8 threads wait for 4 cores'] });
+    // one look at the queue can catch many threads that wait for a moment beside idle cores
+    expect(at(0.3, 30).level).toBe('room');
+    expect([at(0.2, 0, 4).level, at(0.2, 0, 1).level, at(null, 0).level]).toEqual(['busy', 'overloaded', 'busy']);
+  });
+
+  it('takes everything from one call, and says which figures it does not get', async () => {
+    const calls: string[] = [];
+    const r = await readLoad({ ms: 5, system: windows(WINDOWS, calls) });
+    expect(calls).toEqual([POWERSHELL]);
+    expect(r).toMatchObject({ platform: 'win32', load: null, queue: 9, memory: { swapUsed: GB, pressure: null } });
+    expect(r.programs![0]).toEqual({ name: 'Blender Launcher.exe', count: 1, cpu: 2.5, memory: GB });
+    expect(format(r)).toMatch(/cores; queue 9\n.* swap 1 GB; pressure not measured\n/);
+    expect(formatLine(r)).toMatch(/ queue 9 .* Blender Launcher\.exe 2\.5 cores/);
+    // names only: no number of a process and no parent
+    expect(r.programs!.map((p) => Object.keys(p).join())).toEqual(Array(3).fill('name,count,cpu,memory'));
+
+    const none = await readLoad({ ms: 5, system: windows(null) });
+    expect([none.queue, none.programs, none.memory.swapUsed]).toEqual([null, null, null]);
+    expect(format(none).match(/not measured/g)).toHaveLength(4);
+    expect(none.verdict.reasons.join()).not.toMatch(/load|queue/);
+  });
+
+  it('starts no program for the short reading that `npm run power` makes every other second', async () => {
+    const calls: string[] = [];
+    const r = await readLoad({ ms: 5, programs: false, system: windows(WINDOWS, calls) });
+    expect([calls, r.queue, r.programs, r.memory.available! > 0]).toEqual([[], null, null, true]);
+  });
+
+  it('asks with full paths, whole numbers and no double quote, and not with the modules of another PowerShell', () => {
+    expect(POWERSHELL).toMatch(/^[A-Z]:\\\w+\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
+    for (const ms of [0, 1000]) expect(windowsQuery(ms)).not.toMatch(/["`]/);
+    expect([windowsQuery(0), windowsQuery(9)].map((q) => q.includes('Start-Sleep'))).toEqual([false, true]);
+    process.env.PSModulePath = 'elsewhere';
+    try {
+      expect(toolOptions(POWERSHELL)).toMatchObject({ timeout: 30_000, windowsHide: true, env: expect.not.objectContaining({ PSModulePath: expect.anything() }) });
+    } finally {
+      delete process.env.PSModulePath;
+    }
   });
 });
 
@@ -205,12 +308,17 @@ describe('machine load: a whole reading', () => {
     expect(formatLine(r)).toMatch(/ \(.*memory not measured.*\)$/);
   });
 
-  it.runIf(process.platform === 'linux' || process.platform === 'darwin')('measures this machine', async () => {
+  it('has no figure of Windows on the other systems', async () => {
+    expect(Object.keys(await readLoad({ ms: 5, system: mac() }))).toEqual(['at', 'platform', 'cores', 'cpu', 'load', 'memory', 'disk', 'programs', 'verdict']);
+  });
+
+  it('measures this machine', { timeout: 60_000 }, async () => {
     const r = await readLoad({ ms: 200 });
     expect(r.memory.available).toBeGreaterThan(0);
     expect(r.memory.available).toBeLessThanOrEqual(r.memory.total);
     expect(r.disk!.free).toBeGreaterThan(0);
-    expect(r.load).toHaveLength(3);
+    if (process.platform === 'win32') expect([r.load, typeof r.queue, typeof r.memory.swapUsed]).toEqual([null, 'number', 'number']);
+    else expect(r.load).toHaveLength(3);
     expect(r.programs).not.toBeNull();
     // no program uses more than the machine has (a margin for the time between two readings of /proc)
     for (const p of r.programs!) expect(p.cpu).toBeLessThan(r.cores * 1.5);
@@ -228,15 +336,18 @@ describe('machine load: the command', () => {
     expect(r.stderr).toContain('unknown option "--what"');
   });
 
-  it('prints one JSON object', () => {
+  it('prints one JSON object', { timeout: 60_000 }, () => {
     const r = JSON.parse(execFileSync(process.execPath, ['scripts/load.mjs', '--json'], { encoding: 'utf8' })) as Reading;
     expect(['room', 'busy', 'overloaded']).toContain(r.verdict.level);
   });
 
-  it('ends quietly when the reader of --watch goes away', () => {
-    const r = spawnSync('sh', ['-c', '"$0" scripts/load.mjs --watch 0.1 | head -n 1', process.execPath], { encoding: 'utf8', timeout: 20_000 });
-    expect(r.stdout.trim().split('\n')).toHaveLength(1);
-    expect(r.stderr).toBe('');
+  it('ends quietly when the reader of --watch goes away', { timeout: 60_000 }, async () => {
+    const child = spawn(process.execPath, ['scripts/load.mjs', '--watch', '0.1'], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 50_000 });
+    let err = '';
+    child.stderr.on('data', (d) => (err += d));
+    const [line] = (await once(child.stdout, 'data')) as [Buffer];
+    child.stdout.destroy();
+    expect([(await once(child, 'close'))[0], String(line).trim().split('\n').length, err]).toEqual([0, 1, '']);
   });
 
   it('waits for two readings in a row with room, and gives up in time', async () => {
