@@ -774,10 +774,10 @@ describe('machine power: `power run` in a simulated Windows', () => {
     for (const what of ['link', 'file']) expect(() => openRegistry({ uid: -1, dir: `${dir}-${what}` })).toThrow(/only this account can use/);
   });
 
-  it('says that rules need Linux', async () => {
+  it('says that rules are for Linux only', async () => {
     const { deps } = on();
-    await expect(manage({ rules: 'x', minutes: 1 }, deps)).rejects.toThrow(/only Linux/);
-    await expect(status({ rules: 'x' }, deps)).rejects.toThrow(/only Linux/);
+    await expect(manage({ rules: 'x', minutes: 1 }, deps)).rejects.toThrow(/on Linux only/);
+    await expect(status({ rules: 'x' }, deps)).rejects.toThrow(/on Linux only/);
   });
 });
 
@@ -1217,8 +1217,8 @@ describe('machine power: `power manage`', () => {
     expect(format(await s)).toMatch(/low +lanes +[0-9a-f]{8} +found +gets 0\.\d cores/);
   });
 
-  it('says that only Linux tells the folders', async () => {
-    await expect(manage({ rules: 'x', minutes: 1 }, { system: files({ platform: 'darwin' }), registry: openRegistry({ uid, dir: path.join(folder(), 'r') }) })).rejects.toThrow(/only Linux/);
+  it('says that it reads the folders on Linux only', async () => {
+    await expect(manage({ rules: 'x', minutes: 1 }, { system: files({ platform: 'darwin' }), registry: openRegistry({ uid, dir: path.join(folder(), 'r') }) })).rejects.toThrow(/on Linux only/);
   });
 });
 /** The file of a rule, before its name, priority and sessions. */

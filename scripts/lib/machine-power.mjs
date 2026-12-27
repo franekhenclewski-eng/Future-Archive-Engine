@@ -935,7 +935,7 @@ function watch(system, rules, times) {
 }
 
 const onlyLinux = ({ platform }) => {
-  if (platform !== 'linux') throw new Error('rules find programs by the folder they work in, which only Linux tells');
+  if (platform !== 'linux') throw new Error('rules find programs by the folder they work in, which is read on Linux only');
 };
 
 /** Keeps the shares of the programs that the rules name, until `minutes` are over or a signal comes; then it gives them back. */
