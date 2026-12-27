@@ -280,6 +280,25 @@ Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprint
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
 
+### Review 3 of `e023929`
+
+Reviewed SHA `e02392906a13f018f7276920c7ac50f46a53d2d3`, requested in our comment 8127210735 on 2026-12-27 at 18:17 UTC;
+the check run ended at 18:23 UTC. No new inline thread; summary review 6521981317, rewritten for this commit (its
+`commit_id` still names `a388754`); check run 161262344043 ("Graphify", success): 4/5, "Review before merging", high
+impact. Graphify reported 1 finding (1 P2 bug), in the fix of P24-6. It looked for new problems only in what was pushed
+since `fd466af`: 7 of 7 changed files inspected, with the diffs of `scripts/lib/machine-power.mjs` and
+`tests/machine-power-system.test.ts` cut short; 299 changed files unchanged since then were not reviewed again, and 106
+files that are not source code were not reviewed. Tests were not run by Graphify. Its formal verification covers 1 of 40
+changed functions.
+
+Coverage: status completed; scope incremental since `fd466af`; changed 7; inspected 7; not inspected 0; non-source 106; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 4; re-raised none; source check run 161262344043, summary review 6521981317.
+
+Severity: P24-7 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-7 | `scripts/lib/machine-power.mjs`:958, `manage` | Two `power manage` that both write their claims before either looks again see each other and both end, so the rules are applied by none | STILL_OPEN; SIMILAR to P24-6 | Confirmed; the fix of P24-6 promised at most one, not one. Of those that claimed at the same moment each now takes its claim back and tries again after a random 50 to 500 ms; one that finds a claim before its own ends, and that claim belongs to one that goes on or tries again. So one goes on. Fixed in `1b60089`. `tests/machine-power-system.test.ts` "goes on in one of two that see each other, instead of ending in both" builds that order of writes and fails on the old code; 12 rounds of three real ones started at once left exactly one each time (a probe, not committed). `power run` has no such end: after a meeting it goes back to waiting | summary only | n/a |
+
 ### Review 2 of `fd466af`
 
 Reviewed SHA `fd466afb55b26618af9f4fcbca6c0e876e1727c1`, requested in our comment 8126827840 on 2026-12-27 at 17:58 UTC;
@@ -1567,7 +1586,7 @@ list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tes
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
 positives. Nor did one of pull request 24: P24-1 and P24-2 are false
-positives, and P24-3 to P24-6 are fixed with regression tests (2026-12-27).
+positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
