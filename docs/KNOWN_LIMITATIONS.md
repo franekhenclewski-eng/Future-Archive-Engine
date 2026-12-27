@@ -201,7 +201,7 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   room to be fast again: 2 m + 2 m with a 90° corner at 1.42 m/s reaches 0.99 m/s and arrives 1.5 s later; with 3 m on one
   side it reaches its speed. The validator reports the shift and the speed at the corner. A slow walk loses time there too: with
   2 m before a corner of 45 to 90° and 0.6 to 1.3 m behind it, it arrives 0.8 s late on average at 0.45 to 0.65 m/s, and up to
-  2.8 s where the corner has room for no arc and is a stop and a turn on the spot. Leave a corner 1.3 m or more on both sides.
+  3.0 s where the corner has room for no arc and is a stop and a turn on the spot. Leave a corner 1.3 m or more on both sides.
 - **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models)
   were compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3810 comparisons, 3 outside:
   at 0.65 m/s three figures take steps of 0.449 m, and the shortest recorded there is 0.459. The count holds for these speeds

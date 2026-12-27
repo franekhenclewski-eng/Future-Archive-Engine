@@ -161,7 +161,8 @@ character changes are not in it.
     down (a press, a point or a look around during a crouch stood the body up and let it down again), and a kneeling body turns
     to its target about the hip over the knee it rests on, not about its root, which pulled that knee over the floor.
   - **The head and the arms of the Three.js figure**: a target behind the body is looked at over one shoulder, the same one for
-    the whole action (`gaze.ts`; Blender's twin is `cycles/blender/gaze.py`), and an arm that a second action takes over goes
+    the whole action (`gaze.ts`; Blender's twin is `cycles/blender/gaze.py`): the one where it first lies behind, or the other one
+    when the face would come to look more than 150° away from it over the first, and an arm that a second action takes over goes
     there from where the first one had it.
   - The production contract's `collision.footContact` holds the locomotion label (`LOCOMOTION_LABEL`).
   - **Generated bodies** (Part VI close-out). `system/generation-inputs.ts`: the keys of what a generated body is made from

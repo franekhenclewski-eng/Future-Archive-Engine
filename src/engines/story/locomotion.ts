@@ -158,9 +158,14 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
         // what its corners cost: a stand between two legs, or slower than any speed it was given on a path with an arc
         const stands = legs.slice(1).map((x, i) => [legs[i].tArrive, x.tGo] as const);
         const given = [w.speed, ...authored.flatMap((x) => (x.pace ?? []).map((p) => p.speed * input.castDef.gait))];
-        const slowest = Math.min(...legs.flatMap((x) => (x.ramps ?? []).map((r) => r.to)));
+        // (each speed of a leg, with the stretch of the path on which it goes at it)
+        const stretches = legs.flatMap((x) => {
+          const at = [{ s: 0, to: x.peak }, ...(x.ramps ?? [])];
+          return at.map((r, i) => ({ v: r.to, corner: x.path.some((p) => p.kind === 'arc' && p.s0 < (at[i + 1]?.s ?? x.length) && p.s0 + p.length > r.s) }));
+        });
+        const slowest = Math.min(...stretches.map((x) => x.v));
         const over = legs.some((x) => x.climb); // (the slowest of a walk over steps is its pace on them)
-        const slow = !over && legs.some((x) => x.path.some((p) => p.kind === 'arc')) && slowest < 0.85 * Math.min(...given) - EPS;
+        const slow = !over && stretches.some((x) => x.corner && x.v < slowest + EPS) && slowest < 0.85 * Math.min(...given) - EPS;
         const corners = [...(slow ? [`it slows down to ${slowest.toFixed(2)} m/s at a corner`] : []), ...stands.map(([a, b]) => `it stands at a corner from ${a.toFixed(2)} to ${b.toFixed(2)}s`)];
         if (Math.abs(w.arrivalShift) > frame) {
           const a = authored.find((x) => x.end !== undefined && Math.abs(x.end - w.arrivalTarget) < EPS);

@@ -3,9 +3,10 @@
  * kept. A leg is accepted when its cadence scale κ is inside PLAN_WALK.cadenceScale and no foot needs a pelvis drop of
  * more than maxDropFrac·H, for both drawers and with the acting envelope. If the first solution (the arrival solve R1
  * with the number of steps nearest to κ = 1) fails, the plan repairs it with, in this order: one more or one fewer step;
- * a lower cruise, down to arrivalScale[0] of the authored speed; and for a walk shorter than templateBelow a two- or
- * three-step template with longer ramps. The repair moves the arrival, which is published (arrivalShift). A leg that
- * cannot be repaired keeps its least bad solution and is a `reach` issue, which the validator turns into an error.
+ * longer ramps, up to LONGER_RAMPS, with a faster cruise between them, which keep the arrival; a lower cruise, down to
+ * arrivalScale[0] of the authored speed; and for a walk shorter than templateBelow a two- or three-step template with
+ * longer ramps. The last two move the arrival, which is published (arrivalShift). A leg that cannot be repaired keeps its
+ * least bad solution and is a `reach` issue, which the validator turns into an error.
  *
  * The heading of a walk is the path tangent, eased into and out of the arcs (path.ts bodyTurn). It is blended in from the heading at the start, and turns toward facing
  * targets over the last FACING_LEAD seconds, both only as fast as the planted feet allow (hipTwistMax): the start blend
@@ -187,6 +188,10 @@ const STRETCH_STEP = 0.04;
 const MAX_STRETCH = 2.4;
 /** The longest ramps of a walk with a run in it: slower into the run and out of it. */
 const RUN_STRETCH = 1.4;
+/** The longest ramps of a walk whose steps do not fit into its time with the usual ones. */
+const LONGER_RAMPS = 1.4;
+/** An arrival nearer than this to its end is on time (s). */
+const ON_TIME = 1e-3;
 
 /** The longer steps of a slow walk are shortened toward a tight arc over this length of the path, and grow again behind it (m). */
 const ARC_EASE = 0.5;
@@ -215,14 +220,15 @@ function phaseOf(c: Course, L: number): StepFit {
   return fitSteps(p, p.runs ? mixedCadence(p, gaitChanges(p, L), walking, L) : walking, (t) => cadence(given(t), L, given(t), c.gait), supportOf(c, L));
 }
 
-/** The solutions of a leg in the order they are tried; κ is not checked here. */
-function* solutions(first: Course, lowest: number, L: number, build: (cruise: number, stretch: number, pace?: number) => Course): Generator<Candidate> {
+/** The solutions of a leg in the order they are tried; κ is not checked here. The arrival moves only when no solution that keeps it holds. */
+function* solutions({ first, lowest, build, onTime }: Courses, L: number): Generator<Candidate> {
   const withSteps = function* (c: Course, counts: (natural: number) => number[]): Generator<Candidate> {
     const fit = phaseOf(c, L);
     if (c.placed) for (const over of flightFits(c.profile, fit, supportOf(c, L), L, c.path.pieces, c.placed)) yield { ...c, steps: over.steps, kappa: over.kappa, over };
     else for (const steps of counts(fit.natural)) if (steps >= 2) yield { ...c, steps, kappa: fit.kappa(steps) };
   };
   yield* withSteps(first, (n) => [n, n + 1, n - 1]);
+  for (let stretch = 1 + STRETCH_STEP, c = onTime(stretch); c; stretch += STRETCH_STEP, c = onTime(stretch)) yield* withSteps(c, (n) => [n, n + 1, n - 1]);
   for (let cruise = first.cruise * (1 - CRUISE_STEP); cruise >= lowest - 1e-9; cruise -= CRUISE_STEP * first.cruise) yield* withSteps(build(cruise, 1), (n) => [n, n + 1, n - 1]);
   if (first.placed)
     for (const pace of FLIGHT_PACES) for (let cruise = first.cruise; cruise >= lowest - 1e-9; cruise -= 3 * CRUISE_STEP * first.cruise) yield* withSteps(build(cruise, 1, pace), () => []);
@@ -244,8 +250,8 @@ interface Leg {
   steps: StepsAhead[];
   room: number[];
   arrival: number | null;
-  /** when it must be at rest: its authored `end`, or else that of the shot (s) */
-  by: number;
+  /** it takes the usual steps and the usual stop also where it is slow (params.ts plainWalk) */
+  plain: boolean;
   /** when the walk would be at rest by its speeds alone (s) */
   asked: number;
   last: boolean;
@@ -266,21 +272,25 @@ interface Fit {
   due: number;
 }
 
-/** The courses of a leg from tGo on: the first one, the one for a cruise speed and a stretch of the ramps, and the slowest cruise. */
+/** The courses of a leg from tGo on. */
 interface Courses {
   first: Course;
+  /** the slowest cruise */
   lowest: number;
+  /** the one for a cruise speed and a stretch of the ramps */
   build: (cruise: number, stretch: number, pace?: number) => Course;
+  /** the one that arrives when the first one does, with longer ramps and a faster cruise; null: there is none, or no arrival to keep */
+  onTime: (stretch: number) => Course | null;
 }
 
-function coursesOf(leg: Leg, tGo: number, L: number, plain: boolean): Courses {
+function coursesOf(leg: Leg, tGo: number, L: number): Courses {
   const vTop = froudeSpeedLimit(L);
   const limits = (run: boolean) => (run ? runLimits(L) : { min: PLAN_WALK.minSpeed, max: vTop });
   const within = (speed: number, run: boolean) => clamp(speed, limits(run).min, limits(run).max);
   const v = within(leg.authoredSpeed, leg.run);
   const running = leg.run || leg.pace.some((p) => p.run);
   const walk = running ? RUN_RAMPS : PLAN_WALK;
-  const gait = plain ? plainWalk(walk) : walk;
+  const gait = leg.plain ? plainWalk(walk) : walk;
   // the speeds of the leg as multiples of its cruise, and the one it has at a corner (the faster of the two sides)
   const levels = leg.pace.map((p) => ({ at: p.at, ratio: within(p.speed, p.run) / v, run: p.run }));
   const levelAfter = (i: number) => levels.reduce((r, l) => (l.at <= i ? l : r), { ratio: 1, run: leg.run });
@@ -319,7 +329,7 @@ function coursesOf(leg: Leg, tGo: number, L: number, plain: boolean): Courses {
     : Math.min(PLAN_WALK.arrivalScale[1] * v, vTop / Math.max(1, ...levels.map((l) => l.ratio)));
   // (a run stays a run when all speeds of its walk are lowered)
   const lo = Math.min(Math.max(PLAN_WALK.arrivalScale[0] * v, ...speeds.filter((l) => l.run).map((l) => limits(true).min / l.ratio)), hi);
-  const solve = (arrival: number) =>
+  const solve = (arrival: number, stretch = 1) =>
     solveArrival(
       tGo,
       arrival,
@@ -331,10 +341,16 @@ function coursesOf(leg: Leg, tGo: number, L: number, plain: boolean): Courses {
       },
       L,
       gait,
+      stretch,
     );
   const r1 = leg.last && leg.arrival !== null ? solve(leg.arrival) : null;
   const first = r1 ? course(r1.cruise, r1.extra, r1.profile) : build(leg.arrival === null ? v : hi, 1);
-  return { first, lowest: Math.min(lo, first.cruise), build };
+  const onTime = (stretch: number) => {
+    if (!r1 || Math.abs(r1.shift) > ON_TIME || stretch > LONGER_RAMPS) return null;
+    const r = solve(leg.arrival!, stretch);
+    return Math.abs(r.shift) <= ON_TIME && r.profile.levelShift !== null ? course(r.cruise, r.extra, r.profile) : null;
+  };
+  return { first, lowest: Math.min(lo, first.cruise), build, onTime };
 }
 
 /**
@@ -344,14 +360,8 @@ function coursesOf(leg: Leg, tGo: number, L: number, plain: boolean): Courses {
 function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolean): Fit {
   const { b } = d;
   const L = b.L;
-  let courses = coursesOf(leg, tGo, L, false);
-  // an end that only the longer stop of a slow walk would miss
-  if (leg.last && courses.first.profile.tRest > leg.by + 1e-6) {
-    const plain = coursesOf(leg, tGo, L, true);
-    if (plain.first.profile.tRest < courses.first.profile.tRest) courses = plain;
-  }
-  const { first, lowest, build } = courses;
-  const due = leg.arrival ?? first.profile.tRest;
+  const courses = coursesOf(leg, tGo, L);
+  const due = leg.arrival ?? courses.first.profile.tRest;
 
   // the first solution that holds; else the least bad one
   const before = snapshot(b);
@@ -363,7 +373,7 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
   };
   const [kMin, kMax] = PLAN_WALK.cadenceScale;
   let best: { c: Candidate; cost: number } | null = null;
-  for (const c of solutions(first, lowest, L, build)) {
+  for (const c of solutions(courses, L)) {
     if (!repair) {
       walkLeg(d, leg, c);
       return { c, drop: dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1), cost: 0, due };
@@ -691,8 +701,17 @@ function noRunOver(flights: number, pts: readonly V3[], b: Builder, half: number
   return null;
 }
 
-/** All walks of the placement and the standing turns between and after them. */
-export function planWalks(d: Draft, repair: boolean): void {
+/** How an authored walk came out: what the validator refuses it for (story/locomotion.ts), and whether it had to wait for the walk before it. */
+interface WalkResult {
+  /** no room for its changes of speed or its run, or no steps that its legs can take */
+  faults: number;
+  /** how far it comes to rest from its `end`, or how long after the shot (s) */
+  miss: number;
+  waits: boolean;
+}
+
+/** All walks of the placement and the standing turns between and after them; those of `plain` (by their order) take the usual steps where they are slow. */
+function planWalks(d: Draft, repair: boolean, plain: ReadonlySet<number>): WalkResult[] {
   const { input, b } = d;
   const walksIn = input.placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((p, q) => p.start - q.start);
   const vTop = froudeSpeedLimit(b.L);
@@ -702,7 +721,9 @@ export function planWalks(d: Draft, repair: boolean): void {
   let pos = d.origin;
   let cursor = 0;
   let demand: Authored = d.heading[0].fn;
-  for (const w of walksIn) {
+  const results: WalkResult[] = [];
+  for (const [order, w] of walksIn.entries()) {
+    const waits = cursor > w.start + ON_TIME;
     const speed = (w.speed ?? PLAN_DEFAULT_WALK_SPEED) * input.castDef.gait;
     const run = w.gait === 'run';
     if (outside(speed, run)) issue(b, { code: 'speed-band', t: w.start, detail: `walk at ${w.start}s: ${speed.toFixed(2)} m/s is outside the ${bandText(run)}`, value: speed });
@@ -710,6 +731,7 @@ export function planWalks(d: Draft, repair: boolean): void {
     const authored = cleanPolyline(raw);
     if (authored.length < 2) {
       issue(b, { code: 'no-way', t: w.start, detail: `walk at ${w.start}s has no length: its path ends where the character stands; it does not walk`, value: 0 });
+      results.push({ faults: 0, miss: 0, waits });
       continue;
     }
     // the further speeds by the point of the clean path they start at; one that repeats the speed and gait before it is no change
@@ -760,7 +782,7 @@ export function planWalks(d: Draft, repair: boolean): void {
         steps: ahead,
         room: room.slice(from, first - 1),
         arrival,
-        by: w.end ?? (cut ? Infinity : (input.shotEnd ?? Infinity)),
+        plain: plain.has(order),
         asked,
         last: i === legs.length - 1,
         start,
@@ -772,7 +794,46 @@ export function planWalks(d: Draft, repair: boolean): void {
       pos = ws.to;
       demand = ws.demand;
     });
+    const { tRest } = d.walks[d.walks.length - 1].profile;
+    results.push({
+      faults: b.issues.filter((x) => x.t === w.start && ['pace-room', 'run-room', 'reach'].includes(x.code)).length,
+      miss: w.end !== undefined ? Math.abs(tRest - w.end) : cut ? 0 : Math.max(0, tRest - (input.shotEnd ?? Infinity)),
+      waits,
+    });
   }
   standSitting(b, d.heading, input, d.sits, pos, cursor, input.horizon, true, demand);
   reportUnplanned(b, d.sits, cursor);
+  return results;
+}
+
+/** Of two ways to lay the first `n` walks of a character: whether `a` has fewer walks to refuse than `b`, or the same ones nearer to their ends. */
+function fewerRefused(a: readonly WalkResult[], b: readonly WalkResult[], n: number): boolean {
+  const sum = (of: readonly WalkResult[], what: (r: WalkResult) => number) => of.slice(0, n).reduce((x, r) => x + what(r), 0);
+  const order = [(r: WalkResult) => Number(r.faults > 0 || r.miss > ON_TIME), (r: WalkResult) => r.faults, (r: WalkResult) => r.miss];
+  for (const what of order) {
+    const less = sum(b, what) - sum(a, what);
+    if (Math.abs(less) > ON_TIME) return less > 0;
+  }
+  return false;
+}
+
+/**
+ * The walks of a draft, as slow walks go (params.ts slowWalk, stopStretch) wherever they can. Such a walk needs more room to stop and more time, on
+ * the way also for a turn: one that would be refused for that is laid with the usual steps and the usual stop, all of it, and so is the
+ * walk before it, if it is that one's arrival that it waits for. So nothing is refused that the usual steps can walk. `begin`: an empty draft.
+ */
+export function layWalks(begin: () => Draft, repair: boolean): Draft {
+  const lay = (plain: ReadonlySet<number>) => {
+    const d = begin();
+    return { d, plain, results: planWalks(d, repair, plain) };
+  };
+  let best = lay(new Set());
+  if (repair)
+    for (let k = 0; k < best.results.length; k++)
+      for (let from = k; from >= 0 && (best.results[k].faults > 0 || best.results[k].miss > ON_TIME); from--) {
+        const tried = lay(new Set([...best.plain, ...Array.from({ length: k - from + 1 }, (_, i) => from + i)]));
+        if (fewerRefused(tried.results, best.results, k + 1)) best = tried;
+        if (!tried.results[from].waits) break;
+      }
+  return best.d;
 }

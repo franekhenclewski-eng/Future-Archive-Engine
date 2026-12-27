@@ -219,6 +219,37 @@ describe('changing the walking speed', () => {
     expectClean(moved);
   });
 
+  it('between speeds, gaits and corners in any order the ramps never overlap, the walk covers its path, and no stretch is slower than it has to be', () => {
+    const rnd = prng(4302);
+    const u = (a: number, b: number) => a + (b - a) * rnd();
+    const bad: string[] = [];
+    for (let i = 0; i < 1200; i++) {
+      const D = u(3, 8);
+      // the speeds, a run from 1.4 m/s on (every third one repeats the speed before it in the other gait) and one or two corners
+      const speeds = Array.from({ length: 1 + Math.floor(3 * rnd()) }, () => u(0.5, 3));
+      const levels = speeds.map((v, k) => ({ s: k === 0 ? 0 : u(0.3, D - 0.3), v, run: v > 1.4 })).sort((a, b) => a.s - b.s);
+      if (i % 3 === 0 && levels.length > 1) Object.assign(levels[1], { v: levels[0].v, run: !levels[0].run });
+      const zones = Array.from({ length: 1 + Math.floor(2 * rnd()) }, () => u(0.1, D - 0.6)).map((s0) => ({ s0, s1: s0 + u(0.1, 0.5), v: u(0.5, 1.5) }));
+      const p = makeProfile(0.5, D, levels[0].v, 0.9, PLAN_WALK, 1, levels.slice(1), zones, levels[0].run);
+      const text = `${i}: ${JSON.stringify({ D, levels, zones })}`;
+      const ramps = [{ t: p.tGo, T: p.Ta, to: p.vp }, ...(p.ramps ?? []), { t: p.tRest - p.Td, T: p.Td, to: Infinity }];
+      ramps.slice(1).forEach((r, k) => {
+        if (ramps[k].t + ramps[k].T > r.t + 1e-6) bad.push(`${text}: ramp ${k + 1} begins ${(ramps[k].t + ramps[k].T - r.t).toFixed(3)} s inside the one before it`);
+      });
+      let last = 0;
+      for (let t = p.tGo; t < p.tRest; t += 0.02) {
+        const s = sAt(p, t);
+        if (s < last - 1e-9 || s > last + 0.02 * 3.1) bad.push(`${text}: from ${last.toFixed(3)} to ${s.toFixed(3)} m at ${t.toFixed(2)} s`);
+        last = s;
+      }
+      if (Math.abs(sAt(p, p.tRest) - D) > 1e-6) bad.push(`${text}: ends at ${sAt(p, p.tRest).toFixed(3)} m`);
+      const slowest = Math.min(...levels.map((l) => l.v), ...zones.map((z) => z.v));
+      const least = Math.min(...ramps.map((r) => r.to));
+      if (least < 0.9 * slowest) bad.push(`${text}: ${least.toFixed(2)} m/s`);
+    }
+    expect(bad).toEqual([]);
+  });
+
   it('a profile without further levels is the profile of one speed, bit for bit', () => {
     for (const [D, v] of [
       [0.4, 0.9],

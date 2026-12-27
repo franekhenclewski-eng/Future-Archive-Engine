@@ -5,6 +5,7 @@ Pure Python (no Blender): tests/gaze.test.ts compares the two.
 import math
 
 BESIDE, STRAIGHT, TURN_FROM, TURN_TO, NEAR = 90.0, 1.0, 170.0, 90.0, 0.3
+AWAY, REACH = 150.0, 70.0
 
 
 def wrap(deg):
@@ -19,12 +20,14 @@ def smoothstep(lo, hi, x):
 
 def side(yaws):
     """The shoulder (1 left, -1 right) over which an action looks behind: `yaws` are the target's directions over its
-    time."""
-    for yaw in yaws:
-        y = wrap(yaw)
-        if BESIDE < abs(y) < 180.0 - STRAIGHT:
-            return 1 if y > 0 else -1
-    return 1
+    time, evenly spaced."""
+    yaws = list(yaws)
+    first = next((y for y in map(wrap, yaws) if BESIDE < abs(y) < 180.0 - STRAIGHT), None)
+    if first is None:
+        return 1
+    first = 1 if first > 0 else -1
+    here, there = ([abs(wrap(y - turn(y, over, REACH))) for y in yaws] for over in (first, -first))
+    return -first if max(here) > AWAY >= max(there) and sum(there) < sum(here) else first
 
 
 def turn(yaw, over, limit, distance=math.inf):

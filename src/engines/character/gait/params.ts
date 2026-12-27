@@ -447,7 +447,7 @@ export function stopStretch(v: number, L: number, gait: PlanWalkParams = PLAN_WA
 
 /**
  * The walk without what a slow one does otherwise (slowWalk, stopStretch): steps by Alexander's law at every speed, and a stop as quick as the
- * start. For an end, authored or that of the shot, which the longer stop alone would miss.
+ * start. For a walk that would be refused for them (walks.ts layWalks).
  */
 export const plainWalk = (gait: PlanWalkParams): PlanWalkParams => ({ ...gait, slowStep: 0, stopSteps: 0 });
 

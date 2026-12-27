@@ -4,6 +4,7 @@
  * running stride are held to the published data that PLAN_RUN (gait/params.ts) names.
  */
 import { describe, expect, it } from 'vitest';
+import { prng } from '../src/core/math.js';
 import type { CharacterPlacement } from '../src/core/schema.js';
 import { measureFootContact, summarize, type ContactReport, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 import { footContactIssues } from '../src/engines/character/contact-text.js';
@@ -123,6 +124,54 @@ describe('the steps of a run', () => {
     expect(airBefore(p, first)).toBeLessThan(0.75 * airBefore(p, first + 2));
     expect(rootAt(p, 6).speed).toBeCloseTo(2.5, 6);
     expect(rootAt(p, p.walks[0].tArrive).speed).toBeCloseTo(0, 9);
+  });
+
+  // regression: a walk and a run that a corner held to one speed had a ramp between them that began inside the one before it, and the body jumped up
+  // to 23 cm in a frame; a first stretch too short for its start was slowed down until it fitted, with all that followed: 0.02 m/s for 24 s
+  it('at a corner between a walk and a run the body neither jumps nor creeps, however short the walk before or after it is', () => {
+    const rnd = prng(4301);
+    const walks: Array<{ path: Array<[number, number, number]>; from: number; pace: Array<{ from: number; speed: number; gait?: 'run' }>; gait?: 'run' }> = [
+      { from: 2.5, gait: 'run', path: [[0, 0, 4.2], [1.768, 0, 5.968]], pace: [{ from: 0, speed: 1.1 }] },
+      { from: 1.1, path: [[0, 0, 1.2], [0, 0, 3.2], [1.25, 0, 5.365]], pace: [{ from: 0, speed: 2.2, gait: 'run' }, { from: 1, speed: 1.1 }] },
+      { from: 0.8, path: [[0, 0, 1.06], [1.5, 0, 3.658], [2.25, 0, 4.957]], pace: [{ from: 0, speed: 2.2, gait: 'run' }, { from: 1, speed: 1.1 }] },
+      { from: 0.6, path: [[0, 0, 0.52], [1.5, 0, 3.118], [2.25, 0, 4.417]], pace: [{ from: 0, speed: 1.3 }] },
+    ]; // prettier-ignore
+    // first stretches from 0.4 to 1.6 m, corners of 30° to 75° at the first change or at the last one
+    for (let i = 0; i < 32; i++) {
+      const turn = [30, 45, 60, 75][i % 4] * DEG;
+      const at = i % 8 < 4 ? 0 : 1;
+      let [x, z, h] = [0, 0, 0];
+      const path = [0.4 + (1.2 * i) / 31, 2 + 2 * rnd(), 0.6 + 2 * rnd()].map((l, k): [number, number, number] => {
+        x += Math.sin(h) * l;
+        z += Math.cos(h) * l;
+        if (k === at) h += turn;
+        return [x, 0, z];
+      });
+      walks.push({ from: 0.6 + 0.8 * rnd(), path, pace: [{ from: 0, speed: 2 + 0.6 * rnd(), gait: 'run' }, { from: 1, speed: 0.6 + 0.8 * rnd() }] }); // prettier-ignore
+    }
+    const bad = walks.flatMap(({ from, path, pace, gait }, i) => {
+      const p = plan([{ clip: 'walk', start: 0.3, speed: from, path, pace, ...(gait ? { gait } : {}) }]);
+      const speeds = [from, ...pace.map((x) => x.speed)];
+      const [w] = p.walks;
+      // what the corner alone asks for: the same way at the slowest of the speeds
+      const alone = plan([{ clip: 'walk', start: 0.3, speed: Math.min(...speeds), path }]).walks[0];
+      const corner = Math.min(alone.peak, ...(alone.ramps ?? []).map((r) => r.to));
+      let [most, least] = [0, Infinity];
+      let last = rootAt(p, 0).position;
+      for (let t = GRID_DT; t < w.tArrive + 0.2; t += GRID_DT) {
+        const { position } = rootAt(p, t);
+        const v = Math.hypot(position[0] - last[0], position[2] - last[2]) / GRID_DT;
+        last = position;
+        most = Math.max(most, v);
+        if (t > w.tGo + w.accel + GRID_DT && t < w.tArrive - w.decel) least = Math.min(least, v);
+      }
+      const says = `${i}: ${speeds.map((v) => v.toFixed(2)).join(', ')} m/s over ${path.map((q) => `${q[0].toFixed(2)} ${q[2].toFixed(2)}`).join(', ')}`;
+      return [
+        ...(most <= 1.2 * Math.max(...speeds) ? [] : [`${says}: ${((most * GRID_DT) * 1000).toFixed(0)} mm in 1/240 s`]),
+        ...(least >= Math.min(0.5 * Math.min(...speeds), 0.95 * corner) ? [] : [`${says}: slows down to ${least.toFixed(2)} m/s, ${corner.toFixed(2)} for the corner`]),
+      ]; // prettier-ignore
+    });
+    expect(bad).toEqual([]);
   });
 
   it('goes from the one gait to the other over the steps around the change, and is a run in every flight', () => {
