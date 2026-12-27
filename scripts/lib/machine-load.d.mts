@@ -55,7 +55,9 @@ export function topPrograms(processes: { name: string; cpu: number; memory: numb
 export function containerRoom(file: System['file']): { total: number; available: number } | null;
 export function programName(exe: string | null, title: string): string;
 export function verdict(r: Omit<Reading, 'verdict' | 'at' | 'platform' | 'programs'>): Reading['verdict'];
-export function readLoad(o?: { dir?: string; ms?: number; system?: System }): Promise<Reading>;
+export const SYSTEM: System;
+/** `programs: false`: without the busiest programs (`programs` is null then), which cost the most to read */
+export function readLoad(o?: { dir?: string; ms?: number; programs?: boolean; system?: System }): Promise<Reading>;
 export function format(r: Reading): string;
 export function formatLine(r: Reading): string;
 export function parseArgs(argv: string[]): Options;

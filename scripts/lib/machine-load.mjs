@@ -196,12 +196,12 @@ const quiet = (read) => {
     return null;
   }
 };
-/** Output of a system tool, or null when it is missing or fails. LC_ALL=C: numbers with a point in every language. */
+/** Output of a system tool, or null when it is missing or fails. LC_ALL=C: numbers with a point in every language; TZ: times that every reader writes the same. */
 const tool = (cmd, args) => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C' } });
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } });
   return r.status === 0 ? r.stdout : null;
 };
-const SYSTEM = { platform: process.platform, tool, file: (p) => fs.readFileSync(p, 'utf8'), link: (p) => fs.readlinkSync(p) };
+export const SYSTEM = { platform: process.platform, tool, file: (p) => fs.readFileSync(p, 'utf8'), link: (p) => fs.readlinkSync(p) };
 
 function memory({ platform, tool, file }) {
   const total = os.totalmem();
@@ -241,14 +241,16 @@ const cpuSeconds = ({ file }) => new Map((quiet(() => fs.readdirSync('/proc')) ?
 
 /**
  * One reading over `ms` milliseconds. On Linux the processor share of a program is measured in that time (`ps` gives the
- * average since the program started); macOS gives a recent average itself.
+ * average since the program started); macOS gives a recent average itself. `programs: false` leaves them out: the rest
+ * costs next to nothing, so that scripts/lib/machine-power.mjs can read it every other second.
  */
-export async function readLoad({ dir = process.cwd(), ms = 1000, system = SYSTEM } = {}) {
+export async function readLoad({ dir = process.cwd(), ms = 1000, programs: list = true, system = SYSTEM } = {}) {
   const linux = system.platform === 'linux';
-  const [cpus, programs, t0] = [os.cpus(), linux ? cpuSeconds(system) : null, performance.now()];
+  const each = linux && list;
+  const [cpus, programs, t0] = [os.cpus(), each ? cpuSeconds(system) : null, performance.now()];
   await new Promise((done) => setTimeout(done, ms));
-  const [cpusAfter, programsAfter, seconds] = [os.cpus(), linux ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
-  const ps = system.platform === 'win32' ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
+  const [cpusAfter, programsAfter, seconds] = [os.cpus(), each ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
+  const ps = system.platform === 'win32' || !list ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
   const spent = (pid) => Math.max(0, (programsAfter?.get(pid) ?? 0) - (programs?.get(pid) ?? programsAfter?.get(pid) ?? 0)) / seconds;
   const r = {
     at: new Date().toISOString(),
