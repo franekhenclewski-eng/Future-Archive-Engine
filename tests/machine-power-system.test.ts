@@ -946,11 +946,17 @@ describe('machine power: `power run` in a simulated machine', () => {
       if (how !== 'with autogroup') withoutAutogroup(world);
       const all = [side];
       for (let i = 0; i < 3; i++) all.push(world.add({ ppid: all.at(-1)!.pid, nice: 19 }));
+      await pass(world, 3);
       // two seconds each with this share
       [world.lag, world.full] = [30, true];
       world.total = 4 * GB;
-      let silent = 0;
-      await pass(world, how === 'with autogroup' ? 3 : 12, () => void (silent = Math.max(silent, Date.now() - task().beat)));
+      let [silent, order] = [0, 500];
+      await pass(world, how === 'with autogroup' ? 3 : 12, () => {
+        silent = Math.max(silent, Date.now() - task().beat);
+        order = Math.min(order, ...all.map((p) => p.oom));
+      });
+      // only the share changes for that moment
+      expect(order).toBe(500);
       expect([all.map((p) => p.stopped), task().state]).toEqual([all.map(() => true), 'held']);
       // the others hear of it as soon as the hold is there: whoever says nothing for long does not count
       expect(silent).toBeLessThan(9000);
@@ -1007,10 +1013,14 @@ describe('machine power: `power run` in a simulated machine', () => {
   });
 
   it('lets such a program go also when it hears of the hold much later, because it waited for whoever reads its output', async () => {
-    const { world, side, memory, end } = await beside();
+    const { world, side, task, memory, end } = await beside();
     Object.assign(side, { echoes: true, busy: true });
     const job = world.add({ ppid: side.pid });
-    await memory(false, 3);
+    // it gets half of the time to hear of it, and is stopped then as the others are
+    await memory(false, 8);
+    expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
+    await memory(false, 8);
+    expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
     await memory(true, 120);
     expect([side.stopped, side.told, job.stopped]).toEqual([false, 'stopped', false]);
     side.busy = false;
@@ -2462,7 +2472,9 @@ describe('machine power: `power manage`', () => {
     const born = [0, 1].map(() => world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom }));
     await pass(world, 5);
     expect([born[0]!.oom, born[1]!.oom, own.oom, code]).toEqual([0, 0, 500, null]);
-    const last = world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom });
+    // in the same hundredth of a second as the youngest one that the last look has seen
+    const start = Math.max(...[...world.procs.values()].map((p) => p.start));
+    const last = world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom, start });
     // `--for` does not follow the clock either
     await pass(world, 40);
     expect([code, last.oom, lane.oom, own.oom, registry.read().tasks]).toEqual([0, 0, 0, 500, []]);

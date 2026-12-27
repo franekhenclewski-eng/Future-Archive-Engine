@@ -1235,7 +1235,7 @@ export async function run(
       }
       me.note ??= cannot;
       me.calm = row.calm;
-      if (row.does === 'run' || !groups.length) letGo(list);
+      if (row.does === 'run') letGo(list);
       else if (!stopped && (me.state === 'running' || can.length)) {
         await hold(groups, (late) => mac || share(details(system, late), { nice: 0, oom: null }));
         // that was for the moment
