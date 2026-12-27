@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { prng } from '../src/core/math.js';
 import { GRID_DT, rootAt, type CharacterPlan } from '../src/engines/character/gait/index.js';
+import { gazeOver, gazeTurn } from '../src/engines/character/gaze.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
@@ -199,6 +200,128 @@ describe('looks in a row', () => {
       const h = headings(plan, start, end! - 0.4).map((x) => x * Math.sign(b - a));
       const back = Math.max(0, ...h.map((x, i) => Math.max(...h.slice(0, i + 1)) - x));
       return back <= 1 ? [] : [`${name(s)}: ${back.toFixed(1)}° back`];
+    });
+    expect(bad).toEqual([]);
+  });
+
+  // regression: the heading jumped by up to 16° as the last of three looks let go of it, where the one before it was over within half a second
+  it('the heading of looks in a row never jumps, however short they are and however soon one follows the other', () => {
+    const rnd = prng(4109);
+    const scenes: Scene[] = [
+      { seen: looks('174@0.47-2.84 -127@3.8-4.26 -48@4.8-5.28') },
+      { seen: looks('-97@0.43-3.25 155@3.76-4.46 27@5.03-5.44') },
+      ...Array.from({ length: 60 }, (): Scene => {
+        const times = [0.3 + 0.7 * rnd()];
+        for (const [least, more] of [
+          [0.8, 2.2],
+          [0.41, 0.6],
+          [0.4, 0.4],
+          [0.41, 0.2],
+          [0.4, 0.2],
+        ])
+          times.push(times[times.length - 1] + least + more * rnd());
+        return { seen: [0, 2, 4].map((i): Look => [Math.round(360 * rnd() - 180), round(times[i]), round(times[i + 1])]), clip: 'point' };
+      }),
+    ];
+    const jumps = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      let [most, at] = [0, 0];
+      let last = heading(plan, 0);
+      for (let t = GRID_DT; t < after(s) - 3; t += GRID_DT) {
+        const h = heading(plan, t);
+        if (Math.abs(h - last) > most) [most, at] = [Math.abs(h - last), t];
+        last = h;
+      }
+      // (240° a second)
+      return most < 1 ? [] : [`${name(s)}: ${most.toFixed(1)}° in 1/240 s at ${at.toFixed(2)} s`];
+    });
+    expect(jumps).toEqual([]);
+  });
+
+  // regression: once the steps waited for the look they turn to, the turning rate of the hips changed by up to 81°/s from one frame to the
+  // next on their way back from the look before it: they took the time for it, or made less of it, only where no step followed
+  it('two looks in a row: the hips turn as evenly on their way back from the first as after a single look', () => {
+    const rnd = prng(4112);
+    const scenes: Scene[] = [
+      { seen: looks('90@2.27-3.67 110@4.27-5.67'), walk: [0.9, 1.5] },
+      { seen: looks('120@2.27-4.67 120@5.27-7.67'), walk: [0.9, 1.5] },
+      { seen: looks('-164@2.6-3.86 170@4.5-6.5'), walk: [0.9, 1.8] },
+      ...Array.from({ length: 40 }, (): Scene => {
+        const speed = 0.6 + 0.6 * rnd();
+        const length = 1.5 + 1.5 * rnd();
+        const [deg, more] = [pick(rnd, [-1, 1]) * (60 + 90 * rnd()), pick(rnd, [-20, 0, 20])];
+        const start = 0.4 + length / speed + 0.3 * rnd();
+        const end = start + 1.4 + 1.2 * rnd();
+        const next = end + 0.3 + 0.7 * rnd();
+        return { seen: [[Math.round(deg), round(start), round(end)] as Look, [Math.round(deg + more), round(next), round(next + 1.4 + rnd())] as Look], walk: [round(speed), round(length)] };
+      }),
+    ];
+    const frame = Math.round(1 / 30 / GRID_DT);
+    const uneven = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const h = Array.from({ length: Math.floor((after(s) - 3) / GRID_DT) }, (_, k) => heading(plan, k * GRID_DT));
+      const rate = h.slice(1).map((x, k) => (x - h[k]) / GRID_DT);
+      const change = rate.slice(frame).map((r, k) => Math.abs(r - rate[k]));
+      const most = Math.max(...change);
+      return most < 32 ? [] : [`${name(s)}: the rate changes by ${most.toFixed(1)}°/s in a frame at ${(change.indexOf(most) * GRID_DT).toFixed(2)} s`];
+    });
+    expect(uneven).toEqual([]);
+  });
+
+  // regression: the feet set off for the way back as soon as it came into view, up to a second before the look let go of the body
+  it('the body stays with a look until that lets go of it', () => {
+    const rnd = prng(4110);
+    const scenes: Scene[] = [
+      ...[60, 65, 70, 110, 160].map((deg): Scene => ({ seen: [[deg, 1, 3]] })),
+      ...Array.from({ length: 40 }, (): Scene => {
+        const start = 0.3 + rnd();
+        return { seen: [[Math.round(pick(rnd, [-1, 1]) * (40 + 135 * rnd())), round(start), round(start + 1 + 3.5 * rnd())]], clip: pick(rnd, ['stare', 'point']) };
+      }),
+    ];
+    const left = scenes.flatMap((s) => {
+      const [[deg, start, end]] = s.seen;
+      // (it lets go of the body 0.4 s before its end)
+      const h = headings(planOf(s), start, end! - 0.4).map((x) => x * Math.sign(deg));
+      const back = Math.max(...h) - h[h.length - 1];
+      return back <= 1 ? [] : [`${name(s)}: ${back.toFixed(1)}° back before it ends`];
+    });
+    expect(left).toEqual([]);
+  });
+
+  // regression: the body went round the longer way after a short look, and a head that kept to its shoulder looked away from what the body turned to
+  it('from one look to one on the other side: the body goes the shorter way, and the face never looks away from what is looked at', () => {
+    const rnd = prng(4111);
+    const scenes: Scene[] = [
+      { seen: looks('120@1-3.2 -70@3.2-6.2') },
+      { seen: looks('90@1-2 -110@2-5') },
+      { seen: looks('127@1-3.12 -66@3.12-5.8') },
+      { seen: looks('-99@1-2.59 91@2.92-5.89') },
+      ...Array.from({ length: 50 }, (): Scene => {
+        const side = pick(rnd, [-1, 1]);
+        const end = 1.8 + 1.8 * rnd();
+        const next = end + pick(rnd, [0, 0, 0.2, 0.4]);
+        const [a, b] = [80 + 95 * rnd(), 80 + 95 * rnd()];
+        return {
+          seen: [
+            [Math.round(side * a), 1, round(end)],
+            [Math.round(-side * b), round(next), round(next + 2 + 3 * rnd())],
+          ],
+        };
+      }),
+    ];
+    const bad = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const [deg, start, end] = s.seen[1];
+      const h = headings(plan, start, end! - 0.4);
+      const turn = short(h[0], deg);
+      const longer = Math.max(...h.map((x) => (h[0] - x) * Math.sign(turn)));
+      // (up to 10° more than half a turn it goes on the way it is on)
+      const out = Math.abs(turn) < 170 && longer > 20 ? [`${name(s)}: ${longer.toFixed(0)}° the longer way, ${Math.abs(turn).toFixed(0)}° is the shorter`] : [];
+      const target = [2 * Math.sin(deg * DEG), 2 * Math.cos(deg * DEG)] as const;
+      const over = gazeOver(plan, { start, end }, () => target);
+      // (a head that turns 70° to a side is 110° off what lies straight behind it)
+      const off = Math.max(...h.slice(12).map((x) => Math.abs(short(gazeTurn((deg - x) * DEG, over, 70 * DEG) / DEG, deg - x))));
+      return [...out, ...(off <= 125 ? [] : [`${name(s)}: the face ${off.toFixed(0)}° off`])];
     });
     expect(bad).toEqual([]);
   });

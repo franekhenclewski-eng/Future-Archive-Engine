@@ -7,7 +7,9 @@
  * crossed that line, by up to 160 degrees in one frame, and on a character with its back to the target in every frame.
  * So an action looks behind over one shoulder, chosen once (gazeSide): the head stays on that limit while the target
  * passes behind and comes round to the other one while the target comes forward on the far side, as far as TURN_FROM to
- * TURN_TO. The turn is a continuous function of the target's direction: it needs no frame before it.
+ * TURN_TO. The turn is a continuous function of the target's direction: it needs no frame before it. The shoulder is the
+ * one where the target first lies behind, unless the face would come to look away from it there and would not over the
+ * other one: a body that turns through its back to a target almost straight behind brings it forward on the other side.
  */
 import { clamp, smoothstep } from '../../core/math.js';
 import { rootAt, type CharacterPlan } from './gait/index.js';
@@ -15,8 +17,11 @@ import { rootAt, type CharacterPlan } from './gait/index.js';
 const RAD = Math.PI / 180;
 
 export const GAZE = {
-  /** beyond this much to a side the target counts as behind it (rad): the first time it is there decides the shoulder */
+  /** beyond this much to a side the target counts as behind it (rad): the first time it is there is the shoulder it is looked at over */
   BESIDE: 90 * RAD,
+  /** a face that is farther than this off its target looks away from it, for a head that turns REACH to a side (rad) */
+  AWAY: 150 * RAD,
+  REACH: 70 * RAD,
   /** nearer than this to straight behind it is on neither side (rad) */
   STRAIGHT: 1 * RAD,
   /** on the far side the head comes round while the target goes from TURN_FROM to TURN_TO (rad from straight ahead) */
@@ -29,13 +34,17 @@ export const GAZE = {
 /** The angle in [-π, π). */
 const wrapPi = (a: number): number => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
-/** The shoulder (1 left, -1 right) over which an action looks behind: `yaws` are the target's directions over its time. */
-export function gazeSide(yaws: Iterable<number>): 1 | -1 {
-  for (const yaw of yaws) {
-    const y = wrapPi(yaw);
-    if (Math.abs(y) > GAZE.BESIDE && Math.abs(y) < Math.PI - GAZE.STRAIGHT) return y > 0 ? 1 : -1;
-  }
-  return 1;
+/** The shoulder (1 left, -1 right) over which an action looks behind: `yaws` are the target's directions over its time, evenly spaced. */
+export function gazeSide(yaws: readonly number[]): 1 | -1 {
+  const first = yaws.map(wrapPi).find((y) => Math.abs(y) > GAZE.BESIDE && Math.abs(y) < Math.PI - GAZE.STRAIGHT);
+  if (first === undefined) return 1;
+  const side = first > 0 ? 1 : -1;
+  const other = side === 1 ? -1 : 1;
+  const off = (over: 1 | -1) => yaws.map((y) => Math.abs(wrapPi(y - gazeTurn(y, over, GAZE.REACH))));
+  const [here, there] = [off(side), off(other)];
+  const away = (o: readonly number[]) => o.some((x) => x > GAZE.AWAY);
+  const sum = (o: readonly number[]) => o.reduce((a, x) => a + x, 0);
+  return away(here) && !away(there) && sum(there) < sum(here) ? other : side;
 }
 
 /** The turn of a head that reaches `limit` to either side, towards a target at `yaw` and `distance` m away on the floor. */

@@ -205,7 +205,8 @@ const FEET_HELD: readonly string[] = ['kneel', 'crouch-inspect'];
 function comesTo(at: number, to: number, time: number, clip = ''): number {
   const way = to - at;
   const stepped = FEET_HELD.includes(clip) ? 0 : (time - SETS_OFF) * FEET_RATE;
-  const most = stepped >= Math.abs(way) / 2 ? stepped : PLAN_WALK.standTwistMax * DEG;
+  // (the hips alone, which take their time as well)
+  const most = stepped >= Math.abs(way) / 2 ? stepped : Math.min(PLAN_WALK.standTwistMax * DEG, Math.max(0, time) * FEET_RATE);
   return at + clamp(way, -most, most);
 }
 
@@ -283,8 +284,11 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
         let low = i;
         while (low > 0 && all[low - 1].hold <= x.hold) low--;
         const home = ways.slice(low, i + 1).reduce((sum, w) => sum + w.home, 0);
-        const held = onto(stack(i, x.hold, true));
-        const [ground, under] = [stack(low, end, whole), stack(low, end, true)];
+        // (what it holds as it lets go and what it goes back to are the headings it had under it till then: with `share` in one and not in the
+        // other the heading would jump there)
+        const full = whole || x.hold <= over;
+        const held = onto(stack(i, x.hold, full));
+        const [ground, under] = [stack(low, end, whole), stack(low, end, full)];
         const kept = !whole && x.hold <= over ? share : 1;
         let back = 0;
         return (t) => {
@@ -594,8 +598,8 @@ function uneven(h: (t: number) => number, t0: number, t1: number): number {
 }
 
 /** The quickest `followFrom` with which the hips turn evenly; where none does, the one that comes closest to it. `made`: what the hips make of it. */
-function followEvenly(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number, made = (ref: (t: number) => number) => ref): (t: number) => number {
-  const span = followTime(headingRate(pieces, from)) * EVEN_TIMES[EVEN_TIMES.length - 1];
+function followEvenly(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number, made = (ref: (t: number) => number) => ref, until = Infinity): (t: number) => number {
+  const span = Math.min(until - from, followTime(headingRate(pieces, from)) * EVEN_TIMES[EVEN_TIMES.length - 1]);
   let best = { ref: demand, most: Infinity };
   for (const slow of EVEN_TIMES) {
     const ref = followFrom(pieces, demand, from, slow);
@@ -721,9 +725,36 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
       i += SCAN;
       continue;
     }
-    // the turn begins when the authored heading begins to move out of the range
+    // the turn begins when the heading sets out on the way that leaves the range: the hips, or what is asked for, whichever does so first (the hips may
+    // still turn to a target, or rest at it, when the way back from it comes into view). At its first move when the time runs out before that
     let ts = t;
-    while (ts < exit && Math.abs(ref(ts + GRID_DT) - ref(t)) < 0.01 * DEG) ts += GRID_DT;
+    if (exit < t1) {
+      const way = Math.sign(ref(exit) - yaw);
+      const setsOut = (h: (t: number) => number) => {
+        let [at, least] = [t, Infinity];
+        for (let x = t; x < exit; x += GRID_DT) if (h(x) * way <= least + 0.01 * DEG) [at, least] = [x, Math.min(least, h(x) * way)];
+        return at;
+      };
+      ts = Math.min(setsOut(ref), setsOut(demand));
+    } else while (ts < exit && Math.abs(ref(ts + GRID_DT) - ref(t)) < 0.01 * DEG) ts += GRID_DT;
+    // (what is asked for until then the hips make alone: they may take longer to come into it, and make less of what is over in a moment)
+    const before = ts - EVEN_DT;
+    const rough = (fn: (t: number) => number) => Math.max(uneven(fn, t, before), uneven(fn, before, before + GRID_DT)) > EVEN_RATE;
+    if (exit < t1 && before > t && rough(ref)) {
+      const most = (share: number) => (fn: (t: number) => number) => smallTurn(fn, t, ts, false, headingAt(pieces, t), headingRate(pieces, t), yaw, range, share);
+      if (begun !== null) ref = followEvenly(pieces, demand, begun, most(1), before);
+      let fn = most(1)(ref);
+      for (let share = 0.85; share > 0.1 && rough(fn); share *= 0.85) fn = most(share)(ref);
+      if (begun !== null) pieces.pop();
+      pieces.push({ t0: begun ?? t, fn });
+      demand = askedFrom(demand, pieces, ts);
+      asked.push({ t0: ts, fn: demand });
+      ref = followFrom(pieces, demand, ts);
+      pieces.push({ t0: ts, fn: ref });
+      begun = ts;
+      i = Math.max(i + 1, Math.ceil((ts - t0) / GRID_DT - 1e-9));
+      continue;
+    }
     // the side of the feet to which the heading turns: where it leaves the range, or, out of it already, where it is on its way to
     const side = exit > until || exit >= t1 ? 0 : (exit > t ? ref(exit) : demand(t)) - yaw;
     let turn = planTurn(b, pieces, ts, demand, open ? Infinity : t1 - ts, false, side);
