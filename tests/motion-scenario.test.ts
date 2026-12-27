@@ -3,8 +3,9 @@
 // neutral — with every position derived from the spec. The same code must pass with the surfaces moved and turned
 // and with the other hand, the four kinds of contact must stay distinct, and the run must be deterministic.
 import { describe, expect, it } from 'vitest';
-import { CUP_SPECS, fixtureSkeleton } from './motion-fixture.js';
-import { skeletonFingerprint } from '../src/engines/motion/skeleton.js';
+import { armsOf, CUP_SPECS, fixtureSkeleton } from './motion-fixture.js';
+import { jointBone, skeletonFingerprint, worldTransforms } from '../src/engines/motion/skeleton.js';
+import { xApply } from '../src/engines/motion/math.js';
 import { CUP_SCENARIO_GENERATOR, cupScenario, referenceCupSpec, type CupScenarioResult, type CupScenarioSpec } from '../src/engines/motion/scenario.js';
 import * as locomotion from '../src/engines/motion/locomotion.js';
 import { surfaceSdf } from '../src/engines/motion/objects.js';
@@ -44,6 +45,12 @@ function checkRun(name: string, spec: CupScenarioSpec) {
   expect(r.verdict.ok).toBe(true);
   expect(r.qc.findings).toEqual([]);
   expect(r.recovery?.qc.findings ?? []).toEqual([]);
+  // the emptied hand went 10 mm (the reference, the left hand) and 16 mm (moved) deep through the cup it had just set down, on
+  // its way back, and its elbow turned 35° in one frame on the way down, with every stage done and no finding
+  const arms = armsOf(skel, r, spec.hand);
+  expect(arms.inCupMm, arms.inCupAt).toBeLessThanOrEqual(Math.max(1, arms.releasedMm));
+  expect(arms.turnDeg, arms.turnAt).toBeLessThanOrEqual(15);
+  for (const s of r.track.stages) if (s.frames) expect(s.measures!.armTurnDeg, s.name).toBeLessThanOrEqual(15);
   return r;
 }
 
@@ -93,7 +100,17 @@ describe('cup scenario: reference', () => {
 
 describe('cup scenario: no hard-coded positions', () => {
   it('passes with both surfaces moved, turned and at other heights, starting elsewhere', { timeout: 600_000 }, () => {
-    checkRun('moved', CUP_SPECS.moved());
+    const spec = CUP_SPECS.moved();
+    const { frames } = checkRun('moved', spec).track;
+    // the skin of bare toes reaches 41 mm past the end of the toe bone. The foot that turns for the walk away from the desk came
+    // to 40 mm of it, and its toes were 1.7 mm in
+    let least = Infinity;
+    for (const pose of frames) {
+      const w = worldTransforms(skel, pose);
+      for (const b of [jointBone(skel, 'toes.L'), jointBone(skel, 'toes.R')])
+        for (const surface of [spec.pickFrom, spec.placeOn]) least = Math.min(least, surfaceSdf(surface, xApply(w[b], [0, skel.lengths[b], 0]), 0) * 1000);
+    }
+    expect(least).toBeGreaterThan(42);
   });
 
   it('passes with the left hand', { timeout: 600_000 }, () => {
@@ -118,7 +135,7 @@ describe('cup scenario: determinism', () => {
     // shows the same bits on a second machine with the same Node major version. If it fails, the track is
     // machine-dependent: record that (docs/motion/README.md) instead of updating the hash.
     const { r } = run('reference', referenceCupSpec());
-    expect(trackHash(r.track)).toBe('a381d7d90b770adb7daeab78');
+    expect(trackHash(r.track)).toBe('62076826176b39bd38a0dad9');
   });
 });
 
