@@ -343,9 +343,9 @@ const copy = (c: Cloth): Cloth => ({
 /** A particle that may move less than this in a step of a motion does not move, m: a held pose moves by the last bits of its arithmetic. */
 const STILL = 1e-9;
 /**
- * Where a check fails within what a frame may move, the frame is placed towards the fit of its own pose, and every particle
- * may move at least this far, one after the other, m: first no further than before, then past `capM` (4 mm) by as little as
- * lets the checks pass.
+ * Where a check still fails once what lies too deep in the body is out, the frame is placed towards the fit of its own pose,
+ * and every particle may move at least this far, one after the other, m: first no further than before, then past `capM`
+ * (4 mm) by as little as lets the checks pass.
  */
 const WIDER = [0, 0.005, 0.006, 0.007, 0.008, 0.012, Infinity];
 
@@ -1151,10 +1151,11 @@ export class GarmentFit {
    *    held pose is held, whatever the last bits of the pose do and wherever the figure or the limb goes. Further than that
    *    it goes only as far as the blend of the height fits changes: they follow the pose far more steadily than what the last
    *    step (project.ts) ends in;
-   *  - the last step corrects what is left in the skin or across it, within the same limit. Only where a check then still
-   *    fails, the frame is placed towards the fit of its own pose, which can lie on the other side of a fold, and every
-   *    particle may move further, step by step, until none does; and where no way passes, it stays within its limit, and the
-   *    check says so.
+   *  - the last step corrects what is left in the skin or across it, within the same limit. Skin that moves faster than the
+   *    cloth may (thighs that pass each other) can take a particle in too deep all the same: that one alone comes out, as far
+   *    as it takes. Only where a check then still fails, the frame is placed towards the fit of its own pose, which can lie on
+   *    the other side of a fold, and every particle may move further, step by step, until none does; and where no way passes,
+   *    it stays within its limit, and the check says so.
    *
    * The first frame is corrected from the blend without a limit. A frame therefore depends on the whole motion before it
    * and the few frames after it that the blend reads, and on nothing else: not on the frames asked for before. The frames
@@ -1284,17 +1285,19 @@ export class GarmentFit {
     // under that skin between two parts of the body
     const least = low.map((of, k) => of.map((h, i) => Math.min(h, heightAt(this.cloths[k], own.cloths[k].x, i))));
     const under = least.map((of, k) => Uint8Array.from(of, (h, i) => (h < low[k][i] ? 1 : 0)));
-    // on the way to `to`: no further than `within` from where the skin has taken it, and over its skin as this pose allows
-    const start = (to: Float64Array[], within?: Float64Array[]) => {
+    // on the way to `to`: no further than `within` from where the skin has taken it, and over its skin as this pose allows,
+    // which takes a particle that is `out` as far as it needs
+    const start = (to: Float64Array[], within?: Float64Array[], out?: Uint8Array[]) => {
       put(to, own.flags);
       this.cloths.forEach((c, k) => {
         for (let i = 0; i < c.nv; i++) {
           const q = i * 3;
-          const hold = () => {
+          const hold = (free = false) => {
             if (!way || !within) return;
             const at = way.at[k];
             const long = Math.hypot(c.x[q] - at[q], c.x[q + 1] - at[q + 1], c.x[q + 2] - at[q + 2]);
-            if (long - within[k][i] > STILL) for (let a = q; a < q + 3; a++) c.x[a] = at[a] + ((c.x[a] - at[a]) * within[k][i]) / long;
+            if (free) within[k][i] = Math.max(within[k][i], long);
+            else if (long - within[k][i] > STILL) for (let a = q; a < q + 3; a++) c.x[a] = at[a] + ((c.x[a] - at[a]) * within[k][i]) / long;
           };
           hold();
           if (!c.solved || !c.framed[i] || c.pinned[i] || c.flags[i] & F_EQUIP) continue;
@@ -1302,7 +1305,7 @@ export class GarmentFit {
           const up = least[k][i] - heightAt(c, c.x, i);
           if (up <= 0) continue;
           for (let a = 0; a < 3; a++) c.x[q + a] += c.n[q + a] * up;
-          hold();
+          hold(!!out?.[k][i]);
         }
         c.bvh.refit();
       });
@@ -1320,15 +1323,25 @@ export class GarmentFit {
       );
       return before.projection;
     }
-    start(goal, steps);
-    const near = this.project(low, under, { at, within: steps });
+    const deep = this.cloths.map((c) => new Uint8Array(c.nv)),
+      out = this.cloths.map((c) => new Uint8Array(c.nv));
+    const attempt = (to: Float64Array[], wide = 0, until?: 'passing') => {
+      const within = steps.map((of) => of.map((step) => Math.max(step, wide)));
+      start(to, within, out);
+      const stats = this.project(low, under, { at, within }, until, deep);
+      deep.forEach((of, k) => of.forEach((is, i) => is && (out[k][i] = 1)));
+      return stats;
+    };
+    const near = attempt(goal);
     if (!near?.failing) return near;
     const nearest = this.cloths.map(copy);
+    if (out.some((of) => of.includes(1))) {
+      const stats = attempt(goal);
+      if (!stats?.failing) return stats;
+    }
     const alone = own.cloths.map((s) => s.x);
     for (const wide of WIDER) {
-      const within = steps.map((of) => of.map((step) => Math.max(step, wide)));
-      start(alone, within);
-      const stats = this.project(low, under, { at, within }, 'passing');
+      const stats = attempt(alone, wide, 'passing');
       if (!stats?.failing) return stats;
     }
     // no way passes
@@ -1420,7 +1433,7 @@ export class GarmentFit {
    * The last step: what a height cannot clear (project.ts). Particles that a rigid part holds keep their place. `low` and
    * `near` per garment, in the order of `cloths`.
    */
-  private project(low: Float64Array[], under?: Uint8Array[], near?: { at: Float64Array[]; within: Float64Array[] }, until?: 'best' | 'passing'): ProjectionStats | undefined {
+  private project(low: Float64Array[], under?: Uint8Array[], near?: { at: Float64Array[]; within: Float64Array[] }, until?: 'best' | 'passing', deep?: Uint8Array[]): ProjectionStats | undefined {
     if (this.options.projection.rounds <= 0 || !this.order.some((c) => c.solved && c.g.cover)) return undefined;
     const overlap = this.order.map((c) => under?.[c.index].slice() ?? new Uint8Array(c.nv));
     const stats = projectGarments(
@@ -1443,6 +1456,7 @@ export class GarmentFit {
         n: c.n,
         h0: c.h0,
         cover: this.contactCover(c),
+        deep: deep?.[c.index],
         near: near && { at: near.at[c.index], within: near.within[c.index] },
       })),
       this.body,

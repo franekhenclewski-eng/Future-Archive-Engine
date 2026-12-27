@@ -102,6 +102,8 @@ export interface ProjectionSheet {
   n: Float64Array;
   h0: Float64Array;
   cover?: GarmentCover;
+  /** out: 1 for each particle that the state that was kept leaves too deep in the body (`tooDeep`) */
+  deep?: Uint8Array;
   /** no particle may end further from `at` than this, m (xyz and one number per particle) */
   near?: { at: Float64Array; within: Float64Array };
 }
@@ -300,14 +302,14 @@ function makeRoom(w: Work, body: BodySurface, o: ProjectionOptions, skin: number
 
 /**
  * A frame of a motion can start deeper in the skin than this step puts a particle, and the frame before leave it no way out:
- * whether one is deeper than the cloth–body check (G03) allows, other than between two parts of the body.
+ * those that are deeper than the cloth–body check (G03) allows, other than between two parts of the body.
  */
-function tooDeep({ s, floor }: Work, body: BodySurface, o: ProjectionOptions): boolean {
-  return s.low.some((low, i) => {
-    if (!s.framed[i] || s.overlap[i]) return false;
+function tooDeep({ s, floor }: Work, body: BodySurface, o: ProjectionOptions): Uint8Array {
+  return Uint8Array.from(s.low, (low, i) => {
+    if (!s.framed[i] || s.overlap[i]) return 0;
     const at = Math.min(low, floor[i]) + o.underOffsetM;
     const depth = at - heightOf(s, i);
-    return depth > o.toleranceM && depthInside(body, s.x.subarray(i * 3, i * 3 + 3), s.n.subarray(i * 3, i * 3 + 3), at, depth) > o.toleranceM;
+    return depth > o.toleranceM && depthInside(body, s.x.subarray(i * 3, i * 3 + 3), s.n.subarray(i * 3, i * 3 + 3), at, depth) > o.toleranceM ? 1 : 0;
   });
 }
 
@@ -448,13 +450,14 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
     });
   if (!work.length) return stats;
 
-  let best: { score: number[]; x: Float64Array[] } | null = null;
+  let best: { score: number[]; x: Float64Array[]; deep: Uint8Array[] } | null = null;
   let passed: boolean[] = [];
   let attempt = until === 'passing' ? 2 : 0,
     last = o.rounds;
   for (let round = 0; ; round++) {
     // measure this state; the same pass collects what the next round moves
     const fails: boolean[] = [];
+    const deep: Uint8Array[] = [];
     let counted = 0,
       pairs = 0,
       asked = 0;
@@ -476,7 +479,9 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
       fails.push(c.pairs > 0);
       pairs += c.pairs;
       asked += c.asked;
-      fails.push(tooDeep(w, body, o));
+      const under = tooDeep(w, body, o);
+      deep.push(under);
+      fails.push(under.includes(1));
     }
     const score = [fails.filter(Boolean).length, counted + pairs, asked];
     if (!best) {
@@ -487,7 +492,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
     const broken = fails.some((f, i) => f && passed[i]);
     const less = best ? score.findIndex((v, i) => v !== best!.score[i]) : 0;
     if (!best || (!broken && less >= 0 && score[less] < best.score[less])) {
-      best = { score, x: work.map((w) => Float64Array.from(w.s.x)) };
+      best = { score, x: work.map((w) => Float64Array.from(w.s.x)), deep };
       stats.kept = round;
       stats.countedAfter = counted;
       stats.crossingsAfter = pairs;
@@ -515,6 +520,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
   work.forEach((w, i) => {
     w.s.x.set(best!.x[i]);
     w.s.bvh.refit();
+    w.s.deep?.set(best!.deep[i]);
     for (let k = 0; k < w.s.low.length; k++) w.s.overlap[k] = w.s.framed[k] && w.floor[k] < w.s.low[k] - SMALL && heightOf(w.s, k) < w.s.low[k] - SMALL ? 1 : 0;
   });
   return stats;

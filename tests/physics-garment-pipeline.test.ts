@@ -319,12 +319,50 @@ describe('the frames of a motion', () => {
     expect(DEFAULT_FIT_OPTIONS.motionStep.capM).toBeLessThanOrEqual(capM);
   });
 
-  it('move the cloth further than that where the skin would be too deep in it (G03), and by as little as lets the check pass', () => {
+  it('move the cloth further than that where it would be too deep in the skin (G03), and no further than the skin comes', () => {
     // 5.4 mm of swelling in the frame, 14 in all: no covered vertex is through the shirt and no edge crosses the skin
     const motion = drawn(film(syntheticDressed({ layers: false, arm: false, bulgeM: 0.014 }), ...hold(6), ...hold(6, 'bulge')));
     const { report } = runBenchCase({ id: 'm', title: 'm', inputs: [{ d: motion, options: { sequence: true } }], sequence: true }, tmp());
     expect(report.qc.failed).toEqual([]);
-    expect(report.stepM!).toBeCloseTo(0.005, 9);
+    expect(report.stepM!).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM);
+    expect(report.stepM!).toBeLessThan(0.0054);
+  });
+
+  // Regression (the fit on a walk of the motion engine, e2e-02): one particle that a thigh took in too deep let every particle
+  // of the garment go as far as that one had to, and up to 45 of them moved by more than 12 mm in the frame
+  it('bring out what lies too deep in the skin, and move nothing else further for it than a frame may', () => {
+    // in one frame the front of the body swells by 18 mm and its back goes down by 12, over which the shirt settles slowly
+    const { positions } = syntheticDressed({ layers: false, arm: false, bulgeM: 0.018 }).body;
+    const n = positions.still.length / 3;
+    const swelling = (v: number) => [0, 1, 2].map((a) => positions.bulge[v * 3 + a] - positions.still[v * 3 + a]);
+    const behind = (v: number) => {
+      const [x, y, z] = [0, 1, 2].map((a) => positions.still[v * 3 + a]);
+      let [best, near] = [0, Infinity];
+      for (let u = 0; u < n; u++) {
+        const d = Math.hypot(positions.still[u * 3] + x, positions.still[u * 3 + 1] + y, positions.still[u * 3 + 2] - z);
+        if (d < near) [best, near] = [u, d];
+      }
+      return best;
+    };
+    const still = syntheticDressed({ layers: false, arm: false });
+    still.body.positions.back = Array.from({ length: n }, (_, v) => {
+      const [x, y, z] = swelling(behind(v));
+      return [positions.still[v * 3] - (x * 2) / 3, positions.still[v * 3 + 1] - (y * 2) / 3, positions.still[v * 3 + 2] + (z * 2) / 3];
+    }).flat();
+    still.body.positions.front = positions.bulge;
+    still.items.shirt.positions = { ...still.items.shirt.positions, back: still.items.shirt.positions.still, front: still.items.shirt.positions.still };
+    const frames = run(film(still, ...hold(4, 'back'), ...hold(4, 'front')));
+    for (const f of frames)
+      expect(
+        f.result.qc.filter((q) => q.status === 'fail').map((q) => q.id),
+        f.result.pose,
+      ).toEqual([]);
+    const at = frames.map((f) => f.result.garments.shirt.positions);
+    const side = (front: boolean) => Array.from({ length: at[0].length / 3 }, (_, i) => i * 3).filter((i) => still.items.shirt.positions.still[i + 1] < 0 === front);
+    const step = (of: number[]) => Math.max(...of.map((i) => Math.hypot(...[0, 1, 2].map((a) => at[4][i + a] - at[3][i + a]))));
+    expect(step(side(true))).toBeGreaterThan(0.012);
+    // the last micrometre is the turn of the skin that takes the cloth along
+    expect(step(side(false))).toBeLessThan(DEFAULT_FIT_OPTIONS.motionStep.capM + 1e-5);
   });
 
   it('do not depend on which frames are asked for, and are stored under the frames that decide them', () => {
