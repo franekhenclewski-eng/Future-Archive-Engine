@@ -206,26 +206,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 69; coverage complete 11, partial 30, unknown 28; status completed 52, unfinished 17 |
+| Reviews recorded | 70; coverage complete 11, partial 31, unknown 28; status completed 53, unfinished 17 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 257 = 241 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 220 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 172: 120 real defects, 46 false claims, 6 unconfirmed |
-| Decided claims that held | 120 of 166 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 86, ACCEPTED_RISK 8, FALSE_POSITIVE 46 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 93, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
+| Findings as Graphify counted them | 258 = 242 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 221 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 173: 121 real defects, 46 false claims, 6 unconfirmed |
+| Decided claims that held | 121 of 167 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 87, ACCEPTED_RISK 8, FALSE_POSITIVE 46 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 24 | 5 claims (6 rows) |
+| New in pull request 24 | 6 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 86 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 17 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Verified fixes | 87 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 18 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 14 claims, and 11 cleanup claims with no test that fails before the cleanup |
 | False positives | 46 claims (83 rows) |
 | Repeat rows, not counted again | 48 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 5 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 6 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1196 of 5907 (20 %) in 43 reviews |
+| Files inspected, where a review gives both counts | 1203 of 5914 (20 %) in 44 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 124, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
+| Evidence of rows | test 125, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -297,7 +297,7 @@ Severity: P24-7 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P24-7 | `scripts/lib/machine-power.mjs`:958, `manage` | Two `power manage` that both write their claims before either looks again see each other and both end, so the rules are applied by none | STILL_OPEN; SIMILAR to P24-6 | Confirmed; the fix of P24-6 promised at most one, not one. Of those that claimed at the same moment each now takes its claim back and tries again after a random 50 to 500 ms; one that finds a claim before its own ends, and that claim belongs to one that goes on or tries again. So one goes on. Fixed in `1b60089`. `tests/machine-power-system.test.ts` "goes on in one of two that see each other, instead of ending in both" builds that order of writes and fails on the old code; 12 rounds of three real ones started at once left exactly one each time (a probe, not committed). `power run` has no such end: after a meeting it goes back to waiting | summary only | n/a |
+| P24-7 | `scripts/lib/machine-power.mjs`:958, `manage` | Two `power manage` that both write their claims before either looks again see each other and both end, so the rules are applied by none | STILL_OPEN; SIMILAR to P24-6 State: VERIFIED at `fbaaa6b` (`tests/machine-power-system.test.ts` "goes on in one of two that see each other, instead of ending in both" fails at `e023929`) | Confirmed; the fix of P24-6 promised at most one, not one. Of those that claimed at the same moment each now takes its claim back and tries again after a random 50 to 500 ms; one that finds a claim before its own ends, and that claim belongs to one that goes on or tries again. So one goes on. Fixed in `1b60089`. `tests/machine-power-system.test.ts` "goes on in one of two that see each other, instead of ending in both" builds that order of writes and fails on the old code; 12 rounds of three real ones started at once left exactly one each time (a probe, not committed). `power run` has no such end: after a meeting it goes back to waiting Later, at `fbaaa6b`: that test, run by `npm run graphify -- verify`, fails at `e023929` (no task of a rule is left there, and nothing has its share) and passes here | summary only | n/a |
 
 ### Review 2 of `fd466af`
 
