@@ -156,6 +156,9 @@ describe('steady steps lie inside the range of recorded walkers', () => {
     return {
       prints: prints.length,
       last: steps[steps.length - 2] / median(steps.slice(0, -2)),
+      first: steps[0] / steps[1],
+      // (against the longest one before it, where the walk changes its speed)
+      longest: steps[steps.length - 2] / Math.max(...steps.slice(0, -2)),
       dip: (hips(0) - Math.min(...down.map(hips))) * 1000,
       speed: Math.max(...down.map((t) => Math.abs(hips(t + 0.01) - hips(t - 0.01)) / 0.02)),
     };
@@ -198,6 +201,42 @@ describe('steady steps lie inside the range of recorded walkers', () => {
     expect(end.last).toBeLessThan(speed < 0.7 ? 1 : 1.045);
     expect(end.dip).toBeLessThan(speed < 0.7 ? 30 : 45);
     expect(end.speed).toBeLessThan(speed < 0.7 ? 0.175 : 0.26);
+  });
+
+  // regression: a walk that gets faster on its way kept the slow cadence of its first speed up to its stop, which is timed for the last one: the
+  // last step was up to 1.17 times as long as the ones before it, and the hips sank by 53 to 69 mm in it, at 0.33 to 0.42 m/s
+  it.each<[string, number, number, number, number, Partial<SyntheticOpts>]>([
+    ['1.84 m tall', 0.55, 0.9, 2, 1.4, { height: 1.84 }],
+    ['1.84 m tall', 0.55, 0.9, 2, 2, { height: 1.84 }],
+    ['1.84 m tall', 0.45, 0.8, 2, 2, { height: 1.84 }],
+    ['1.84 m tall', 0.65, 0.8, 2, 1, { height: 1.84 }],
+    ['1.6 m tall', 0.55, 0.8, 2, 1, { height: 1.6 }],
+    ['1.84 m tall', 0.55, 1, 2, 2, { height: 1.84 }],
+    ['operator-ops11', 0.55, 0.88, 1.4, 2, { figure: operator }],
+    ['operator-ops11', 0.5, 0.88, 1.4, 2, { figure: operator }],
+  ])('a walk that gets faster does not end in a lunge either: %s at %d, then %d m/s (%d m, %d m)', (_, slow, fast, first, then, body) => {
+    const path: V3[] = [
+      [0, 0, first],
+      [0, 0, first + then],
+    ];
+    const plan = synthetic({ ...body, actions: [{ clip: 'walk', start: 0.3, speed: slow, path, pace: [{ from: 0, speed: fast }] }], horizon: first / slow + then / fast + 6 });
+    const end = stop(plan);
+    expect(end.longest).toBeLessThan(1.045);
+    expect(end.dip).toBeLessThan(45);
+    expect(end.speed).toBeLessThan(0.26);
+  });
+
+  // regression: nor does one that gets slower begin with the long steps of its last speed (1.14 and 1.17 times the next one)
+  it.each([
+    [1.4, 0.55, 1.4],
+    [1.4, 0.65, 2],
+  ])('a walk that gets slower starts as a walk of its first speed: %d, then %d m/s over %d m', (fast, slow, then) => {
+    const path: V3[] = [
+      [0, 0, 2],
+      [0, 0, 2 + then],
+    ];
+    const plan = synthetic({ height: 1.84, actions: [{ clip: 'walk', start: 0.3, speed: fast, path, pace: [{ from: 0, speed: slow }] }], horizon: 2 / fast + then / slow + 6 });
+    expect(stop(plan).first).toBeLessThan(1.035);
   });
 
   it('a standing knee is close to straight', () => {

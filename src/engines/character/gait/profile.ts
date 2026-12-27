@@ -63,6 +63,15 @@ const rampLength = (r: Pick<SpeedRamp, 'T' | 'from' | 'to'>): number => ((r.from
 /** The speed at the end of the last ramp: what the stop ramp starts from. */
 export const lastSpeed = (p: SpeedProfile): number => p.ramps?.[p.ramps.length - 1]?.to ?? p.vp;
 
+/**
+ * The given speed that the cadence of a walk goes by at time t (`speeds`: all that it is given, in order): it starts with the steps of its first
+ * speed and stops with those of its last, for which the stop is timed (stopStretch); between them, those of its slowest.
+ */
+export function givenAt(p: SpeedProfile, speeds: readonly number[]): (t: number) => number {
+  const slowest = Math.min(...speeds);
+  return (t) => (t < p.tGo + p.Ta ? speeds[0] : t > p.tRest - p.Td ? speeds[speeds.length - 1] : slowest);
+}
+
 /** The speed level of the path length `s`: on a ramp the faster of its two. */
 export function levelAt(p: SpeedProfile, s: number): number {
   let v = p.vp;

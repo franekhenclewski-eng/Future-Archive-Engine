@@ -25,7 +25,7 @@ import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, head
 import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength, type PlanWalkParams } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
 import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
-import { lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
+import { givenAt, lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
 import { gaitChanges, mixedCadence, paceAt, runLimits, runSpeedOnArc, runStep, runSupport } from './run.js';
 import { reportUnplanned, standSitting, type Sit } from './sitting.js';
 import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions, type Authored } from './standing.js';
@@ -187,13 +187,16 @@ const RUN_STRETCH = 1.4;
 
 /** The phase of a leg's walk: from the speeds it is given (a corner or a flight slows the root, not the cadence floor). */
 function phaseOf(c: Course, L: number): StepFit {
-  const given = c.path.slow.length || c.placed ? [c.cruise, ...c.levels.map((l) => l.v)] : [c.cruise, ...(c.profile.ramps ?? []).map((r) => r.to)];
+  const speeds = c.path.slow.length || c.placed ? [c.cruise, ...c.levels.map((l) => l.v)] : [c.cruise, ...(c.profile.ramps ?? []).map((r) => r.to)];
   if (c.profile.runs) {
     const top = froudeSpeedLimit(L);
-    const speeds = given.map((v) => Math.min(v, top));
-    return fitSteps(c.profile, speeds, supportOf(c, L), L, mixedCadence(c.profile, gaitChanges(c.profile, L), speeds, L));
+    const given = givenAt(
+      c.profile,
+      speeds.map((v) => Math.min(v, top)),
+    );
+    return fitSteps(c.profile, given, supportOf(c, L), L, mixedCadence(c.profile, gaitChanges(c.profile, L), given, L));
   }
-  return fitSteps(c.profile, given, supportOf(c, L), L);
+  return fitSteps(c.profile, givenAt(c.profile, speeds), supportOf(c, L), L);
 }
 
 /** The solutions of a leg in the order they are tried; κ is not checked here. */
