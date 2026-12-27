@@ -899,12 +899,12 @@ export function familiesOf(system, list, rules, never) {
   return rules.map((_, i) => list.filter((p) => found.get(p.sid) === i));
 }
 
-/** One look at the programs of the rules: each rule is a task like any other, and none of them is ever held. */
+/** The rules as tasks (`own`), and one look at their programs (`step`): each is a task like any other, and none is ever held. */
 function watch(system, rules, times) {
   const start = processes(system).find((p) => p.pid === system.pid)?.start ?? null;
   const each = rules.map((r) => ({ me: newTask({ kind: 'rule', name: r.name, priority: r.priority, state: 'running', started: 0 }, system, start, Date.now()), seen: null, last: null }));
   let before = performance.now();
-  return (registry, reading) => {
+  const step = (registry, reading) => {
     const now = Date.now();
     const { tasks, ignored, list } = look(system, registry, now, times);
     const others = tasks.filter((t) => !each.some((r) => r.me.id === t.id));
@@ -932,6 +932,7 @@ function watch(system, rules, times) {
     each.forEach((r) => (r.me.as = lentBy(system, list, r.procs, r.me, [...others, ...mine])));
     return { each, list, ignored, others, rows: decide({ tasks: [...others, ...mine], reading, now, times }) };
   };
+  return { own: each, step };
 }
 
 const onlyLinux = ({ platform }) => {
@@ -942,18 +943,24 @@ const onlyLinux = ({ platform }) => {
 export async function manage(o, { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = readLoad, say = (line) => console.error(`power: ${line}`) } = {}) {
   onlyLinux(system);
   const autogroup = byAutogroup(system);
-  const step = watch(system, parseRules(fs.readFileSync(o.rules, 'utf8')), times);
-  if (look(system, registry, Date.now(), times).tasks.some((t) => t.kind === 'rule')) throw new Error('another "power manage" runs already');
-  let [stopped, wake, state] = [null, null, null];
+  const { own, step } = watch(system, parseRules(fs.readFileSync(o.rules, 'utf8')), times);
+  const alone = () => {
+    if (look(system, registry, Date.now(), times).tasks.some((t) => t.kind === 'rule' && !own.some((r) => r.me.id === t.id))) throw new Error('another "power manage" runs already');
+  };
+  alone();
+  let [stopped, wake] = [null, null];
   const signalled = new Promise((done) => (wake = done));
   const off = onSignals((signal) => wake((stopped = signal)));
   const end = Date.now() + o.minutes * 60_000;
   try {
+    // as in `run`, a claim that the others see and then one more look: of two that start together at most one goes on
+    for (const r of own) registry.write(r.me);
+    alone();
     for (let ms = 1; Date.now() < end; ms = Math.min(times.tick, Math.max(1, end - Date.now()))) {
       const reading = await Promise.race([read({ ms, programs: false }), signalled]);
       if (stopped) return codeOf(stopped);
       try {
-        state = step(registry, reading);
+        const state = step(registry, reading);
         for (const r of state.each) {
           const row = state.rows.get(r.me.id);
           r.me.note = give(system, r.procs, row, r.last, autogroup);
@@ -969,7 +976,7 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
   } finally {
     off();
     const list = processes(system);
-    for (const r of state?.each ?? []) {
+    for (const r of own) {
       giveBack(system, list, r.me);
       registry.remove(r.me.id);
     }
@@ -984,7 +991,7 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
 export async function status(o, { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = readLoad } = {}) {
   if (o.rules !== null) onlyLinux(system);
   const windows = system.platform === 'win32';
-  const step = watch(system, o.rules === null ? [] : parseRules(fs.readFileSync(o.rules, 'utf8')), times);
+  const { step } = watch(system, o.rules === null ? [] : parseRules(fs.readFileSync(o.rules, 'utf8')), times);
   if (o.rules !== null) step(registry, await read({ ms: 1, programs: false }));
   const reading = await read({ ms: 1000, programs: false });
   const { each, others, ignored, rows } = step(registry, reading);

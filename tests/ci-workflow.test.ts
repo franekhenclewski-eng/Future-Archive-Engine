@@ -543,17 +543,19 @@ describe('CI workflows (public repository rules)', () => {
       expect(own.jobs[0]!.entries.find((e) => e.key === 'if')?.value, file).toBe('${{ !github.event.repository.private }}');
       const text = readFileSync(file, 'utf8');
       const paths = text.match(/\n    paths:\n((?: {6}- .+\n)+)/)![1]!;
-      expect(paths.split(/ {6}- |\n/).filter(Boolean), file).toEqual([
-        'scripts/load.mjs',
-        'scripts/lib/machine-load.mjs',
-        'scripts/power.mjs',
-        'scripts/lib/machine-power.mjs',
-        'tests/machine-power-system.test.ts',
-        file,
-      ]);
+      const tests = [...text.matchAll(/npx vitest run (.+)/g)].flatMap((m) => m[1]!.split(' '));
+      expect(tests, file).toContain('tests/machine-power-system.test.ts');
+      expect(paths.split(/ {6}- |\n/).filter(Boolean), file).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', 'scripts/power.mjs', 'scripts/lib/machine-power.mjs', ...tests, file]);
       // the dependency gate, then the packages, as in ci.yml
       expect(text, file).toMatch(/\n {8}run: node scripts\/deps-report\.mjs --check\n[^]*\n {6}- run: npm ci --ignore-scripts /);
     }
+  });
+
+  it('a step that starts programs in the background waits for them, also when it fails: they would run on beside the next steps', () => {
+    const scripts = workflows.flatMap((w) => w.jobs.flatMap((j) => j.steps.map((s) => ({ at: at(w, s.line), text: w.L.slice(s.line, j.steps.find((n) => n.line > s.line)?.line).join('\n') }))));
+    const background = scripts.filter((s) => /[^&]&$/m.test(s.text));
+    expect(background.length).toBeGreaterThan(0);
+    expect(background.filter((s) => !/^ +trap wait EXIT$/m.test(s.text)).map((s) => s.at)).toEqual([]);
   });
 
   it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {

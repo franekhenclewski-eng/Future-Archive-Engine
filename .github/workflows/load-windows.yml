@@ -13,6 +13,8 @@ on:
       - scripts/lib/machine-load.mjs
       - scripts/power.mjs
       - scripts/lib/machine-power.mjs
+      - tests/machine-load.test.ts
+      - tests/machine-power.test.ts
       - tests/machine-power-system.test.ts
       - .github/workflows/load-windows.yml
   workflow_dispatch:
@@ -79,6 +81,8 @@ jobs:
       - name: Two tasks of different priority, and another priority for one that runs
         if: ${{ !cancelled() }}
         run: |
+          # both end by themselves; a failure here must not leave them beside the next steps
+          trap wait EXIT
           spin="const end = Date.now() + 60_000; while (Date.now() < end);"
           node scripts/power.mjs run --priority low --name slow --pausable --wait 2 -- node -e "$spin" &
           slow=$!

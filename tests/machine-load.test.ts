@@ -5,6 +5,7 @@ import {
   between,
   containerRoom,
   cpuShare,
+  cpuSince,
   format,
   formatLine,
   GB,
@@ -249,6 +250,12 @@ describe('machine load: a container on Linux', () => {
       return (await readLoad({ ms: MS, system: { platform: 'linux', tool: () => '', file, link: file } })).memory.available;
     };
     expect([await at(9), await at(2)]).toEqual([3.5 * GB, 2 * GB]);
+  });
+
+  it('counts what a program used between two looks, of one that is new in the second from its beginning', () => {
+    const [before, after] = [new Map([[10, 5], [11, 900], [12, null]]), new Map<number, number | null>([[10, 5.5], [11, 0.2], [12, 700], [13, 0.8]])]; // prettier-ignore
+    // 11: another program with the number of one that ended; 12: its time could not be read at first; 14: newer than both looks
+    expect([10, 11, 12, 13, 14].map((pid) => cpuSince(before, after, pid))).toEqual([0.5, 0, 0, 0.8, 0]);
   });
 
   it('names a program by its file, never by the title it gives itself', () => {

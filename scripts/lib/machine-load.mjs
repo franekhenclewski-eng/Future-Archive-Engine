@@ -321,6 +321,15 @@ function disk(dir) {
 const cpuSeconds = ({ file }) => new Map((quiet(() => fs.readdirSync('/proc')) ?? []).filter((d) => /^\d+$/.test(d)).map((d) => [Number(d), quiet(() => parseStatSeconds(file(`/proc/${d}/stat`)))]));
 
 /**
+ * Seconds of processor time that a program used between two looks. One that is new in the second look has used all of its time
+ * since the first; of one whose time could not be read at first, nothing is known.
+ */
+export const cpuSince = (before, after, pid) => {
+  const now = after.get(pid) ?? 0;
+  return Math.max(0, now - (before.has(pid) ? (before.get(pid) ?? now) : 0));
+};
+
+/**
  * One reading over `ms` milliseconds. On Linux the processor share of a program is measured in that time (`ps` gives the
  * average since the program started); macOS gives a recent average itself. On Windows PowerShell measures them in a second
  * stretch of `ms`, so that its own start is not in the processor's figure. `programs: false` leaves them out (on Windows also
@@ -334,7 +343,6 @@ export async function readLoad({ dir = process.cwd(), ms = 1000, programs: list 
   const [cpusAfter, programsAfter, seconds] = [os.cpus(), each ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
   const told = windows && list ? parseWindows(system.tool(POWERSHELL, powershell(windowsQuery(ms))) ?? '') : null;
   const ps = windows || !list ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
-  const spent = (pid) => Math.max(0, (programsAfter?.get(pid) ?? 0) - (programs?.get(pid) ?? programsAfter?.get(pid) ?? 0)) / seconds;
   const r = {
     at: new Date().toISOString(),
     platform: system.platform,
@@ -349,7 +357,7 @@ export async function readLoad({ dir = process.cwd(), ms = 1000, programs: list 
   // on Linux the name of the file, and the time that /proc tells
   const linuxProgram = (p) => {
     const exe = quiet(() => system.link(`/proc/${p.pid}/exe`));
-    return { ...p, name: programName(exe, p.name), cpu: spent(p.pid) };
+    return { ...p, name: programName(exe, p.name), cpu: cpuSince(programs, programsAfter, p.pid) / seconds };
   };
   const found = ps === null ? between(told?.looks ?? []) : parsePs(ps).map((p) => (linux ? linuxProgram(p) : p));
   if (found) r.programs = topPrograms(found);
