@@ -137,12 +137,13 @@ CI has no Blender: the tests that start it skip there.
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
 | `draft-film` | dispatch only: makes a draft film with scratch narration and uploads its QC report, not the film | none (film-level QC) | never; skipped is not a pass |
 
-`.github/workflows/load-macos.yml` is not part of CI and of its verdict: it runs `node scripts/load.mjs` on macOS when a
-push changes the monitor or `scripts/power.mjs`, or by hand (public repository only), and fails when a value is not
+`.github/workflows/load-macos.yml` is not part of CI and of its verdict: it runs `node scripts/load.mjs` on macOS, by
+hand only (public repository only), and fails when a value is not
 measured there. Then, as the ordinary account of the runner and without `sudo`, it puts a program into the background and takes
 it out again, runs two tasks of different priority, fails when one `power run` costs 2 % of a core, and runs
 `tests/machine-power-system.test.ts`, whose real programs are started, held and stopped.
-`.github/workflows/load-windows.yml` does the same on Windows, without holds; the tests that need PowerShell run only there.
+**It has never had a Mac: `npm run load` and `npm run power` are not tested on macOS.**
+`.github/workflows/load-windows.yml` does the same on Windows, when a push changes one of the two or by hand, without holds; the tests that need PowerShell run only there.
 
 **Two unit jobs.** Until 2026-12-27 `static-and-unit` ran every test file. With locomotion 2.0.0 that took 14 min 50 s
 of its 20 minutes (run 51474985164: 2199 s summed over the files, 820 s of tests on 3 workers), and the longest file

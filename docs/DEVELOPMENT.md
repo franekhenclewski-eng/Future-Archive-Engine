@@ -50,8 +50,8 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
 ## Load of the machine
 
 `npm run -s load` reads how loaded the machine is and says whether a heavy job (a render, Blender, a full test run) can
-start. It needs nothing installed, not even `npm ci`, and works in a cloud session (Linux), on a Mac and on Windows
-([what each system gives](#load-and-power-on-linux-macos-and-windows)).
+start. It needs nothing installed, not even `npm ci`, and works in a cloud session (Linux) and on Windows; it is written for a Mac too, but
+not tested on one ([what each system gives](#load-and-power-on-linux-macos-and-windows)).
 
 ```bash
 npm run -s load                      # one reading: verdict, processor, memory, disk, the busiest programs
@@ -117,7 +117,7 @@ is the command's own. What it does with a task:
 - **`npm run` works in this repository's folder.** Elsewhere, `node <repository>/scripts/power.mjs run ...` does the same.
 - **Where only nice values count** (some Linux containers), a larger share again needs administrator rights: `set` to a
   higher priority then changes the turn and the holds, not the share, and `status` says so.
-- **On macOS the share is the background state** (`taskpolicy`), because a nice value never comes back down there without
+- **On macOS (not tested on a Mac) the share is the background state** (`taskpolicy`), because a nice value never comes back down there without
   administrator rights, and this state does. It is coarse: the program also gets less of the disk and the network, and the
   small cores on Apple silicon. So a less important task goes there only while a more important one misses the processor, the
   least important first, and comes back when that ends, when `set` gives it the higher priority, or, at the next `power`
@@ -140,10 +140,13 @@ it holds nothing, because the programs never agreed to it. When it ends, they ge
 
 ## Load and power on Linux, macOS and Windows
 
+**macOS is not tested.** What the macOS column says comes from Apple's documents and source and from tests that imitate a Mac;
+neither command has run on a real one, because GitHub had no free runner. Linux and Windows have run for real.
+
 Both commands need only Node on all three. The rest of the engine (`scripts/setup.sh`, Blender, Chromium) is not made for
 Windows by this.
 
-| | Linux | macOS | Windows |
+| | Linux | macOS (not tested) | Windows |
 |---|---|---|---|
 | Processor, free memory, disk, busiest programs | yes | yes | yes; one question to PowerShell for each reading |
 | What waits | load | load | `queue`: the threads that wait for a core at that moment |
@@ -155,7 +158,7 @@ Windows by this.
 | Order when memory runs out | yes | no: no documented setting | no: no documented setting |
 | `manage`, `status --rules` | yes | no: it reads the folders of programs from `/proc` | no: Windows does not tell the folder of a program |
 | Ctrl+C | reaches the command | reaches the command | reaches the command. Ending `run` in the Task Manager also ends the command's first process, but not all that it started |
-| Tried on a real machine | cloud session, Ubuntu 24.04, 4 cores | not tested on a Mac: `.github/workflows/load-macos.yml` waits for a runner | GitHub's runner, Windows Server 2025, 4 cores (`.github/workflows/load-windows.yml`, 2026-12-27) |
+| Tried on a real machine | cloud session, Ubuntu 24.04, 4 cores | **no: not tested on a Mac**. `.github/workflows/load-macos.yml` would do it, by hand only | GitHub's runner, Windows Server 2025, 4 cores (`.github/workflows/load-windows.yml`, 2026-12-27) |
 
 On Windows npm, npx and many other tools are batch files. `run` starts them through `cmd.exe` and hands over every argument
 as it is, but refuses one with a double quote, a `%` or a line break (exit 126): nothing protects these there.

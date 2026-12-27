@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Hands the power of this machine out to tasks by priority (docs/DEVELOPMENT.md, "Power by priority"). Linux, macOS
- * and Windows, nothing to install, no administrator rights.
+ * (not tested on a Mac) and Windows, nothing to install, no administrator rights.
  *
  *   npm run -s power -- run --priority critical|high|normal|low [--name <name>] [--memory <GB>] [--pausable]
  *                           [--wait <minutes>] -- <command ...>

@@ -1,7 +1,7 @@
 /**
  * Hands the power of this machine out to tasks by priority (docs/DEVELOPMENT.md, "Power by priority"). What the machine
  * has, and when it is full, comes from machine-load.mjs; this module decides who gets it. Node only, no dependency, Linux,
- * macOS and Windows, no administrator rights.
+ * macOS (not tested on a Mac: tests imitate one) and Windows, no administrator rights.
  *
  * There is no central service. Every `power run` looks after the one command it started: it writes what the command gets
  * and misses into a folder that all of them read, computes the same plan as the others (`decide`, a pure function) and

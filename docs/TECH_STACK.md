@@ -139,16 +139,16 @@ action; it added two jobs and a step to this workflow, and two small workflows, 
 - **`unit-heavy`** runs the heavy unit tests of `tests/tiers.json` beside `static-and-unit`, which ran every file
   before and used 15 of its 20 minutes ([TESTING.md](TESTING.md), "Two unit jobs"). It has the same actions, pins and
   dependency gate, and runs no new tool.
-- **`load-macos`** runs `scripts/load.mjs` on a real Mac and fails when it cannot measure a value there
+- **`load-macos`** (by hand only, and **not tested**: GitHub had no free Mac in five tries) runs `scripts/load.mjs` on a real Mac and fails when it cannot measure a value there
   ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"), then shares two tasks out with `scripts/power.mjs`, without
   administrator rights, and runs its tests with real programs. It has
   the same actions, pins and dependency gate, and installs without install scripts. macOS runners are free for a public repository only, so the job is skipped in a private one. It is a workflow of
   its own (`.github/workflows/load-macos.yml`): when GitHub is short of macOS runners it cancels the job unstarted, and
   as a job of `ci.yml` that made the whole CI run read as cancelled. It asks for a Mac of either processor (`macos-latest`,
-  arm64, and `macos-26-intel`), whose runners have separate queues. It runs when a push changes one of the two, or by hand.
+  arm64, and `macos-26-intel`), whose runners have separate queues.
 - **`load-windows`** (`.github/workflows/load-windows.yml`) does the same on `windows-latest`: every value of a reading, exit
   codes, priority classes, npm, two tasks of different priority, then the tests of both. Same files, actions, pins and
-  dependency gate. It is apart from `load-macos`, so that a shortage of Macs does not cancel it.
+  dependency gate. It runs when a push changes one of the two, or by hand.
 - **The Chromium-gated test files** run in `integration-render`, where Chromium is installed, in four vitest runs:
   `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and `shot-render-frames` in one run
   at two workers, then `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Every run is made,

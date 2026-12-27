@@ -529,7 +529,7 @@ describe('CI workflows (public repository rules)', () => {
     expect(unitTests(ci)).toEqual([]);
   });
 
-  it('ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-macos.yml and load-windows.yml follow the files they are about', () => {
+  it('ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-windows.yml follows the files it is about, load-macos.yml runs by hand only', () => {
     const runners = (w: (typeof workflows)[number]) => w.jobs.map((j) => j.entries.find((e) => e.key === 'runs-on')?.value ?? '');
     expect(runners(ci).length).toBeGreaterThanOrEqual(4);
     expect(runners(ci).filter((r) => !/^ubuntu-/.test(r))).toEqual([]);
@@ -542,10 +542,15 @@ describe('CI workflows (public repository rules)', () => {
       expect(runners(own), file).toEqual([runner]);
       expect(own.jobs[0]!.entries.find((e) => e.key === 'if')?.value, file).toBe('${{ !github.event.repository.private }}');
       const text = readFileSync(file, 'utf8');
-      const paths = text.match(/\n    paths:\n((?: {6}- .+\n)+)/)![1]!;
       const tests = [...text.matchAll(/npx vitest run (.+)/g)].flatMap((m) => m[1]!.split(' '));
       expect(tests, file).toContain('tests/machine-power-system.test.ts');
-      expect(paths.split(/ {6}- |\n/).filter(Boolean), file).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', 'scripts/power.mjs', 'scripts/lib/machine-power.mjs', ...tests, file]);
+      const paths = text
+        .match(/\n    paths:\n((?: {6}- .+\n)+)/)?.[1]!
+        .split(/ {6}- |\n/)
+        .filter(Boolean);
+      const about = ['scripts/load.mjs', 'scripts/lib/machine-load.mjs', 'scripts/power.mjs', 'scripts/lib/machine-power.mjs', ...tests, file];
+      expect(paths, file).toEqual(name === 'load-macos' ? undefined : about);
+      if (name === 'load-macos') expect(text, file).toContain('\non:\n  workflow_dispatch:\n\n');
       // the dependency gate, then the packages, as in ci.yml
       expect(text, file).toMatch(/\n {8}run: node scripts\/deps-report\.mjs --check\n[^]*\n {6}- run: npm ci --ignore-scripts /);
       // both have to show what an ordinary account can do

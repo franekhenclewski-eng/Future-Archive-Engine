@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * How loaded this machine is (docs/DEVELOPMENT.md, "Load of the machine"). Linux, macOS and Windows, nothing
- * to install.
+ * How loaded this machine is (docs/DEVELOPMENT.md, "Load of the machine"). Linux and Windows, nothing
+ * to install; written for macOS as well, but not tested on a Mac.
  *
  *   npm run -s load                      one reading: verdict, processor, memory, disk, the busiest programs. Exit 0
  *   npm run -s load -- --watch [seconds] a line every 5 (or that many) seconds, until Ctrl+C

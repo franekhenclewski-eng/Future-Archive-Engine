@@ -2,7 +2,7 @@
  * How loaded this machine is: processor, memory, disk and the programs that use most of it, and one verdict (room, busy,
  * overloaded). Node only, no dependency, so it also runs before `npm ci`. Linux is read from /proc and the memory limit
  * of the container, macOS from vm_stat, sysctl and ps, Windows from Node and PowerShell. A value the system does not give
- * is null and printed as "not measured", never as zero.
+ * is null and printed as "not measured", never as zero. Not tested on a Mac: tests imitate the output of its tools.
  *
  * A program goes by the name of its file, never by its command line, its title or its account: the output can be pasted
  * anywhere.

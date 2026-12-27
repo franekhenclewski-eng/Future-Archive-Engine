@@ -1,21 +1,13 @@
 # The load monitor (`npm run load`) and the sharing by priority (`npm run power`), docs/DEVELOPMENT.md, on a real Mac.
 #
-# Not a job of ci.yml: GitHub can be short of macOS runners, and it then cancels the job unstarted after about 15 minutes
-# (2026-12-27: "The job was not acquired by Runner of type hosted"), which would make the whole CI run read as cancelled. It runs
-# when a file it is about changes, or by hand; a run without a runner proves nothing and is started again. The rules for a
-# public repository are those of ci.yml.
+# NOT TESTED: no run of this workflow has had a Mac, so neither its steps nor the two commands have run on one. GitHub was short
+# of macOS runners and cancelled every try unstarted after about 15 minutes (2026-12-27: "The job was not acquired by Runner of
+# type hosted"); the owner ended the tries that day. It therefore runs by hand only, and is not a job of ci.yml, where such a
+# shortage would make the whole CI run read as cancelled. After a green run, take "not tested on a Mac" out of
+# docs/DEVELOPMENT.md, docs/TESTING.md, docs/TECH_STACK.md, README.md and scripts/. The rules for a public repository are those of ci.yml.
 name: load-macos
 
 on:
-  push:
-    branches: ['**']
-    paths:
-      - scripts/load.mjs
-      - scripts/lib/machine-load.mjs
-      - scripts/power.mjs
-      - scripts/lib/machine-power.mjs
-      - tests/machine-power-system.test.ts
-      - .github/workflows/load-macos.yml
   workflow_dispatch:
 
 permissions:

@@ -30,7 +30,7 @@ npm run check                    # typecheck + format check + all tests (vitest)
 npm run test:quick               # faster inner loop: skips the heaviest test files; never a gate
 npm run -s verify -- --preflight # read-only: git and CI state of HEAD; Graphify is checked separately
 npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
-npm run -s load                  # how loaded this machine is, and whether a heavy job can start (Linux, macOS, Windows)
+npm run -s load                  # how loaded this machine is, and whether a heavy job can start (Linux, Windows; macOS: not tested)
 npm run -s power -- run --priority high -- <command>   # its turn and its share of this machine, by priority (docs/DEVELOPMENT.md)
 npm run graphify -- status       # Graphify findings: open claims, accepted risks, the review recorded for HEAD
 npm run fae -- engines           # engine versions, activation + compatibility check
