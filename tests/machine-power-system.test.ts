@@ -615,6 +615,19 @@ describe('machine power: `power run` in a simulated Windows', () => {
     expect(await code).toBe(0);
   });
 
+  it('does not raise a command that takes a low class over from its caller', async () => {
+    const { world, start, by } = on();
+    world.commands.set('build.exe', { nice: 120 });
+    const code = start('build', 'critical');
+    await pass(world, 2);
+    expect(names(world, by('build'))).toEqual(['Idle']);
+    await pass(world, 15);
+    expect(names(world, by('build'))).toEqual(['Idle']);
+    world.quit(by('build')!, 0, null);
+    await pass(world, 1);
+    expect(await code).toBe(0);
+  });
+
   it('leaves the program alone that gets the number of a command which ends while the list is made', async () => {
     const { world, start, by, deps, registry } = on();
     const code = start('build', 'low');
@@ -732,8 +745,8 @@ describe('machine power: `power run` in a simulated Windows', () => {
     const script = classScript([a, b], 19);
     expect(script).toContain('$starts = @{ 900 = 13442859980000; 901 = 13442859970000 }');
     expect(script).not.toMatch(/["`]/);
-    const [open, compare, change] = ['$p.Handle', '$p.StartTime', "$p.PriorityClass = 'Idle'"].map((x) => script.indexOf(x));
-    expect([open! > 0, compare! > open!, change! > compare!]).toEqual([true, true, true]);
+    // both starts are whole milliseconds, cut off or rounded
+    expect(script).toMatch(/\$null = \$p\.Handle\nif \(\[Math\]::Abs\(\$p\.StartTime\.ToFileTimeUtc\(\) \/ 10000 - \$starts\[\$id\]\) -lt 2\) \{ \$p\.PriorityClass = 'Idle' \}/);
   });
 
   it('tries again while another program has a file open, for a fifth of a second, and only there', () => {
