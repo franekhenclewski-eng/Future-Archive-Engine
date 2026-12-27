@@ -36,9 +36,12 @@ export function release(u: number): number {
 /** The largest value of `release`: a rate r that fades over tau carries the heading r·tau·CARRY further. */
 export const CARRY = release(0.25);
 
+/** How far (rad) a heading that turns at `rate` goes on before it rests, where the hips have room: a fast one takes longer to stop (`followTime`). */
+export const carryOf = (rate: number): number => rate * followTime(rate) * CARRY;
+
 /** Where a heading that is given up at t comes to rest. */
 export function carriedTo(fn: (t: number) => number, t: number): number {
-  return fn(t) + ((fn(t) - fn(t - RATE_DT)) / RATE_DT) * FOLLOW * CARRY;
+  return fn(t) + carryOf((fn(t) - fn(t - RATE_DT)) / RATE_DT);
 }
 
 /** Raised-cosine ramps of a turn in place (s). */
@@ -102,7 +105,7 @@ export const HIP_TWIST_MAX = PLAN_WALK.hipTwistMax * DEG;
 export const HIP_TWIST_PLAN = (PLAN_WALK.hipTwistMax - 0.05) * DEG;
 
 /** How long a heading keeps some of the rate it had when a new piece starts (s): normally, and where the hips are near their limit. */
-export const FOLLOW = 0.4;
+const FOLLOW = 0.4;
 export const FOLLOW_TIMES = [FOLLOW, FOLLOW / 2, FOLLOW / 4];
 
 /** Hips that turn faster than this (rad/s) need longer than FOLLOW to stop without a jerk: over FOLLOW a rate loses 0.45 of itself in one frame at 30 fps. */

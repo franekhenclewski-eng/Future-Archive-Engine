@@ -142,7 +142,8 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   first, in pairs of turn steps (0.96 s each), only as far as the first steps cannot: one pair for the next 50° (up to 110° at
   0.7 m/s or more, 86° at 0.4), two for 100°, then three. The last turn step pushes off into the walk. An action with a target
   turns the body (every clip except `look`, `look-around`, `walk` and `sit`): up to 20° in the hips, beyond that with a pair
-  of turn steps. Facing a target that begins
+  of turn steps, and in the hips alone, as far as they reach, when it ends before the steps could. As it ends the body turns
+  back: the hips over 0.4 s up to 25° and over up to 1.1 s for 180°, the feet with turn steps. Facing a target that begins
   within 0.5 s after the walk begins before the walk ends, so the closing step already turns. The hips never twist more than
   35° against a planted foot; the validator reports a plan that would. Where the turn steps take over hips that already turn
   fast (a walk whose closing steps open toward the target), the rate fades in proportion to it instead of stopping and setting
@@ -705,9 +706,14 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
 - Kneeling bends the ankle of the rear foot by about 50°, near what a real ankle can do.
 - `operate`, `examine` and `startle` are drawn by Three.js only
   (`SUPPORTED_ACTIONS`).
-- An action turns the hips in its blend of 0.4 s, where no turn step makes the turn: their turning rate then changes by up to 32°/s
-  from one frame to the next at 30 fps, against 20°/s in walks and turns in place. An action that ends within a second of its start
-  turns them there and back in that time, and faster: by up to 42°/s when it lasts 0.8 s and 82°/s when it lasts 0.5 s.
+- An action turns the hips in its blend of 0.4 s, where no turn step makes the turn: their turning rate then changes by up to
+  32°/s from one frame to the next at 30 fps, against 20°/s in walks and turns in place. An action that ends soon turns them
+  there and back in its time, and faster. Soon after a walk (1728 turns of 30 to 180°) it is by up to 35°/s when the action
+  lasts 1.2 to 4 s, 40°/s at 0.8 to 1 s and 54°/s at 0.5 s; with another walk as the action ends, by up to 42°/s (400 random
+  scenes). An action of 0.5 s is over before the hips have turned far (less than 15° in 59 of 192 looks), and one of 1 s can
+  be missed where the closing steps have opened the feet toward it (2 of 192).
+- A walk that starts as an action ends finds the hips on their way back. It then turns from there, which made it start up to
+  1.9 s later (30 of those 400 scenes) or sooner (43 scenes). Leave the return its time (above) when the start matters.
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
   to it.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point

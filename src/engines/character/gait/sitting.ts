@@ -26,7 +26,7 @@ import { standActing } from './acting.js';
 import { DEG, fwd, leftOf, unwrapNear } from './frame.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
-import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF } from './standing.js';
+import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, type Authored } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
 import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
 
@@ -150,7 +150,7 @@ const span = (steps: readonly Step[]): [number, number] | null => (steps.length 
  * Standing at `pos` over [t0, t1) as acting.ts `standActing` plans it, with the sits that begin there. `t1` is the start of
  * the next walk, or the horizon with `open` true.
  */
-export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInput, sits: readonly Sit[], pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
+export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInput, sits: readonly Sit[], pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
   const { leg, foot } = input.drawers.procedural;
   const height = input.body.height;
   const chain: LegChain = { hipHeight: leg.hipHeight, thigh: leg.thigh, shin: leg.shin, ankleHeight: foot.ankle };

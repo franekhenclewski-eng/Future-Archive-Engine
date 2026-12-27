@@ -19,7 +19,7 @@ import { DEG, clamp, fwd, leftOf, onPrint, originAboutPivot, pitchPoint, worldOf
 import { headingAt, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, STEP_CLEARANCE, actionWeight } from './params.js';
 import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
-import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand } from './standing.js';
+import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand, type Authored } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, other, riseFrom, type Builder } from './steps.js';
 import { DRAWERS, type Action, type FootGeometry, type Footprint, type PlanInput, type PlannedWalk, type ReasonCode, type Side, type V3 } from './types.js';
 
@@ -336,7 +336,7 @@ export function issuePostures(b: Builder, input: PlanInput, walks: ReadonlyArray
  * A kneel or crouch that begins before the character stands, or lasts into the next walk, is an `acting-walk` issue
  * (`issuePostures` finds the ones that no standing sees).
  */
-export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
+export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
   const go = (plan: (from: number, x: number) => void) => (x: number) => {
     if (x <= s.t) return;
     plan(s.t, x);

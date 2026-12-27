@@ -68,8 +68,12 @@ The plan:
   the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
   after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at
   0.6 m/s and 36° at 0.4, after 0.96 s up to 98 and 86°. Hips that still turn fast as a turn in place takes over come to rest evenly,
-  and hips that make the rest of a turn alone take up to twice as long to catch up with it: over 1442 turns of 15 to 180°
+  and hips that make the rest of a turn alone take up to two and a half times as long to catch up with it: over 1442 turns of 15 to 180°
   to an action without an end, after a walk, their rate jumped by up to 87°/s in one frame, now by 31°/s at most.
+- **Turning back is even too.** The hips gave the turn of an action that ends back within 0.4 s, however far it was; now a turn of more
+  than 25° takes longer, up to 1.1 s. After a walk, their rate jumped by up to 95°/s in one frame with actions of 1.2 to 4 s, now by up
+  to 35°/s (shorter ones: docs/FOOT_CONTACT.md, "Known limits"). An action that ends before its turn steps could was often not turned to
+  at all (142 of 864 looks of 60 to 180° after a walk); now the hips turn to it as far as they reach.
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
   A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is

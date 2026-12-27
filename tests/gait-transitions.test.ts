@@ -463,6 +463,86 @@ describe('starting off the heading', () => {
     expectClean(plan);
   });
 
+  /** A walk straight on (m/s, m), then a look to `deg` that begins `after` its nominal arrival and ends `lasts` later. */
+  const glance = (deg: number, speed: number, length: number, after: number, lasts: number) => {
+    const from = 0.4 + length / speed + after;
+    const target = [2 * Math.sin(deg * DEG), 1.3, length + 2 * Math.cos(deg * DEG)];
+    return synthetic({
+      actions: [
+        { clip: 'walk', start: 0.4, speed, path: [[0, 0, length]] },
+        { clip: 'stare', start: from, end: from + lasts, target },
+      ] as SyntheticOpts['actions'],
+      horizon: from + lasts + 6,
+    });
+  };
+
+  /** The heading (°) after such a look: how far it goes past rest, and how far it turns out again on the way there. */
+  const homeward = (plan: CharacterPlan): [number, number] => {
+    let low = Infinity;
+    let again = 0;
+    for (let t = plan.horizon - 6.35; t <= plan.horizon; t += 1 / 60) {
+      const h = rootAt(plan, t).heading / DEG;
+      low = Math.min(low, h);
+      again = Math.max(again, h - low);
+    }
+    return [low, again];
+  };
+
+  // regression: the turn steps back were planned from the time the feet move, not from the time the hips do: hips that came back
+  // fast swung 6 to 11° past rest while both feet still stood, and the shot was refused with a hip twist of 41°
+  it.each([
+    [150, 1, 2, 0.8, 3],
+    [90, 0.8, 1.5, 0.6, 1.2],
+    [45, 0.6, 3, 0.6, 1.2],
+  ])('the feet step back from %d° (%d m/s, %d m, %d s, held for %d s): the hips never swing past rest', (deg, speed, length, after, lasts) => {
+    const plan = glance(deg, speed, length, after, lasts);
+    expect(plan.issues.map((i) => i.code)).not.toContain('hip-twist');
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    // (nor do they turn back toward the target once they have set off)
+    const [past, again] = homeward(plan);
+    expect(past).toBeGreaterThan(-0.01);
+    expect(again).toBeLessThan(0.5);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expectClean(plan);
+  });
+
+  // regression: hips that held a turn beyond 25° took it back within the 0.4 s in which the action fades out, or waited for it to be over and
+  // then hurried after it (42 to 92°/s in one frame)
+  it.each([
+    [60, 1, 1.5, 0, 2],
+    [90, 0.8, 1.5, 0.3, 1.2],
+    [180, 0.6, 3, 0.6, 3],
+    [60, 0.6, 3, 0, 1.5],
+    [90, 1.3, 1.5, 0.6, 2.5],
+  ])('a look to %d° soon after a walk (%d m/s, %d m, %d s) that ends after %d s: the hips turn there and back evenly', (deg, speed, length, after, lasts) => {
+    const plan = glance(deg, speed, length, after, lasts);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expect(rootAt(plan, plan.horizon).heading / DEG).toBeCloseTo(0, 3);
+    expectClean(plan);
+  });
+
+  // regression: an action too short for its turn steps was not turned to at all: the feet, opened by the closing steps of the walk, went back to
+  // straight at once, because that is where the heading would be at the end of the steps
+  it.each([
+    [90, 0.6, 3, 0.3, 2],
+    [120, 0.8, 1.5, 0.6, 2],
+    // (the way back leaves the range of the opened feet too, which made the hips give up the whole turn)
+    [90, 0.6, 3, 0.3, 1.5],
+    [180, 1, 3, 0.3, 2.5],
+  ])('a look to %d° after a walk (%d m/s, %d m, %d s) that ends after %d s, too soon for turn steps: the hips turn as far as they reach', (deg, speed, length, after, lasts) => {
+    const plan = glance(deg, speed, length, after, lasts);
+    let most = 0;
+    for (let t = 0; t < plan.horizon; t += 1 / 60) most = Math.max(most, rootAt(plan, t).heading / DEG);
+    expect(most).toBeGreaterThan(50);
+    const [past, again] = homeward(plan);
+    expect(past).toBeGreaterThan(-0.5);
+    expect(again).toBeLessThan(0.5);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expectClean(plan);
+  });
+
   // regression: the same stop of fast hips (above) where the feet cannot follow, 32 to 42°/s in one frame
   it.each([
     [60, 0.6, 0],

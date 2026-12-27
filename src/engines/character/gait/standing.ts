@@ -3,16 +3,17 @@
  *
  * Root-turning actions are every clip with a target except look, look-around, walk and sit; `turn` takes 1.1 s, the
  * others 0.8 s. The authored heading is angleLerp toward the target heading by weight·smoothstep(0, turnTime, u), where u
- * starts no earlier than the last 0.6 s of the preceding walk. The root follows it as long as the hips can take the
- * difference to the planted feet: at most standTwistMax from their mean yaw and hipTwistMax from either foot. Feet never
- * pivot. A turn beyond that is stepped: pairs of turn steps (reason `turn-step`) with equal shares of the turn, at most
- * maxTurnInPlace each and as many as keep every planted leg within hipTwistMax, and the heading turns at an even rate with
- * the steps, later than authored. A turn that lags its authored heading by more than SLOW_TURN is reported (`turn-slow`).
+ * starts no earlier than the last 0.6 s of the preceding walk; as the action ends it goes back, in the hips over 0.4 to
+ * 1.1 s (`backTime`). The root follows it as long as the hips can take the difference to the planted feet: at most standTwistMax
+ * from their mean yaw and hipTwistMax from either foot. Feet never pivot. A turn beyond that is stepped: pairs of turn steps
+ * (reason `turn-step`) with equal shares of the turn, at most maxTurnInPlace each and as many as keep every planted leg
+ * within hipTwistMax, and the heading turns at an even rate with the steps, later than authored. A turn that lags its
+ * authored heading by more than SLOW_TURN is reported (`turn-slow`).
  */
 import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import { isStandKind } from './foot.js';
-import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, followTime, headingAt, headingRate, openTurn, release, slowerTimes, type HeadingPiece } from './heading.js';
+import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, carryOf, evenTurn, followTime, headingAt, headingRate, openTurn, release, slowerTimes, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, STEP_CLEARANCE, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
 import { pointKey, type Action, type PlanInput, type ResolvedTarget, type RootTrack, type Side, type V3 } from './types.js';
@@ -97,31 +98,53 @@ export function targetPosition(input: PlanInput, ref: unknown, t: number): V3 | 
   return null;
 }
 
+/** The largest turn (rad) that the hips take back within the blend of an action without a jerk; a larger one takes them longer (`backTime`). */
+const EVEN_BACK = 25 * DEG;
+
+/** How long the hips take back a turn of `off`: at least the blend of the action. (A walk that starts before that takes the heading from there.) */
+const backTime = (off: number): number => ACTION_BLEND * Math.max(1, Math.sqrt(Math.abs(off) / EVEN_BACK));
+
 /**
- * The facing layer over a base heading: each root-turning action turns the heading toward its target, by
- * weight·smoothstep(0, turnTime, t − max(start, gate)). The side it turns to is chosen when it begins and then kept, so
- * the heading stays continuous while the heading under it turns too (the shorter side would flip half way).
+ * An authored heading, as the hips follow it. `steps`: the one that turn steps are planned for, where an action that ends gives its turn back
+ * within its blend. Feet take the turn back in steps of their own; a slower return would only send them out toward a turn that is over.
  */
-export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): (t: number) => number {
-  let heading = base;
-  for (const a of actions) {
-    const under = heading;
-    const from = Math.max(a.start, gate);
-    const offset = (t: number): number | null => {
-      const target = targetPosition(input, a.target, t);
-      return target && wrap(headingTo(root(t), target) - under(t));
-    };
-    let first: number | null = null;
-    heading = (t) => {
-      const w = actionWeight(a, t) * smoothstep(0, turnTimeOf(a.clip), t - from);
-      if (!(t > from && w > 0)) return under(t);
-      const off = offset(t);
-      if (off === null) return under(t);
-      first ??= offset(from) ?? off;
-      return under(t) + unwrapNear(off, first) * Math.min(1, w);
-    };
-  }
-  return heading;
+export type Authored = ((t: number) => number) & { steps?: (t: number) => number };
+
+/**
+ * The facing layer over a base heading: each root-turning action turns the heading toward its target, by its weight
+ * × smoothstep(0, turnTime, t − max(start, gate)), and back from the moment its weight begins to fall (for the hips over `backTime`). The side
+ * it turns to is chosen when it begins and then kept, so the heading stays continuous while the heading under it turns too (the shorter side
+ * would flip half way).
+ */
+export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Authored {
+  const layered = (time: (off: number) => number) => {
+    let heading = base;
+    for (const a of actions) {
+      const under = heading;
+      const from = Math.max(a.start, gate);
+      const offset = (t: number): number | null => {
+        const target = targetPosition(input, a.target, t);
+        return target && wrap(headingTo(root(t), target) - under(t));
+      };
+      const fall = (a.end ?? Infinity) - ACTION_BLEND;
+      let first: number | null = null;
+      let back: number | null = null;
+      heading = (t) => {
+        if (!(t > from)) return under(t);
+        const off = offset(t);
+        if (off === null) return under(t);
+        first ??= offset(from) ?? off;
+        let out = 1;
+        if (t > fall) {
+          back ??= time(unwrapNear(offset(fall) ?? off, first));
+          out = 1 - smoothstep(0, back, t - fall);
+        }
+        return under(t) + unwrapNear(off, first) * actionWeight({ start: a.start }, t) * smoothstep(0, turnTimeOf(a.clip), t - from) * out;
+      };
+    }
+    return heading;
+  };
+  return Object.assign(layered(backTime), { steps: layered(() => ACTION_BLEND) });
 }
 
 /** Yaws of the two standing footprints, unwrapped near `ref`. */
@@ -213,8 +236,8 @@ interface SteppedTurn {
   end: number;
 }
 
-/** Largest twist (rad) of a planted leg while `n` pairs from `ts` take the feet from their yaws to `to`, with heading `fn`. */
-function steppedTwist(b: Builder, ts: number, n: number, yaw: number, to: number, fn: (t: number) => number): number {
+/** Largest twist (rad) of a planted leg with heading `fn` from t0 on, while `n` pairs from `ts` take the feet from their yaws to `to`. */
+function steppedTwist(b: Builder, t0: number, ts: number, n: number, yaw: number, to: number, fn: (t: number) => number): number {
   const P = pairDuration(b);
   const sw = turnSwingTime(b.L, PLAN_WALK);
   const first: Side = to > yaw ? 'L' : 'R';
@@ -223,9 +246,9 @@ function steppedTwist(b: Builder, ts: number, n: number, yaw: number, to: number
   let worst = 0;
   for (const side of ['L', 'R'] as const) {
     const lift = side === first ? TURN_ROLL : TURN_ROLL + sw + TURN_PAIR_GAPS[0];
-    // the foot stands from the landing of step k (or ts) to its lift in pair k + 1 (or the end)
+    // the foot stands from the landing of step k (or t0) to its lift in pair k + 1 (or the end)
     for (let k = 0; k <= n; k++) {
-      const from = k === 0 ? ts : ts + (k - 1) * P + lift + sw;
+      const from = k === 0 ? t0 : ts + (k - 1) * P + lift + sw;
       const until = k === n ? end : ts + k * P + lift;
       const foot = k === 0 ? now[side] : yaw + ((to - yaw) * k) / n;
       for (let t = from; t < until; t += GRID_DT) worst = Math.max(worst, Math.abs(fn(t) - foot));
@@ -239,9 +262,11 @@ function steppedTwist(b: Builder, ts: number, n: number, yaw: number, to: number
  * A turn in steps from ts to the heading `target(end)`: the fewest pairs that keep every planted leg within hipTwistMax,
  * at most what fits into `room` seconds (then it turns as far as those take it). `back` instead when no step is needed by
  * the time a turn could end: the authored heading is inside the hip range then (its turn is over again, or it has hardly
- * begun). `open`: the heading goes on turning at the end (the walk that follows takes the rest of the turn).
+ * begun), or when the steps would lead to the other side of the feet than `side`, the one (< 0 or > 0) to which the heading turns now:
+ * the feet go back once the turn is over, not instead of it. `open`: the heading goes on turning at the end (the walk that follows takes
+ * the rest of the turn).
  */
-function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, target: (t: number) => number, room: number, open = false): SteppedTurn | { back: number } {
+function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, target: (t: number) => number, room: number, open = false, side = 0): SteppedTurn | { back: number } {
   const h0 = headingAt(pieces, ts);
   const r0 = headingRate(pieces, ts);
   const yaw = meanFootYaw(b, h0);
@@ -260,7 +285,7 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
         for (const tau of times) {
           const turn = open ? openTurn : evenTurn;
           const fn = (t: number) => h0 + (to - h0) * turn(t - ts - w, T - w) + r0 * tau * release((t - ts) / tau);
-          if (steppedTwist(b, steps, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, steps, end: ts + T, fn };
+          if (steppedTwist(b, ts, steps, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, steps, end: ts + T, fn };
         }
       }
     return null;
@@ -269,7 +294,7 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
   let n = 1;
   for (let tries = 0; n <= top && tries <= MORE_PAIRS; n++) {
     const to = target(ts + n * P);
-    if (Math.abs(to - yaw) <= hipRange(b, yaw)) return { back: ts + n * P };
+    if (Math.abs(to - yaw) <= hipRange(b, yaw) || (to - yaw) * side < 0) return { back: ts + n * P };
     if (Math.abs(to - yaw) > n * share + 1e-9) continue;
     const turn = build(n, to);
     if (turn) return turn;
@@ -354,20 +379,21 @@ function followFrom(pieces: readonly HeadingPiece[], demand: (t: number) => numb
 /** The most (rad/s) that the rate of hips which turn without turn steps changes within EVEN_DT, a frame at 30 fps, and how much longer they may take for it. */
 const EVEN_RATE = 30 * DEG;
 const EVEN_DT = 1 / 30;
-const EVEN_TIMES = [1, 1.25, 1.5, 1.75, 2];
+const EVEN_TIMES = [1, 1.25, 1.5, 1.75, 2, 2.5];
 
-/** The quickest `followFrom` that turns evenly; where none does, the one that comes closest to it. */
-function followEvenly(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number): (t: number) => number {
+/** The quickest `followFrom` with which the hips turn evenly; where none does, the one that comes closest to it. `made`: what the hips make of it. */
+function followEvenly(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number, made = (ref: (t: number) => number) => ref): (t: number) => number {
   const span = followTime(headingRate(pieces, from)) * EVEN_TIMES[EVEN_TIMES.length - 1];
-  let best = { fn: demand, most: Infinity };
+  let best = { ref: demand, most: Infinity };
   for (const slow of EVEN_TIMES) {
-    const fn = followFrom(pieces, demand, from, slow);
+    const ref = followFrom(pieces, demand, from, slow);
+    const fn = made(ref);
     let most = 0;
     for (let t = from; t < from + span; t += 4 * GRID_DT) most = Math.max(most, Math.abs(fn(t + 2 * EVEN_DT) - 2 * fn(t + EVEN_DT) + fn(t)) / EVEN_DT);
-    if (most < best.most) best = { fn, most };
+    if (most < best.most) best = { ref, most };
     if (most <= EVEN_RATE) break;
   }
-  return best.fn;
+  return best.ref;
 }
 
 /** Fastest hip turn on held feet (rad/s): the whole hip range within the blend of an action. */
@@ -391,7 +417,7 @@ export function holdFeet(b: Builder, pieces: HeadingPiece[], t0: number, t1: num
   const here = headingAt(pieces, t0);
   const rate = headingRate(pieces, t0);
   const yaw = meanFootYaw(b, here);
-  const range = hipRange(b, here, Math.max(Math.abs(here - yaw), Math.abs(here + rate * FOLLOW * CARRY - yaw))) + 1e-9;
+  const range = hipRange(b, here, Math.max(Math.abs(here - yaw), Math.abs(here + carryOf(rate) - yaw))) + 1e-9;
   const until = Math.min(t1, b.horizon);
   const ref = followFrom(pieces, demand, t0);
   // a turn that would be over again within a moment is not begun
@@ -426,7 +452,7 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
  * steps beyond it. `t1` is the start of the next walk (a turn that would not end before it is cut short: the walk's start
  * turn takes over), or the horizon with `open` true. Pushes the heading pieces.
  */
-export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
+export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
   if (t1 <= t0) return;
   let ref = followFrom(pieces, demand, t0);
   pieces.push({ t0, fn: ref });
@@ -436,8 +462,10 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
   for (let t = t0; t < t1; t = t0 + i * GRID_DT) {
     const here = headingAt(pieces, t);
     const yaw = meanFootYaw(b, here);
-    const rest = here + headingRate(pieces, t) * FOLLOW * CARRY;
-    const range = hipRange(b, here, Math.max(Math.abs(here - yaw), Math.abs(rest - yaw))) + 1e-9;
+    const rest = here + carryOf(headingRate(pieces, t));
+    // (where the piece began, up to a grid step ago, is in the range too: a slower return leaves it later)
+    const began = begun === null ? here : headingAt(pieces, begun);
+    const range = hipRange(b, here, Math.max(...[here, rest, began].map((h) => Math.abs(h - yaw)))) + 1e-9;
     const until = Math.min(t1, t + LOOK);
     // (a heading that is out of the range, and may be so much, is held to it once it has come into it)
     const own = hipRange(b, here) + 1e-9;
@@ -465,12 +493,32 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     // the turn begins when the authored heading begins to move out of the range
     let ts = t;
     while (ts < exit && Math.abs(ref(ts + GRID_DT) - ref(t)) < 0.01 * DEG) ts += GRID_DT;
-    const turn = planTurn(b, pieces, ts, ref, open ? Infinity : t1 - ts);
+    const side = exit <= until && exit < t1 ? ref(exit) - yaw : 0;
+    const turn = planTurn(b, pieces, ts, demand.steps ?? demand, open ? Infinity : t1 - ts, false, side);
     let end: number;
     if ('back' in turn) {
       // no steps: the hips make the same turn, as much smaller as they need to stay in their range
-      end = Math.min(t1, turn.back, ts + 4 * LOOK);
-      pieces.push({ t0: ts, fn: smallTurn(ref, ts, end, !open && end === t1, headingAt(pieces, ts), headingRate(pieces, ts), yaw, range) });
+      const last = Math.min(t1, ts + 4 * LOOK);
+      let over = Math.min(last, turn.back, side ? Math.max(exit, ts + SCAN * GRID_DT) : Infinity);
+      while (over < last && (demand(over) - yaw) * Math.sign(side) > hipRange(b, yaw)) over = Math.min(last, over + GRID_DT);
+      // (over [ts, until], following `fn`)
+      const alone = (until: number) => (fn: (t: number) => number) => {
+        const own = begun === null ? pieces : [...pieces.slice(0, -1), { t0: begun, fn }];
+        return smallTurn(fn, ts, until, !open && until === t1, headingAt(own, ts), headingRate(own, ts), yaw, range);
+      };
+      const far = (until: number) => {
+        const fn = alone(until)(ref);
+        let most = 0;
+        for (let x = ts; x <= over; x += 4 * GRID_DT) most = Math.max(most, Math.abs(fn(x) - here));
+        return most;
+      };
+      // until no step would be needed, or the authored heading is back in the range. A turn that is over by then may end outside it, on
+      // the other side: the last of its way back is left for steps, if keeping it in the range would take more than half of the turn
+      end = Math.min(last, Math.max(over, turn.back));
+      if (Math.abs(demand(end + RATE_DT) - demand(end)) / RATE_DT < HIP_RATE) for (const full = far(over); end > over && far(end) < full / 2;) end = Math.max(over, end - 12 * GRID_DT);
+      // (at the start of a piece they may take longer to come into it)
+      if (begun !== null) pieces[pieces.length - 1] = { t0: begun, fn: (ref = followEvenly(pieces, demand, begun, alone(end))) };
+      pieces.push({ t0: ts, fn: alone(end)(ref) });
     } else end = stepTurn(b, pieces, pos, ts, turn);
     ref = followFrom(pieces, demand, end);
     pieces.push({ t0: end, fn: ref });

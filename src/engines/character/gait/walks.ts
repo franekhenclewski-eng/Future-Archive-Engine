@@ -28,7 +28,7 @@ import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelv
 import { lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
 import { gaitChanges, mixedCadence, paceAt, runLimits, runSpeedOnArc, runStep, runSupport } from './run.js';
 import { reportUnplanned, standSitting, type Sit } from './sitting.js';
-import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
+import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions, type Authored } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, standsBehind, type Builder, type StepFit, type WalkPhase } from './steps.js';
 import { DRAWERS, pointKey, type Climb, type Drawer, type GridCurve, type PitchCurve, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
 
@@ -51,7 +51,7 @@ export interface WalkState {
   /** the closing feet are flat */
   settle: number;
   /** the authored heading after the walk (facing targets) */
-  demand: (t: number) => number;
+  demand: Authored;
 }
 
 /** A plan while it is built: the feet (b), the root (origin and walks) and the heading (pieces). */
@@ -658,7 +658,7 @@ export function planWalks(d: Draft, repair: boolean): void {
   const bandText = (run: boolean) => `${run ? 'running' : 'walking'} band [${+bandOf(run).min.toFixed(2)}, ${bandOf(run).max.toFixed(2)}] m/s`;
   let pos = d.origin;
   let cursor = 0;
-  let demand = d.heading[0].fn;
+  let demand: Authored = d.heading[0].fn;
   for (const w of walksIn) {
     const speed = (w.speed ?? PLAN_DEFAULT_WALK_SPEED) * input.castDef.gait;
     const run = w.gait === 'run';
