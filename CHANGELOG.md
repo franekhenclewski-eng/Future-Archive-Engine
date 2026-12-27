@@ -65,10 +65,11 @@ The plan:
   validator error that names the fix. Seated feet are planned, held and measured (they were up to 35 mm off in Three.js
   and 10 mm in the floor in Cycles).
 - **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in one frame),
-  the last turn step pushes off into the walk, and a walk off the body's heading leaves earlier: at once up to 60°, after 0.96 s up to
-  110° (before: 1.9 to 2.9 s). Hips that still turn fast as a turn in place takes over come to rest evenly, and hips that make the
-  rest of a turn alone take up to twice as long to catch up with it: over 1442 turns of 15 to 180° after a walk their rate jumped by up to
-  87°/s in one frame, now by 31°/s at most.
+  the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
+  after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at
+  0.6 m/s and 36° at 0.4, after 0.96 s up to 98 and 86°. Hips that still turn fast as a turn in place takes over come to rest evenly,
+  and hips that make the rest of a turn alone take up to twice as long to catch up with it: over 1442 turns of 15 to 180°
+  to an action without an end, after a walk, their rate jumped by up to 87°/s in one frame, now by 31°/s at most.
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
   A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is

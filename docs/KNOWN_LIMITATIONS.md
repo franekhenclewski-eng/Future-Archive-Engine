@@ -218,8 +218,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   60 mm and 1000 over the corner of a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a
   fast one and 32° at full speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
   In the first or last step of a short walk (1 to 2.5 m) the rear ankle bends by up to 32° before its heel rises and the hips dip
-  by up to 7 cm (at 1 to 1.4 m/s; up to 0.8 m/s 28° and 5 cm, and 3 cm in a walk of five footprints or more at up to 0.75 m/s): a
-  whole number of steps makes them up to a fifth longer than wanted.
+  by up to 7 cm (at 1 to 1.4 m/s; up to 0.8 m/s 28° and 6 cm, and in the stop of a walk of five footprints or more 3 cm at up to
+  0.65 m/s and 4.5 cm, at up to 0.26 m/s, at 0.7 to 0.8 m/s): a whole number of steps makes them up to a fifth longer than wanted.
 - **How suddenly a knee turns outside a steady walk** (largest change of its turn from one frame to the next, 30 fps; recorded walks
   up to 24°): a turn on the spot 6°, a crouch 7°, a kneel 10°, the step that brings the foot back after a recoil 17 to 21°.
 - **A low swing steps over a raised floor at some places only.** A strip 60 mm deep and 30 or 60 mm high is refused by the validator
@@ -230,7 +230,7 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   so (press, reach, type and `operate`).
 - A walk too short to absorb its acceleration arrives later than path length / speed + 0.25 s, up to 0.27 s in the committed testbeds; the
   validator reports it.
-- A walk that starts more than 110° off the body's heading turns on the spot for 1.9 to 2.9 s first.
+- A walk that starts more than 110° off the body's heading (98° at 0.6 m/s, 86° at 0.4) turns on the spot for 1.9 to 2.9 s first.
 - Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
   48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
   each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.

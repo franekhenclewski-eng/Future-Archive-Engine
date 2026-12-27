@@ -147,6 +147,20 @@ describe('steady steps lie inside the range of recorded walkers', () => {
       for (const d of DRAWERS) expect(-plannedLeg(plan, s.to - 1e-4, s.side, d).pitch, `${s.kind} at ${s.to.toFixed(2)} s, ${d}`).toBeLessThan(plan.drawers[d].foot.toeLimit / DEG + 0.01);
   });
 
+  /** How a straight walk stops: its last whole step against the steady ones, how far the hips sink (mm), and how fast they move (m/s). */
+  const stop = (plan: CharacterPlan) => {
+    const prints = plan.stances.filter((s) => s.kind === 'walk' || s.kind === 'start' || s.kind === 'closing').sort((a, b) => a.hs - b.hs);
+    const steps = prints.slice(1).map((s, k) => s.footprint.origin[2] - prints[k].footprint.origin[2]);
+    const hips = (t: number) => ((s) => s.root[1] + s.pelvis.offset[1])(sampleAt(plan, t, 'procedural'));
+    const down = range(prints[prints.length - 2].hs - 0.5, plan.walks[0].tArrive + 0.2);
+    return {
+      prints: prints.length,
+      last: steps[steps.length - 2] / median(steps.slice(0, -2)),
+      dip: (hips(0) - Math.min(...down.map(hips))) * 1000,
+      speed: Math.max(...down.map((t) => Math.abs(hips(t + 0.01) - hips(t - 0.01)) / 0.02)),
+    };
+  };
+
   // regression: a slow walk took longer steps than its stop has room for. The step into the closing pair was up to 1.19 times as long as the
   // steady ones, the hips sank by up to 60 mm between the two feet, at up to 0.33 m/s
   it.each([0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75])('a walk at %d m/s does not end in a lunge', (speed) => {
@@ -160,19 +174,30 @@ describe('steady steps lie inside the range of recorded walkers', () => {
     ];
     for (const [i, body] of bodies.entries())
       for (const metres of [1.5, 1.75, 2.5, 3.25, 4, 5.75]) {
-        const plan = straight(metres, speed, 0.3, { ...body, horizon: metres / speed + 6 });
-        const prints = plan.stances.filter((s) => s.kind === 'walk' || s.kind === 'start' || s.kind === 'closing').sort((a, b) => a.hs - b.hs);
-        const steps = prints.slice(1).map((s, k) => s.footprint.origin[2] - prints[k].footprint.origin[2]);
-        const last = steps[steps.length - 2];
-        const hips = (t: number) => ((s) => s.root[1] + s.pelvis.offset[1])(sampleAt(plan, t, 'procedural'));
-        const down = range(prints[prints.length - 2].hs - 0.5, plan.walks[0].tArrive + 0.2);
-        const which = `${metres} m, body ${i}, ${prints.length} prints`;
+        const end = stop(straight(metres, speed, 0.3, { ...body, horizon: metres / speed + 6 }));
+        const which = `${metres} m, body ${i}, ${end.prints} prints`;
         // (a walk of three steps has no steady one, and they are as long as its length makes them)
-        const few = prints.length < 5;
-        if (!few) expect(last / median(steps.slice(0, -2)), `last step, ${which}`).toBeLessThan(1.025);
-        expect((hips(0) - Math.min(...down.map(hips))) * 1000, `dip (mm), ${which}`).toBeLessThan(few ? 46 : 33);
-        expect(Math.max(...down.map((t) => Math.abs(hips(t + 0.01) - hips(t - 0.01)) / 0.02)), `speed of the hips, ${which}`).toBeLessThan(few ? 0.26 : 0.175);
+        const few = end.prints < 5;
+        if (!few) expect(end.last, `last step, ${which}`).toBeLessThan(1.025);
+        expect(end.dip, `dip (mm), ${which}`).toBeLessThan(few ? 46 : 33);
+        expect(end.speed, `speed of the hips, ${which}`).toBeLessThan(few ? 0.26 : 0.175);
       }
+  });
+
+  // the lengths where the whole number of steps makes them longest: the largest values of 1 to 4.4 m, every 0.05 m, for 12 bodies
+  it.each<[string, number, number, Partial<SyntheticOpts>]>([
+    ['operator-hale', 0.65, 2.25, { figure: characters['operator-hale'] }],
+    ['1.6 m tall', 0.7, 2.1, { height: 1.6 }],
+    ['ilse-maren', 0.75, 2.3, { figure: characters['ilse-maren'] }],
+    ['1.6 m tall', 0.75, 2.15, { height: 1.6 }],
+    ['ana-petrov', 0.8, 2.3, { figure: characters['ana-petrov'] }],
+    ['1.6 m tall', 0.8, 2.25, { height: 1.6 }],
+  ])('the hardest stops of five footprints: %s at %d m/s over %d m', (_, speed, metres, body) => {
+    const end = stop(straight(metres, speed / (body.figure?.gait ?? 1), 0.3, { ...body, horizon: metres / speed + 6 }));
+    expect(end.prints).toBe(5);
+    expect(end.last).toBeLessThan(speed < 0.7 ? 1 : 1.045);
+    expect(end.dip).toBeLessThan(speed < 0.7 ? 30 : 45);
+    expect(end.speed).toBeLessThan(speed < 0.7 ? 0.175 : 0.26);
   });
 
   it('a standing knee is close to straight', () => {

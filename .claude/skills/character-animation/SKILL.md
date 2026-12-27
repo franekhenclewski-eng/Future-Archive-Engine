@@ -164,8 +164,8 @@ Status table. What matters when staging:
   a turn. The walk slows down around a corner without room and is at its own speed again behind it.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps. A body cannot turn toward a moving target; use `look`.
-- A walk that starts away from the character's facing turns in place first: not at all up to 60°, about 1 s up to 110°,
-  another second per further 50°.
+- A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,
+  36° at 0.4), about 1 s for the next 50°, another second per further 50°.
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
   (and forward again at its end), a `kneel` puts the right foot back on its toes and the knee on the floor, a
   `crouch-inspect` raises both heels. These need the feet: begin a kneel or crouch when the last walk has come to

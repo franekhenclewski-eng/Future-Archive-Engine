@@ -377,6 +377,26 @@ describe('starting off the heading', () => {
     expectClean(plan);
   });
 
+  // the short steps of a slow walk turn less: the most they take at once, and with one pair of turn steps first (docs/FOOT_CONTACT.md, "Turns")
+  it.each([
+    [0.4, 36, 86],
+    [0.5, 40, 91],
+    [0.6, 47, 98],
+    [0.65, 55, 108],
+    [0.7, 60, 110],
+  ])('at %d m/s a walk %d° off leaves at once, one 6° further after a pair of turn steps, as up to %d°, and one 8° beyond that after two', (speed, atOnce, onePair) => {
+    const pairs = (deg: number) => {
+      const plan = synthetic(start(deg, { speed }));
+      expect(twist(plan), `${deg}°`).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+      expect(turning(plan).change, `${deg}°`).toBeLessThan(RATE_STEP);
+      return [plan.stances.filter((s) => s.kind === 'turn').length / 2, plan.walks[0].tGo - 0.5 < 0.05];
+    };
+    expect(pairs(atOnce)).toEqual([0, true]);
+    expect(pairs(atOnce + 6)).toEqual([1, false]);
+    expect(pairs(onePair)).toEqual([1, false]);
+    expect(pairs(onePair + 8)).toEqual([2, false]);
+  });
+
   it('90° off: the turn does not stop between the turn steps and the walk', () => {
     const plan = synthetic(start(90));
     const [w] = plan.walks;

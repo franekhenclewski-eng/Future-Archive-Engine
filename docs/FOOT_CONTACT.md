@@ -115,13 +115,14 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
 - **Speed.** `speed` × the character's `gait`. Step length and cadence follow the speed and the leg length
   (Froude scaling, calibrated in the motion engine: `gait/params.ts`). A walk that is given a slow speed takes longer steps and
   fewer of them than that law gives, as recorded walkers do (up to 13.5 %, `slowWalk`; from about 0.95 m/s on, nothing changes).
-  The walk accelerates and decelerates. A slow walk takes longer to stop than to start: at least 1.07 of its steps, and more by as
-  much as they are longer than that law (`stopStretch`), so that its last step is at most 2 % longer than the ones before it. One
-  walk can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
-  `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of them: up to the
-  first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path
-  point, the arrival rule scales them together, and the cadence follows. A walk without `pace`, or with the same speed at
-  every point, has one speed.
+  The walk accelerates and decelerates. A slow walk takes longer to stop than to start: at least 1.07 of its steps, and more
+  by as much as they are longer than that law (`stopStretch`), so that in a walk of five footprints or more the last step is
+  no longer than the ones before it up to 0.65 m/s and at most 4 % longer at 0.7 to 0.8 m/s, where the hips sink by up to
+  4.5 cm in it. One walk can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second
+  point listed in `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of
+  them: up to the first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around
+  the path point, the arrival rule scales them together, and the cadence follows. A walk without `pace`, or with the same
+  speed at every point, has one speed.
 - **Arrival.** The body comes to rest at path length / speed + 0.25 s after the start, as the specs were timed before
   locomotion 2.0.0, or at the action's `end` when it has one. To pay for the acceleration, the cruise speed may change by up to
   15 %; if that is not enough, the arrival moves and the validator says by how much. A walk over steps, or one with a run in it,
@@ -136,14 +137,16 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   corner at 1.42 m/s reaches its speed and arrives 2.8 s late; when the arc set the speed of the whole walk, it was walked at
   0.38 m/s and arrived 7.7 s late). The body eases into and out of the arc: its turning rate rises and falls over 0.2 s instead of
   jumping at the ends of the arc.
-- **Turns.** A walk that starts up to 60° off the body's heading turns in its first steps. Beyond that the body turns
-  first, in pairs of turn steps (0.96 s each), only as far as the first steps cannot: one pair up to 110°, two up to
-  160°, then three. The last turn step pushes off into the walk. An action with a target turns the body (every clip
-  except `look`, `look-around`, `walk` and `sit`): up to 20° in the hips, beyond that with a pair of turn steps. Facing a
-  target that begins within 0.5 s after the walk begins before the walk ends, so the closing step already turns. The
-  hips never twist more than 35° against a planted foot; the validator reports a plan that would. Where the turn steps take over
-  hips that already turn fast (a walk whose closing steps open toward the target), the rate fades in proportion to it instead of
-  stopping and setting off again (`gait/standing.ts`).
+- **Turns.** A walk that starts off the body's heading turns in its first steps, up to 60° at 0.7 m/s or more. The shorter
+  steps of a slower one turn less: about 55° at 0.65 m/s, 47° at 0.6, 40° at 0.5 and 36° at 0.4. Beyond that the body turns
+  first, in pairs of turn steps (0.96 s each), only as far as the first steps cannot: one pair for the next 50° (up to 110° at
+  0.7 m/s or more, 86° at 0.4), two for 100°, then three. The last turn step pushes off into the walk. An action with a target
+  turns the body (every clip except `look`, `look-around`, `walk` and `sit`): up to 20° in the hips, beyond that with a pair
+  of turn steps. Facing a target that begins
+  within 0.5 s after the walk begins before the walk ends, so the closing step already turns. The hips never twist more than
+  35° against a planted foot; the validator reports a plan that would. Where the turn steps take over hips that already turn
+  fast (a walk whose closing steps open toward the target), the rate fades in proportion to it instead of stopping and setting
+  off again (`gait/standing.ts`).
 - **Speed band.** Each character has one, from 0.3 m/s to the fastest walk its legs reach (at most 1.8 m/s). A faster
   speed is a run and has to say so: [Runs](#runs).
 - **Straight legs.** No height of the hips is authored. The pitch of the foot, its place under the hip and the bend of the loaded
@@ -679,8 +682,8 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
 - Open ground up to 8 degrees; the body does not lean into the hill.
 - Short walks can arrive later than path length / speed + 0.25 s (up to 0.27 s in the committed testbeds: production-film S02, tablet-grip
   S04, temporal-reference S01).
-- A walk that starts more than 110° off the body's heading leaves later than 1.2 s: after 1.9 s up to 160° and after
-  2.9 s beyond, because each pair of turn steps turns 50° in 0.96 s.
+- A walk that starts more than 110° off the body's heading (98° at 0.6 m/s, 86° at 0.4) leaves later than 1.2 s: after 1.9 s
+  for the next 50° and after 2.9 s beyond, because each pair of turn steps turns 50° in 0.96 s.
 - Near the top of the speed band the pelvis drops by up to 4 % of the height so that the legs reach; a walk that needs more is refused
   or slowed down.
 - The `identity` drawer uses the leg and the foot measured on the built identity or generated body. Any change of a source

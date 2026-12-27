@@ -74,8 +74,8 @@ The causes are structural:
    (since 2026-12-23): with the raised cruise the lead of ARCHIVE 003 S01 was 0.3 m further on at the cut and his hands had left the
    picture.
 7. **Turning.** Without a turn before the walk, the initial heading is the one legacy drew on the walk's first frame. Up
-   to 20° stay in the hips; more needs turn steps. A walk itself turns up to 60° in its first steps, so a start further
-   off its heading steps only for the rest.
+   to 20° stay in the hips; more needs turn steps. A walk itself turns up to 60° in its first steps (below 0.7 m/s less, 36° at
+   0.4), so a start further off its heading steps only for the rest.
 8. **Speed changes inside a walk.** `pace` gives a walk more than one speed. The profile keeps closed forms for position
    and speed, so the footprints stay a pure function of the spec; two walks in a row would stop between them.
    An entry may change the gait too (decision 20).
