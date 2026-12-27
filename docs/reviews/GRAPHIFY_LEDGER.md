@@ -211,13 +211,13 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Rows | 218 (5 of them hold 26 findings whose text is lost) |
 | Distinct claims | 171: 118 real defects, 47 false claims, 6 unconfirmed |
 | Decided claims that held | 118 of 165 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 2, FIXED 27, VERIFIED 81, ACCEPTED_RISK 8, FALSE_POSITIVE 47 |
-| Rows by state | DETECTED 6, TRIAGED 2, FIXED 31, VERIFIED 88, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 83, ACCEPTED_RISK 8, FALSE_POSITIVE 47 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 90, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
 | Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
 | New in pull request 25 | 5 claims (5 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 81 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 12 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 17 claims, and 10 cleanup claims with no test that fails before the cleanup |
+| Verified fixes | 83 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 14 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Fixed, not verified | 15 claims, and 10 cleanup claims with no test that fails before the cleanup |
 | False positives | 47 claims (83 rows) |
 | Repeat rows, not counted again | 47 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
@@ -229,7 +229,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P25-1, P25-4, P25-5, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P25-5, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -293,10 +293,10 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P25-1 | `scripts/load.mjs`:26, the handler of `EPIPE` | When the reader of `load --wait` goes away, the command ends with 0, which means that there is room, although none was found | STILL_OPEN | Reproduced: with the reader gone, a wait that finds no room ended with 0 instead of 3. A closed pipe now ends only one reading and `--watch`; `--wait` goes on to its own exit code. Fixed in `58e6102`. `tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" fails on the old code | [r5068069104](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069104) | yes |
+| P25-1 | `scripts/load.mjs`:26, the handler of `EPIPE` | When the reader of `load --wait` goes away, the command ends with 0, which means that there is room, although none was found | STILL_OPEN State: VERIFIED at `3b5561a` (`tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" fails at `c0a925e`) | Reproduced: with the reader gone, a wait that finds no room ended with 0 instead of 3. A closed pipe now ends only one reading and `--watch`; `--wait` goes on to its own exit code. Fixed in `58e6102`. `tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" fails on the old code Later, at `3b5561a`: that test, run by `npm run graphify -- verify`, fails at `c0a925e` (the command ended with 0 there) and passes here | [r5068069104](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069104) | yes |
 | P25-2 | `src/pipeline/identity-models.ts`:84, `trialFigures` | A cast member that never had an identity model is reported as an old figure on every trial render | FALSE_POSITIVE | That report is the purpose: the owner's rule of 2026-12-27 (`CLAUDE.md`, "Trial renders draw the newest library") asks to name what was drawn in an older version, and why. The proposed change would leave the list empty for good, because a cinematic member without a model already stops the render. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068069118](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069118) | yes |
 | P25-3 | `scripts/lib/machine-load.mjs`:76, `containerRoom` | The active list of the page cache counts as free memory, which `MemAvailable` does not do, so a container looks roomier than it is | FALSE_POSITIVE | The kernel counts both lists for `MemAvailable`, less a small reserve. Measured on this machine on 2026-12-27 from `/proc/meminfo` and `/proc/zoneinfo`: `MemAvailable` 10 838 284 kB; the kernel's sum gives 10 922 336 kB with both lists and 7 453 864 kB with the inactive one alone. So the reading of a container follows the same rule as that of the machine. `tests/machine-load.test.ts` "has what its limit leaves, with the file cache that can go" pins it | [r5068069124](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069124) | yes |
-| P25-4 | `scripts/lib/machine-load.mjs`:416, `parseArgs` | `--watch` or `--wait` given twice is refused with "use --watch or --wait, not both" | STILL_OPEN | Confirmed; the refusal is right, its words were not. It now reads "use one of --watch and --wait, and only once". Fixed in `58e6102`. `tests/machine-load.test.ts` "knows its options and refuses the rest" fails on the old code | [r5068069130](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069130) | yes |
+| P25-4 | `scripts/lib/machine-load.mjs`:416, `parseArgs` | `--watch` or `--wait` given twice is refused with "use --watch or --wait, not both" | STILL_OPEN State: VERIFIED at `3b5561a` (`tests/machine-load.test.ts` "knows its options and refuses the rest" fails at `c0a925e`) | Confirmed; the refusal is right, its words were not. It now reads "use one of --watch and --wait, and only once". Fixed in `58e6102`. `tests/machine-load.test.ts` "knows its options and refuses the rest" fails on the old code Later, at `3b5561a`: that test, run by `npm run graphify -- verify`, fails at `c0a925e` (the old words) and passes here | [r5068069130](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069130) | yes |
 | P25-5 | `tests/machine-load.test.ts`:209, the test of the PowerShell options | The test deletes `PSModulePath` afterwards instead of putting its value back | STILL_OPEN | Confirmed by reading; on Windows the variable is set. No test of that file reads it later, so no result was wrong. Fixed in `58e6102` with `vi.stubEnv` and `vi.unstubAllEnvs`, which put the old value back | [r5068069132](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069132) | yes |
 
 ## Pull request 23
