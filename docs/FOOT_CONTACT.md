@@ -309,9 +309,10 @@ feet by IK. When an action takes the body off its feet, the feet answer (`gait/a
   the start of the recoil the hips are at least 20 mm inside the support of the feet again. The foot returns beside the
   other when the body comes forward. Turn steps in between keep it back. A walk that starts first begins with it.
 - **Kneel.** The right foot steps back onto its toes, the knee rests on the floor, the left foot stays flat. The foot stands
-  on its toes 0.02 s before the knee is down: the heel, still on its way up, took a knee that came down with it 6 to 10 mm
-  along the floor (seen when a frame fell into those last 8 ms). The rear footprint follows from the leg. The pelvis is as high as the knee of each drawer needs, at every moment, also while
-  the body turns to a target at the side. The knee rests on what is drawn: the cap, the folds and ribs of the trousers
+  on its toes 0.02 s before the knee is down: the heel, still on its way up, took a knee that came down with it up to 1.3 mm
+  along the floor, and up to 10 mm in a plan without the acting of the body, which no shot has. The rear footprint follows from
+  the leg. The pelvis is as high as the knee of each drawer needs, at every moment, also while the body turns to a target at the
+  side. The knee rests on what is drawn: the cap, the folds and ribs of the trousers
   and the knee pads of a procedural body, the knee guard or the trousers of an identity model (`leg.knee`).
 - **Crouch.** Both heels rise about the toe joint, as far as the ankles need to stay within 35° over the whole crouch,
   the turn to a target at the side included.

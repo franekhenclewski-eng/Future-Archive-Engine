@@ -84,8 +84,8 @@ The plan:
   back after the last look: 120° to the left and then 120° to the right is one turn of 120° more, not one of 240° back, and the body
   completes the circle afterwards instead of spinning back. In a row of two looks the same way the body goes on from the first to the
   second (before, it swung back by up to 20° first). A kneel or a crouch right after a look faces its target as far as the hips turn (it
-  stopped up to 11° short of that), and its knee no longer slides 6 to 10 mm as it comes down. An action that is over as its walk ends no longer turns the body
-  after its own end (up to 34°).
+  stopped up to 11° short of that). An action that is over as its walk ends no longer turns the body after its own end (up to
+  34°).
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
   A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is
