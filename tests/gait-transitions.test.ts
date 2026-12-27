@@ -401,6 +401,10 @@ describe('starting off the heading', () => {
     // to be needed (87°/s in one frame)
     [60, 0.4, 0.3],
     [60, 1, 0.3],
+    // regression: the closing steps turned as far as they can, and the hips caught up with the rest of a turn without turn steps within
+    // 0.4 s whatever it was (35 and 40°/s in one frame)
+    [45, 0.8, 0.3],
+    [50, 0.8, 0.3],
   ])('a turn to %d° right after a walk at %d m/s (%d s): the hips begin it, the feet follow', (deg, speed, after) => {
     const target = (z: number) => [2 * Math.sin(deg * DEG), 1.5, z + 2 * Math.cos(deg * DEG)];
     const steps = (p: CharacterPlan) => p.stances.filter((x) => x.kind === 'turn').length;
@@ -415,6 +419,27 @@ describe('starting off the heading', () => {
     expect(steps(plan)).toBeLessThanOrEqual(steps(still) + 2);
     expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
     expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expectClean(plan);
+  });
+
+  // regression: the same after a longer walk, where the turn begins with the closing feet down (35 to 44°/s in one frame)
+  it.each([
+    [40, 0.6, 2, 0.3],
+    [45, 1, 2, 0.5],
+    [50, 0.8, 3, 0.3],
+    [-50, 1.2, 3, 0.5],
+  ])('the hips alone turn evenly to %d° after a walk at %d m/s over %d m (%d s)', (deg, speed, length, after) => {
+    const plan = synthetic({
+      actions: [
+        { clip: 'walk', start: 0.5, speed, path: [[0, 0, length]] },
+        { clip: 'stare', start: 0.5 + length / speed + after, target: [2 * Math.sin(deg * DEG), 1.5, length + 2 * Math.cos(deg * DEG)] },
+      ] as SyntheticOpts['actions'],
+      horizon: length / speed + 5,
+    });
+    expect(plan.stances.filter((x) => x.kind === 'turn')).toEqual([]);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    // and they get there
+    expect(rootAt(plan, plan.horizon).heading / DEG).toBeCloseTo(deg, 3);
     expectClean(plan);
   });
 

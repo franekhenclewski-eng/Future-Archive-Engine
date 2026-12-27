@@ -684,8 +684,9 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
 - Kneeling bends the ankle of the rear foot by about 50°, near what a real ankle can do.
 - `operate`, `examine` and `startle` are drawn by Three.js only
   (`SUPPORTED_ACTIONS`).
-- While an action holds the feet, the body turns in the 0.4 s blend of the action: its turning rate then changes by up to
-  about 37°/s from one frame to the next at 30 fps, against 20°/s in walks and turns in place.
+- An action turns the hips in its blend of 0.4 s, where no turn step makes the turn: their turning rate then changes by up to 32°/s
+  from one frame to the next at 30 fps, against 20°/s in walks and turns in place. An action that ends within a second of its start
+  turns them there and back in that time, and faster: by up to 42°/s when it lasts 0.8 s and 82°/s when it lasts 0.5 s.
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
   to it.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point

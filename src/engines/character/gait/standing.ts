@@ -337,18 +337,37 @@ const SCAN = 60;
 /** Lag behind the authored heading (rad) beyond which a turn is reported as slow. */
 const SLOW_TURN = (PLAN_WALK.standTwistMax + 15) * DEG;
 
-/** From holding still at `from` to the authored heading `demand`: always between the two. */
-function followFrom(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number): (t: number) => number {
+/** From holding still at `from` to the authored heading `demand`: always between the two, and `slow` times as long as the hips need to lose their rate. */
+function followFrom(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number, slow = 1): (t: number) => number {
   const h = headingAt(pieces, from);
   const rate = headingRate(pieces, from);
   if (Math.abs(h - demand(from)) < 1e-9 && Math.abs(rate - (demand(from) - demand(from - RATE_DT)) / RATE_DT) < 1e-4) return demand;
   const T = followTime(rate);
   return (t) => {
-    const u = (t - from) / T;
+    const u = (t - from) / (T * slow);
     if (u >= 1) return demand(t);
-    const hold = h + rate * T * release(u);
+    const hold = h + rate * T * release((t - from) / T);
     return hold + (demand(t) - hold) * smoother(u);
   };
+}
+
+/** The most (rad/s) that the rate of hips which turn without turn steps changes within EVEN_DT, a frame at 30 fps, and how much longer they may take for it. */
+const EVEN_RATE = 30 * DEG;
+const EVEN_DT = 1 / 30;
+const EVEN_TIMES = [1, 1.25, 1.5, 1.75, 2];
+
+/** The quickest `followFrom` that turns evenly; where none does, the one that comes closest to it. */
+function followEvenly(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number): (t: number) => number {
+  const span = followTime(headingRate(pieces, from)) * EVEN_TIMES[EVEN_TIMES.length - 1];
+  let best = { fn: demand, most: Infinity };
+  for (const slow of EVEN_TIMES) {
+    const fn = followFrom(pieces, demand, from, slow);
+    let most = 0;
+    for (let t = from; t < from + span; t += 4 * GRID_DT) most = Math.max(most, Math.abs(fn(t + 2 * EVEN_DT) - 2 * fn(t + EVEN_DT) + fn(t)) / EVEN_DT);
+    if (most < best.most) best = { fn, most };
+    if (most <= EVEN_RATE) break;
+  }
+  return best.fn;
 }
 
 /** Fastest hip turn on held feet (rad/s): the whole hip range within the blend of an action. */
@@ -411,6 +430,8 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
   if (t1 <= t0) return;
   let ref = followFrom(pieces, demand, t0);
   pieces.push({ t0, fn: ref });
+  // since when `ref` is followed, until it is known whether the feet step
+  let begun: number | null = t0;
   let i = 0;
   for (let t = t0; t < t1; t = t0 + i * GRID_DT) {
     const here = headingAt(pieces, t);
@@ -418,17 +439,26 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const rest = here + headingRate(pieces, t) * FOLLOW * CARRY;
     const range = hipRange(b, here, Math.max(Math.abs(here - yaw), Math.abs(rest - yaw))) + 1e-9;
     const until = Math.min(t1, t + LOOK);
-    let exit = t;
     // (a heading that is out of the range, and may be so much, is held to it once it has come into it)
     const own = hipRange(b, here) + 1e-9;
-    let reach = range;
-    for (; exit <= until && Math.abs(ref(exit) - yaw) <= reach; exit += 4 * GRID_DT) if (Math.abs(ref(exit) - yaw) <= own) reach = own;
+    const leaves = (fn: (t: number) => number) => {
+      let x = t;
+      for (let reach = range; x <= until && Math.abs(fn(x) - yaw) <= reach; x += 4 * GRID_DT) if (Math.abs(fn(x) - yaw) <= own) reach = own;
+      return x;
+    };
+    let exit = leaves(ref);
     // (nor may it set out on a turn that the next walk or hold cuts short; hips that already turn may go on, but not faster
     // than HIP_RATE)
     const atRest = Math.abs(headingRate(pieces, t)) < 2 * DEG;
     const late = !open && t1 - t < TOO_LATE && fastest(ref, t, t1) > (atRest ? SLOW_RATE : HIP_RATE);
     if (exit > until && !open && until === t1 && (late || Math.abs(carriedTo(ref, t1) - yaw) > range)) exit = t1;
     if (exit > until) {
+      // the hips make this turn alone: they may take longer to come into it
+      if (begun !== null) {
+        const even = followEvenly(pieces, demand, begun);
+        if (leaves(even) > until && (open || until < t1 || Math.abs(carriedTo(even, t1) - yaw) <= range)) pieces[pieces.length - 1] = { t0: begun, fn: (ref = even) };
+        begun = null;
+      }
       i += SCAN;
       continue;
     }
@@ -444,6 +474,7 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     } else end = stepTurn(b, pieces, pos, ts, turn);
     ref = followFrom(pieces, demand, end);
     pieces.push({ t0: end, fn: ref });
+    begun = end;
     i = Math.max(i + 1, Math.ceil((end - t0) / GRID_DT - 1e-9));
   }
   reportLag(b, pieces, demand, t0, t1);
