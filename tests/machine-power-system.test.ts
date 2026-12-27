@@ -325,8 +325,8 @@ class MacWorld extends World {
   paid = 0;
   /** taskpolicy says that it is done, but nothing changes */
   deaf = false;
-  /** what happens just before taskpolicy takes a process out of the background */
-  before = (_pid: number): unknown => null;
+  /** what happens just before taskpolicy puts a process into the background (-b) or takes it out (-B) */
+  before = (_how: string, _pid: number): unknown => null;
   spent = () => this.paid;
   override file = (name: string): string => {
     throw new Error(`no ${name} on a Mac`);
@@ -355,7 +355,7 @@ class MacWorld extends World {
     this.step();
     if (cmd === '/usr/sbin/taskpolicy') {
       const [how, p, id] = args;
-      if (how === '-B') this.before(Number(id));
+      this.before(how!, Number(id));
       const sim = this.procs.get(Number(id));
       if (p !== '-p' || args.length !== 3 || !['-b', '-B'].includes(how!)) throw new Error(`taskpolicy does not know ${args.join(' ')}`);
       if (!sim || (sim.uid !== this.uid && this.uid !== 0)) return null;
@@ -570,6 +570,14 @@ describe('machine power: `power run` in a simulated machine', () => {
     by('walk')!.wants = 4;
     await pass(world, 30);
     expect(by('walk')!.got).toBeGreaterThan(3.5);
+    // autogroup is switched off: now every thread needs a nice value of its own
+    const threads = new Map<number, number>();
+    const { file } = world;
+    world.file = (name) => (name.endsWith('/sched_autogroup_enabled') ? '0\n' : file(name));
+    world.getNice = (id) => threads.get(id) ?? 0;
+    world.setNice = (id, nice) => void threads.set(id, nice);
+    await pass(world, 3);
+    expect(['walk', 'side'].map((name) => world.getNice(by(name)!.pid * 100))).toEqual([0, 19]);
     for (const { pid } of world.spawned) world.kill(-pid, 'SIGTERM');
     await pass(world, 3);
     expect(await Promise.all(codes)).toEqual([143, 143, 143, 143]);
@@ -962,9 +970,13 @@ describe('machine power: `power run` in a simulated Mac', () => {
     const slow = start('slow', 'low', { wants: 4 });
     await pass(world, 20);
     expect([world.names(by('slow')), by('slow')!.got]).toEqual(['front', 4]);
+    // whoever had to take it out, if this `run` were killed now, reads there that it is in
+    const written: unknown[] = [];
+    world.before = (how) => how === '-b' && written.push(registry.read().tasks.find((t) => t.name === 'slow')!.back);
     const walk = start('walk', 'critical', { wants: 4 });
     await pass(world, 25);
     expect(world.names(by('walk'), by('slow'))).toBe('front behind');
+    expect(written).toEqual([expect.any(Number)]);
     expect(by('walk')!.got).toBeGreaterThan(3.9);
     const s = await shown();
     expect(s.tasks.map((t) => [t.name, t.share, t.note])).toEqual([
@@ -1022,7 +1034,7 @@ describe('machine power: `power run` in a simulated Mac', () => {
     const grandchild = world.add({ ppid: child.pid });
     // one more begins between the list and the call
     let late: Sim | null = null;
-    world.before = (pid) => pid === by('slow')!.pid && (late ??= world.add({ ppid: pid }));
+    world.before = (how, pid) => how === '-B' && pid === by('slow')!.pid && (late ??= world.add({ ppid: pid }));
     expect(world.names(child, grandchild, foreign)).toBe('behind behind behind');
     set({ task: 'slow', priority: 'critical' }, deps);
     await pass(world, 10);
@@ -1138,14 +1150,23 @@ describe('machine power: `power run` in a simulated Mac', () => {
     expect(await code).toBe(0);
   });
 
-  it('works as root as well, and says that nothing needs it', async () => {
-    const { world, both, quit, by, shown } = at();
+  it('works as root as well, says that nothing needs it, and leaves what runs under another account alone there too', async () => {
+    const { world, start, both, quit, by, shown } = at();
     world.uid = 0;
     const { slow, walk } = await both({ uid: 0 });
     expect(world.names(by('slow'))).toBe('behind');
     expect(format(await shown())).toMatch(/\n {2}this runs as root, which it does not need: /);
-    await quit('slow', 'walk');
-    await Promise.all([slow, walk]);
+    // root could, but neither takes the one out nor puts the other one there
+    const inside = world.add({ ppid: by('slow')!.pid, uid: 1000 });
+    await quit('walk');
+    await pass(world, 9);
+    const outside = world.add({ ppid: by('slow')!.pid, uid: 1000 });
+    expect(world.names(by('slow'), inside, outside)).toBe('front behind front');
+    const next = start('next', 'critical', { wants: 4 });
+    await pass(world, 25);
+    expect(world.names(by('slow'), inside, outside)).toBe('behind behind front');
+    await quit('slow', 'next');
+    await Promise.all([slow, walk, next]);
   });
 });
 

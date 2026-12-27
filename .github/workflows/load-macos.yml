@@ -92,8 +92,10 @@ jobs:
             return 1
           }
           trap wait EXIT
-          node scripts/power.mjs run --priority low --name slow --wait 2 -- node spin.cjs 150 &
+          # critical at first: a runner that has just started can be busy with itself for minutes, and a low task would wait
+          node scripts/power.mjs run --priority critical --name slow --wait 2 -- node spin.cjs 150 &
           sleep 10
+          node scripts/power.mjs set slow low
           node scripts/power.mjs status
           until_background false
           node scripts/power.mjs run --priority critical --name walk --wait 2 -- node spin.cjs 60 &
@@ -106,7 +108,7 @@ jobs:
           node scripts/power.mjs status
       - name: What one `power run` costs, with the tools of the system that it starts
         run: |
-          cost() { { /usr/bin/time -p node scripts/power.mjs run --priority low --wait 2 -- sleep "$1" 2>&1; } | awk '/^(user|sys) / { s += $2 } END { print s }'; }
+          cost() { { /usr/bin/time -p node scripts/power.mjs run --priority critical --wait 2 -- sleep "$1" 2>&1; } | awk '/^(user|sys) / { s += $2 } END { print s }'; }
           short=$(cost 1)
           long=$(cost 61)
           echo "processor time: $short s for a command of 1 s, $long s for one of 61 s"
