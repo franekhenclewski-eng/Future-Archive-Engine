@@ -401,6 +401,25 @@ const simulated = <W extends World = World>(Kind: new (registry: Registry) => W 
   return { world, registry, deps, said, by: (name: string) => world.procs.get(world.spawned.find((s) => s.name === name)?.pid ?? -1) };
 };
 
+/** What Node 22 throws when the system refuses a nice value: the name of the error stands inside `info`. */
+const refused = () =>
+  Object.assign(new Error('A system error occurred: uv_os_setpriority returned EACCES (permission denied)'), {
+    code: 'ERR_SYSTEM_ERROR',
+    info: { errno: -13, code: 'EACCES', message: 'permission denied', syscall: 'uv_os_setpriority' },
+  });
+/** The same machine without autogroup, where an account without rights only ever raises a nice value. `may` says who may lower one, by its process. */
+const withoutAutogroup = (world: World, may: (pid: number) => boolean = () => false) => {
+  const { file } = world;
+  world.file = (name) => (name.endsWith('/sched_autogroup_enabled') ? '0\n' : file(name));
+  // the number of a process or of one of its threads
+  const of = (id: number) => world.procs.get(id) ?? world.procs.get(Math.floor(id / 100))!;
+  world.getNice = (id) => of(id).nice;
+  world.setNice = (id, nice) => {
+    if (nice < of(id).nice && !may(of(id).pid)) throw refused();
+    of(id).nice = nice;
+  };
+};
+
 describe('machine power: `power run` in a simulated machine', () => {
   it('gives a critical task almost everything while it wants it, and the others the whole machine when it does not', async () => {
     const { world, deps, by } = simulated();
@@ -593,6 +612,69 @@ describe('machine power: `power run` in a simulated machine', () => {
     await pass(world, 150, () => void (most = Math.max(most, world.spawned.filter((s) => world.procs.has(s.pid)).length)));
     expect(await Promise.all(codes)).toEqual([0, 0, 0]);
     expect([most, world.spawned.map((s) => s.env.FAE_POWER_WORKERS)]).toEqual([1, ['2', '2', '2']]);
+  });
+
+  it('on a small computer starts a more important task beside a server that never ends; an equal one waits, hears why, and starts once it says what it needs', async () => {
+    const { world, deps, by, said } = simulated();
+    [world.total, world.taken] = [8 * GB, 4.8 * GB];
+    for (const name of ['server', 'high', 'low', 'sized']) world.commands.set(name, { wants: 0.2 });
+    const codes = [run(command('server', 'low'), deps)];
+    await pass(world, 4);
+    codes.push(run(command('high', 'high'), deps), run(command('low', 'low', { wait: 1 }), deps));
+    await pass(world, 15);
+    expect([by('server'), by('high'), by('low')].map(Boolean)).toEqual([true, true, false]);
+    await pass(world, 60);
+    expect(await codes.pop()).toBe(3);
+    expect(said.filter((line) => line.includes('"low" (low) waits')).at(-1)).toMatch(
+      /: 3\.2 GB of memory is free, and "(server|high)" \((low|high)\) did not say what it needs: one after the other, unless one of them says --memory$/,
+    );
+    codes.push(run(command('sized', 'low', { memory: 1 }), deps));
+    await pass(world, 10);
+    expect(by('sized')).toBeDefined();
+    for (const name of ['server', 'high', 'sized']) world.kill(-by(name)!.pid, 'SIGTERM');
+    await pass(world, 3);
+    expect(await Promise.all(codes)).toEqual([143, 143, 143]);
+  });
+
+  it('says for as long as it is so that a larger share was refused, where only nice values count', async () => {
+    const { world, deps, by, registry } = simulated();
+    withoutAutogroup(world);
+    world.commands.set('build', { wants: 1 });
+    const code = run(command('build', 'low'), deps);
+    await pass(world, 6);
+    expect([by('build')!.nice, registry.read().tasks[0]!.note]).toEqual([19, null]);
+    set({ task: 'build', priority: 'high' }, deps);
+    for (const seconds of [5, 20]) {
+      await pass(world, seconds);
+      expect(registry.read().tasks[0]).toMatchObject({ priority: 'high', note: 'a larger share again needs administrator rights' });
+    }
+    // it is what it asked for again
+    set({ task: 'build', priority: 'low' }, deps);
+    await pass(world, 5);
+    expect([by('build')!.nice, registry.read().tasks[0]!.note]).toEqual([19, null]);
+    world.kill(-by('build')!.pid, 'SIGTERM');
+    await pass(world, 3);
+    expect(await code).toBe(143);
+  });
+
+  it('gives a signal that comes twice within a fifth of a second to the command once', async () => {
+    const { world, deps, by } = simulated();
+    world.commands.set('build', { wants: 1 });
+    // a command that hears every signal and goes on
+    const { kill } = world;
+    world.kill = (pid, signal) => void world.signals.push([pid, signal as string]);
+    const code = run(command('build', 'normal'), deps);
+    await pass(world, 5);
+    // as Ctrl+C: from the terminal, and once more from npm
+    const heard: [NodeJS.Signals, number][] = [['SIGHUP', 60], ['SIGHUP', 60], ['SIGUSR2', 250], ['SIGUSR2', 0]]; // prettier-ignore
+    for (const [signal, ms] of heard) {
+      process.emit(signal, signal);
+      await vi.advanceTimersByTimeAsync(ms);
+    }
+    expect(world.signals.map(([pid, signal]) => [pid === -by('build')!.pid, signal])).toEqual([[true, 'SIGHUP'], [true, 'SIGUSR2'], [true, 'SIGUSR2']]); // prettier-ignore
+    kill(-by('build')!.pid, 'SIGKILL');
+    await pass(world, 1);
+    expect(await code).toBe(137);
   });
 
   it('gives a task the share of a more important one that waits for its lock', async () => {
@@ -866,6 +948,22 @@ describe('machine power: `power run` in a simulated Windows', () => {
     world.quit(by('build')!, 0, null);
     await pass(world, 1);
     expect(await code).toBe(0);
+  });
+
+  it("keeps a task whose `run` this account may not touch: one from an administrator's prompt is alive", () => {
+    const { world, registry } = on();
+    const t = { ...EMPTY, kind: 'run', name: 'build', priority: 'normal', holder: [4711, null], sessions: [] } as unknown as Task;
+    const at = (code: string, beat = Date.now()) => {
+      registry.write({ ...t, beat });
+      world.kill = () => {
+        throw Object.assign(new Error(`kill ${code}`), { code, syscall: 'kill' });
+      };
+      return [look(world, registry, Date.now()).tasks.length, registry.read().tasks.length];
+    };
+    // libuv: ERROR_INVALID_PARAMETER, no such process, is ESRCH; ERROR_ACCESS_DENIED is EPERM
+    expect([at('EPERM'), at('ESRCH')]).toEqual([[1, 1], [0, 0]]); // prettier-ignore
+    // its number was given to a program that this account may not touch either: then the time tells
+    expect(at('EPERM', Date.now() - TIMES.stale - 1)).toEqual([0, 0]);
   });
 
   it('starts an exe as it is, and a batch file through cmd.exe with every argument whole', () => {
@@ -1382,7 +1480,7 @@ describe('machine power: measuring and sharing', () => {
       {
         getNice: (id) => values.get(id)!,
         setNice: (id, nice) => {
-          if (nice < values.get(id)!) throw Object.assign(new Error('no'), { code: 'EACCES' });
+          if (nice < values.get(id)!) throw refused();
           values.set(id, nice);
         },
       },
@@ -1396,6 +1494,50 @@ describe('machine power: measuring and sharing', () => {
     expect([...values.values()]).toEqual([13, 19]);
     expect(give(system, procs, GIVES.critical, GIVES.normal, false)).toBe('a larger share again needs administrator rights');
     expect([...values.values()]).toEqual([13, 19]);
+  });
+
+  it('changes a session through another of its processes when one has ended or is closed to others, as ssh-agent is', () => {
+    let nice = 0;
+    const system = files({
+      file: (p) => {
+        if (p.endsWith('/oom_score_adj')) return '0\n';
+        if (p !== '/proc/100/autogroup') return `/autogroup-7 nice ${nice}\n`;
+        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      },
+      write: (p, value) => {
+        if (p.endsWith('/oom_score_adj')) return;
+        if (p === '/proc/101/autogroup') throw Object.assign(new Error('closed'), { code: 'EACCES' });
+        nice = Number(value);
+      },
+    });
+    const three = [100, 101, 102].map((pid) => own(proc(pid, { sid: 100 })));
+    expect([give(system, three, GIVES.low, null, true), nice]).toEqual([null, 19]);
+    expect([give(system, three, GIVES.critical, GIVES.low, true), nice]).toEqual([null, 0]);
+    // only the closed one is left
+    expect(give(system, three.slice(0, 2), GIVES.low, null, true)).toBeNull();
+    nice = 19;
+    expect([give(system, three.slice(0, 2), GIVES.critical, null, true), nice]).toEqual(['a larger share again needs administrator rights', 19]);
+  });
+
+  it('goes no lower with the order of memory than the system lets it: what somebody with rights gave the program is what it had', () => {
+    // Linux keeps the last value that such a one wrote as the lowest for all others (oom_score_adj_min); systemd gives many programs 100 to 300
+    for (const [least, end] of [
+      [0, 0],
+      [100, 100],
+      [201, 201],
+      [499, 499],
+    ]) {
+      const content: Record<string, string> = { '/proc/100/oom_score_adj': `${least}\n` };
+      const write = (p: string, text: string) => {
+        if (Number(text) < least!) throw Object.assign(new Error('no'), { code: 'EACCES' });
+        content[p] = `${text}\n`;
+      };
+      const system = files({ write }, content);
+      expect(give(system, [own(proc(100))], GIVES.low, null, true)).toBeNull();
+      expect(content['/proc/100/oom_score_adj']).toBe('500\n');
+      expect(give(system, [own(proc(100))], GIVES.critical, GIVES.low, true)).toBeNull();
+      expect(Number(content['/proc/100/oom_score_adj'])).toBe(end);
+    }
   });
 
   it('leaves the processes of another account alone, and one that has ended', () => {
@@ -1675,6 +1817,120 @@ describe('machine power: `power manage`', () => {
     expect([lane.nice, lane.oom]).toEqual([0, 0]);
   });
 
+  /** Two lanes under a rule of low priority, one of them with a nice value of its own, on a machine without autogroup. */
+  const onlyNice = (may?: (pid: number) => boolean) => {
+    const s = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lanes = [s.world.add({ cwd: '/work/co-a', wants: 2 }), s.world.add({ cwd: '/work/co-b', nice: 5 })];
+    withoutAutogroup(s.world, may);
+    return { ...s, file, lanes, nice: () => lanes.map((p) => p.nice), oom: () => lanes.map((p) => p.oom) };
+  };
+
+  it('does not lower a share that this account could not give back, says so, and looks after the turn and the memory', async () => {
+    const { world, deps, registry, said, file, lanes, nice, oom } = onlyNice();
+    const code = manage({ rules: file, minutes: 1 }, deps);
+    await pass(world, 20);
+    expect([nice(), oom()]).toEqual([[0, 5], [500, 500]]); // prettier-ignore
+    expect(said).toEqual(['the programs of the rules keep the share they have: only nice values count here, and this account could not lower one again']);
+    for (const rules of [null, file]) {
+      const s = status({ rules }, deps);
+      await pass(world, 3);
+      const lane = (await s).tasks.filter((t) => t.name === 'lanes');
+      expect(lane.map((t) => [t.share, t.why])).toEqual(lane.map(() => [{ nice: 0, oom: 500 }, 'keeps the share it has: this account could not give it back']));
+      expect(lane).toHaveLength(rules === null ? 1 : 2);
+    }
+    // the trial of what this account may do leaves nothing behind
+    expect(world.procs.get(50)!.nice).toBe(0);
+    await pass(world, 40);
+    expect(await code).toBe(0);
+    expect([nice(), oom(), said.length, registry.read().tasks]).toEqual([[0, 5], [0, 0], 1, []]); // prettier-ignore
+    expect(lanes.every((p) => !p.stopped)).toBe(true);
+  });
+
+  it('lowers it where this account may give it back, and then does so', async () => {
+    const { world, deps, said, file, nice } = onlyNice(() => true);
+    const code = manage({ rules: file, minutes: 0.5 }, deps);
+    await pass(world, 10);
+    expect([nice(), world.procs.get(50)!.nice]).toEqual([[19, 19], 0]);
+    await pass(world, 25);
+    expect([await code, nice(), said]).toEqual([0, [0, 0], []]);
+  });
+
+  it('says at its end which programs keep a smaller share, should the system not let them have it back', async () => {
+    // this account may lower its own nice value, but not that of the first lane, whose limits are others
+    const { world, deps, said, file, lanes, nice } = onlyNice((pid) => pid !== lanes[0]!.pid);
+    const code = manage({ rules: file, minutes: 0.5 }, deps);
+    await pass(world, 35);
+    expect([await code, nice(), said]).toEqual([0, [19, 0], ['"lanes" (low) keeps a smaller share: a larger share again needs administrator rights']]);
+  });
+
+  it.each(['with autogroup', 'without it'])('gives a program its share back that works somewhere else by now, or for another rule: %s', async (how) => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    if (how === 'without it') withoutAutogroup(world, () => true);
+    const [left, moved, lane] = [0, 1, 2].map(() => world.add({ cwd: '/work/co-a' }));
+    const all = () => [left, moved, lane].map((p) => [p!.nice, p!.oom]);
+    const code = manage({ rules: file, minutes: 1 }, deps);
+    await pass(world, 10);
+    expect(all()).toEqual([[19, 500], [19, 500], [19, 500]]); // prettier-ignore
+    [left!.cwd, moved!.cwd] = ['/home', '/work/loco'];
+    await pass(world, 10);
+    expect(all()).toEqual([[0, 0], [0, 0], [19, 500]]); // prettier-ignore
+    expect(registry.read().tasks.map((t) => t.sessions.length)).toEqual([1, 1]);
+    await pass(world, 45);
+    expect([await code, all()]).toEqual([0, [[0, 0], [0, 0], [0, 0]]]); // prettier-ignore
+  });
+
+  /** An account without rights: Linux takes one new value of a session in a while from it, on the whole machine, and refuses the rest. */
+  const oneAtATime = (world: World, ms: number) => {
+    const { write } = world;
+    let next = 0;
+    world.write = (name, value) => {
+      // the clock of the test, and the real one, which alone goes on while a program waits
+      const now = Date.now() + Number(process.hrtime.bigint()) / 1e6;
+      if (name.endsWith('/autogroup')) {
+        if (now < next) throw Object.assign(new Error('later'), { code: 'EAGAIN' });
+        next = now + ms;
+      }
+      write(name, value);
+    };
+  };
+
+  it('gives every session its share back, though Linux takes one in a tenth of a second from an ordinary account', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lanes = Array.from({ length: 5 }, () => world.add({ cwd: '/work/co-a' }));
+    oneAtATime(world, 50);
+    const code = manage({ rules: file, minutes: 0.5 }, deps);
+    await pass(world, 20);
+    expect(lanes.map((p) => p.nice)).toEqual(lanes.map(() => 19));
+    await pass(world, 12);
+    expect([await code, lanes.map((p) => p.nice), registry.read().tasks]).toEqual([0, lanes.map(() => 0), []]);
+    // the same after one that was killed
+    for (const p of lanes) p.nice = 19;
+    registry.write({ ...JSON.parse(JSON.stringify(EMPTY)), name: 'lanes', priority: 'low', holder: [77, 1], sessions: lanes.map((p) => [p.pid, p.start]) } as Task);
+    look(world, registry, Date.now());
+    expect([lanes.map((p) => p.nice), registry.read().tasks]).toEqual([lanes.map(() => 0), []]);
+  });
+
+  it('keeps the file of a killed `manage` for the next power command while the system still refuses a share', async () => {
+    const { world, deps, registry } = simulated();
+    const lane = world.add({ cwd: '/work/co-a', nice: 19 });
+    registry.write({ ...JSON.parse(JSON.stringify(EMPTY)), name: 'lanes', priority: 'low', holder: [77, 1], sessions: [[lane.pid, lane.start]] } as Task);
+    const { write } = world;
+    world.write = () => {
+      throw Object.assign(new Error('later'), { code: 'EAGAIN' });
+    };
+    look(world, registry, Date.now());
+    expect([lane.nice, registry.read().tasks.length]).toEqual([19, 1]);
+    world.write = write;
+    look(deps.system, registry, Date.now());
+    expect([lane.nice, registry.read().tasks.length]).toEqual([0, 0]);
+  });
+
   it('shows with status --rules what it would do, and changes nothing', async () => {
     const { world, deps, registry } = simulated();
     const file = path.join(folder(), 'rules.json');
@@ -1867,7 +2123,7 @@ describe('machine power: with real programs', () => {
     run.child.kill('SIGKILL');
     expect(await run.code).toBe('SIGKILL');
     try {
-      await until('the command to go on', () => states(pid).length && !states(pid).includes('T'));
+      await goesOn(pid);
       // the next power command, whichever it is, forgets the task
       expect(await power('set', 'side', 'low').code).toBe(2);
       expect(
@@ -1880,12 +2136,71 @@ describe('machine power: with real programs', () => {
     }
   });
 
+  const goesOn = (pid: number) => until('the command to go on', () => states(pid).length && !states(pid).includes('T'));
+
+  elsewhere('lets a held command go on when its holder is stopped (Ctrl+Z)', async () => {
+    const { run, pid } = await held();
+    run.child.kill('SIGTSTP');
+    await until('the stopped holder', () => processes(SYSTEM).find((p) => p.pid === run.child.pid)?.state === 'T');
+    await goesOn(pid);
+    run.child.kill('SIGCONT');
+    run.child.kill('SIGTERM');
+    expect(await run.code).toBe(5);
+    expect(run.out()).toBe('up\nasked\n');
+  });
+
+  elsewhere('lets a held command go on when its holder can no longer look: here its registry is gone', async () => {
+    const { run, pid } = await held();
+    const dir = path.join(tmp, `fae-power-${uid}`);
+    fs.renameSync(dir, `${dir}-gone`);
+    fs.writeFileSync(dir, '');
+    await goesOn(pid);
+    run.child.kill('SIGTERM');
+    expect(await run.code).toBe(5);
+    expect(run.out()).toBe('up\nasked\n');
+  });
+
   elsewhere('lets a held command go on when there is room again', async () => {
     const { run, pid } = await held();
     fs.rmSync(path.join(tmp, 'full'));
-    await until('the command to go on', () => states(pid).length && !states(pid).includes('T'));
+    await goesOn(pid);
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(5);
+  });
+
+  /**
+   * `power manage` as an account without rights, for three programs of its own that it did not start: what each of them has
+   * before, while and after it runs (its nice value, or that of its session). A test that runs as root gives its rights up first.
+   */
+  const LANES = `const [{ byAutogroup, manage, openRegistry, SYSTEM, TIMES }, fs, os, { spawn }] = [await import(${JSON.stringify(LIB)}), await import('node:fs'), await import('node:os'), await import('node:child_process')];
+    if (process.getuid() === 0) (process.setgroups([]), process.setgid(65534), process.setuid(65534));
+    const uid = process.getuid();
+    const dir = fs.realpathSync(fs.mkdtempSync(process.env.TMPDIR + '/lanes-'));
+    fs.writeFileSync(dir + '/rules.json', JSON.stringify([{ name: 'lanes', priority: 'low', folders: [dir] }]));
+    const file = process.argv[1] ? (p) => (p.endsWith('/sched_autogroup_enabled') ? '0' : SYSTEM.file(p)) : SYSTEM.file;
+    const system = { ...SYSTEM, uid, file };
+    const lanes = [1, 2, 3].map(() => spawn('sleep', ['30'], { cwd: dir, detached: true, stdio: 'ignore' }));
+    const autogroup = byAutogroup(system);
+    const values = () => lanes.map(({ pid }) => (autogroup ? Number(/ nice (-?\\d+)/.exec(fs.readFileSync('/proc/' + pid + '/autogroup', 'utf8'))[1]) : os.getPriority(pid)));
+    const [said, most, before] = [[], [-20, -20, -20], values()];
+    const read = async ({ ms }) => {
+      await new Promise((done) => setTimeout(done, ms));
+      values().forEach((v, i) => (most[i] = Math.max(most[i], v)));
+      return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory: { total: 16e9, available: 9e9, swapUsed: 0, pressure: null }, disk: null, programs: null };
+    };
+    const code = await manage({ rules: dir + '/rules.json', minutes: 0.02 }, { system, read, times: { ...TIMES, tick: 110 }, registry: openRegistry({ uid, dir: dir + '/registry' }), say: (line) => said.push(line) });
+    console.log(JSON.stringify({ code, said, before, most, after: values() }));
+    lanes.forEach((c) => c.kill('SIGKILL'));
+    process.exit();`;
+  it.runIf(process.platform === 'linux').each(['', 'only nice values'])('`power manage` of an ordinary account leaves no program with less than it had: %s', (how) => {
+    fs.chmodSync(tmp, 0o777);
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', LANES, '--', ...(how ? [how] : [])], { encoding: 'utf8', env });
+    const { code, said, before, most, after } = JSON.parse(r.stdout) as { code: number; said: string[]; before: number[]; most: number[]; after: number[] };
+    expect([code, r.stderr]).toEqual([0, '']);
+    after.forEach((v, i) => expect(v).toBeLessThanOrEqual(before[i]!));
+    // either they gave way meanwhile, or it said that they do not
+    if (said.length) expect([most, said]).toEqual([before, [expect.stringContaining('only nice values count here')]]);
+    else expect(most).toEqual([19, 19, 19]);
   });
 
   it('inside another `power run` starts its command at once: that one has waited already', async () => {

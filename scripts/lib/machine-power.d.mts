@@ -166,7 +166,7 @@ export const SYSTEM: System;
 export const USAGE: string;
 export function feel(task: Pick<Task, 'gets' | 'misses' | 'short'>, m: { ran: number; waited: number }, cores: number, now: number): Pick<Task, 'gets' | 'misses' | 'wants' | 'short'>;
 export function workersFor(o: { priority: Priority; cores: number; free: number | null; asked: number | null }): number;
-export function decide(o: { tasks: Task[]; reading: Look; now: number; times?: Times; background?: boolean }): Map<string, Row>;
+export function decide(o: { tasks: Task[]; reading: Look; now: number; times?: Times; background?: boolean; forGood?: boolean }): Map<string, Row>;
 export function timedTool(cmd: string, args: string[]): string | null;
 export function timedSeconds(): number;
 export function parseStat(text: string): Process;
