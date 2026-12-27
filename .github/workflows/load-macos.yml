@@ -28,9 +28,15 @@ concurrency:
 jobs:
   load-macos:
     # scripts/load.mjs reads a Mac through vm_stat, sysctl and ps, which no Linux runner has. The newest macOS image is
-    # the point here, so it is not pinned. Only while the repository is public: there these runners are free.
+    # the point here, so it is not pinned. An Intel Mac as well: it is another machine, and its runners have a queue of
+    # their own, so a shortage of the one kind leaves the result of the other. Only while the repository is public: there
+    # these runners are free.
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

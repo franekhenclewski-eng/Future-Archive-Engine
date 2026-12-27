@@ -534,7 +534,7 @@ describe('CI workflows (public repository rules)', () => {
     expect(runners(ci).length).toBeGreaterThanOrEqual(4);
     expect(runners(ci).filter((r) => !/^ubuntu-/.test(r))).toEqual([]);
     for (const [name, runner] of [
-      ['load-macos', 'macos-latest'],
+      ['load-macos', '${{ matrix.os }}'],
       ['load-windows', 'windows-latest'],
     ]) {
       const file = `${DIR}/${name}.yml`;
@@ -549,6 +549,11 @@ describe('CI workflows (public repository rules)', () => {
       // the dependency gate, then the packages, as in ci.yml
       expect(text, file).toMatch(/\n {8}run: node scripts\/deps-report\.mjs --check\n[^]*\n {6}- run: npm ci --ignore-scripts /);
     }
+  });
+
+  it('load-macos.yml asks for a Mac of either processor, and one without a runner does not stop the other', () => {
+    const text = readFileSync(`${DIR}/load-macos.yml`, 'utf8');
+    expect(text).toContain('\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [macos-latest, macos-26-intel]\n');
   });
 
   it('a step that starts programs in the background waits for them, also when it fails: they would run on beside the next steps', () => {

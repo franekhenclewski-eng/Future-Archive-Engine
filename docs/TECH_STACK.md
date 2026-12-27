@@ -143,7 +143,8 @@ action; it added two jobs and a step to this workflow, and two small workflows, 
   ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"), then the tests of `scripts/power.mjs` with real programs. It has
   the same actions, pins and dependency gate, and installs without install scripts. macOS runners are free for a public repository only, so the job is skipped in a private one. It is a workflow of
   its own (`.github/workflows/load-macos.yml`): when GitHub is short of macOS runners it cancels the job unstarted, and
-  as a job of `ci.yml` that made the whole CI run read as cancelled. It runs when a push changes one of the two, or by hand.
+  as a job of `ci.yml` that made the whole CI run read as cancelled. It asks for a Mac of either processor (`macos-latest`,
+  arm64, and `macos-26-intel`), whose runners have separate queues. It runs when a push changes one of the two, or by hand.
 - **`load-windows`** (`.github/workflows/load-windows.yml`) does the same on `windows-latest`: every value of a reading, exit
   codes, priority classes, npm, two tasks of different priority, then the tests of both. Same files, actions, pins and
   dependency gate. It is apart from `load-macos`, so that a shortage of Macs does not cancel it.
