@@ -5,6 +5,8 @@
  *   npx tsx src/cli/lookdev-story.ts <structure> <world> [seed] [draft|preview|final]
  *   npx tsx src/cli/lookdev-story.ts --project <id> [draft|preview|final]
  *
+ * It draws the newest figures that the library has, or stops; with --as-production those that a film draws today.
+ *
  * Output: output/_lookdev/story/<name>.jpg (+ the frames in a folder of the same name).
  */
 import fs from 'node:fs';
@@ -17,9 +19,11 @@ import { qualityArg } from './command.js';
 import { renderStills } from '../engines/render/host/index.js';
 import { writeStorySheet } from './lookdev-story-sheet.js';
 import { STRUCTURES, WORLDS, composeStory as composeFilm } from '../engines/story/index.js';
+import { lookdevModels } from '../pipeline/identity-models.js';
 import { loadSpec } from '../pipeline/production.js';
 
-const args = process.argv.slice(2);
+const asProduction = process.argv.includes('--as-production');
+const args = process.argv.slice(2).filter((a) => a !== '--as-production');
 let spec: ProductionSpec;
 let name: string;
 let q: QualityName;
@@ -36,6 +40,8 @@ if (args[0] === '--project') {
   q = qualityArg(args[3] ?? 'draft');
 }
 const out = path.join(paths.output, '_lookdev', 'story', name);
+const log = new Logger('lookdev');
+const models = await lookdevModels(spec, log, { asProduction });
 fs.rmSync(out, { recursive: true, force: true });
 const t0 = Date.now();
 const files = await renderStills(
@@ -43,7 +49,8 @@ const files = await renderStills(
   spec.shots.map((s) => ({ shotId: s.id, time: Math.round(s.duration * 0.6 * 30) / 30 })),
   QUALITY[q],
   out,
-  new Logger('lookdev'),
+  log,
+  models,
 );
 const cols = Math.min(files.length, 6);
 const W = 270;

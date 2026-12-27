@@ -143,6 +143,8 @@ in [character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md). See
   guards; the GLOBAL_ROADMAP row lists them) leave physics validation only: the garment mode defaults to `disabled`
   and `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`tests/engine-contracts.test.ts`).
 - The other items below are not delivered yet.
+- The dressed cast (S3-9) comes before global stage 5 and was started on 2026-12-27
+  ([PRODUCTION_APPEARANCE.md](../character-system/PRODUCTION_APPEARANCE.md#what-is-not-built-yet)).
 
 The plan below is kept as written. The Jolt item has its status added after it.
 

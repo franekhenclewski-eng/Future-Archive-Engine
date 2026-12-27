@@ -56,7 +56,12 @@ const HELP_ENTRIES: HelpEntry[] = [
     usage: `  states <id>                                           the four states: technical QC, production readiness, creative
                                                         review, final approval`,
   },
-  { name: 'stills', section: 'Production', usage: `  stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills` },
+  {
+    name: 'stills',
+    section: 'Production',
+    usage: `  stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills with the newest figures of the library
+         [--as-production]                              … or with those that a film draws today`,
+  },
   {
     name: 'framing',
     section: 'Production',
@@ -369,14 +374,13 @@ async function main() {
       const [id, ...shots] = positional;
       const spec = loadSpec(id);
       const { renderStills } = await import('../engines/render/host/index.js');
-      const files = await renderStills(
-        spec,
-        shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) })),
-        // default preview; a given --quality goes through qualityOpt, which refuses an unknown name
-        QUALITY[opt('quality') === undefined ? 'preview' : qualityOpt()],
-        path.join(paths.output, id, 'stills'),
-        new Logger('stills'),
-      );
+      const { lookdevModels } = await import('../pipeline/identity-models.js');
+      const reqs = shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) }));
+      // default preview; a given --quality goes through qualityOpt, which refuses an unknown name
+      const quality = QUALITY[opt('quality') === undefined ? 'preview' : qualityOpt()];
+      const log = new Logger('stills');
+      const models = await lookdevModels(spec, log, { asProduction: flag('as-production'), shots: reqs.map((r) => r.shotId) });
+      const files = await renderStills(spec, reqs, quality, path.join(paths.output, id, 'stills'), log, models);
       files.forEach((f) => console.log(path.relative(process.cwd(), f)));
       return;
     }

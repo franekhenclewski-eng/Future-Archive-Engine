@@ -47,6 +47,13 @@ sessions.
 - **Direction:** at every stage, steer the work towards activating features in production for the long term.
   Plan each feature's path from validation-only to production (flags, defaults, QC gates), and activate it once its
   checks and QC pass. The hard rules above still apply.
+- **Trial renders draw the newest library:** every trial render (look-dev stills, testbeds, previews, test films) uses the
+  newest elements that the library has and the renderers can draw: characters, bodies, clothes, hair, materials, looks,
+  sets and props, so that their faults show while the work goes on (owner, 2026-12-27). Report what was drawn in an older
+  version, and why: the "before" of a comparison, or an element that no renderer draws yet. Look-dev commands draw the
+  newest figures by themselves; a test film from `fae produce` needs `FAE_CINEMATIC_IDENTITIES=1`. To try newer elements on
+  ARCHIVE 001–003 use a scratch copy (`FAE_PROJECTS_DIR`, `FAE_OUTPUT_DIR`): their specs change only with the owner's
+  leave. A film for delivery keeps the look the owner approved.
 - **Clean-up after every finished stage:** once a stage (or a Part of one) is merged into `main`, remove what it
   needed only for a while and what is now dead: one-off scripts and probes, temporary fixtures and test projects,
   scratch notes and plans, flags and fallbacks that an activated feature replaced, code no caller uses any more, and
@@ -56,8 +63,8 @@ sessions.
   history or kept records (CHANGELOG, ADRs, `docs/reviews/`, licence files, production records), remote branches or
   pull requests, or the libraries, models and caches that films need. Tracked files go in one clean-up pull request;
   its body and the stage report name every removal and why. Steps: docs/DEVELOPMENT.md, "Clean-up after a stage".
-  - **Exception, disk more than 80 % full:** do not wait for the end of the stage. When `df --output=pcent /` shows more
-    than 80 %, run the whole clean-up right after the next pull request is merged and remove everything that is not
+  - **Exception, disk more than 95 % full:** do not wait for the end of the stage. When `df --output=pcent /` shows more
+    than 95 %, run the whole clean-up right after the next pull request is merged and remove everything that is not
     needed. The conditions above still hold: only what is certainly dead goes, and nothing that work in progress uses.
 
 ## Graphify findings

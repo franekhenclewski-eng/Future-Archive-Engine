@@ -36,7 +36,8 @@ bundled with Vite and driven frame by frame in headless Chromium on SwiftShader.
   2026-12-03, when the six modular-kit locations were added, and has not been re-rendered since. It is a
   look-dev preview, not a render of a film.
 - Per-shot stills of a film: `npm run fae -- stills <id> S04:1.5 --quality draft`; the CLAUDE.md look-dev loop
-  uses `src/cli/lookdev.ts`.
+  uses `src/cli/lookdev.ts`. Both draw the newest figures the library has, or stop (`--as-production`: the figures of a film
+  today).
 
 ## Dependencies
 

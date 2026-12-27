@@ -8,6 +8,30 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Trial renders draw the newest library
+
+- **Look-dev never draws an old figure in silence.** `fae stills`, `lookdev`, `lookdev-story`, `lookdev-cast`, `lookdev-cycles`,
+  `lookref` and `grip` draw the shared identity models by default. When a model of the drawn shots cannot be built (no body data, no
+  Blender) they stop with the reason; until now they drew the procedural figure and exited 0, with at most a warning in the
+  log. Drawn cast members that the library has no newer figure of are named. `--as-production` (`--no-model` in `grip`) is the way
+  out: it draws the figures that a film draws today. Test: `tests/trial-figures.test.ts`.
+- `fae exposure` judges the film to come, so it draws the figures of the film: with `threejs.cinematicIdentities` on, the identity
+  models (it drew the procedural figures all the same); with it off, it names the cast members that have a newer figure.
+- Productions are as before: `fae produce` draws the identity models with `FAE_CINEMATIC_IDENTITIES=1`, which a test film
+  needs, and writes a substitution with its reason into the character contract and the production record.
+
+### `npm run load`: how loaded the machine is
+
+- One command for a cloud session, a Mac and Windows (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
+  programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
+  heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
+  the whole machine. A value the system does not give is "not measured", never zero
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+- Windows: the reading asks PowerShell once, in numbers that do not depend on the language of the system, and has a queue of
+  waiting threads in place of a load. **Not tested on a Mac:** the tests only imitate the output of the macOS tools.
+- The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
+  CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there when less than 50 GB is free.
+
 ### Part VI close-out: records, versions and clean-up
 
 - **`fae retitle --rename` moves a production whole or not at all.** It wrote `production.json` outside the record lock

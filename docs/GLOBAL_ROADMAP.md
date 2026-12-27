@@ -294,6 +294,10 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     not frozen. C7, C11 and C15 are not accepted. Not all gates pass.
   - The generated appearance is off the production path: the production renderers do not draw `cast[].appearance`
     yet (decision D7), and a look needs the owner's approval per fingerprint (D8).
+  - Next, before stage 5: the renderers draw the best characters that the library has. The owner gave leave for it on
+    2026-12-27 and asked the same day that it start at once, beside the end of stage 4. The plan covers the cast of
+    ARCHIVE 001–003, whose looks change only when the owner approves them from pictures
+    ([PRODUCTION_APPEARANCE.md](character-system/PRODUCTION_APPEARANCE.md#what-is-not-built-yet)).
 - **Internal work.** Internal Stage 2, Parts I–V and decisions D1–D8.
 - **Registry resources.** 22: 5 AA, 2 DV, 8 RE, 7 RL. Key: MakeHuman CC0 asset set (AA, CC0-1.0); MPFB 2 (AA,
   GPL-3.0-or-later, comparison provider); Blender Studio Human Base Meshes (RE, CC0-1.0, not re-verified in this
