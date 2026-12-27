@@ -80,8 +80,9 @@ macOS has no documented command that gives them without administrator rights.
 ## Power by priority
 
 `npm run -s power` hands the machine out to tasks by their priority: the most important one gets what it can use, the
-others what it leaves. It measures with the load monitor above and needs nothing installed and no administrator rights. The
-text is about Linux; [the table below](#load-and-power-on-linux-macos-and-windows) says what macOS and Windows do otherwise.
+others what it leaves. It measures with the load monitor above, so it does not know the graphics processor either. It needs
+nothing installed and no administrator rights. The text is about Linux;
+[the table below](#load-and-power-on-linux-macos-and-windows) says what macOS and Windows do otherwise.
 
 ```bash
 npm run -s power -- run --priority critical --name film -- npm run fae -- produce <id> --quality final
@@ -98,10 +99,10 @@ is the command's own. What it does with a task:
 | | |
 |---|---|
 | Share | nice 0, 7, 13 or 19 from `critical` to `low`: each step has about four times the share of the next, and an idle machine belongs to whoever wants it. On Linux with autogroup it sets the value of the session, because `nice` has no effect between two sessions there |
-| Turn | more important tasks start first. A command starts when the load monitor finds room, without what less important tasks take of the processor and without the memory that others asked for (`--memory`, in GB) and have not used yet. A `critical` one waits for memory and disk only |
+| Turn | more important tasks start first. A command starts when the load monitor finds room, without what less important tasks take of the processor and without the memory that others asked for (`--memory`, in GB) and have not used yet. With 1.5 to 5 GB free, one task that did not say its size starts at a time, so a computer with 8 GB gets through all of them. A `critical` one waits for memory and disk only, and a few seconds for another `critical` one that has just started |
 | Hold | when a more important task misses a quarter of the processor it wants for 10 seconds, or memory runs out, the least important `--pausable` task is stopped (SIGSTOP), one every 10 seconds. It goes on when there is room again, after 5 minutes at the latest, and then runs for 30 seconds at least |
 | Memory | what is less important is what Linux ends first when memory has run out (`oom_score_adj`). The tool itself never ends a program |
-| Workers | `FAE_POWER_WORKERS`, and `VITEST_MAX_WORKERS` unless you set it: all, three quarters, half or a quarter of the cores, and 1 GB of memory for each |
+| Workers | `FAE_POWER_WORKERS`, and `VITEST_MAX_WORKERS` unless you set it: all, three quarters, half or a quarter of the cores, and 1 GB of memory for each. They are counted once, at the start: a command that runs keeps its number when the machine changes, while cores, memory limit and disk are read again at every look |
 
 - **`--pausable` is a promise** that nobody waits for the command while it stands still. Do not give it to a command that has
   a lock. If the lock is taken outside, the order is `power run ... -- flock <file> <command>`, so that a command that waits
@@ -114,8 +115,16 @@ is the command's own. What it does with a task:
   unless you give `--name`.
 - **A task is only compared with tasks.** What runs without this tool keeps its full share, and is never touched.
 - **`npm run` works in this repository's folder.** Elsewhere, `node <repository>/scripts/power.mjs run ...` does the same.
-- **Where only nice values count** (macOS, some containers), a larger share again needs administrator rights: `set` to a
+- **Where only nice values count** (some Linux containers), a larger share again needs administrator rights: `set` to a
   higher priority then changes the turn and the holds, not the share, and `status` says so.
+- **On macOS the share is the background state** (`taskpolicy`), because a nice value never comes back down there without
+  administrator rights, and this state does. It is coarse: the program also gets less of the disk and the network, and the
+  small cores on Apple silicon. So a less important task goes there only while a more important one misses the processor, the
+  least important first, and comes back when that ends, when `set` gives it the higher priority, or, at the next `power`
+  command, when its `run` was killed. That can miss a program that detached itself from the command:
+  `taskpolicy -B -p <pid>` takes it out by hand. A program that was in the background before the command began stays there.
+- **The kind of account does not matter**: an administrator's account on a Mac runs programs with ordinary rights too. `sudo`
+  is neither needed nor advised, since the command and every file it writes would belong to root; `status` says when it runs so.
 
 `manage` reads a JSON list of rules, kept outside git because it names folders of the machine. A folder means everything
 that works in it, a `*` at the end everything whose folder begins so; the first rule that fits counts. It only sets shares:
@@ -139,14 +148,14 @@ Windows by this.
 | Processor, free memory, disk, busiest programs | yes | yes | yes; one question to PowerShell for each reading |
 | What waits | load | load | `queue`: the threads that wait for a core at that moment |
 | Memory pressure | yes | yes | no: no documented value |
-| Share | nice 0, 7, 13, 19, or that of the session | nice 0, 7, 13, 19 | priority class: normal, below normal (`high` and `normal`) or idle. A higher class always goes first |
-| What a task gets and misses | yes | yes, but a program with many threads is not seen to miss any | what it gets: after 10 seconds, then every one to two minutes, since the list of processes takes PowerShell about a second. Not what it misses |
+| Share | nice 0, 7, 13, 19, or that of the session | the full one, or the background while a more important task misses the processor | priority class: normal, below normal (`high` and `normal`) or idle. A higher class always goes first |
+| What a task gets and misses | yes | yes: what it misses from the threads that are ready while the processor is full. A look every 2 to 7.5 seconds, by what `ps` costs | what it gets: after 10 seconds, then every one to two minutes, since the list of processes takes PowerShell about a second. Not what it misses |
 | Hold (`--pausable`) | yes | yes | no: what Windows has for it is meant for debuggers. `status` says so; the class alone lets the more important task go first |
 | Turn, `--memory`, workers, `set`, exit code | yes | yes | yes |
 | Order when memory runs out | yes | no: no documented setting | no: no documented setting |
 | `manage`, `status --rules` | yes | no: it reads the folders of programs from `/proc` | no: Windows does not tell the folder of a program |
 | Ctrl+C | reaches the command | reaches the command | reaches the command. Ending `run` in the Task Manager also ends the command's first process, but not all that it started |
-| Tried on a real machine | cloud session, Ubuntu 24.04, 4 cores | not tested on a Mac: `.github/workflows/load-macos.yml` waits for a runner | not tested on Windows: `.github/workflows/load-windows.yml` runs with the next push |
+| Tried on a real machine | cloud session, Ubuntu 24.04, 4 cores | not tested on a Mac: `.github/workflows/load-macos.yml` waits for a runner | GitHub's runner, Windows Server 2025, 4 cores (`.github/workflows/load-windows.yml`, 2026-12-27) |
 
 On Windows npm, npx and many other tools are batch files. `run` starts them through `cmd.exe` and hands over every argument
 as it is, but refuses one with a double quote, a `%` or a line break (exit 126): nothing protects these there.

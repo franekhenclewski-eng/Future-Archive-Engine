@@ -140,7 +140,8 @@ action; it added two jobs and a step to this workflow, and two small workflows, 
   before and used 15 of its 20 minutes ([TESTING.md](TESTING.md), "Two unit jobs"). It has the same actions, pins and
   dependency gate, and runs no new tool.
 - **`load-macos`** runs `scripts/load.mjs` on a real Mac and fails when it cannot measure a value there
-  ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"), then the tests of `scripts/power.mjs` with real programs. It has
+  ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"), then shares two tasks out with `scripts/power.mjs`, without
+  administrator rights, and runs its tests with real programs. It has
   the same actions, pins and dependency gate, and installs without install scripts. macOS runners are free for a public repository only, so the job is skipped in a private one. It is a workflow of
   its own (`.github/workflows/load-macos.yml`): when GitHub is short of macOS runners it cancels the job unstarted, and
   as a job of `ci.yml` that made the whole CI run read as cancelled. It runs when a push changes one of the two, or by hand.
