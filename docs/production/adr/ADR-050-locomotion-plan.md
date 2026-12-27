@@ -212,7 +212,9 @@ The causes are structural:
   decided for a body that had made every turn. A look that ended early, or two on opposite sides behind the figure, then left the body with
   its back to the second one, or spun it by nearly a whole turn. Now the plan asks again as often as it has laid a piece of the heading
   (`Authored.from` in `gait/standing.ts`), and every turn goes the shorter way from there. Rejected: a rule per pair of looks, which each
-  repaired the reported scenes and broke a neighbouring family.
+  repaired the reported scenes and broke a neighbouring family. A kneel or crouch holds the feet, so what comes before it counts as well:
+  steps toward a look that is over before they are made are left out, and a turn that is too fast for the hips takes longer (made smaller, it
+  stopped short of its target).
 - New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
   them with them.
 - Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail

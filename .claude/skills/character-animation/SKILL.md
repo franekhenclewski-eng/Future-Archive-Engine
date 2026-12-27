@@ -174,7 +174,8 @@ Status table. What matters when staging:
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
   (and forward again at its end), a `kneel` puts the right foot back on its toes and the knee on the floor, a
   `crouch-inspect` raises both heels. These need the feet: begin a kneel or crouch when the last walk has come to
-  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel. One at a time: a kneel
+  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel. While it lasts only the
+  hips turn, 20° at most: after a look behind the figure leave about 1 s for each 50° of the way back before it begins. One at a time: a kneel
   or crouch must not overlap another one, a recoil must not begin during a kneel, and a kneel needs 0.8 s (more right after
   a step or another posture). The validator refuses the rest and names the time that would do.
 - Write no `animation` block: the contact models it chose are gone, and `fae validate` refuses the spec and says so.

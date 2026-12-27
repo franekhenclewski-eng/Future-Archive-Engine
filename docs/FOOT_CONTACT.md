@@ -308,15 +308,19 @@ feet by IK. When an action takes the body off its feet, the feet answer (`gait/a
 - **Recoil.** The body moves back 0.2 of the height, off the feet. One foot steps back under it at once: 0.35 s after
   the start of the recoil the hips are at least 20 mm inside the support of the feet again. The foot returns beside the
   other when the body comes forward. Turn steps in between keep it back. A walk that starts first begins with it.
-- **Kneel.** The right foot steps back onto its toes, the knee rests on the floor, the left foot stays flat. The rear
-  footprint follows from the leg. The pelvis is as high as the knee of each drawer needs, at every moment, also while
+- **Kneel.** The right foot steps back onto its toes, the knee rests on the floor, the left foot stays flat. The foot stands
+  on its toes 0.02 s before the knee is down: the heel, still on its way up, took a knee that came down with it 6 to 10 mm
+  along the floor (seen when a frame fell into those last 8 ms). The rear footprint follows from the leg. The pelvis is as high as the knee of each drawer needs, at every moment, also while
   the body turns to a target at the side. The knee rests on what is drawn: the cap, the folds and ribs of the trousers
   and the knee pads of a procedural body, the knee guard or the trousers of an identity model (`leg.knee`).
 - **Crouch.** Both heels rise about the toe joint, as far as the ankles need to stay within 35° over the whole crouch,
   the turn to a target at the side included.
 
 While a foot steps, and during a whole kneel or crouch, the body turns only as far as the hips allow (20°): no foot can
-take a turn step then. The feet carry one of these at a time: a kneel or crouch cannot overlap a walk, a sit or another
+take a turn step then. A turn to its target that would be too fast for the hips takes up to 1.5 s instead of 0.8, and still comes
+as far as they reach. Before a kneel or crouch the feet do what they can: a body that is still on its way to something else sets off for
+the new target as the other action lets go of it, and takes no steps toward a look that is over before they are made. Between two things
+that the hands do during the kneel the hips come back, so the arms pass the raised thigh and the helmet. The feet carry one of these at a time: a kneel or crouch cannot overlap a walk, a sit or another
 kneel or crouch, a recoil cannot begin during a kneel, and a kneel lasts at least 0.8 s (0.4 s until the foot has
 stepped back and the knee is down, 0.4 s up again), longer when the foot is still on another step.
 
@@ -750,9 +754,14 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   and leave a walk after it the time of the return.
 - A walk that starts as an action ends finds the body still turned to it, and first turns from there. After a look of 3 s at 139°
   the body stands 117° round and its walk leaves 1.9 s late; the validator says so (`arrival-shift`). Since the body turns to an
-  action as far as the pairs of steps take it (before, by the hips alone when not all of them fitted into its time), 62 of 400
-  random scenes (seed 5107) have a walk that arrives up to 2.1 s later and 13 one that arrives up to 1.1 s sooner. Leave the
-  return its time when the start matters.
+  action as far as the pairs of steps take it (before, by the hips alone when not all of them fitted into its time), 130 of the
+  2399 walks of the random scenes above arrive over 0.3 s later (61 over 1 s, at most 2.9 s) and 37 over 0.3 s sooner (at most
+  2.8 s). Leave the return its time when the start matters.
+- A kneel or crouch soon after a look behind the figure cannot have both: the feet come back from the look at 50° in a second, and once
+  they are held only the hips turn. After a look of 2.5 s at 120° a kneel that begins 0.7 or 1.2 s later faces up to 51° past a target in
+  front, and one that begins 1.7 s later faces it; after 4 s at 150° it takes 2.7 s. The validator warns (`turn-slow`). In 1166 of 1200
+  scenes of a look and a kneel or crouch up to 1.2 s after it the body faces the target as well as before, within 6°, or better; in
+  the other 34, after looks of 2.5 s behind the figure, it now turns to the look itself (1 to 50° off it, before 15 to 130°).
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
   to it.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
