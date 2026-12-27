@@ -74,9 +74,10 @@ vertices per item per pose). The case-by-case table is in the
 - **Addendum T case 4** (cuff): the hand goes through the opening and crosses no cloth, in every pose of the five
   characters (G12);
 - **Addendum T case 6** (e2e-02 collar) has its own test: no neck vertex is counted through either suit in any pose;
-- a frame of a motion is placed from the frame before it: g6 pop 3.57 mm (16.11 mm in Part II), a held pose holds the
-  cloth, and no check fails in any frame of the four committed motions; on two layers that sit down a step of up to
-  8.57 mm stays (g9), and one of 11.69 mm where a fingertip goes through a loose hem (g7);
+- a frame of a motion is placed from the frame before it: g6 pop 3.36 mm (16.11 mm in Part II), a held pose holds the
+  cloth, also on a figure that travels, and no check fails in any frame of the four committed motions; on two layers
+  that sit down a step of up to 6.72 mm in a frame stays (g9), and one of 7.99 mm where a fingertip goes through a loose
+  hem (g7);
 - on single poses between the exported ones a check can still fail: of 465 blends of two poses that no export
   holds, 2 fail (G05 and G12, two layers), one of them also as a frame of a motion;
 - `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of

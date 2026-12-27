@@ -107,7 +107,7 @@ P13 (2 mm; `GARMENT_QC_THRESHOLDS.clothPenetrationM` = `QC_THRESHOLDS.clothPenet
 | G09 | edge strain against the skinned garment | p95 and largest strain of the solved cloth against its skinned shape | — | always experimental when cloth was solved; not-applicable otherwise. P12 (5 %) measures strain against rest length in a simulation, a different quantity |
 | G10 | equipment penetration | deepest point of a seated part in cloth or skin | ≤ 2 mm (internal Stage 2 tolerance) | fail above; not-measured without seating; not-applicable without equipment |
 | G11 | equipment lift within its limit | lift each part needs | ≤ the part's `allowedMotion.maxLiftM` | fail when a part needs more; not-measured / not-applicable as G10 |
-| G12 | skin through a garment at its border and beyond | `skinCrossing`: pairs of a triangle of visible skin that the garment does not cover at all three corners and a triangle of the garment that cross, before and after | none after | fail when any is left. `contactInside` is printed beside it for information: a wrist inside a cuff opening is not penetration of the cloth |
+| G12 | skin through a garment at its border and beyond | `skinCrossing`: pairs of a triangle of visible skin that the garment does not cover at all three corners and a triangle of the garment that cross, before and after | none after | fail when any is left. `contactInside` is printed beside it for information: a wrist inside a cuff opening is not penetration of the cloth. So are the pairs of skin that the garment covers at all three corners (`skinCrossing.covered`): that skin is under the garment and C5 judges it, but between its corners it can still cut the cloth |
 | G13 | repeatable | state hashes of two solves of one input | identical | fail if different; not-measured when solved once |
 
 **What changed in the definitions since Part II** (engine 0.3.0). No limit moved. G12 had no gate: it printed
@@ -123,6 +123,13 @@ Without the mark G03 would fail in those five poses: the side of the chest lies 
 there, and cloth over it, at any height, cuts the arm. The mark is given only where the skin under a particle lies
 inside another body part; every other particle counts for G03 (deepest: 1.50 mm, limit 2 mm). Before that rule the step
 marked 28 particles, and under 7 of them there was no other part.
+
+**Frames of a motion.** A frame is placed from the frame before it and moves the cloth by a limited step
+([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)), so skin that moves faster than that can come through it. A
+particle that is too deep then is brought out in the same frame where a state that passes is found. Where none is, it
+counts for G03, for G05 and for G12; it is never taken for cloth between two parts of the body. A particle
+that the last step or the frames before have moved sideways is not over its own skin any more: its depth is then the one
+under the nearest skin that faces the same way, where that is less than the depth under its own skin.
 
 Tests (`tests/physics-garment.test.ts`, describe "garment QC"):
 

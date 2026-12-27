@@ -38,12 +38,15 @@
 7. **A frame of a motion is placed from the frame before it** (fit 1.1.0, `GarmentFit.motion`). The best of many states
    is no continuous function of the pose: on e2e-02 the last bit of the coordinates decides between states up to 14.81
    mm apart. So the frames are solved alone, their corrections are blended in time (the cubic B-spline of
-   `src/core/key-blend.ts`, knots two frames apart), and from where the frame before had it a particle moves towards
-   that blend by no more than what moves within 50 mm of it (ten times that where the blend of the height fits, points 2
-   to 5, moves it), and at most 8 mm. A state between two valid ones need not be valid, so point 6 runs again within
-   that limit; only where a check still fails may a particle move further, and where no state passes the check reports
-   it. A frame depends on the motion before it and on three frames after it, never on the order in which frames are
-   asked for: its fingerprint names all of them, so it can be cached and rendered in pieces.
+   `src/core/key-blend.ts`, knots two frames apart), and from where the skin has taken it since the frame before a
+   particle moves towards that blend by no more than what moves within 50 mm of it, seen from the particle itself
+   (`src/core/near-motion.ts`; ten times that where the blend of the height fits, points 2 to 5, moves it), and at most
+   4 mm. A state between two valid ones need not be valid, so point 6 runs again within that limit. What it leaves too
+   deep in the skin comes out as far as that takes, and that particle alone; only where a check still fails is the
+   frame placed towards the solution of its own pose and may every particle move further, 5 mm first and then by as
+   little more as lets the checks pass. Where no state passes the check reports it. A frame depends on the motion
+   before it and on three frames after it, never on the order in which frames are asked for: its fingerprint names all
+   of them, so it can be cached and rendered in pieces.
 8. **Report what has no solution.** Where the body leaves no room, the layers are placed in order and the place is
    reported (G04, experimental). Nothing is hidden.
 9. **Judge with the internal Stage 2 measurement, unchanged** (`src/engines/physics/garment/measure.ts`; 2 mm, 2 %).
@@ -72,10 +75,13 @@ Tests: `tests/physics-garment-regressions.test.ts`, 'C5 gate checks failing: 27 
 'every pose converged and solved twice to the same state (G13); nothing was skipped'. On synthetic geometry, each with
 the height fit alone as the failing case: `tests/physics-garment-projection.test.ts`.
 
-**In time** ([garment.json](../benchmarks/garment.json), `popM`): the largest move of a particle between two frames
-beyond that of its skinned input is 3.57 mm in g6 (nine frames stand → walk → reach; 16.11 mm in Part II), 11.69 mm in
-g7 (a loose garment), 7.79 mm in g8 (two layers, stand → sit) and 8.57 mm in g9 (the same in one second at 24 frames per
-second); every check passes on every frame. What was tried on the way to this solve:
+**In time** ([garment.json](../benchmarks/garment.json), `stepM`): the largest step of a particle from its skinned
+position between two frames, in any direction, is 3.45 mm in g6 (nine frames stand → walk → reach), 7.99 mm in g7 (a
+loose garment), 6.29 mm in g8 (two layers, stand → sit) and 6.72 mm in g9 (the same in one second at 24 frames per
+second); every check passes on every frame. `popM`, the number of Part II, is the difference of two lengths (how far
+the particle moves less how far its skinned position does) and shows only the part of a step that goes along the
+motion: 3.36, 7.29, 4.14 and 4.55 mm (g6 16.11 mm in Part II). The tries below were measured with it. What was tried on
+the way to this solve:
 
 - a blend alone, with knots one frame apart: 7.02, 16.75 and 25.72 mm in g6 to g8, and frames of g7 and g8 failed: the
   skin came back through the cloth halfway between two solutions. Hence knots two frames apart and the correction after
@@ -83,21 +89,41 @@ second); every check passes on every frame. What was tried on the way to this so
 - that correction for each frame on its own: 9.85, 16.72 and 19.84 mm in g7 to g9, and anything from 16.72 to 28.50 mm
   in g8 and g9 when the last bits of the poses changed or noise of up to 1e-5 m lay on them. A held pose with other last
   bits moved the two layers by 2.44–14.81 mm from one frame to the next. Hence the limit from the frame before: the same
-  held pose now moves nothing, and the four motions change by at most 0.06 mm with the same changes
-  ([BENCHMARKS.md](../BENCHMARKS.md));
+  held pose now moves nothing. Two layers that let go of each other still depend on the last bits: with the same changes
+  the largest step of g8 lies between 6.29 and 7.24 mm, of g7 between 7.92 and 8.04 mm, and of g9 between 6.70 and
+  6.72 mm; that of g6 stays as it is ([BENCHMARKS.md](../BENCHMARKS.md));
+- a limit of 8 mm that a raise could widen: a particle that the blend left lower over its skin than the last step may
+  put it was raised to there at once, however far that was. No check fails in those frames, so nothing showed it: steps
+  of up to 21.54 mm in g8, 13.76 in g9, 17.12 in g7 and 29.38 mm in e2e-02 `sit` → `walk` (24 frames, eased). Within
+  the limit the raise takes several frames; G03 says where that is too long for a particle, and that one comes out at
+  once (below). On the frames of g8 a limit of 4 mm then has a largest step of 6.80 mm against 8.00 mm for one of 8 mm,
+  and as many particles that move by more than 4 mm in a frame (241 and 246 over the eight steps): the smaller limit
+  costs nothing. These two and the pairs of numbers below are session measurements on poses whose last bits are not
+  those of the committed file;
+- motion near a particle measured in the room: the seated e2e-02 carried on by 58 mm a frame flickered by up to 3.62 mm,
+  turned by 3.75° a frame by 4.96 mm, although nothing moved on the figure. Measured from the particle itself: 0 and
+  0 mm;
+- a greater width on the way to the blend: in the frame of g7 in which a fingertip goes through the hem, skin crosses
+  the cloth with every width (45 pairs), because the blend lies between two solutions there. On the way to the solution
+  of the pose itself 7 mm are enough. Hence the other aim where a check fails;
+- that wider step for the whole garment where one particle is too deep in the skin: on a walk of the motion engine
+  (e2e-02) a thigh that passes the other one takes a single particle of the crotch up to 37 mm in. No width short of no
+  limit at all lets G03 pass then, and up to 45 particles moved by more than 12 mm in the frame, the furthest by 42.36
+  mm. Hence only what is too deep comes out: over the 61 frames of that walk 28 particle steps are longer than 8 mm,
+  against 236 with the raise without a limit, and no check fails. The furthest single particle still moves by 38.65 mm
+  in the frame in which the thighs pass;
+- 8 mm at once where a check fails within 4 mm: steps of 8.30 mm in g8 and 10.57 mm in g7, against 6.80 and 7.99 mm when
+  the width grows by a millimetre at a time;
 - a share of 0.8 in that limit: cloth over a finger that moves on at a steady pace stayed behind it;
 - what the blend of the height fits (points 2 to 5) changes, without a bound: a seated pose with 10 micrometres of noise
   moved the cloth of e2e-03 by 1.8 mm a frame. Without that part of the limit g6 to g9 jump as far as with it, but cloth
   cannot start ahead of a contact in a motion that starts slowly: e2e-02 `stand` → `present`, 13 frames, eased, 17.66 mm
-  against 10.72 mm.
-
-g7 got worse by it, 11.69 against 9.85 mm: in one frame a fingertip goes through the hem of the loose garment, no state
-within the limit clears it, and the frame ends in the solution of its pose alone.
+  against 10.72 mm (`popM`, measured with the limit of 8 mm).
 
 **Cost.** CPU time per pose of one solve with its measurements, against fit 1.0.0 on the same machine: 84 → 323 ms for
 one garment (2136 particles), 266 → 1062 ms for two layers (5560 particles) ([BENCHMARKS.md](../BENCHMARKS.md)). The wall
-times in [garment.json](../benchmarks/garment.json) were taken beside other work: means of 1802–9047 ms per pose, with
-two solves each; peak RSS 603–736 MB.
+times in [garment.json](../benchmarks/garment.json) were taken beside other work: means of 2930–58733 ms per pose, with
+two solves each; peak RSS 625–774 MB.
 
 ## Rejected
 

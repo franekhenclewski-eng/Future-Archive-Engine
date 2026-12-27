@@ -112,15 +112,15 @@ changed; feet.json and results.json were not, because nothing they measure chang
 
 | case | ms per pose: mean / median / p95 | sweeps (mean / max) | correction rounds (mean / max) | peak RSS | QC failures |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment | 2639 / 2836 / 4786 | 154 / 217 | 2.6 / 6 | 603 MB | 0 |
-| g2-layers | 5420 / 4362 / 12361 | 843 / 984 | 14.4 / 24 | 733 MB | 0 |
-| g3-equipment | 1802 / 1695 / 2504 | 154 / 217 | 2.6 / 6 | 704 MB | 0 |
-| g4-combined | 4822 / 5123 / 7454 | 851 / 1000 | 14.4 / 24 | 726 MB | 0 |
-| g5-characters | 3004 / 2266 / 6284 | 324 / 984 | 6.2 / 24 | 730 MB | 0 |
-| g6-sequence | 1850 / 1652 / 3353 | 149 / 170 | 2.1 / 3 | 724 MB | 0 |
-| g7-sequence-loose | 7395 / 4872 / 14078 | 261 / 322 | 7.9 / 20 | 711 MB | 0 |
-| g8-sequence-layers | 9047 / 5260 / 40355 | 950 / 1032 | 18.2 / 20 | 728 MB | 0 |
-| g9-sequence-second | 8900 / 8484 / 13556 | 960 / 1156 | 19 / 32 | 736 MB | 0 |
+| g1-one-garment | 2930 / 2892 / 4581 | 154 / 217 | 2.6 / 6 | 625 MB | 0 |
+| g2-layers | 4207 / 4251 / 5487 | 843 / 984 | 14.4 / 24 | 748 MB | 0 |
+| g3-equipment | 4809 / 4413 / 7163 | 154 / 217 | 2.6 / 6 | 717 MB | 0 |
+| g4-combined | 14671 / 17463 / 21909 | 851 / 1000 | 14.4 / 24 | 730 MB | 0 |
+| g5-characters | 6201 / 3613 / 14179 | 324 / 984 | 6.2 / 24 | 745 MB | 0 |
+| g6-sequence | 3500 / 3214 / 5424 | 149 / 170 | 2.1 / 3 | 721 MB | 0 |
+| g7-sequence-loose | 30741 / 26368 / 62446 | 261 / 322 | 7.9 / 20 | 763 MB | 0 |
+| g8-sequence-layers | 58733 / 33045 / 158636 | 950 / 1032 | 18.2 / 20 | 743 MB | 0 |
+| g9-sequence-second | 24381 / 14623 / 81900 | 960 / 1156 | 19 / 32 | 774 MB | 0 |
 
 CPU time per pose of one solve with its measurements and seating, both versions in turn in one process on the same
 machine (session measurement, median of three runs over the seven poses, not in a committed file):
@@ -143,54 +143,81 @@ a frame against 1299 ms for each frame alone.
   is `stats.ms` per pose in [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json).
 - **p95.** The sorted value at index round(0.95 × (n − 1)) (`stat()` in `bench.ts`). With 7 or 9 poses that is the
   largest value; with 17 it is the 16th, with 25 the 24th and for g5 (35 poses) the 33rd. The largest is in `ms.max`
-  (40355 ms, a frame of g8 beside other work).
+  (158636 ms, a frame of g8 beside other work).
 - **Stability.** Every pose of every case converged, settled, was repeatable (G13) and had no non-finite value
   (`cases[].stability`: 7/7, 7/7, 7/7, 7/7, 35/35, 9/9, 17/17, 9/9, 25/25).
-- **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 3.2–19.6 ms per pose
+- **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 2.8–458.4 ms per pose
   (`cases[].cache.meanHitMs`; [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md)).
 - **QC failures** are those of the garment QC ([PHYSICAL_QC.md](PHYSICAL_QC.md)), listed in `cases[].qc.failed`: none in
   any case. With engine 0.2.0 there were four different ones: G06 in e2e-02 `sit`, G05 in e2e-03 `reach`, and G10 and G11
   for the hip box of g4 in `sit`. The QC counts also hold experimental statuses, which are not passes.
 - **Motions (g6–g9).** The poses are the frames of one motion (`GarmentFit.motion`), each placed from the frame before
-  it. `popM` is the largest move of a garment particle between two consecutive frames beyond that of its input, an
-  experimental metric with no threshold ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)). No check fails in any
+  it. Two numbers say how far the cloth jumps between two consecutive frames, both experimental, with no threshold
+  ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)): `stepM` is the largest change of the way from the skinned
+  position of a particle to its fitted one, in any direction; `popM`, the only one until now, is the largest move of a
+  particle less that of its skinned position, a difference of two lengths. A step against or across the motion of the
+  skin is not all in `popM`: before the last change g8 had 7.79 mm there and a step of 21.54 mm. No check fails in any
   frame of the four. With engine 0.2.0 open skin crossed the cloth in every frame of g6 to g9, and C5 checks failed 6
   times in g7, 2 in g8 and 3 in g9.
 
-| motion | frames | engine 0.2.0 | each frame alone | before the limit, 4 variants | as a motion | 4 variants |
+| motion, largest step (`popM`) in mm | frames | each frame alone | on its own, 4 variants | from the frame before, unlimited raise, 4 variants | now | now, 4 variants |
 | --- | --- | --- | --- | --- | --- | --- |
-| g6: e2e-01 `stand` → `walk` → `reach` | 9 | 16.11 mm | 13.08 mm | 3.56–3.57 mm | 3.57 mm | 3.56–3.57 mm |
-| g7: e2e-03 `stand` → `walk` → `reach` | 17 | 35.25 mm | 22.68 mm | 9.85–9.86 mm | 11.69 mm | 11.69–11.75 mm |
-| g8: e2e-02 `stand` → `sit` | 9 | 51.15 mm | 54.11 mm | 16.72–19.92 mm | 7.79 mm | 7.79–7.81 mm |
-| g9: e2e-02 `stand` → `sit`, one second at 24 frames per second | 25 | 49.79 mm | 49.91 mm | 18.24–28.50 mm | 8.57 mm | 8.57 mm |
-| e2e-03 `stand` → `walk`, one second at 24 frames per second | 25 | 28.27 mm | 22.65 mm | 8.36 mm | 8.32 mm | |
-| e2e-01-field `stand` → `present`, with its worn parts | 9 | 3.49 mm | 5.43 mm | 2.41 mm | 2.41 mm | |
+| g6: e2e-01 `stand` → `walk` → `reach` | 9 | 14.76 (13.08) | 3.57 (3.57) | 3.57 (3.57) | 3.45 (3.36) | 3.45 (3.37) |
+| g7: e2e-03 `stand` → `walk` → `reach` | 17 | 22.79 (22.68) | 10.93–10.98 (9.86) | 17.12–17.19 (11.75) | 7.99 (7.29) | 7.92–8.04 (7.29) |
+| g8: e2e-02 `stand` → `sit` | 9 | 58.62 (54.11) | 22.35–25.37 (19.92) | 21.54–22.05 (7.81) | 6.29 (4.14) | 6.29–7.24 (5.82) |
+| g9: e2e-02 `stand` → `sit`, one second at 24 frames per second | 25 | 54.71 (49.91) | 22.37–30.27 (28.50) | 13.74–14.47 (8.57) | 6.72 (4.55) | 6.70–6.72 (4.64) |
+| e2e-02 `sit` → `walk`, eased | 25 | | | 29.38 (24.30) | 5.77 (4.00) | |
+| e2e-01-helmet `reach` → `present` → `walk` | 21 | | | 16.50 (14.26) | 4.08 (3.75) | |
+| e2e-02 `sit` → `walk`, eased | 13 | | | 10.86 (10.82) | 7.77 (3.95) | |
+| e2e-03 `sit` → `overhead`, eased | 17 | | | 8.00 (7.62) | 6.08 (5.38) | |
+| e2e-02 `overhead` → `present`, eased | 13 | | | 13.71 (12.94) | 6.60 (5.99) | |
 
-  The column "as a motion" of g6 to g9 is in the committed file; the rest is a session measurement on the same exports.
-  *Before the limit* is the first solve of engine 0.3.0, which corrected each blended frame on its own. *Variants*: the
-  same motion as it is, with the last bit of every coordinate changed, and with noise of 1e-9 m and of 1e-5 m. One value
-  of `popM` is one draw of such a set. Before the limit the draws of g8 and g9 lay 3.20 and 10.26 mm apart, now all four
-  motions stay within 0.06 mm.
+  With engine 0.2.0 `popM` was 16.11, 35.25, 51.15 and 49.79 mm in g6 to g9. The column "now" of g6 to g9 is in the
+  committed file; the rest is a session measurement on the same exports. *On its own* and *unlimited raise* are earlier
+  solves of engine 0.3.0: the first corrected each blended frame on its own, the second placed it from the frame before
+  but raised without a limit what lay too low. *Variants*: the same motion as it is, with the last bit of every
+  coordinate changed, and with noise of 1e-9 m and of 1e-5 m. One value is one draw of such a set.
 
-  On e2e-02 the two layers have to let go of each other at the bent hip, two solutions about 50 mm apart. 7.79 and 8.57
-  mm in a frame are still a visible step: `capM` spreads the way over frames, it does not shorten it. In g7 a fingertip
-  goes through the hem in one frame: no state within the limit clears it, and the frame is the solution of its pose
-  alone.
+  On e2e-02 the two layers have to let go of each other at the bent hip, two solutions about 50 mm apart. `capM` spreads
+  that way over frames, it does not shorten it: a slide of 4 mm a frame can still be seen. More than that has three
+  causes. The step is measured in the room, and where a limb turns, cloth that stands off its skin is carried round with
+  it. A particle that is deeper in the skin than G03 allows comes out in the same frame, and it alone. And where a check
+  still fails, the frame takes the first of 5, 6, 7, 8 and 12 mm with which none does: one frame of g7 takes 7 mm, and
+  one each of g8, `sit` → `overhead` and `overhead` → `present` 6 mm.
 
-  Ten more blends of two reference poses, 9 to 25 frames, on e2e-01-field, e2e-02 and e2e-03, two of them in the table:
-  at most 12.82 mm a frame (e2e-02 `walk` → `overhead`, 13 frames, eased). One frame of one of them fails: e2e-02
-  `overhead` → `present`, 13 frames, frame 7 (G05 2.07 %, limit 2 %; G12 4 crossing pairs, limit 0). Its pose fails
-  alone as well.
+  Ten more blends of two reference poses, 9 to 25 frames, on e2e-01-field, e2e-02 and e2e-03: steps of at most 7.55 mm,
+  and of 10.36 mm in one frame of `present` → `overhead`, which takes 7 mm while the arm turns. No check fails, but in
+  one frame of `overhead` → `present` in even steps: G12, 4 pairs
+  ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)).
 
-| held pose, 13 frames | noise | before the limit | as a motion |
+| held pose, 13 frames | noise | on its own | now |
 | --- | --- | --- | --- |
-| e2e-02, three quarters from `stand` to `sit` | last bit / 1e-9 m / 1e-5 m | 7.77 / 6.75 / 7.37 mm | 0.00 / 0.00 / 0.10 mm |
-| e2e-02 `sit` | last bit / 1e-9 m / 1e-5 m | 2.44 / 8.32 / 9.69 mm | 0.00 / 0.00 / 0.27 mm |
-| e2e-03 `sit` | last bit / 1e-9 m / 1e-5 m | 0.52 / 0.50 / 1.80 mm | 0.00 / 0.00 / 0.30 mm |
-| e2e-02 `present` | last bit / 1e-9 m / 1e-5 m | 14.81 / 15.08 / 17.29 mm | 0.00 / 0.00 / 0.03 mm |
+| e2e-02, three quarters from `stand` to `sit` | last bit / 1e-9 m / 1e-5 m | 7.77 / 6.75 / 7.39 mm | 0 / 0 / 0.10 mm |
+| e2e-02 `sit` | last bit / 1e-9 m / 1e-5 m | 2.44 / 8.32 / 9.70 mm | 0 / 0 / 0.33 mm |
+| e2e-03 `sit` | last bit / 1e-9 m / 1e-5 m | 0.52 / 0.50 / 1.81 mm | 0 / 0 / 0.49 mm |
+| e2e-02 `present` | last bit / 1e-9 m / 1e-5 m | 14.81 / 15.08 / 17.29 mm | 0 / 0 / 0.05 mm |
 
-  Largest move of a garment particle from one frame to the next (session measurement). No check fails in any of these
-  frames. `tests/physics-garment-regressions.test.ts` runs the first and the third again.
+| held pose, 13 frames, on a figure that moves on | motion measured in the room | from the particle itself |
+| --- | --- | --- |
+| e2e-02 `sit`, 58 mm a frame | 3.62 mm | 0 mm |
+| e2e-02 `sit`, turned by 3.75° a frame | 4.96 mm | 0 mm |
+| e2e-03 `sit`, 58 mm a frame | 1.41 mm | 0 mm |
+
+  Largest step of a garment particle from one frame to the next, seen from the figure (session measurement). No check
+  fails in any of these frames. `tests/physics-garment-regressions.test.ts` runs the first row of the upper table
+  again, and the third with 1e-5 m of noise on a figure that is carried on.
+
+| walk of the motion engine, 61 frames (e2e-02) | particle steps over 4.5 / 8 / 12 / 20 mm | frames with one over 8 mm | largest step | CPU per frame |
+| --- | --- | --- | --- | --- |
+| from the frame before, unlimited raise | 1843 / 236 / 25 / 9 | 23 | 38.66 mm | 2.3 s |
+| now | 181 / 28 / 14 / 6 | 14 | 38.65 mm | 3.0 s |
+
+  The first 61 frames of the cup track of the motion engine, in which the figure walks (session measurement; 5560
+  particles, 60 steps each). No export of Blender is needed for it: the export of e2e-02 was posed with its own weights
+  by dual quaternions, which gives the exported poses back to 0.009 mm on the body and to at most 3.03 mm on the outer
+  suit. Skin moves by up to 167 mm a frame here. No check fails in any frame of either. What stays are single particles
+  of the crotch: the thighs that pass each other take one of them 20 to 37 mm into the body, and it has to come out in
+  that frame.
 - **Not measured separately.** Self-collision has no case of its own: it is part of the fit (gap bounds between sheets
   over two facing body parts, and the last step of the fit in folds). The JSON has a contact count (`contacts`) and no
   separate collision count.

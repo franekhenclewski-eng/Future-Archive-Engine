@@ -240,26 +240,34 @@ frame of a motion is therefore placed from the frame before it:
 1. *Where the cloth goes.* Each frame is solved alone. How far each particle was moved from its skinned position is
    blended over the frames around it with a cubic B-spline whose knots lie `motionSpacing` frames apart
    (`src/core/key-blend.ts`). With the default of 2 a whole frame reads seven solutions, three on each side.
-2. *How far it gets in one frame* (`motionStep`). Beyond the move of its skinned position a particle moves towards the
-   blend by at most `share` of the largest motion of skin or skinned cloth within `nearM` of it, or by what the same
-   blend of the height fits changes there, up to `fitShare` of that motion; and never by more than `capM`. Cloth over
-   skin at rest rests: a held pose keeps the frame before it, and noise of a pose moves the cloth by at most `fitShare`
-   times itself while the checks pass. The share is 1, because cloth over a point that moves on at a steady pace falls
-   behind it with less. The second bound is for cloth that has to start ahead of a contact while the skin still moves
-   slowly.
-3. *Correction.* What a solution guarantees, a state between two of them does not. So a particle that is left lower than
-   both its own solution and the last step allow is raised back to there, and the last step runs on the result, within
-   the same limit. Only where a check then still fails may every particle move further: at least 0.5 mm, 2 mm, 8 mm, and
-   at last without a limit, one after the other, until no check fails. Where none of them passes, the frame is the
-   solution of its pose alone; where that fails a check too, the frame stays within its limit and the check says so.
+2. *How far it gets in one frame* (`motionStep`). The skin takes the cloth along: a particle starts where the frame
+   before had it over its skin, turned with what lies within `nearM` of it. From there it moves towards the blend by at
+   most `share` of the largest motion of that skin and skinned cloth, or by what the same blend of the height fits
+   changes there, up to `fitShare` of that motion; and never by more than `capM`, 4 mm. That motion is measured from
+   the particle itself (`src/core/near-motion.ts`): the rigid motion that fits what is near it best (Horn 1987) is no
+   motion. So a held pose keeps the cloth of the frame before it on a figure that stands, travels or turns, and noise
+   of a pose moves the cloth by at most `fitShare` times itself while the checks pass. The share is 1, because cloth
+   over a point that moves on at a steady pace falls behind it with less. The second bound is for cloth that has to
+   start ahead of a contact while the skin still moves slowly.
+3. *Correction.* What a solution guarantees, a state between two of them does not. A particle that is left lower than
+   both its own solution and the last step allow is raised towards there, and the last step runs on the result, both
+   within the same limit. Skin that moves faster than the cloth may, as two thighs that pass each other do, can take a
+   particle in deeper than G03 allows all the same. The frame is then placed once more with that particle alone brought
+   out, as far as it takes. Only where a check still fails (G03, G05, G06 or G12) is the frame placed towards the
+   solution of its own pose, which can lie on the other side of a fold: first within the same limit, then every
+   particle may move further, up to 5, 6, 7, 8 and 12 mm and at last without a limit, one after the other, until no
+   check fails. Where none of them passes, the frame stays within its limit and the check says so. A particle that the
+   frame before left too deep then counts for G03 with its depth in the body; it is not taken for cloth between two
+   parts of the body.
 
 The first frame has no frame before it: it is corrected from the blend without a limit. The state after the correction
 is what is measured: C5, depths and strains in the result are its own. The result of a frame, its diagnostics included,
 is a function of the motion up to it and of up to three frames after it. It does not depend on which frames were asked
 for: the frames before it are placed on the way, so the last frame of a motion asked for alone costs the whole motion.
 Tests: `tests/physics-garment-pipeline.test.ts`, describe 'the frames of a motion';
-`tests/physics-garment-projection.test.ts`, describe 'a frame of a motion' (a held pose whose last bits change, a finger
-that moves on under the cloth, a pose no state of which passes).
+`tests/physics-garment-projection.test.ts`, describe 'a frame of a motion' (a held pose whose last bits change, the
+same on a figure that travels and turns, a finger that moves on under the cloth, a pose no state of which passes);
+`tests/near-motion.test.ts`.
 
 **Default options** (`DEFAULT_FIT_OPTIONS`):
 
@@ -273,7 +281,7 @@ that moves on under the cloth, a pose no state of which passes).
 | `spreadBendRefNm` | 8e-6 N·m | `layerPokeReach` | 0.006 m |
 | `gapReach` | 0.03 m (= `marginM`) | `edgeReach` | 0.003 m |
 | `gapShare` | 0.4 | `faceRiseM` | 0.003 m |
-| `motionSpacing` | 2 frames | `motionStep` | share 1 (fitShare 10) within 0.05 m, at most 0.008 m |
+| `motionSpacing` | 2 frames | `motionStep` | share 1 (fitShare 10) within 0.05 m, at most 0.004 m |
 
 `ownCos` was 0.2 in fit 1.0.0, against skin normals that were not of unit length (about 2π long): the angle it stood for,
 about 88°, is the same. No limit of a check depends on it.
@@ -435,18 +443,24 @@ internal Stage 2 evidence these cases come from is in
 e2e-01-field, e2e-02 and e2e-03, 28 poses: 1241 crossing pairs before the fit, 0 after, and no check fails (session
 measurement, not in a committed file; e2e-01-helmet was not measured so).
 
-**Between the exported poses.** 465 blends of two reference poses, each fitted alone (session measurement): all pairs of
-the six poses besides `bind` of the five characters at a quarter, half and three quarters (225), and those of e2e-02 and
-e2e-03 at the other twelfths (240). In the first set no check fails (19 poses with fit 1.0.0). In the second two poses
-of e2e-02 fail: `stand` → `overhead` at 5/12 (G05 2.17 %, G12 1 pair) and `overhead` → `present` at 7/12 (G05 2.17 %,
-G12 19 pairs). More rounds do not clear them. So a pose that no export holds can still fail, and G05 and G12 say so.
-Placed from the frame before it, a frame passes more often, not always: in `present` → `overhead` (13 frames, eased) two
-frames fail when each is fitted alone and none as a motion; in `overhead` → `present` (13 even steps) the frame at 7/12
-fails both ways, as a motion with G05 2.07 % and G12 4 pairs.
+**Between the exported poses.** 465 blends of two reference poses, each fitted alone (session measurement): all pairs
+of the six poses besides `bind` of the five characters at a quarter, half and three quarters (225), and those of e2e-02
+and e2e-03 at the other twelfths (240). In the first set no check fails (21 poses with fit 1.0.0). In the second two
+poses of e2e-02 fail: `stand` → `overhead` at 5/12 (G05 2.17 %, G12 1 pair) and `overhead` → `present` at 7/12 (G05
+2.17 %, G12 19 pairs). In steps of 1/300 they fail from 0.397 to 0.427 and from 0.563 to 0.603 of the way. The cause is
+the posed body, not the cloth: the counted vertices of the sportsuit lie on the right upper arm, and there that arm is
+inside the chest (winding number 1 up to 6 mm outside its own skin), so no place of the cloth covers them and no camera
+sees them; the crossing pairs lie in the same crevice of the armpit. Neither more rounds (180, 600) nor seven further
+attempts, smaller corrections, other margins or other rules for the crevice clear them. The limits stay, G05 and G12
+report the poses, and they need an armpit that does not go through itself (a corrective of the deformation engine).
+Placed from the frame before it, a frame passes more often, not always: in `present` → `overhead` (13 frames, eased)
+two frames fail when each is fitted alone and none as a motion; in `overhead` → `present` (13 even steps) the frame at
+7/12 fails both ways, as a motion with G12 4 pairs (G05 1.38 % or less).
 
 Three tests in `tests/physics-garment-regressions.test.ts` run the engine again on the real exports and compare with
-the committed state hashes; two more hold a pose with noise. They need `output/_physics/dressed/*.json` (Blender and the
-generated characters) and are SKIPPED without them, for example in CI. A skipped test is not a pass.
+the committed state hashes; one takes the loose hem of g7 past the fingertip, and two hold a pose with noise. They need
+`output/_physics/dressed/*.json` (Blender and the generated characters) and are SKIPPED without them, for example in CI.
+A skipped test is not a pass.
 
 ### Contact sheet
 
@@ -469,14 +483,17 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 - **Sideways motion only where a defect is counted.** The height fit has one unknown per particle, along its own skin's
   normal. The projection step moves cloth sideways, but only to clear what the measurement counts.
 - **Quasi-static.** There is no time integration: cloth has no inertia and does not swing. The frames of a motion are
-  placed one from the other. The largest frame-to-frame move of a fitted particle beyond the move of its skinned input
-  is 3.57 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`; 16.11 mm in Part II), 11.69 mm on the loose garment of
-  e2e-03 (g7: the same in 17 frames, where a fingertip goes through the hem), and on the two layers of e2e-02, which let
-  go of each other at the bent hip, 7.79 mm (g8: `stand` → `sit` in 9 frames) and 8.57 mm (g9: the same in one second at
-  24 frames per second): still a visible step ([garment.json](benchmarks/garment.json), `popM`; how far the values
-  depend on the last bits of the poses: [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four; in ten
-  more blends of reference poses one frame fails (session measurement, above). This is an experimental metric with no
-  threshold.
+  placed one from the other. The largest step of a fitted particle from its skinned position in one frame, in any
+  direction (`stepM`), is 3.45 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`), 7.99 mm on the loose garment of
+  e2e-03 (g7: the same in 17 frames, where a fingertip goes through the hem), and on the two layers of e2e-02, which
+  let go of each other at the bent hip, 6.29 mm (g8: `stand` → `sit` in 9 frames) and 6.72 mm (g9: the same in one
+  second at 24 frames per second). The way has to be gone and the limit spreads it over frames, so a slide of 4 mm a
+  frame can still be seen; a smaller step needs cloth that has a momentum of its own, a dynamic solve
+  ([garment.json](benchmarks/garment.json); how far the values depend on the last bits of the poses:
+  [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four; in ten more blends of reference poses one
+  frame fails (session measurement, above). On a walk of the motion engine (e2e-02, 61 frames, session measurement)
+  none does, but where the thighs pass each other a single particle of the crotch comes out of the skin by up to 38.65
+  mm in one frame. This is an experimental metric with no threshold.
 - **No room, no fix.** Where two body parts leave less room than the layers need, the garments are placed in order
   and reported (G04, experimental). The room comes from the body's shape in the pose.
 - **Self-collision.** A fold over a fold of the same sheet is not simulated. Self-contact is handled only where it
@@ -487,6 +504,13 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
   `male_worksuit01` 24 → 44 vertices over seven poses, mostly at the upper arms) while it falls on e2e-03 (167 → 10).
   Part II left open whether that skin is cut. It is not: no triangle of visible skin that the garment does not cover at
   all three corners crosses the cloth in any pose (G12). G08 reports the rise (experimental, 18 of 35 poses).
+- **Skin that is covered at all three corners still crosses the cloth.** It is under the garment, and C5 judges it by
+  its corners (2 mm), so a fold of skin can cut a face between them without a check failing: 946 pairs of triangles
+  over the 35 poses as exported, 540 with fit 1.0.0, 457 now, with 1363, 890 and 0 pairs of open skin beside them. On
+  e2e-03 there are more than as exported in `stand` (86 → 91), `sit` (87 → 103) and `reach` (44 → 50). What shows of it
+  from the worst single view is small: a review measured at most 17 mm² (e2e-01 `overhead`, 1.6 mm deep), against 276
+  mm² with fit 1.0.0 and 1120 mm² as exported. `skinCrossing.covered` holds the count and G12 prints it, for
+  information: no limit is accepted for it.
 - **Strain is concentrated.** G09 (experimental, no accepted limit) reports edge strain against the skinned garment.
   The p95 is at most 6.80 % (e2e-03 `sit`). The largest single values sit at the armpits and hips, on edges that the
   skinning has folded short: the maximum, 497.69 % on e2e-01-helmet in `sit`, is an edge of 30 mm in the pattern that is
@@ -501,7 +525,7 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 | --- | --- | --- |
 | Fitted garments in a Three.js, Blender or Cycles render | NOT VERIFIED; no renderer consumes the result | Part VI (writing a posed correction back into a skinned mesh needs the inverse of its skinning) |
 | Production use (`production-opt-in`) | refused by design | Part VI |
-| A motion of the motion engine | NOT VERIFIED: the measured motions are blends of two or three reference poses, two of them at 24 frames per second ([BENCHMARKS.md](BENCHMARKS.md)) | a motion exported with its dressed skin |
+| A motion of the motion engine | one walk of 61 frames measured on e2e-02, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). NOT VERIFIED on another character or track; the committed motions are blends of two or three reference poses | a motion exported with its dressed skin |
 | General cloth self-collision | DEFERRED | a dynamic garment solve; not scheduled in a Part |
 | Running, kneeling, bending forward, torso rotation | NOT VERIFIED: no such pose in the exports | new poses from the character engine |
 | Separate render mesh on a real character | NOT VERIFIED: the dressed path uses one mesh; the render binding is tested on synthetic meshes only | — |

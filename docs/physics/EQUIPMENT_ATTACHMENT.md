@@ -265,9 +265,9 @@ From [benchmarks/garment.json](benchmarks/garment.json) (`cases[]`, engine 0.3.0
 
 | case | character | parts | poses | ms per pose: mean / median / p95 | QC failures |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment (no parts, for comparison) | e2e-01 | 0 | 7 | 4797 / 4433 / 7996 | none |
-| g3-equipment | e2e-01-field | 4 | 7 | 9014 / 9301 / 11218 | none |
-| g4-combined (two layers, a hip box on the outer layer) | e2e-02 | 1 | 7 | 15492 / 14968 / 22471 | none |
+| g1-one-garment (no parts, for comparison) | e2e-01 | 0 | 7 | 2930 / 2892 / 4581 | none |
+| g3-equipment | e2e-01-field | 4 | 7 | 4809 / 4413 / 7163 | none |
+| g4-combined (two layers, a hip box on the outer layer) | e2e-02 | 1 | 7 | 14671 / 17463 / 21909 | none |
 
 In g4-combined the thigh folds into the hip box in `sit`. With fit 1.0.0 the box stood 4.20 mm in the suit there and
 would have needed more than its largest lift (G10 and G11 failed). Now the suit is pressed down under the corners of the
