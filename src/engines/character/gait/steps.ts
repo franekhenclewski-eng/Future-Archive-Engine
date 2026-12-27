@@ -2,8 +2,8 @@
  * Step schedule of a walk: phase integration, footprints on the injected floor, the start step and the closing step.
  *
  * φ(t) = κ·∫ max(cadence(v(t)), c_min) dt from the first lift (t_go + weightShift), c_min = min(minCadence,
- * cadence(v′)). The first swing foot lifts at φ = 0; heel strikes fall at φ = k − ds; the foot that struck at k − ds
- * lifts at k + 1. κ scales the cadence so that an integer number N of steps ends with the closing foot landing δ
+ * cadence(v′)), v′ the speed that the walk is given there (profile.ts givenAt). The first swing foot lifts at φ = 0;
+ * heel strikes fall at φ = k − ds; the foot that struck at k − ds lifts at k + 1. κ scales the cadence so that an integer number N of steps ends with the closing foot landing δ
  * steps before the root rests: the last two footprints are side by side at the rest position (± stanceHalfWidth,
  * yawed toward the final heading, ≤ 30° per footprint). Footprint k < N−1 sits where the root is at the
  * `footUnderHip` fraction of its stance, ± stanceHalfWidth along the left vector of its yaw.
@@ -182,17 +182,17 @@ export interface StepFit {
   kappa: (steps: number) => number;
 }
 
-/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `speeds`: the speeds it is given, not those of a corner or of steps, where it is slow for another reason. `at`: the cadence of a walk with a run in it (run.ts). */
-export function fitSteps(p: SpeedProfile, speeds: readonly number[], ds: number, L: number, at = (t: number) => cadenceIn(vAt(p, t), L, speeds)): StepFit {
+/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `given`: the speed it is given at t (profile.ts givenAt), not that of a corner or of steps, where it is slow for another reason. `walking`: the cadence of a walk with a run in it (run.ts). */
+export function fitSteps(p: SpeedProfile, given: (t: number) => number, ds: number, L: number, walking = (t: number) => cadenceIn(vAt(p, t), L, given(t))): StepFit {
   const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
-  const cmin = Math.min(PLAN_WALK.minCadence, ...speeds.map((v) => cadence(v, L)));
+  const at = (t: number) => Math.max(walking(t), Math.min(PLAN_WALK.minCadence, cadence(given(t), L)));
   const dt = 1e-3;
   // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
   const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);
   const phi1 = [0];
-  let prev = Math.max(at(tLift), cmin);
+  let prev = at(tLift);
   for (let i = 1; i < n; i++) {
-    const cur = Math.max(at(tLift + i * dt), cmin);
+    const cur = at(tLift + i * dt);
     phi1.push(phi1[i - 1] + ((prev + cur) / 2) * dt);
     prev = cur;
   }

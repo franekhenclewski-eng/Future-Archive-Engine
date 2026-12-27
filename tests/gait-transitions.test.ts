@@ -14,6 +14,8 @@ import { MAX_DORSIFLEXION, supportMargin } from '../src/engines/character/gait/a
 import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
 import { footOutline, footPointsOf } from '../src/engines/character/gait/foot.js';
 import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
+import { facing } from '../src/engines/character/gait/standing.js';
+import { pointKey, type PlanInput } from '../src/engines/character/gait/types.js';
 import { characters } from '../src/engines/character/characters.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
@@ -23,17 +25,21 @@ import { STEP_HEEL_SPEED, heelRiseSpeeds, planSample, planSamples, synthetic, un
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 
-/** The six owner metrics on the plan's own foot, both drawers; `mm`: how flat the drawn sole itself is. */
-function expectClean(plan: CharacterPlan, mm = 1e-3) {
+/** The six owner metrics on the plan's own foot. */
+const contactOf = (plan: CharacterPlan, d: Drawer) =>
+  measureFootContact({
+    samples: planSamples(plan, 60, d),
+    schedules: { [plan.cast]: contactSchedule(plan) },
+    floor: () => 0,
+    fps: 60,
+    resample: (t) => [planSample(plan, t, -1, d)],
+  });
+
+/** They are zero in both drawers. `mm`: how flat the drawn sole itself is; `roll`: how far it slides (mm) where the plan rolls the foot over it. */
+function expectClean(plan: CharacterPlan, mm = 1e-3, roll = 1e-3) {
   for (const d of DRAWERS) {
-    const r = measureFootContact({
-      samples: planSamples(plan, 60, d),
-      schedules: { [plan.cast]: contactSchedule(plan) },
-      floor: () => 0,
-      fps: 60,
-      resample: (t) => [planSample(plan, t, -1, d)],
-    });
-    expect({ drift: r.drift.max < 1e-3, lift: r.lift.max < mm, penetration: r.penetration.max < mm, ik: r.ikError.max < 1e-3 }, d).toEqual({
+    const r = contactOf(plan, d);
+    expect({ drift: r.drift.max < roll, lift: r.lift.max < mm, penetration: r.penetration.max < mm, ik: r.ikError.max < 1e-3 }, d).toEqual({
       drift: true,
       lift: true,
       penetration: true,
@@ -540,6 +546,224 @@ describe('starting off the heading', () => {
     expect(again).toBeLessThan(0.5);
     expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
     expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expectClean(plan);
+  });
+
+  /** A walk straight on (m/s as drawn, m), then one look after the other, each `[°, start, end]`. */
+  const looks = (body: Partial<SyntheticOpts>, speed: number, length: number, seen: Array<[number, number, number]>) =>
+    synthetic({
+      ...body,
+      actions: [
+        { clip: 'walk', start: 0.4, speed: speed / (body.figure?.gait ?? 1), path: [[0, 0, length]] },
+        ...seen.map(([deg, start, end]) => ({ clip: 'stare', start, end, target: [2 * Math.sin(deg * DEG), 1.3, length + 2 * Math.cos(deg * DEG)] })),
+      ] as SyntheticOpts['actions'],
+      horizon: (seen.at(-1)?.[2] ?? 0.4 + length / speed) + 8,
+    });
+
+  // regression: a second look the same way before the feet had stepped back from the first. The hips were left turning fast at a moment when
+  // nothing could stop them within 35° of the feet, and then stood 65° off for the rest of the shot: the side of the feet was read from where
+  // the heading was, not from where it went
+  it.each<[string, Partial<SyntheticOpts>, number, number, Array<[number, number, number]>]>([
+    [
+      'operator-ops11',
+      { figure: characters['operator-ops11'] },
+      1.01,
+      1.77,
+      [
+        [-125, 2.04, 4.26],
+        [-116, 5.09, 7.1],
+      ],
+    ],
+    [
+      'researcher-hb04',
+      { figure: characters['researcher-hb04'] },
+      1.11,
+      1.78,
+      [
+        [-103, 1.96, 4.73],
+        [-88, 4.96, 6.35],
+      ],
+    ],
+    [
+      'operator-ops11, faster',
+      { figure: characters['operator-ops11'] },
+      1.26,
+      2.81,
+      [
+        [-117, 2.53, 5.31],
+        [-115, 5.68, 7.27],
+      ],
+    ],
+    [
+      'kaito-reyes, three looks',
+      { figure: characters['kaito-reyes'] },
+      0.73,
+      1.49,
+      [
+        [137, 2.44, 4.75],
+        [120, 5.05, 7.12],
+        [143, 7.58, 8.91],
+      ],
+    ],
+    [
+      '1.79 m tall',
+      { height: 1.79 },
+      0.59,
+      2.13,
+      [
+        [140, 3.91, 6.33],
+        [148, 6.57, 8.12],
+      ],
+    ],
+    [
+      '1.92 m tall',
+      { height: 1.92 },
+      0.89,
+      1.51,
+      [
+        [150, 2.16, 4.48],
+        [141, 4.85, 6.79],
+      ],
+    ],
+  ])('looks in a row after a walk: %s turns to each of them and comes back', (_, body, speed, length, seen) => {
+    const plan = looks(body, speed, length, seen);
+    expect(plan.issues.map((i) => i.code)).not.toContain('hip-twist');
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    for (const [deg, start, end] of seen) {
+      let most = 0;
+      for (let t = start; t < end; t += 1 / 60) most = Math.max(most, (rootAt(plan, t).heading / DEG) * Math.sign(deg));
+      expect(most, `the look at ${start} s`).toBeGreaterThan(20);
+    }
+    expect(rootAt(plan, plan.horizon).heading / DEG).toBeCloseTo(0, 3);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    // (the drawn sole of a measured boot is not quite flat: the looks add nothing to what the walk alone has)
+    const alone = contactOf(looks(body, speed, length, []), 'identity');
+    expect(alone.drift.max).toBeLessThan(0.75);
+    expectClean(plan, Math.max(alone.lift.max, alone.penetration.max) + 1e-3, alone.drift.max + 1e-3);
+  });
+
+  // regression: the side of a turn was kept by the angle that it began with, so it changed by a whole turn, in one instant, once the looks
+  // under it had turned back by more than half of one
+  it.each<[string, Array<[number, number, number]>]>([
+    [
+      'three',
+      [
+        [-156, 0.3, 1.4],
+        [169, 1.27, 2.46],
+        [-143, 2.18, 4.28],
+      ],
+    ],
+    [
+      'four',
+      [
+        [-98, 0.3, 1.15],
+        [164, 1.08, 3.3],
+        [-41, 3.02, 6.31],
+        [161, 6.61, 7.25],
+      ],
+    ],
+    [
+      'four, short ones',
+      [
+        [-59, 0.22, 1.56],
+        [-173, 1.49, 2.52],
+        [65, 2.4, 3.84],
+        [-54, 4.01, 4.73],
+      ],
+    ],
+  ])('the heading that %s looks in a row ask for has no jump', (_, seen) => {
+    const actions = seen.map(([deg, start, end]) => ({ clip: 'stare' as const, start, end, target: [2 * Math.sin(deg * DEG), 1.3, 2 * Math.cos(deg * DEG)] as V3 }));
+    const targets = Object.fromEntries(actions.map((a) => [pointKey(a.target), { kind: 'static', position: a.target }]));
+    const asked = facing(
+      { targets, others: {} } as unknown as PlanInput,
+      actions,
+      () => 0,
+      -1,
+      () => [0, 0, 0],
+    );
+    for (const h of [asked, asked.steps!]) {
+      let most = 0;
+      for (let t = 0; t < 10; t += GRID_DT) most = Math.max(most, Math.abs(h(t + GRID_DT) - h(t)) / DEG);
+      // (a look of 180° that ends in 0.4 s passes 3° in a grid instant)
+      expect(most).toBeLessThan(6);
+      expect(h(10)).toBeCloseTo(0, 9);
+    }
+  });
+
+  // regression: the body missed the first of two looks to opposite sides, and one that lasts to the end of the shot
+  it('a look to the other side before the first one is over: the body turns to the first and is back evenly', () => {
+    const plan = looks({ height: 1.85 }, 1.017, 1.216, [
+      [-106.6, 2.33, 3.78],
+      [47.8, 3.48, 4.48],
+    ]);
+    let far = 0;
+    for (let t = 2.33; t < 3.78; t += 1 / 60) far = Math.min(far, rootAt(plan, t).heading / DEG);
+    expect(far).toBeLessThan(-40);
+    expect(rootAt(plan, plan.horizon).heading / DEG).toBeCloseTo(0, 3);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expectClean(plan);
+  });
+  it('looks in a row where the last one stays: the body ends facing it', () => {
+    const seen = [
+      [133, 0.42, 1.2],
+      [-173, 1.33, 2.72],
+      [-110, 2.7, 5.32],
+      [85, 5.06],
+    ];
+    const plan = synthetic({
+      height: 1.79,
+      actions: seen.map(([deg, start, end]) => ({ clip: 'stare', start, end, target: [2 * Math.sin(deg * DEG), 1.3, 2 * Math.cos(deg * DEG)] })) as SyntheticOpts['actions'],
+      horizon: 14,
+    });
+    expect(Math.sin(rootAt(plan, 14).heading - 85 * DEG)).toBeCloseTo(0, 6);
+    expect(Math.cos(rootAt(plan, 14).heading - 85 * DEG)).toBeCloseTo(1, 6);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expectClean(plan);
+  });
+
+  // the hips have to rest as the feet set off: they do not begin a way back that the walk would cut short, only to turn out again with it
+  it('a look that ends as a walk the same way begins: the body waits for the walk instead of turning back first', () => {
+    const plan = synthetic({
+      height: 1.56,
+      actions: [
+        { clip: 'stare', start: 0.52, end: 2.2, target: [2 * Math.sin(-47 * DEG), 1.3, 2 * Math.cos(-47 * DEG)] },
+        { clip: 'walk', start: 2.05, speed: 0.42, path: [[1.86 * Math.sin(-147 * DEG), 0, 1.86 * Math.cos(-147 * DEG)]] },
+      ] as SyntheticOpts['actions'],
+      horizon: 10,
+    });
+    let far = 0;
+    let back = 0;
+    for (let t = 0; t < 5; t += 1 / 60) {
+      const h = rootAt(plan, t).heading / DEG;
+      far = Math.min(far, h);
+      back = Math.max(back, h - far);
+    }
+    expect(back).toBeLessThan(0.5);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP);
+    expectClean(plan);
+  });
+
+  // regression: the turn toward the target of an action waits for the end of the walk. Where the action was all but over by then, the body
+  // still set out on the turn, reached up to 34° as late as 0.2 s after the action had ended, and came back
+  it.each([
+    [135, 0.6, 3, 0],
+    [135, 1, 3, 0],
+    [60, 1, 3, 0.2],
+    [-120, 1.3, 3, 0],
+    [150, 1.3, 3, 0.2],
+    [135, 0.6, 3, 0.4],
+  ])('an action toward %d° that ends with the walk (%d m/s, %d m, %d s before its arrival): the body does not turn for it afterwards', (deg, speed, length, before) => {
+    const arrival = 0.3 + length / speed + 0.25;
+    const plan = synthetic({
+      actions: [
+        { clip: 'walk', start: 0.3, speed, path: [[0, 0, length]] },
+        { clip: 'point', start: arrival - before - 1.6, end: arrival - before, target: [2 * Math.sin(deg * DEG), 1.4, length + 2 * Math.cos(deg * DEG)] },
+      ] as SyntheticOpts['actions'],
+      horizon: arrival + 4,
+    });
+    let after = 0;
+    for (let t = arrival - before; t < plan.horizon; t += 1 / 60) after = Math.max(after, Math.abs(rootAt(plan, t).heading / DEG));
+    expect(after).toBeLessThan(1);
     expectClean(plan);
   });
 

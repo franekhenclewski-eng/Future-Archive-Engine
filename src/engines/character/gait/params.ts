@@ -422,8 +422,8 @@ export function cadence(v: number, L: number, steady = v): number {
   return v / stepLength(v, L, steady);
 }
 
-/** Cadence (steps/s) of a walk at speed v: that of a slow walk (slowWalk) only as far as the walk is given a slow speed (`speeds`), not where a faster one starts, stops or goes round a corner. */
-export const cadenceIn = (v: number, L: number, speeds: readonly number[]): number => cadence(v, L, Math.max(v, Math.min(...speeds)));
+/** Cadence (steps/s) of a walk at speed v: that of a slow walk (slowWalk) only as far as the walk is given a slow speed (`given`), not where a faster one starts, stops or goes round a corner. */
+export const cadenceIn = (v: number, L: number, given: number): number => cadence(v, L, Math.max(v, given));
 
 /** Raised-cosine ramp time (s) of a cruise speed v. */
 export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {

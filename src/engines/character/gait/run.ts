@@ -64,8 +64,8 @@ export function gaitChanges(p: SpeedProfile, L: number): Array<{ t: number; to: 
   return out;
 }
 
-/** The cadence of a walk with a run in it (steps/s) at time t, before it is scaled to whole steps; `speeds`: as fitSteps. */
-export function mixedCadence(p: SpeedProfile, changes: ReadonlyArray<{ t: number; to: 'walk' | 'run' }>, speeds: readonly number[], L: number): (t: number) => number {
+/** The cadence of a walk with a run in it (steps/s) at time t, before it is scaled to whole steps; `given`: as fitSteps. */
+export function mixedCadence(p: SpeedProfile, changes: ReadonlyArray<{ t: number; to: 'walk' | 'run' }>, given: (t: number) => number, L: number): (t: number) => number {
   const half = PLAN_RUN.cadenceBlend / 2;
   return (t) => {
     const v = vAt(p, t);
@@ -73,7 +73,7 @@ export function mixedCadence(p: SpeedProfile, changes: ReadonlyArray<{ t: number
       changes.map((c) => ({ t0: c.t - half, t1: c.t + half, to: c.to })),
       t,
     );
-    return (1 - w) * cadenceIn(v, L, speeds) + w * runCadence(v, L);
+    return (1 - w) * cadenceIn(v, L, given(t)) + w * runCadence(v, L);
   };
 }
 
