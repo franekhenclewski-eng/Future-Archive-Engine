@@ -119,20 +119,34 @@ describe('machine power: whose turn it is', () => {
     const mine = waiting({ asked: 4 * GB });
     // 10 GB free, 1.5 GB always stay
     expect([other(3), other(1), other(1, 'held'), other(1, 'waiting')].map((t) => does([t, mine])[1])).toEqual(['start', 'wait', 'wait', 'start']);
-    expect(plan([other(1), mine])[1]!.why).toBe('asks for 4 GB, 5 GB of memory is free');
+    expect(plan([other(1), mine])[1]!.why).toBe('asks for 4 GB, 5 GB of memory is free beside what "normal" (normal) asked for');
+    expect(plan([other(6), mine], machine({ free: 3 }))[1]!.why).toBe('asks for 4 GB, 3 GB of memory is free');
   });
 
-  it('without --memory needs only the last reserve, but beside another task of unknown size the room of a heavy job', () => {
+  it('without --memory needs only the last reserve, but beside an equal task of unknown size the room of a heavy job', () => {
     const at = (o: Partial<Task>, free: number, ...others: Task[]) => does([waiting(o), ...others], machine({ free }))[0];
     expect([at({}, 1.5), at({}, 1.4), at({ priority: 'critical' }, 1.5), at({ priority: 'critical' }, 1.4)]).toEqual(['start', 'wait', 'start', 'wait']);
-    // a critical one only beside another critical one
-    const critical = task({ priority: 'critical' });
-    expect([at({ priority: 'critical' }, 5, critical), at({ priority: 'critical' }, 4.9, critical), at({ priority: 'critical', asked: GB }, 2.5, critical)]).toEqual(['start', 'wait', 'start']);
-    const unknown = (o: Partial<Task> = {}) => task({ priority: 'low', ...o });
-    for (const other of [unknown(), unknown({ state: 'starting' }), unknown({ state: 'held', held: ago(9) }), unknown({ beat: ago(99) })])
-      expect([at({}, 5, other), at({}, 4.9, other), at({ priority: 'critical' }, 1.5, other)], other.state).toEqual(['start', 'wait', 'start']);
+    for (const other of [task(), task({ state: 'held', held: ago(9) }), task({ beat: ago(99) })]) expect([at({}, 5, other), at({}, 4.9, other)], other.state).toEqual(['start', 'wait']);
     // what the others need is known, or they have nothing yet
-    for (const other of [unknown({ asked: 1 * GB, used: 1 * GB }), unknown({ kind: 'rule', used: 2 * GB }), waiting({ priority: 'low' })]) expect(at({}, 1.5, other)).toBe('start');
+    for (const other of [task({ asked: 1 * GB, used: 1 * GB }), task({ kind: 'rule', used: 2 * GB }), waiting({ since: ago(1) })]) expect(at({}, 1.5, other)).toBe('start');
+    expect(at({ asked: GB }, 2.5, task())).toBe('start');
+    // who does not say what it needs hears who is in the way, and what helps
+    expect(plan([waiting(), task({ name: 'server' })], machine({ free: 3 }))[0]).toMatchObject({
+      why: '3 GB of memory is free, and "server" (normal) did not say what it needs: one after the other, unless one of them says --memory',
+    });
+    expect(plan([waiting(), task({ name: 'server' })], machine({ free: 1 }))[0]!.why).toBe('1 GB of memory is free');
+  });
+
+  it('is never kept from starting by a less important task of unknown size, but for the few seconds until that one shows what it takes', () => {
+    const at = (priority: Priority, other: Partial<Task>) => plan([waiting({ priority }), task({ name: 'server', ...other })], machine({ free: 3 }))[0]!;
+    for (const x of PRIORITIES)
+      for (const y of PRIORITIES)
+        for (const o of [{}, { beat: ago(99) }, { state: 'held', held: ago(9), pausable: true } as const])
+          expect(at(x, { priority: y, ...o }).does, `${x} beside ${y}, ${o.state ?? 'running'}`).toBe(PRIORITIES.indexOf(x) > PRIORITIES.indexOf(y) ? 'start' : 'wait');
+    for (const fresh of [{ started: ago(4) }, { state: 'starting' } as const]) {
+      expect(at('high', { priority: 'low', ...fresh })).toMatchObject({ does: 'wait', why: '"server" has just started' });
+      expect(at('critical', { priority: 'low', ...fresh }).does).toBe('start');
+    }
   });
 
   it('keeps a critical task waiting for memory, disk and a critical one that has just started only', () => {

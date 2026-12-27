@@ -53,17 +53,16 @@ jobs:
           '
       - name: The background can be taken and given back by the ordinary account of the runner, without sudo
         run: |
-          trap wait EXIT
           [ "$(id -u)" -ne 0 ]
-          node -e 'setInterval(() => {}, 50); setTimeout(() => {}, 60_000)' &
+          node -e 'setInterval(() => {}, 50); setTimeout(() => process.exit(), 60_000)' &
           pid=$!
+          trap 'kill "$pid" || true; wait' EXIT
           priority() { sleep 2; ps -o pri= -p "$pid" | tr -d ' '; }
           before=$(priority)
           taskpolicy -b -p "$pid"
           behind=$(priority)
           taskpolicy -B -p "$pid"
           after=$(priority)
-          kill "$pid"
           echo "priority $before, in the background $behind, taken out again $after"
           [ "$before" -gt 4 ] && [ "$behind" -le 4 ] && [ "$after" -gt 4 ]
       - name: Two tasks of different priority; the status shows the less important one in the background, and out of it again

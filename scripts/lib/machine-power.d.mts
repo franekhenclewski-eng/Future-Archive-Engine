@@ -98,6 +98,8 @@ export interface System extends LoadSystem {
   setNice(pid: number, nice: number): void;
   spawn(cmd: string, args: string[], options: SpawnOptions): ChildProcess;
   exists(path: string): boolean;
+  /** The cores that this process may use. */
+  usable(): number;
   /** what PowerShell answers to a script; null: nothing */
   ask(script: string): Promise<string | null>;
   /** macOS: the seconds of processor time that the tools of the system took so far */
@@ -166,7 +168,7 @@ export const SYSTEM: System;
 export const USAGE: string;
 export function feel(task: Pick<Task, 'gets' | 'misses' | 'short'>, m: { ran: number; waited: number }, cores: number, now: number): Pick<Task, 'gets' | 'misses' | 'wants' | 'short'>;
 export function workersFor(o: { priority: Priority; cores: number; free: number | null; asked: number | null }): number;
-export function decide(o: { tasks: Task[]; reading: Look; now: number; times?: Times; background?: boolean }): Map<string, Row>;
+export function decide(o: { tasks: Task[]; reading: Look; now: number; times?: Times; background?: boolean; forGood?: boolean }): Map<string, Row>;
 export function timedTool(cmd: string, args: string[]): string | null;
 export function timedSeconds(): number;
 export function parseStat(text: string): Process;

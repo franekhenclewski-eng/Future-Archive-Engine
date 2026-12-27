@@ -585,7 +585,35 @@ describe('CI workflows (public repository rules)', () => {
     const scripts = workflows.flatMap((w) => w.jobs.flatMap((j) => j.steps.map((s) => ({ at: at(w, s.line), text: w.L.slice(s.line, j.steps.find((n) => n.line > s.line)?.line).join('\n') }))));
     const background = scripts.filter((s) => /[^&]&$/m.test(s.text));
     expect(background.length).toBeGreaterThan(0);
-    expect(background.filter((s) => !/^ +trap wait EXIT$/m.test(s.text)).map((s) => s.at)).toEqual([]);
+    expect(background.filter((s) => !/^ +trap (wait|'.+; wait') EXIT$/m.test(s.text)).map((s) => s.at)).toEqual([]);
+  });
+
+  it('load-macos.yml: the step about the background ends by itself, and with the right verdict, also when macOS refuses', () => {
+    const macos = workflows.find((w) => w.file.endsWith('load-macos.yml'))!;
+    const step = macos.jobs[0]!.steps.find((s) => stepGet(s, 'name')?.value.startsWith('The background can be taken'))!;
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'macos-step-'));
+    try {
+      // what the step finds on a Mac, but for node: an ordinary account, and a priority that follows the background
+      const tools = {
+        id: 'echo 501',
+        sleep: ':',
+        ps: 'if [ -e "$0.behind" ]; then echo " 4"; else echo " 31"; fi',
+        taskpolicy: 'case "$SAYS $1" in "no "*) exit 1 ;; "yes -b") : > "${0%/*}/ps.behind" ;; "yes -B") rm "${0%/*}/ps.behind" ;; esac',
+      };
+      for (const [name, body] of Object.entries(tools)) writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      const script = path.join(dir, 'step.sh');
+      writeFileSync(script, step.script.map((l) => `${l.text}\n`).join(''));
+      const run = (says: string) => {
+        const r = spawnSync('bash', ['-e', script], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SAYS: says } });
+        return [r.status === null ? 'did not end' : r.status === 0, r.stdout.trim()];
+      };
+      expect(run('yes')).toEqual([true, 'priority 31, in the background 4, taken out again 31']);
+      // refused, and done without an effect
+      expect(run('no')).toEqual([false, '']);
+      expect(run('nothing happens')).toEqual([false, 'priority 31, in the background 31, taken out again 31']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {
