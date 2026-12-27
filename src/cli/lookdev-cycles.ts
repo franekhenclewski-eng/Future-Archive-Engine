@@ -22,7 +22,7 @@ import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY } from '../engines/render/index.js';
 import { qualityArg } from './command.js';
 import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
-import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
+import { shotModels, trialIdentityModels } from '../pipeline/identity-models.js';
 import { PY_DIR, buildSceneContract, chooseDevice, cyclesBlockers, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 
 const [project, q = 'draft', ...reqs] = process.argv.slice(2);
@@ -46,8 +46,7 @@ async function main() {
     byShot.set(id, [...(byShot.get(id) ?? []), frame]);
   }
   // shared identity models first: Blender builds them one at a time, before any Cycles frame
-  const { models, skipped } = await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' });
-  if (Object.keys(skipped).length) log.warn('no shared model for', skipped);
+  const { models } = await trialIdentityModels(spec, log);
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   try {

@@ -88,7 +88,12 @@ fitted garments and hair in a production scene instead needs four things:
 - converting their materials by preset, as the dressed comparison does ([THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md));
 - letting the shot acting that assumes the suit work with them (gloves, helmet, held props).
 
-This is the next integration step, item S3-9 in [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md). Until it is done,
+This is the next integration step, item S3-9 in [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md). The owner set its
+place on 2026-12-27: after global stage 4 and before global stage 5, with leave to draw the best characters that the library
+has. The five characters of ARCHIVE 001–003 have no generated body yet: Three.js draws them from spheres, capsules and
+cylinders (`src/engines/character/runtime/body.ts`), which is why they look angular. So the step also gives each of them a
+body, a face, hair and clothes after their description. Rule 1 above (protected productions) changes only then, and the
+owner still approves each look from its pictures. Until it is done,
 `PRODUCTION_RENDERERS_DRAW_APPEARANCE` is `false`, and the validator refuses even an approved appearance.
 
 Tests: `tests/look-approval.test.ts`.

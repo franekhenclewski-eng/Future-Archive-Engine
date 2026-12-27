@@ -8,6 +8,26 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Trial renders draw the newest library
+
+- **A trial render never draws an old figure in silence.** `lookdev`, `lookdev-cycles`, `lookref` and `grip` draw the shared
+  identity models by default. When one cannot be built (no body data, no Blender) they stop with the reason; until now they drew
+  the procedural figure and exited 0, with at most a warning in the log. Cast members that the library has no newer figure of are
+  named. `lookdev --as-production` draws the figures that a film draws today. Productions are as before: there a substitution
+  is written with its reason into the character contract and the production record. Test: `tests/trial-figures.test.ts`.
+
+### `npm run load`: how loaded the machine is
+
+- One command for a cloud session, a Mac and Windows (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
+  programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
+  heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
+  the whole machine. A value the system does not give is "not measured", never zero
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+- Windows: the reading asks PowerShell once, in numbers that do not depend on the language of the system, and has a queue of
+  waiting threads in place of a load. **Not tested on a Mac:** the tests only imitate the output of the macOS tools.
+- The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
+  CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there.
+
 ### Part VI close-out: records, versions and clean-up
 
 - **`fae retitle --rename` moves a production whole or not at all.** It wrote `production.json` outside the record lock

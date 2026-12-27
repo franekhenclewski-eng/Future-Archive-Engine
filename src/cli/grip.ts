@@ -20,7 +20,7 @@ import { paths } from '../core/paths.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
 import { DIGITS, gripVerdict, type GripSample } from '../engines/character/index.js';
-import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
+import { shotModels, trialIdentityModels } from '../pipeline/identity-models.js';
 
 /** Largest gap counted as touching, and largest penetration accepted (m). */
 export const TOLERANCE = 0.003;
@@ -29,7 +29,7 @@ const log = new Logger('grip');
 const json = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : undefined;
 // the checkout's testbed, wherever the tool is started from
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.testbeds, 'testbed-tablet-grip', 'project.json'), 'utf8')));
-const models = process.argv.includes('--no-model') ? {} : (await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' })).models;
+const models = process.argv.includes('--no-model') ? {} : (await trialIdentityModels(spec, log)).models;
 const drawings: Array<{ name: string; models?: Record<string, string> }> = [{ name: 'procedural' }];
 if (Object.keys(models).length) drawings.push({ name: 'model', models });
 

@@ -30,7 +30,7 @@ node scripts/deps-report.mjs --check            # licences, lockfile sources/int
 npm run graphify -- check                       # the Graphify ledger: format, lifecycle states, relations, coverage lines, metrics block (offline)
 npm run graphify -- status                      # open Graphify claims, accepted risks, fixes not verified, what is recorded for HEAD
 npm run fae -- validate <id>                    # spec, story critique, series voice
-npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills
+npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills, newest figures (--as-production: those of a film today)
 npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved scripts allowed, labelled)
 ```
 
@@ -228,7 +228,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/cycles-contract-scope.test.ts`, skinning 2.0.0 `tests/deformation-skinning.test.ts`, the CI package script
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
-`tests/look-rooms.test.ts`): 257 files in all. All files: `npm test`.
+`tests/look-rooms.test.ts`, that of 2026-12-27 `tests/machine-load.test.ts` and `tests/trial-figures.test.ts`): 259 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|

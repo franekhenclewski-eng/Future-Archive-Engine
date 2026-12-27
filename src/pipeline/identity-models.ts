@@ -61,6 +61,37 @@ export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, e
   return out;
 }
 
+/** The figures of a trial render: the newest that the library has. */
+export interface TrialFigures {
+  /** cast id → identity asset name */
+  models: Record<string, string>;
+  /** cast members that the library has no newer figure of, and why: drawn procedurally, to be reported */
+  old: Record<string, string>;
+}
+
+/**
+ * What a trial render draws of a prepared cast. A cast member that has a newer figure is never drawn by its old one
+ * instead: that is an error here (in a production run it is a recorded substitution, character-production.ts).
+ */
+export function trialFigures(spec: ProductionSpec, prepared: IdentityModels): TrialFigures {
+  const missing = Object.entries(prepared.skipped);
+  if (missing.length)
+    throw new Error(
+      `the old figure would be drawn in place of the newest one: ${missing.map(([c, why]) => `${c}: ${why}`).join('; ')}. ` +
+        'Trial renders draw the newest library; `lookdev --as-production` draws the figures that a film draws today',
+    );
+  const newest = new Set(cinematicCast(spec));
+  const old = spec.cast.filter((m) => !newest.has(m.id)).map((m) => [m.id, `the library has no identity model of ${m.character}`]);
+  return { models: prepared.models, old: Object.fromEntries(old) };
+}
+
+/** The newest figures for a trial render, built when they are missing. Throws when one cannot be built. */
+export async function trialIdentityModels(spec: ProductionSpec, log: Logger): Promise<TrialFigures> {
+  const figures = trialFigures(spec, await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' }));
+  for (const [cast, why] of Object.entries(figures.old)) log.warn('trial render draws an old figure', { cast, why });
+  return figures;
+}
+
 /** The models used by one shot (its characters only): passed to the runtime and salted into the shot's cache key. */
 export function shotModels(spec: ProductionSpec, shotId: string, models: Record<string, string>): Record<string, string> | undefined {
   const shot = spec.shots.find((s) => s.id === shotId);
