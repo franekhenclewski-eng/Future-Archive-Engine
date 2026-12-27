@@ -19,7 +19,7 @@ are not comparable with those of an idle machine.
 | [results.json](results.json) | `fae.physics.benchmarks/1` | I | the 15 scenarios a1–f2 (groups A, B, C, E, F): analytic checks, P01–P15, ms per step | `npm run physics -- bench --write docs/physics/benchmarks/results.json` | no; the fast scenarios are re-simulated in `tests/physics-sim.test.ts` |
 | [character.json](character.json) | `fae.physics.character-runs/1` | I | proxies, balance, passive and pose-holding ragdolls of four generated bodies | `npm run physics -- character <body dir>… --write docs/physics/benchmarks/character.json` | no |
 | [garment-regressions.json](garment-regressions.json) | `fae.physics.garment-regressions/1` | II | five dressed characters × seven poses: fingerprints, state hashes, fit statistics, C5 checks and contact before and after, seating, garment QC (one line per pose) | `npm run physics -- garment <dressed.json>… --mode validation --repeat --no-cache --write docs/physics/benchmarks/garment-regressions.json` | yes: `tests/physics-garment-regressions.test.ts` |
-| [garment.json](garment.json) | `fae.physics.garment-benchmarks/1` | II | the nine garment benchmark cases g1–g9: time, particles, contacts, sweeps, rounds, memory, cache, stability, QC; `popM` for the motions g6–g9 | `npm run physics -- garment-bench <dir> --write docs/physics/benchmarks/garment.json` | yes: `tests/physics-garment-regressions.test.ts` |
+| [garment.json](garment.json) | `fae.physics.garment-benchmarks/1` | II | the nine garment benchmark cases g1–g9: time, particles, contacts, sweeps, rounds, memory, cache, stability, QC; `stepM` and `popM` for the motions g6–g9 | `npm run physics -- garment-bench <dir> --write docs/physics/benchmarks/garment.json` | yes: `tests/physics-garment-regressions.test.ts` |
 | [feet.json](feet.json) | `fae.physics.foot-anchoring/1` | II | four generated bodies, original and anchored (P02, P10, per-foot report, wall time); loaded-feet and step cases with F01–F03 | `npm run physics -- feet <body dir>… --write docs/physics/benchmarks/feet.json` | yes: `tests/physics-garment-regressions.test.ts` |
 | [jolt-vs-rapier.json](jolt-vs-rapier.json) | `fae.physics.solver-comparison/1` | Stage III Part VI (global stage 4) | Jolt against Rapier on the same FAE world specs (nine scenario groups S1–S9): accuracy against analytic answers, stability, ms per step (median and minimum of 5), memory, determinism, snapshot recovery, integration size; results in [JOLT_ADAPTER.md](../JOLT_ADAPTER.md#controlled-benchmarks-jolt-against-rapier-section-63) | `npx tsx scripts/physics-audit/jolt-vs-rapier.ts --write docs/physics/benchmarks/jolt-vs-rapier.json` | no |
 
@@ -45,14 +45,15 @@ Commands and how to re-run them: [BENCHMARKS.md](../BENCHMARKS.md). Run modes of
   clear in all seven poses and never lifted;
 - no check is higher after the fit than as handed over;
 - no open skin (visible, not covered at all three corners) crosses a garment in any pose: 1363 pairs as handed over, 0
-  after (G12); where G08 is experimental, only the skin behind an opening rose.
+  after (G12); where G08 is experimental, only the skin behind an opening rose;
+- skin that is covered at all three corners, which no check judges: 946 pairs as handed over, 457 after.
 
 **garment.json** (same file, describe "committed garment benchmarks (docs/physics/benchmarks/garment.json)"):
 
 - `engine` equals the current manifest version; every pose of every case converged, settled, was repeatable and passes
   every check;
-- the motions g6 to g9: no check fails in any frame, the pop of g6 is at most half of the 16.11 mm of Part II, and that
-  of g8 and g9 stays under 10 mm (a guard of the record, not a limit of a check).
+- the motions g6 to g9: no check fails in any frame, the pop of g6 is at most half of the 16.11 mm of Part II, and the
+  largest step (`stepM`) of each stays under 8 mm (a guard of the record, not a limit of a check).
 
 **feet.json** (same file, describe "committed foot anchoring results (four generated bodies)"):
 

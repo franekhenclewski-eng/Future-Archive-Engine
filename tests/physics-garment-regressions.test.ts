@@ -28,7 +28,7 @@ interface C5 {
 }
 interface ItemRecord {
   contactInside: { vertices: number; maxMm: number };
-  skinCrossing: { pairs: number };
+  skinCrossing: { pairs: number; covered: number };
   pokeThrough: { vertices: number; maxMm: number; regions: Record<string, number> };
 }
 interface PoseRecord {
@@ -168,6 +168,20 @@ describe('committed garment regressions (five generated characters, seven poses)
       }
   });
 
+  it('skin that a garment covers at all three corners still crosses it in places: 946 pairs as exported, 457 after, printed by G12 and not judged', () => {
+    const poses = reg.runs.flatMap((r) => r.poses);
+    const covered = (when: 'before' | 'after') => poses.flatMap((p) => Object.values(p.contact[when]).map((c) => c.skinCrossing.covered)).reduce((a, b) => a + b, 0);
+    expect([covered('before'), covered('after')]).toEqual([946, 457]);
+    // more than as exported in three poses of e2e-03
+    const of = (p: string, when: 'before' | 'after') => pose('e2e-03', p).contact[when].female_casualsuit01.skinCrossing.covered;
+    expect(['stand', 'sit', 'reach'].map((p) => [of(p, 'before'), of(p, 'after')])).toEqual([
+      [86, 91],
+      [87, 103],
+      [44, 50],
+    ]);
+    expect(pose('e2e-03', 'stand').qc.find((q) => q.id === 'G12')!.measured).toContain('covered skin, for information: female_casualsuit01 86 → 91');
+  });
+
   it('G08 says where a count rose: the skin behind an opening (contactInside), never a poke, a layer or a crossing', () => {
     const rose = reg.runs.flatMap((r) => r.poses.map((p) => p.qc.find((q) => q.id === 'G08')!)).filter((q) => q.status !== 'pass');
     expect(rose.length).toBeGreaterThan(0);
@@ -189,7 +203,14 @@ describe('committed garment regressions (five generated characters, seven poses)
 describe('committed garment benchmarks (docs/physics/benchmarks/garment.json)', () => {
   const bench = JSON.parse(fs.readFileSync('docs/physics/benchmarks/garment.json', 'utf8')) as {
     engine: string;
-    cases: Array<{ id: string; poses: number; popM?: number; qc: { fail: number; failed: string[] }; stability: { converged: number; settled: number; repeatable: number; of: number } }>;
+    cases: Array<{
+      id: string;
+      poses: number;
+      popM?: number;
+      stepM?: number;
+      qc: { fail: number; failed: string[] };
+      stability: { converged: number; settled: number; repeatable: number; of: number };
+    }>;
   };
   const motions = bench.cases.filter((c) => /^g\d-sequence/.test(c.id));
 
@@ -211,9 +232,11 @@ describe('committed garment benchmarks (docs/physics/benchmarks/garment.json)', 
     expect(motions[0].popM!).toBeLessThanOrEqual(0.01611 / 2);
   });
 
-  it('two layers that sit down let go of each other in steps under 10 mm a frame (16.72 and 19.84 mm before a frame was placed from the one before it)', () => {
+  it('no particle leaves its skinned position by more than 8 mm in a frame, in any direction (17.12, 21.54 and 13.76 mm in g7 to g9 while a frame could raise it without a limit)', () => {
     // not a limit of a check: the record may not go back to what it was
-    for (const id of ['g8-sequence-layers', 'g9-sequence-second']) expect(motions.find((c) => c.id === id)!.popM!, id).toBeLessThan(0.01);
+    for (const c of motions) expect(c.stepM!, c.id).toBeLessThan(0.008);
+    // the pop is the part of that step which makes the particle's own way longer
+    for (const c of motions) expect(c.popM!, c.id).toBeLessThanOrEqual(c.stepM!);
   });
 });
 
@@ -258,6 +281,18 @@ function rerun(id: string, poses: string[]) {
   return runDressed(d, { mode: { requested: 'validation' }, root, cache: false, poses })!.poses.map((p) => p.result);
 }
 
+type Positions = Record<string, number[]>;
+/** The frames of a motion between the poses of an export, fitted as one: frame `f` has its positions from `at`. */
+function motion(id: string, frames: number, at: (p: Positions, f: number) => number[]) {
+  const d = readDressed(path.join(DRESSED, `${id}.json`));
+  const poses = Array.from({ length: frames }, (_, f) => `f${f}`);
+  const place = (p: Positions) => ({ bind: p.bind, ...Object.fromEntries(poses.map((name, f) => [name, at(p, f)])) });
+  const items = Object.fromEntries(Object.entries(d.items).map(([item, it]) => [item, { ...it, positions: place(it.positions) }]));
+  const film = { ...d, poses, body: { ...d.body, positions: place(d.body.positions) }, items, equipment: {} };
+  return { items, results: runDressed(film, { mode: { requested: 'validation' }, root, cache: false, sequence: true })!.poses.map((p) => p.result) };
+}
+const failed = (results: ReturnType<typeof motion>['results']) => results.flatMap((r) => r.qc.filter((q) => q.status === 'fail').map((q) => `${r.pose} ${q.id}`));
+
 describe.skipIf(!have('e2e-01-field'))('re-run on the export: e2e-01-field (needs output/_physics/dressed)', () => {
   it('wrist device in `present` and belt radio in every pose, same state as the committed measurement', () => {
     const field = reg.runs.find((r) => r.character.startsWith('e2e-01-field-'))!;
@@ -280,6 +315,19 @@ describe.skipIf(!have('e2e-03'))('re-run on the export: e2e-03 (needs output/_ph
       expect(r.stateHash).toBe(pose('e2e-03', r.pose).stateHash);
     }
   }, 240_000);
+
+  it('a fingertip goes through the loose hem between `walk` and `reach` (g7): no check fails in any frame, and no particle leaves its skinned position by more than 8 mm in one', () => {
+    // towards the blend no state passes in frame 11, however far the cloth may go; towards the fit of the pose itself one does
+    const between = (a: number[], b: number[], u: number) => a.map((v, i) => v + (b[i] - v) * u);
+    const { items, results } = motion('e2e-03', 15, (p, f) => (f <= 8 ? between(p.stand, p.walk, f / 8) : between(p.walk, p.reach, f / 8 - 1)));
+    expect(failed(results)).toEqual([]);
+    const [at, input] = [results.map((r) => r.garments.female_casualsuit01.positions), results.map((r) => items.female_casualsuit01.positions[r.pose as 'bind'])];
+    const step = (f: number) => {
+      const by = at[f].map((v, i) => v - input[f][i] - (at[f - 1][i] - input[f - 1][i]));
+      return Math.max(...by.map((_, i) => (i % 3 ? 0 : Math.hypot(by[i], by[i + 1], by[i + 2]))));
+    };
+    for (let f = 1; f < at.length; f++) expect(step(f), `f${f}`).toBeLessThan(0.008);
+  }, 400_000);
 });
 
 describe.skipIf(!have('e2e-02'))('re-run on the export: e2e-02 (needs output/_physics/dressed)', () => {
@@ -293,33 +341,21 @@ describe.skipIf(!have('e2e-02'))('re-run on the export: e2e-02 (needs output/_ph
   }, 400_000);
 
   // three quarters of the way from stand to sit, where the coordinates differ by one unit in their last place from frame to
-  // frame, and the seated pose with 10 micrometres of noise; before, the cloth moved by up to 7.8 and 1.8 mm a frame
+  // frame, and the seated pose with 10 micrometres of noise, on a figure that is carried 58 mm a frame; before, the cloth
+  // moved by up to 7.8 and 1.8 mm a frame
   it.each([
-    { id: 'e2e-02', share: 0.75, noise: (v: number, u: number) => v * Number.EPSILON * Math.round(u), limitM: 1e-9, what: 'one unit in the last place' },
-    { id: 'e2e-03', share: 1, noise: (_: number, u: number) => u * 1e-5, limitM: 5e-4, what: '10 micrometres' },
+    { id: 'e2e-02', share: 0.75, noise: (v: number, u: number) => v * Number.EPSILON * Math.round(u), carriedM: 0, limitM: 1e-9, what: 'one unit in the last place' },
+    { id: 'e2e-03', share: 1, noise: (_: number, u: number) => u * 1e-5, carriedM: 0.058, limitM: 5e-4, what: '10 micrometres' },
   ])(
     'clothes rest on a held pose of $id, whatever $what of noise does',
-    ({ id, share, noise, limitM }) => {
-      const d = readDressed(path.join(DRESSED, `${id}.json`));
-      const frames = Array.from({ length: 8 }, (_, f) => `f${f}`);
+    ({ id, share, noise, carriedM, limitM }) => {
       let seed = 7;
       const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 30 - 1;
-      const held = (p: Record<string, number[]>) => {
-        const at = p.stand.map((v, i) => v + (p.sit[i] - v) * share);
-        return { bind: p.bind, ...Object.fromEntries(frames.map((name) => [name, at.map((v) => v + noise(v, random()))])) };
-      };
-      const hold = {
-        ...d,
-        poses: frames,
-        body: { ...d.body, positions: held(d.body.positions) },
-        items: Object.fromEntries(Object.entries(d.items).map(([item, it]) => [item, { ...it, positions: held(it.positions) }])),
-        equipment: {},
-      };
-      const at = runDressed(hold, { mode: { requested: 'validation' }, root, cache: false, sequence: true })!.poses.map((p) => p.result);
-      for (const r of at) expect(r.qc.filter((q) => q.status === 'fail').map((q) => `${r.pose} ${q.id}`)).toEqual([]);
-      for (const item of Object.keys(d.items)) {
-        const of = at.map((r) => r.garments[item].positions);
-        for (let f = 1; f < of.length; f++) expect(Math.max(...of[f].map((v, i) => Math.abs(v - of[f - 1][i]))), `${item} f${f}`).toBeLessThan(limitM);
+      const { items, results } = motion(id, 8, (p, f) => p.stand.map((v, i) => v + (p.sit[i] - v) * share).map((v, i) => v + noise(v, random()) + (i % 3 === 1 ? f * carriedM : 0)));
+      expect(failed(results)).toEqual([]);
+      for (const item of Object.keys(items)) {
+        const of = results.map((r) => r.garments[item].positions);
+        for (let f = 1; f < of.length; f++) expect(Math.max(...of[f].map((v, i) => Math.abs(v - of[f - 1][i] - (i % 3 === 1 ? carriedM : 0)))), `${item} f${f}`).toBeLessThan(limitM);
       }
     },
     400_000,
