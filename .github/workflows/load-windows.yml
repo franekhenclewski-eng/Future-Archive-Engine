@@ -33,6 +33,7 @@ jobs:
     defaults:
       run:
         shell: bash
+    # A step that does not need the one before runs also after a failure: one run then says all it can.
     steps:
       # Git for Windows changes the ends of lines, and the dependency check compares a document with one that it writes
       - run: git config --global core.autocrlf false
@@ -61,16 +62,22 @@ jobs:
           '
           npm run -s load -- --wait 3
       - name: The command keeps its output and its exit code, and what it starts has its class
+        if: ${{ !cancelled() }}
         run: |
+          # Windows hands a class below normal on to what such a program starts, and the module never raises it: what the runner
+          # has is printed, and the three commands are started by a program that has given itself the normal class
+          echo "class of the runner's own programs: $(node -p 'os.getPriority()')"
+          normal="os.setPriority(0); process.exit(require('node:child_process').spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit' }).status ?? 1)"
           class="console.log(require('node:child_process').execFileSync(process.execPath, ['-p', 'os.getPriority()'], { encoding: 'utf8' }).trim()); process.exit(7)"
           for want in critical:0 high:10 low:19; do
             code=0
-            got=$(node scripts/power.mjs run --priority "${want%:*}" --wait 2 -- node -e "$class") || code=$?
+            got=$(node -e "$normal" -- scripts/power.mjs run --priority "${want%:*}" --wait 2 -- node -e "$class") || code=$?
             echo "${want%:*}: class $got, exit $code"
             [ "$got $code" = "${want#*:} 7" ]
           done
           npm run -s power -- run --priority critical -- npm --version
       - name: Two tasks of different priority, and another priority for one that runs
+        if: ${{ !cancelled() }}
         run: |
           spin="const end = Date.now() + 60_000; while (Date.now() < end);"
           node scripts/power.mjs run --priority low --name slow --pausable --wait 2 -- node -e "$spin" &
@@ -90,8 +97,13 @@ jobs:
           wait $walk
       - name: Dependency licences, lockfile sources, integrity and install scripts
         # before `npm ci`, as in ci.yml
+        id: gate
+        if: ${{ !cancelled() }}
         run: node scripts/deps-report.mjs --check
       # vitest needs no install script, and the packages that have one are not used here
       - run: npm ci --ignore-scripts --no-audit --no-fund
+        id: install
+        if: ${{ !cancelled() && steps.gate.outcome == 'success' }}
       - name: The tests of both modules, those with real programs among them
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx vitest run tests/machine-load.test.ts tests/machine-power.test.ts tests/machine-power-system.test.ts
