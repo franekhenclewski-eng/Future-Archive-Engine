@@ -33,8 +33,8 @@ const BALANCE_MARGIN = 0.02;
 const BALANCE_SWING = 0.27;
 const KNEEL_SWING = 0.34;
 /**
- * The rear foot stands on its toes this long (s) before the knee is down. The heel still comes up in the last moment of the step and takes the
- * knee along: a knee that came down with it slid 6 to 10 mm over the floor.
+ * The rear foot stands on its toes this long (s) before the knee is down. The heel still comes up in the last moment of the step and takes a
+ * knee that comes down with it along: up to 1.3 mm with the acting of a shot, up to 10 mm in a plan without it (no shot is drawn so).
  */
 const KNEE_AFTER = 0.02;
 /** Back of the pelvis between the feet of a kneel, share of the height. */

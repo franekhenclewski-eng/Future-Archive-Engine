@@ -1215,7 +1215,7 @@ describe('kneeling and crouching', () => {
     expect([...checked]).toEqual(expect.arrayContaining(['toes t3', 'toes to', 'walk ho', 'closing t0', 'closing t3', 'balance to', 'turn ho']));
   });
 
-  // regression: the heel still came up as the knee touched the floor and took it along, 6 to 10 mm, seen when a frame fell into those 8 ms
+  // the heel still came up as the knee touched the floor and took it along: 4 to 10 mm in these plans, up to 1.3 mm with the acting of a shot
   it('the knee stays where it comes down, from its first moment on the floor, whatever the figure did before', () => {
     const rnd = prng(4301);
     const slid: string[] = [];
