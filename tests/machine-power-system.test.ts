@@ -2924,7 +2924,12 @@ describe('machine power: with real programs', () => {
   /** `script` gives a command a terminal, and stops itself when that command is stopped: it hears of it only when it goes on. */
   const withScript = it.runIf(process.platform === 'linux' && fs.existsSync('/usr/bin/script'));
   withScript.each(['there is room again', 'its holder is killed', 'its holder and the guard are killed', 'its holder is stopped'])('`script` and what runs in it do not stay held: %s', async (how) => {
-    const { run, pid } = await held(['/usr/bin/script', '-qec', 'echo up; i=0; while [ ! -e "$TMPDIR/end" ] && [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done; echo done; exit 4', '/dev/null']);
+    const { run, pid } = await held([
+      '/usr/bin/script',
+      '-qec',
+      'echo up; i=0; while [ ! -e "$TMPDIR/end" ] && [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done; sleep 0.5; echo done; exit 4',
+      '/dev/null',
+    ]);
     const guard = processes(SYSTEM).find((p) => p.ppid === run.child.pid && p.pgid === p.pid && p.pid !== pid)!;
     const holder = run.child.pid!;
     try {
@@ -2935,7 +2940,7 @@ describe('machine power: with real programs', () => {
       else if (how.includes('stopped')) run.child.kill('SIGTSTP');
       // whichever power command comes next
       if (how.includes('guard')) expect(await power('set', 'side', 'low').code).toBe(2);
-      // it reads again what becomes of its command, which can miss the end of one that ends in the same moment as it goes on
+      // it can miss the end of a command that ends in the moment in which both go on, as after Ctrl+Z: this one takes half a second more
       await until('`script` and its command', () => states(pid).join('') === 'S' && processes(SYSTEM).some((p) => p.ppid === pid && 'RS'.includes(p.state)));
       fs.writeFileSync(path.join(tmp, 'end'), '');
       await until('the end of the command', () => !states(pid).length);
