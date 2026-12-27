@@ -360,7 +360,8 @@ Changed and fixed besides:
   heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
   the whole machine. A value the system does not give is "not measured", never zero
   ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
-- CI runs it on a real Mac (`load-macos`), because the tests can only imitate the output of the macOS tools.
+- GitHub runs it on a real Mac when it changes (`.github/workflows/load-macos.yml`), because the tests can only imitate the
+  output of the macOS tools.
 - The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
   CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there.
 

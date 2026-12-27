@@ -132,11 +132,13 @@ CI has no Blender: the tests that start it skip there.
 | CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |
 |---|---|---|---|
 | `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm run test:quick`, `npm audit` and the signature gate (`node scripts/audit-signatures.mjs`) | Q1, Q2, Q3, Q4, F6 (with `unit-heavy`), F10, F11 | yes |
-| `load-macos` | `node scripts/load.mjs` on macOS: every value measured (public repository only) | none | no |
 | `unit-heavy` | beside `static-and-unit`: dependency gate (before `npm ci`), `npm run test:heavy` | Q4, F6 (with `static-and-unit`) | yes |
 | `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (four vitest runs: the one-browser files two at a time, then pipeline-run, render-stage-parity and continuity-runtime each alone; every run is made, and a skip or a failure in any of them fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
 | `draft-film` | dispatch only: makes a draft film with scratch narration and uploads its QC report, not the film | none (film-level QC) | never; skipped is not a pass |
+
+`.github/workflows/load-macos.yml` is not part of CI and of its verdict: it runs `node scripts/load.mjs` on macOS when a
+push changes the monitor, or by hand (public repository only), and fails when a value is not measured there.
 
 **Two unit jobs.** Until 2026-12-27 `static-and-unit` ran every test file. With locomotion 2.0.0 that took 14 min 50 s
 of its 20 minutes (run 51474985164: 2199 s summed over the files, 820 s of tests on 3 workers), and the longest file
