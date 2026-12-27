@@ -138,7 +138,8 @@ parser both use.
   order of Graphify's reviews and of each review's list; our comment on that pull request uses them. P19-n are the
   findings of pull request 19, numbered the same way; our comment on that pull request uses them. P23-n are the
   findings of pull request 23, numbered the same way; our replies in their threads use them. P24-n are the findings of
-  pull request 24, numbered the same way; our comment on that pull request uses them.
+  pull request 24, numbered the same way; our comments on that pull request and our
+  replies in its threads use them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -205,31 +206,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 68; coverage complete 11, partial 29, unknown 28; status completed 51, unfinished 17 |
+| Reviews recorded | 69; coverage complete 11, partial 30, unknown 28; status completed 52, unfinished 17 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 253 = 237 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 216 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 168: 116 real defects, 46 false claims, 6 unconfirmed |
-| Decided claims that held | 116 of 162 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 82, ACCEPTED_RISK 8, FALSE_POSITIVE 46 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
+| Findings as Graphify counted them | 257 = 241 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 220 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 172: 120 real defects, 46 false claims, 6 unconfirmed |
+| Decided claims that held | 120 of 166 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 82, ACCEPTED_RISK 8, FALSE_POSITIVE 46 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 33, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 24 | 1 claim (2 rows) |
+| New in pull request 24 | 5 claims (6 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 82 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 13 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 14 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| Fixed, not verified | 18 claims, and 11 cleanup claims with no test that fails before the cleanup |
 | False positives | 46 claims (83 rows) |
 | Repeat rows, not counted again | 48 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 5 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1183 of 5894 (20 %) in 42 reviews |
+| Files inspected, where a review gives both counts | 1196 of 5907 (20 %) in 43 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
+| Evidence of rows | test 124, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P24-3, P24-4, P24-5, P24-6, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -278,6 +279,28 @@ with it.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 2 of `fd466af`
+
+Reviewed SHA `fd466afb55b26618af9f4fcbca6c0e876e1727c1`, requested in our comment 8126827840 on 2026-12-27 at 17:58 UTC;
+the check run ended at 18:05 UTC. Two inline threads (review 6522912184); summary review 6521981317, rewritten for this
+commit (its `commit_id` still names `a388754`); check run 161254698668 ("Graphify", success): 3/5, "Review before merging",
+high impact. Graphify reported 4 findings (4 P2 bugs). It looked for new problems only in what was pushed since `a388754`:
+13 of 13 changed files inspected, among them `npm run power` and the reading of Windows, with the diffs of
+`scripts/lib/machine-power.mjs` and `tests/machine-power-system.test.ts` cut short; 293 changed files unchanged since then
+were not reviewed again, so the 247 files that review 1 did not open still have no Graphify review. 106 files that are not
+source code were not reviewed. Tests were not run by Graphify. Its formal verification covers 1 of 37 changed functions.
+
+Coverage: status completed; scope incremental since `a388754`; changed 13; inspected 13; not inspected 0; non-source 106; complete no; findings 4 (4 P2 bugs); re-checked unknown; not re-checked 2; re-raised none; source check run 161254698668, summary review 6521981317.
+
+Severity: P24-3 P2, P24-4 P2, P24-5 P2, P24-6 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-3 | `scripts/lib/machine-load.mjs`:337, `readLoad` | On Linux a program that starts during the reading is shown with 0 cores, because its time at the second look is also taken as its time at the first | STILL_OPEN | Confirmed by reading: the missing first time fell back to the second one, and the figure of `ps` is replaced by the difference. Only the list of programs was wrong; the verdict does not read it. A program that is new in the second look now counts from its beginning, as `between` does it for Windows; one whose time could not be read at first still counts as 0. Fixed in `b43e352`. `tests/machine-load.test.ts` "counts what a program used during the reading, of one that starts in it from its beginning" fails on the old code, which leaves such a program out of the list | summary only | n/a |
+| P24-4 | `.github/workflows/load-windows.yml`:109, `on.push.paths` | A push that changes only `tests/machine-load.test.ts` or `tests/machine-power.test.ts` does not start the workflow that runs them | STILL_OPEN | Confirmed: the list named one of the three test files of the last step. Fixed in `b43e352`: it names all three. `scripts/deps-report.mjs`, which the finding also asks for, stays out: here it only guards `npm ci`, and ci.yml runs it on every push. `tests/ci-workflow.test.ts` "ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-macos.yml and load-windows.yml follow the files they are about" compares the list with the tests that each of the two workflows runs, and fails on the old one | [r5067725290](https://github.com/franekhenclewski-eng/future-archive-engine/pull/24#discussion_r5067725290) | yes |
+| P24-5 | `.github/workflows/load-windows.yml`:97, the step with two tasks | When one of the two `grep` fails, the step ends and leaves its two spinning programs running | STILL_OPEN | Confirmed: they end by themselves after 60 s, but the next steps, which since `925403a` also run after a failure, would share the processor with them for that long. Fixed in `b43e352`: the step waits for them however it ends (`trap wait EXIT`). `tests/ci-workflow.test.ts` "a step that starts programs in the background waits for them, also when it fails: they would run on beside the next steps" holds it for every workflow and fails on the old file | [r5067725293](https://github.com/franekhenclewski-eng/future-archive-engine/pull/24#discussion_r5067725293) | yes |
+| P24-6 | `scripts/lib/machine-power.mjs`:946, `manage` | Two `power manage` started at the same moment both find no other one and then give the same programs different shares in turn | STILL_OPEN | Reproduced in the simulated machine: a second one that starts between the look and the first write of the first one goes on beside it (4 tasks of rules instead of 2). Each now writes its tasks and looks once more before it gives anything, as `power run` does it, so of two at most one goes on. Fixed in `b43e352`. `tests/machine-power-system.test.ts` "runs once, also when two are started together" fails on the old code | summary only | n/a |
 
 ### Review 1 of `a388754`
 
@@ -1543,7 +1566,8 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 24: P24-1 and P24-2 are false positives.
+positives. Nor did one of pull request 24: P24-1 and P24-2 are false
+positives, and P24-3 to P24-6 are fixed with regression tests (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
