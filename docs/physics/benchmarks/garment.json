@@ -48,21 +48,21 @@
         "max": 6
       },
       "ms": {
-        "mean": 1480,
-        "median": 1199,
-        "p95": 2832,
-        "max": 2832,
-        "total": 10361
+        "mean": 2930,
+        "median": 2892,
+        "p95": 4581,
+        "max": 4581,
+        "total": 20510
       },
       "memory": {
-        "peakRssMB": 616,
-        "peakHeapMB": 351
+        "peakRssMB": 625,
+        "peakHeapMB": 338
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 2.7
+        "meanHitMs": 3
       },
       "stability": {
         "converged": 7,
@@ -113,21 +113,21 @@
         "max": 24
       },
       "ms": {
-        "mean": 3060,
-        "median": 3092,
-        "p95": 5180,
-        "max": 5180,
-        "total": 21423
+        "mean": 4207,
+        "median": 4251,
+        "p95": 5487,
+        "max": 5487,
+        "total": 29452
       },
       "memory": {
-        "peakRssMB": 713,
-        "peakHeapMB": 171
+        "peakRssMB": 748,
+        "peakHeapMB": 492
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 5.5
+        "meanHitMs": 4.1
       },
       "stability": {
         "converged": 7,
@@ -177,21 +177,21 @@
         "max": 6
       },
       "ms": {
-        "mean": 2319,
-        "median": 1951,
-        "p95": 4531,
-        "max": 4531,
-        "total": 16232
+        "mean": 4809,
+        "median": 4413,
+        "p95": 7163,
+        "max": 7163,
+        "total": 33666
       },
       "memory": {
-        "peakRssMB": 724,
-        "peakHeapMB": 204
+        "peakRssMB": 717,
+        "peakHeapMB": 251
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 7.2
+        "meanHitMs": 2.8
       },
       "stability": {
         "converged": 7,
@@ -242,21 +242,21 @@
         "max": 24
       },
       "ms": {
-        "mean": 12263,
-        "median": 12338,
-        "p95": 19528,
-        "max": 19528,
-        "total": 85842
+        "mean": 14671,
+        "median": 17463,
+        "p95": 21909,
+        "max": 21909,
+        "total": 102696
       },
       "memory": {
-        "peakRssMB": 734,
-        "peakHeapMB": 242
+        "peakRssMB": 730,
+        "peakHeapMB": 299
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 21.6
+        "meanHitMs": 5.9
       },
       "stability": {
         "converged": 7,
@@ -327,21 +327,21 @@
         "max": 24
       },
       "ms": {
-        "mean": 4189,
-        "median": 2955,
-        "p95": 8977,
-        "max": 11207,
-        "total": 146612
+        "mean": 6201,
+        "median": 3613,
+        "p95": 14179,
+        "max": 26197,
+        "total": 217034
       },
       "memory": {
-        "peakRssMB": 752,
-        "peakHeapMB": 354
+        "peakRssMB": 745,
+        "peakHeapMB": 346
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 35,
         "hitRate": 1,
-        "meanHitMs": 6.9
+        "meanHitMs": 14.6
       },
       "stability": {
         "converged": 35,
@@ -391,21 +391,21 @@
         "max": 3
       },
       "ms": {
-        "mean": 5884,
-        "median": 5350,
-        "p95": 9539,
-        "max": 9539,
-        "total": 52955
+        "mean": 3500,
+        "median": 3214,
+        "p95": 5424,
+        "max": 5424,
+        "total": 31504
       },
       "memory": {
-        "peakRssMB": 746,
-        "peakHeapMB": 271
+        "peakRssMB": 721,
+        "peakHeapMB": 195
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 21.6
+        "meanHitMs": 4.8
       },
       "stability": {
         "converged": 9,
@@ -457,21 +457,21 @@
         "max": 20
       },
       "ms": {
-        "mean": 14971,
-        "median": 12515,
-        "p95": 33029,
-        "max": 47210,
-        "total": 254511
+        "mean": 30741,
+        "median": 26368,
+        "p95": 62446,
+        "max": 96598,
+        "total": 522593
       },
       "memory": {
-        "peakRssMB": 765,
-        "peakHeapMB": 368
+        "peakRssMB": 763,
+        "peakHeapMB": 459
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 17,
         "hitRate": 1,
-        "meanHitMs": 29.9
+        "meanHitMs": 458.4
       },
       "stability": {
         "converged": 17,
@@ -524,21 +524,21 @@
         "max": 20
       },
       "ms": {
-        "mean": 37138,
-        "median": 38405,
-        "p95": 73059,
-        "max": 73059,
-        "total": 334242
+        "mean": 58733,
+        "median": 33045,
+        "p95": 158636,
+        "max": 158636,
+        "total": 528595
       },
       "memory": {
-        "peakRssMB": 785,
-        "peakHeapMB": 417
+        "peakRssMB": 743,
+        "peakHeapMB": 262
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 22.9
+        "meanHitMs": 6.7
       },
       "stability": {
         "converged": 9,
@@ -555,8 +555,8 @@
         "notApplicable": 18,
         "failed": []
       },
-      "popM": 0.005108116360869083,
-      "stepM": 0.005301612030696637
+      "popM": 0.004137297400721773,
+      "stepM": 0.006293123578222652
     },
     {
       "id": "g9-sequence-second",
@@ -591,21 +591,21 @@
         "max": 32
       },
       "ms": {
-        "mean": 24139,
-        "median": 18313,
-        "p95": 49425,
-        "max": 91317,
-        "total": 603485
+        "mean": 24381,
+        "median": 14623,
+        "p95": 81900,
+        "max": 104515,
+        "total": 609517
       },
       "memory": {
-        "peakRssMB": 806,
-        "peakHeapMB": 344
+        "peakRssMB": 774,
+        "peakHeapMB": 401
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 25,
         "hitRate": 1,
-        "meanHitMs": 39.4
+        "meanHitMs": 14.6
       },
       "stability": {
         "converged": 25,
@@ -622,8 +622,8 @@
         "notApplicable": 50,
         "failed": []
       },
-      "popM": 0.0045589835980931505,
-      "stepM": 0.007002454319541053
+      "popM": 0.004550541438000089,
+      "stepM": 0.006716529602144967
     }
   ]
 }
