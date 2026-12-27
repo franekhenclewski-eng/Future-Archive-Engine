@@ -16,7 +16,7 @@
  * little before the middle of a stance (in a walk it is highest there).
  */
 import { DEG, clamp, smoother } from './frame.js';
-import { PLAN_RUN, PLAN_WALK, cadenceIn, doubleSupport, froudeSpeedLimit } from './params.js';
+import { PLAN_RUN, PLAN_WALK, doubleSupport, froudeSpeedLimit } from './params.js';
 import { levelNow, vAt, type SpeedProfile } from './profile.js';
 import type { GaitChange, RunSteps } from './types.js';
 
@@ -64,16 +64,15 @@ export function gaitChanges(p: SpeedProfile, L: number): Array<{ t: number; to: 
   return out;
 }
 
-/** The cadence of a walk with a run in it (steps/s) at time t, before it is scaled to whole steps; `given`: as fitSteps. */
-export function mixedCadence(p: SpeedProfile, changes: ReadonlyArray<{ t: number; to: 'walk' | 'run' }>, given: (t: number) => number, L: number): (t: number) => number {
+/** The cadence of a walk with a run in it (steps/s) at time t, before it is scaled to whole steps; `walking`: that of its walking steps. */
+export function mixedCadence(p: SpeedProfile, changes: ReadonlyArray<{ t: number; to: 'walk' | 'run' }>, walking: (t: number) => number, L: number): (t: number) => number {
   const half = PLAN_RUN.cadenceBlend / 2;
   return (t) => {
-    const v = vAt(p, t);
     const w = paceAt(
       changes.map((c) => ({ t0: c.t - half, t1: c.t + half, to: c.to })),
       t,
     );
-    return (1 - w) * cadenceIn(v, L, given(t)) + w * runCadence(v, L);
+    return (1 - w) * walking(t) + w * runCadence(vAt(p, t), L);
   };
 }
 

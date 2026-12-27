@@ -57,7 +57,8 @@ The plan:
 - **A walk can change its speed on the way:** `pace: [{ from, speed }]` on a walk action, joined by ramps, without a stop. A tight
   corner slows a walk down only around itself, not the whole walk (1.2 m + 3 m with a 90° corner at 1.42 m/s: 7.7 s late before,
   2.8 s now). It starts with the steps of its first speed and stops with those of its last one: a walk that gets faster on its way
-  kept its slow cadence and ended in a lunge (72 walks from 0.45 to 0.65 m/s to 0.7 to 0.9: the hips sank by up to 69 mm, now 41). A walk that the cut ends on its way keeps the speed it was given; it cruised up to 12 % faster to keep an arrival that
+  kept its slow cadence and ended in a lunge (72 walks from 0.45 to 0.65 m/s to 0.7 to 0.9: the hips sank by up to 69 mm; now by 49 at most in 400 random
+  ones of five footprints or more). A walk that the cut ends on its way keeps the speed it was given; it cruised up to 12 % faster to keep an arrival that
   nobody sees (ARCHIVE 001 S03, 003 S01).
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
   the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
@@ -73,13 +74,18 @@ The plan:
   to an action without an end, after a walk, their rate jumped by up to 87°/s in one frame, now by 31°/s at most.
 - **Turning back is even too.** The hips gave the turn of an action that ends back within 0.4 s, however far it was; now a turn of more
   than 25° takes longer, up to 1.1 s. After a walk, their rate jumped by up to 95°/s in one frame with actions of 1.2 to 4 s, now by up
-  to 36°/s (shorter ones: docs/FOOT_CONTACT.md, "Known limits"). An action that ends before its turn steps could was often not turned to
-  at all (142 of 864 looks of 60 to 180° after a walk); now the hips turn to it as far as they reach.
+  to 41°/s (shorter ones: docs/FOOT_CONTACT.md, "Known limits"). An action that ends before its turn steps could was often not turned to
+  at all (142 of 864 looks of 60 to 180° after a walk); now the body turns to it as far as the pairs of steps take it that fit into
+  its time, and the hips where not one does.
 - **Several looks in a row.** A second look the same way, before the feet had stepped back from the first one, twisted the hips by up to
   40° against the feet, which the validator refuses, and could leave the body 65° off for the rest of the shot (1900 random scenes: 41
   refused, 24 never came back; now none). Three looks or more could ask for a heading that jumped by up to a whole turn in one instant (26
-  of 1500 random rows of three); it is continuous now. An action that is over as its walk ends no longer turns the body after its own end
-  (up to 34°).
+  of 1500 random rows of three); it is continuous now. Every turn goes the shorter way from where the body stands, and so does the way
+  back after the last look: 120° to the left and then 120° to the right is one turn of 120° more, not one of 240° back, and the body
+  completes the circle afterwards instead of spinning back. In a row of two looks the same way the body goes on from the first to the
+  second (before, it swung back by up to 20° first). A kneel or a crouch right after a look faces its target as far as the hips turn (it
+  stopped up to 11° short of that), and its knee no longer slides 6 to 10 mm as it comes down. An action that is over as its walk ends no longer turns the body
+  after its own end (up to 34°).
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
   A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is

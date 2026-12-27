@@ -10,7 +10,7 @@
  */
 import { DEG, clamp, fwd, leftOf, unwrapNear, wrap } from './frame.js';
 import { layOnGround, type SoleExtent } from './ground.js';
-import { HEEL_OFF, HEEL_ROLL, PLAN_RUN, PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, STEP_CLEARANCE, cadence, cadenceIn, heelRiseLeast, pushOffPitch, strikePitch, walkFroude } from './params.js';
+import { HEEL_OFF, HEEL_ROLL, PLAN_RUN, PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, STEP_CLEARANCE, heelRiseLeast, pushOffPitch, strikePitch, walkFroude } from './params.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { LEVEL_EPS } from './sweep.js';
@@ -182,10 +182,10 @@ export interface StepFit {
   kappa: (steps: number) => number;
 }
 
-/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `given`: the speed it is given at t (profile.ts givenAt), not that of a corner or of steps, where it is slow for another reason. `walking`: the cadence of a walk with a run in it (run.ts). */
-export function fitSteps(p: SpeedProfile, given: (t: number) => number, ds: number, L: number, walking = (t: number) => cadenceIn(vAt(p, t), L, given(t))): StepFit {
+/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). `walking`: its cadence at t; `given`: that of the speed it is given there (profile.ts givenAt), not of a corner or of steps, where it is slow for another reason. */
+export function fitSteps(p: SpeedProfile, walking: (t: number) => number, given: (t: number) => number, ds: number): StepFit {
   const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
-  const at = (t: number) => Math.max(walking(t), Math.min(PLAN_WALK.minCadence, cadence(given(t), L)));
+  const at = (t: number) => Math.max(walking(t), Math.min(PLAN_WALK.minCadence, given(t)));
   const dt = 1e-3;
   // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
   const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);

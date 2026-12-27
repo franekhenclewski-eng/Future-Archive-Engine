@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { prng } from '../src/core/math.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { measureFootContact } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
@@ -675,7 +676,7 @@ describe('starting off the heading', () => {
     const actions = seen.map(([deg, start, end]) => ({ clip: 'stare' as const, start, end, target: [2 * Math.sin(deg * DEG), 1.3, 2 * Math.cos(deg * DEG)] as V3 }));
     const targets = Object.fromEntries(actions.map((a) => [pointKey(a.target), { kind: 'static', position: a.target }]));
     const asked = facing(
-      { targets, others: {} } as unknown as PlanInput,
+      { targets, others: {}, placement: { actions } } as unknown as PlanInput,
       actions,
       () => 0,
       -1,
@@ -1212,6 +1213,43 @@ describe('kneeling and crouching', () => {
           }
     }
     expect([...checked]).toEqual(expect.arrayContaining(['toes t3', 'toes to', 'walk ho', 'closing t0', 'closing t3', 'balance to', 'turn ho']));
+  });
+
+  // regression: the heel still came up as the knee touched the floor and took it along, 6 to 10 mm, seen when a frame fell into those 8 ms
+  it('the knee stays where it comes down, from its first moment on the floor, whatever the figure did before', () => {
+    const rnd = prng(4301);
+    const slid: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      const [speed, wait, height, deg] = [0.5 + 0.8 * rnd(), 0.6 * rnd(), 1.55 + 0.4 * rnd(), 120 * rnd() - 60];
+      const before = (
+        [
+          [],
+          [{ clip: 'walk', start: 0.4, speed, path: [[0, 0, 1.5]] }],
+          [{ clip: 'recoil', start: 0.5, end: 1.6 }],
+          [{ clip: 'stare', start: 0.5, end: 2.5, target: [1.4 - speed, 1.3, 1.5] }],
+        ] as unknown as SyntheticOpts['actions'][]
+      )[i % 4];
+      const z = i % 4 === 1 ? 1.5 : 0;
+      const start = (i % 4 === 1 ? 1.1 + 1.5 / speed : 2.5) + wait;
+      const p = synthetic({
+        height,
+        actions: [...before, { clip: 'kneel', start, end: start + 2.6, target: [1.5 * Math.sin(deg * DEG), 0.6, z + 1.5 * Math.cos(deg * DEG)] }] as SyntheticOpts['actions'],
+        horizon: start + 5,
+      });
+      expect(p.issues.filter((x) => !['turn-slow', 'arrival-shift'].includes(x.code))).toEqual([]);
+      for (const d of DRAWERS) {
+        const knee = (t: number) => planSample(p, t, 0, d).feet.R.joints.knee;
+        const rest = knee(start + 1.6);
+        let most = 0;
+        for (let t = start + 0.3; t < start + 1.6; t += 1 / 960) {
+          const k = knee(t);
+          if (k[1] - rest[1] <= 0.0005) most = Math.max(most, Math.hypot(k[0] - rest[0], k[2] - rest[2]) * 1000);
+          else if (t > start + 1) most = Infinity;
+        }
+        if (most > 1) slid.push(`${d}, ${before[0]?.clip ?? 'nothing'} before a kneel at ${start.toFixed(3)} s: ${most.toFixed(1)} mm`);
+      }
+    }
+    expect(slid).toEqual([]);
   });
 
   it('a kneel or crouch that overlaps a walk is reported', () => {

@@ -32,6 +32,11 @@ const BALANCE_MARGIN = 0.02;
 /** Flight of a balance step and of a kneel step (s); both feet must be down 0.35 s after a recoil starts. */
 const BALANCE_SWING = 0.27;
 const KNEEL_SWING = 0.34;
+/**
+ * The rear foot stands on its toes this long (s) before the knee is down. The heel still comes up in the last moment of the step and takes the
+ * knee along: a knee that came down with it slid 6 to 10 mm over the floor.
+ */
+const KNEE_AFTER = 0.02;
 /** Back of the pelvis between the feet of a kneel, share of the height. */
 const KNEEL_BACK = 0.15;
 /** Largest dorsiflexion of a planted ankle in a crouch (degrees): beyond it the heel rises. */
@@ -218,8 +223,8 @@ interface Standing {
   pieces: HeadingPiece[];
   pos: V3;
   t: number;
-  /** go on to time x with the feet free for turn steps, or held for the action */
-  free: (x: number) => void;
+  /** go on to time x with the feet free for turn steps (`held`: until a kneel or crouch holds them), or held for the action */
+  free: (x: number, held?: boolean) => void;
   held: (x: number) => void;
 }
 
@@ -257,10 +262,10 @@ function balance(s: Standing, h: Balance, t1: number): void {
 function kneel(s: Standing, h: Posture, end: number): void {
   const { b, input, pieces, pos } = s;
   const lift = liftAt(b, REAR, s.t);
-  const land = lift + KNEEL_SWING;
-  const full = Math.max(land, s.t + ACTION_BLEND);
-  const rise = Math.max(end - ACTION_BLEND, land);
-  const need = land + ACTION_BLEND;
+  const down = lift + KNEEL_SWING;
+  const full = Math.max(down, s.t + ACTION_BLEND);
+  const rise = Math.max(end - ACTION_BLEND, down);
+  const need = down + ACTION_BLEND;
   if (h.t1 <= end && end < b.horizon && need - end > 1e-6) {
     const after = lift - TURN_ROLL - h.t0 > 1e-6 ? ', with the step before it' : '';
     issue(b, {
@@ -272,7 +277,7 @@ function kneel(s: Standing, h: Posture, end: number): void {
   }
   s.held(end);
   const { print, pitch } = kneelPrint(b, input, pos, headingAt(pieces, Math.min(full + 0.5, rise)), full);
-  step(b, REAR, print, lift, land, 'kneel', 'kneel-transition', pitch);
+  step(b, REAR, print, lift, down - KNEE_AFTER, 'kneel', 'kneel-transition', pitch);
   b.kneels.push({ side: REAR, full, until: Math.max(full, rise), back: KNEEL_BACK * input.body.height, weight: (x) => actionWeight(h.action, x) });
   if (h.t1 > end || end > b.horizon) return;
   const up = rise + TURN_ROLL / 2;
@@ -337,9 +342,9 @@ export function issuePostures(b: Builder, input: PlanInput, walks: ReadonlyArray
  * (`issuePostures` finds the ones that no standing sees).
  */
 export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
-  const go = (plan: (from: number, x: number) => void) => (x: number) => {
+  const go = (plan: (from: number, x: number, held?: boolean) => void) => (x: number, held?: boolean) => {
     if (x <= s.t) return;
-    plan(s.t, x);
+    plan(s.t, x, held);
     s.t = x;
   };
   const s: Standing = {
@@ -348,12 +353,12 @@ export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput
     pieces,
     pos,
     t: t0,
-    free: go((from, x) => stand(b, pieces, pos, from, x, false, demand)),
+    free: go((from, x, held) => stand(b, pieces, pos, from, x, false, demand, held)),
     held: go((from, x) => holdFeet(b, pieces, from, x, demand)),
   };
   for (const h of holdsIn(input, t0, t1)) {
     if (Math.max(h.t0, s.t) >= t1) break;
-    s.free(h.t0);
+    s.free(h.t0, h.kind !== 'balance');
     if (h.kind === 'balance') {
       balance(s, h, t1);
       continue;

@@ -72,11 +72,13 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const turning = turningActions(input);
   issueMovingTargets(b, input, turning);
   const d: Draft = { input, b, turning, sits: sitsOf(b, input), origin, walks: [], heading: [], planned: [] };
+  // (the turns before the first walk; each walk plans those that follow it)
+  const walking = placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).map((a) => a.start);
   d.heading.push({
     t0: -Infinity,
     fn: facing(
       input,
-      turning,
+      turning.filter((a) => a.start < Math.min(input.horizon, ...walking)),
       () => h0,
       0,
       (t) => rootOf(d, t),

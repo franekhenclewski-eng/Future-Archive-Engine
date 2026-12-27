@@ -163,15 +163,19 @@ Status table. What matters when staging:
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
   a turn. The walk slows down around a corner without room and is at its own speed again behind it.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
-  turn steps. It turns back as the action ends, over up to 1.1 s: give a walk that must start on time that much room. One
-  that begins well before its walk ends and is over less than 0.2 s after it does not turn the body: let it last longer.
-  A body cannot turn toward a moving target; use `look`.
+  turn steps, 50° in a second. One that is over before the body has come round is turned to as far as its time allows
+  (50° in 1.5 s, 100° in 2.5 s), so give a look, point or press behind the figure 3 to 5 s. The next action takes the
+  turn over from it when it begins within 0.4 s, by the shorter way round (a body that has come round sets off for it
+  0.4 s before the first one ends); the body turns back as the last action ends, over up to 1.1 s: give a walk that
+  must start on time that much room. One that begins well before its walk ends and is over less than 0.2 s after it
+  does not turn the body: let it last longer. A body cannot turn toward a moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,
   36° at 0.4), about 1 s for the next 50°, another second per further 50°.
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
   (and forward again at its end), a `kneel` puts the right foot back on its toes and the knee on the floor, a
   `crouch-inspect` raises both heels. These need the feet: begin a kneel or crouch when the last walk has come to
-  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel. One at a time: a kneel
+  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel. While it lasts only the
+  hips turn, 20° at most: after a look behind the figure leave about 1 s for each 50° of the way back before it begins. One at a time: a kneel
   or crouch must not overlap another one, a recoil must not begin during a kneel, and a kneel needs 0.8 s (more right after
   a step or another posture). The validator refuses the rest and names the time that would do.
 - Write no `animation` block: the contact models it chose are gone, and `fae validate` refuses the spec and says so.

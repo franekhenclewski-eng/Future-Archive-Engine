@@ -10,7 +10,7 @@
  * several speeds has a radius per corner, for the faster of the speeds on its two sides.
  */
 import { DEG, gridAt, headingTo, unwrapNear, wrap } from './frame.js';
-import { PLAN_WALK, slowWalk, type PlanWalkParams } from './params.js';
+import { PLAN_WALK, type PlanWalkParams } from './params.js';
 import type { SpeedZone } from './profile.js';
 import type { GridCurve, PlannedPathPiece, V3 } from './types.js';
 
@@ -40,24 +40,24 @@ export function cornerAngles(points: readonly V3[]): number[] {
   return out;
 }
 
-/** The speed whose step length is `sl` for leg length L, in a walk of the speed `steady` (inverse of params.stepLength). */
-export function speedForStep(sl: number, L: number, steady: number, gait: PlanWalkParams = PLAN_WALK): number {
-  return Math.sqrt(gait.froude * G * L * Math.pow(sl / (gait.stepRatio * L * slowWalk(steady, L)), 1 / gait.stepExponent));
+/** The speed whose step length is `sl` for leg length L (inverse of params.stepLength without the longer steps of a slow walk: a tight arc has no room for them). */
+export function speedForStep(sl: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  return Math.sqrt(gait.froude * G * L * Math.pow(sl / (gait.stepRatio * L), 1 / gait.stepExponent));
 }
 
 /**
  * Whether the walk stops at each interior vertex and turns on the spot: the corner is sharper than cornerStopAbove, or its
  * segments are so short that the largest fillet that fits (tangents up to half of each, and up to `room[i]` at the interior
- * vertex i) is too tight for minSpeed in a walk of the speed `steady`.
+ * vertex i) is too tight for minSpeed.
  */
-export function cornerStops(points: readonly V3[], L: number, steady: number, room: readonly number[] = [], gait: PlanWalkParams = PLAN_WALK): boolean[] {
+export function cornerStops(points: readonly V3[], L: number, room: readonly number[] = [], gait: PlanWalkParams = PLAN_WALK): boolean[] {
   return cornerAngles(points).map((angle, i) => {
     if (Math.abs(angle) > gait.cornerStopAbove * DEG) return true;
     if (Math.abs(angle) < 1e-6) return false;
     const [a, p, b] = points.slice(i, i + 3);
     const tangent = Math.min(Math.hypot(p[0] - a[0], p[2] - a[2]) / 2, Math.hypot(b[0] - p[0], b[2] - p[2]) / 2, room[i] ?? Infinity);
     const radius = tangent / Math.tan(Math.abs(angle) / 2);
-    return speedForStep(radius * gait.maxTurnWalking * DEG, L, steady, gait) < gait.minSpeed;
+    return speedForStep(radius * gait.maxTurnWalking * DEG, L, gait) < gait.minSpeed;
   });
 }
 
@@ -75,17 +75,9 @@ export interface PathPlan {
 
 /**
  * Filleted path through `points` (all corners ≤ 90°) for fillet radius `radius`, or `radius(i)` at point i; the tangents at
- * the interior vertex i (points[i + 1]) are at most `room[i]` long. y is the walk's floor height at its start, `steady` its speed.
+ * the interior vertex i (points[i + 1]) are at most `room[i]` long. y is the walk's floor height at its start.
  */
-export function filletPath(
-  points: readonly V3[],
-  radius: number | ((i: number) => number),
-  y: number,
-  L: number,
-  steady: number,
-  room: readonly number[] = [],
-  gait: PlanWalkParams = PLAN_WALK,
-): PathPlan {
+export function filletPath(points: readonly V3[], radius: number | ((i: number) => number), y: number, L: number, room: readonly number[] = [], gait: PlanWalkParams = PLAN_WALK): PathPlan {
   const pts = cleanPolyline(points);
   const pieces: PlannedPathPiece[] = [];
   let s = 0;
@@ -133,7 +125,7 @@ export function filletPath(
     const len = r * Math.abs(sweep);
     pieces.push({ kind: 'arc', s0: s, length: len, center: C, radius: r, a0, sweep, y });
     at.push(s + len / 2);
-    if (shrunken) slow.push({ s0: s, s1: s + len, v: speedForStep(r * gait.maxTurnWalking * DEG, L, steady, gait) });
+    if (shrunken) slow.push({ s0: s, s1: s + len, v: speedForStep(r * gait.maxTurnWalking * DEG, L, gait) });
     s += len;
     cur = B;
     cornerCutMax = Math.max(cornerCutMax, r * (1 / Math.cos(delta / 2) - 1));
