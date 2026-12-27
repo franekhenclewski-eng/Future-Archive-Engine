@@ -217,7 +217,8 @@ measured on its first six walks; those of now on all fifteen.
 
 Between the frames (240 samples a second) a knee turns at most 14.7° and a hip rises or falls at most 11.0 mm in any 1/30 s.
 Another 180 walks of 0.2 to 4.2 m, up to 60° off the body's heading and to goals turned by up to 180°, stay inside the same bounds
-(knee at a landing at most 14.5°, at the other foot's 18.0°, hips 10.6 mm, a knee in any 1/30 s 14.7°, sole 4.6 mm).
+(knee at a landing at most 14.5°, at the other foot's 18.0°, hips 10.6 mm, a knee in any 1/30 s 14.7°, sole 4.6 mm). The largest
+landing knee found lies outside both sets: 14.9° on e2e-03, on walks of a single 0.35 m step off the heading.
 
 **Between two samples of 1/240 s** the test holds six walks on each body (to the table, diagonal, 1.2 m at 20° turning back,
 five of the longest steps, and one of the longest steps at 41°, also turning away from it): a heel that has left the floor does
@@ -292,7 +293,8 @@ are taken over 1/30 s, one frame of a track. Each bound is the most extreme valu
 
 Every measure of the straight run of 10 m lies inside the runners' range. Its hips changed less in a frame than those of the
 calmest runner on two bodies (25.9 and 25.5 mm): they now rise above standing height between two stances by 0.35 of what they
-sink into the shallower of the two (`RUN_FLIGHT_RISE`).
+sink into the shallower of the two (`RUN_FLIGHT_RISE`). A run of 11 m needs that rise most: the hips of e2e-03 move by 28.1 mm in a
+frame there, and by 26.9 mm, less than those of any runner, with 0.22. The tests hold both lengths.
 
 **The heel of the planted foot.** It rises as the ankle needs it and later with the schedule. The ankle needs less again as the
 hips come up after a landing, so on all three bodies and at every length tried (1.1 to 10 m) the heel came down by 13 to 27 mm
@@ -303,7 +305,9 @@ comes down by at most 0.01 mm.
 
 **Between frames.** At 240 samples a second a foot of this run used to move 22 mm (e2e-01) in the one sample of its landing.
 The swing now arrives at the real foot (defect 4 above), its leg reaches as far there as the planted one does, and the plan
-knows the moment of every lift and landing. Three more jumps showed in runs to one side, over a change of pace and into a turn:
+knows the moment of every lift and landing. The planted leg is up to 2.9 mm longer than a swinging one may be where the ankle's
+limits hold the hips over a foot that comes down across the way; with the swing's own reach the ankle jumps by 2.7 mm (e2e-01, 1.5 m
+at 52°) and 2.5 mm (e2e-02, 1.7 m at 41°) there. Two tests at 960 samples a second hold it to 1 mm (0.3 mm measured). Three more jumps showed in runs to one side, over a change of pace and into a turn:
 - **The heel, up to 31 mm.** A foot that is on its ball before its landing roll is over (`RUN_STANCE_DORSIFLEXION`) turned to the
   way of its next step only once that roll had ended, all at once. It now turns on its ball from the moment it is on it.
 - **The hips, 4 to 8 mm** halfway between two stances of a different depth: each rose there by a share of its own. Both now end
@@ -312,15 +316,23 @@ knows the moment of every lift and landing. Three more jumps showed in runs to o
   fell on the moment of the last dip. A foot that turns next has stopped, and its dip lies where that of a last step does. That
   knee turns by at most 0.7° now.
 
-The tests hold seven runs (2.1 m at 35° off the heading, 2.3, 2.5 and 3.3 m, 3.1 m at 30°, 5.5 m at 20°, and 4 m at 20° with a
-turn of 180° after it) to jumps of 2.5 mm while a foot stands, 3 mm at its lift and landing and 1 mm at the hips. Sixty more runs
-of 1.1 to 9 m, up to 50° off the heading and to goals turned by up to 180°, stay inside every bound as well: 2.1, 2.5 and 0.6 mm
-at most, a heel comes down again by at most 0.1 mm, and a knee jumps by at most 1.8° (no bound; the largest is where a foot of the
-longest runs touches down).
+The tests hold ten runs (2.1 m at 35° off the heading, 2.3, 2.5 and 3.3 m, 3.1 m at 30°, 5.5 m at 20°, 4 m at 20° with a turn of
+180° after it, 2.6 m at 29°, 6.2 m at 89° and 3.4 m at −44° with turns after them) to jumps of 2.5 mm while a foot stands, 3 mm at
+its lift and landing and 1 mm at the hips, for the heel, the ball and the tip of the toes, and to a sole less than 5 mm in the floor.
+Sixty more runs of 1.1 to 9 m, up to 50° off the heading and to goals turned by up to 180°, stay inside every bound as well: 2.1, 2.7
+and 0.6 mm at most, a heel comes down again by at most 0.01 mm, and a knee jumps by at most 1.8° (no bound; the largest is where a
+foot of the longest runs touches down). So do thirty
+in any direction (2.0, 2.8 and 0.6 mm).
 
-**Runs at an angle.** From 34° off the heading on the inner edge of the sole of e2e-03 went up to 5.5 mm into the floor, and its
-heel came down again by 1.7 mm. A run now turns first from 30° on (`RUN_TURN_FIRST`; a walk from 41°, and both from 50° before);
-at 30° that edge is 5.0 mm deep, at its bound of 5 mm.
+**The tip of the toes** follows no point of the foot itself: the toes stay on the floor while the heel rises, and straighten after
+the lift. In a run it jumped twice. It was held on the floor until the toes had straightened, and then jumped after the foot by up to
+3.5 mm (e2e-02); it now rises with the ball, as in a walk. Where the foot came flat and its heel rose within one sample it stopped at
+once (2.6 mm); the foot now rolls over its flat position more slowly, over about 1° (`RUN_FLAT_SOFTNESS`; 1.5 mm at most).
+
+**Runs at an angle.** The further a run leaves the heading, the deeper the inner edge of the sole of e2e-03 goes: 4.3 mm straight
+ahead, up to 5.1 mm from 23° on and up to 5.7 mm at 46°, where the heel comes down again by 1.7 mm as well. A run now turns first
+from 20° on (`RUN_TURN_FIRST`; it was 50° and then 30°; a walk from 41°). The edge is then 4.8 mm in at most (28 runs at 17 to 30°
+and the ninety above), inside its bound of 5 mm.
 
 The paper's own table 4 gives a stride of 1.86 ± 0.11 m at 80.8 ± 4.6 strides a minute at 2.5 m/s, which the measured
 cadence agrees with. The bodies run at 2.18, 2.26 and 2.04 m/s (Froude 0.6). The runners are 1.63–1.87 m tall; the
@@ -469,7 +481,8 @@ a hand.
 
 **Nothing is a hard-coded position.**
 - Stand points come from the surface edges and the arm length (`standPointFor`). The working shoulder is in line
-  with the target, and the toes clear the edge.
+  with the target, and the toes clear the edge by 105 mm past the toe joint
+  (`toeClearance`; with 100 mm the bare toes of e2e-01 were 1.7 mm in the desk of `moved` as it turned for the next walk).
 - Footsteps are planned from start to stand point.
 - The grasp is chosen by the character engine's grasp solver (`chooseGrasp`, 72 candidates).
   - A body that cannot take the cup standing tries up to four knee-bend levels of 72 candidates each (1.1.0,
@@ -485,20 +498,30 @@ a hand.
     1° on the walk, over the place and at the rest, else the pair nearest to that.
 - Every stage measures the whole body against both surfaces (`bodyIntoSurfaceMm`, `clearance.ts`) and fails when any of it is
   more than 1 mm inside one, naming the part: the fingers of both hands (capsules), the points of both soles, and the palms,
-  the arms, the legs and the trunk as the lines between their joints. The free arm is measured against the cup as well.
-- The free arm swings and hangs as in any walk, unless its fingers would come nearer than 10 mm or its forearm nearer than 45 mm
-  to a surface or the cup (`freeArm`). Then it is held in front of the body, by the least share that keeps it clear, eased in
-  and out over 0.8 s. A line outside a surface may still have skin in it, hence the 45 mm.
+  the arms, the legs and the trunk as the lines between their joints. The free arm is measured against the cup as well, and
+  so is the working arm on its way to the cup and back from it.
+- Every stage gives the largest turn of a shoulder, an elbow or a wrist in 1/30 s (`armTurnDeg`). The tests hold it to 15°, the bound of
+  the walk's knees.
+- The free arm swings and hangs as in any walk, unless its fingers would come nearer than 10 mm or its forearm nearer than 0.21 of its
+  length (43 to 65 mm) to a surface or the cup (`freeArm`). Then it is held in front of the body, in the first of three poses that
+  keeps it clear and by the least share that does, eased in and out over 0.8 s. A line outside a surface may still have skin in it:
+  the skin stands up to 0.19 to 0.21 of the forearm away from the line of the arm. With 45 mm for every body the free arm of e2e-02,
+  whose elbow is over the edge of a 1.1 m counter beside the table, was 9 mm in it; in the third pose the elbow is in front of the body.
 - The emptied hand backs off no further from the shoulder than 95 % of the arm (`backOffReach`, 1.2.0): from a stand aside
   the arm snapped straight, 23° at the elbow in one frame.
-- Its way back leads past both surfaces (1.2.0). It goes straight down over the standing hand's place
-  while that keeps the digits out and the arm within its range. Where it does not (a counter of 1.1 m: right beside the table
-  the fingers of e2e-01 would sweep 16 mm into its edge, and the shoulder of e2e-03 would pass its range by 46.6°), the hand
-  sweeps down beside that way: from 0.1 m further out and 0.13 m above the higher surface, on one curve
-  that goes down first and comes in last (`CUP_SCENARIO_RATIOS.recoverAround`; up to 0.2 m out and 0.05 to 0.16 m above:
-  e2e-03 cannot lift its arm 0.13 m over a counter of 1.1 m and takes 0.05 m; up to 0.06 m further back from the edge: right
-  beside the table the hand of e2e-01 hangs so close to that counter that every way down over its own place met it). A way counts only when the digits stay out
-  and no joint of the arm passes its range. Where none does, `recover` fails and says so.
+- Its way back leads past the cup it has just set down and past both surfaces (1.2.0). From where it backed off it comes straight in to
+  the body and then down over the standing hand's place. It used to go by way of the carry position, which is where the cup now stands:
+  the fingers passed up to 42 mm deep through it, on all three bodies, and no stage measured them.
+  - Where the cup stands between the hand and the body (from a stand aside), the hand goes over it, on a curve that rises by half of
+    80, 150 or 200 mm, the least that keeps the hand out of it (`CUP_SCENARIO_RATIOS.recoverOver`).
+  - Where the way down meets a surface (a counter of 1.1 m: the fingers of e2e-01 would sweep 6.7 mm into its edge), the hand sweeps
+    down beside that way: from 0.1 m further out and 0.13 m above the higher surface, on one curve that goes down first and comes in last
+    (`recoverAround`; up to 0.2 m out, 0.05 to 0.16 m above and 0.06 m further back from the edge).
+  - From a raised cup the elbow stays below the hand (`recoverElbow`). It used to go behind the body at the height of the shoulder, which
+    passed the range of e2e-03 by 46.5° over a counter of 1.1 m.
+  - A way counts only when the hand goes no deeper into the cup than 1 mm or than the opened fingers still were (3 mm at most), stays out
+    of the surfaces, and no joint of the arm passes its range. Where none does, `recover` fails and says so.
+  - The stage lasts 1.8 s. In 1.1 s the elbow opened from 144° to 12° within five frames, by up to 38.5° in one; it now turns by 9 to 14°.
 - Where the standing hand itself would hang into a surface (a counter right beside the table), no way leads back to it, and
   where the table stands in the way a leg would stand in it. The body then stands aside at the place, away from the hand's
   side, by the least of `standAside` (0.05 to 0.3 m) that leaves the hand and, on every frame of the walk there, both legs and
@@ -506,7 +529,8 @@ a hand.
   e2e-02 went 1.1 mm through the table beside a place where its soles were clear.) Where none does (surfaces that overlap), the
   stand point stays, and every stage from the walk on fails with the part and its depth.
 - The place spot is on the target surface. It stays `placeMargin` inside its edges and is turned among
-  `placeYawOffsets` for the best wrist. A body that cannot reach the rest pose standing bends its knees (1.1.0). Since
+  `placeYawOffsets` for the best wrist, at the rest pose, above it and half way there: of two turns of the cup that suited both ends
+  alike, one bent the wrist of e2e-01 by 5.7° on the way (`moved`). A body that cannot reach the rest pose standing bends its knees (1.1.0). Since
   1.2.0 a rest pose also needs room for the hand to open: on e2e-02 the least bend brought the wrist within 1.1° of its
   pose, and the opening little finger went 2.5 mm into the counter.
 - A wrist a little off its pose sets the cup down leaning, by up to the 5° of its tolerance. The cup then stands on the rim it
@@ -516,9 +540,9 @@ a hand.
 
 | Run (`npm run motion -- scenario reference moved left --mode validation`) | Frames | Stages done | QC findings | After recovery |
 |---|---|---|---|---|
-| reference (table → counter, right hand) | 446 | 16/16 | 0 | 0 |
-| moved (both surfaces moved, turned, other heights; other start) | 609 | 16/16 | 0 | 0 |
-| left (left hand) | 419 | 16/16 | 0 | 0 |
+| reference (table → counter, right hand) | 467 | 16/16 | 0 | 0 |
+| moved (both surfaces moved, turned, other heights; other start) | 630 | 16/16 | 0 | 0 |
+| left (left hand) | 440 | 16/16 | 0 | 0 |
 
 **Measured in the reference run**
 
@@ -528,6 +552,7 @@ a hand.
 | closure | five digits touching; friction needs 4.4 N per opposing contact (μ 0.5, safety 1.5) |
 | carry-walk | max cup tilt 0.0° |
 | place-lower | gap 0.0 mm, tilt 0.0°, 65 mm from the edge |
+| recover | hand 0.0 mm into the cup and the surfaces; the arm turns by at most 8.8° in a frame |
 | recover / neutral | standing pose 0.000 mm from the neutral reference |
 | motion QC, the whole track | foot slide 0.008 mm per frame (1.84 before engine 0.4.0), foot drift 0.04 mm (7.76), foot below the floor 1.92 mm (3.47) |
 
@@ -536,21 +561,21 @@ The moved variant carries with a 2.2° max tilt.
 **On the three end-to-end bodies** (scenario 1.2.0). All three specs were run on the rig fixtures of
 `tests/fixtures/motion` (`npm run motion -- scenario reference moved left --mode validation --body <id>`;
 `tests/motion-scenario.test.ts` and `tests/motion-grasp-bodies.test.ts` run the same nine). Recovery had nothing to do on
-any of them. All nine take the hand straight back, and no part of the body is inside a surface at any frame. The free arm swings
+any of them. All nine take the hand straight back, and no part of the body is inside a surface or the cup at any frame outside the grip. The free arm swings
 and hangs as in any walk on the three reference runs; on the six others it is held in, by 5 to 65 % of the way to the pose in
 front of the body.
 
 | Body | Spec | Frames | Stages done | Grasp | QC findings | Generator | Track hash |
 |---|---|---|---|---|---|---|---|
-| e2e-01 standard | reference | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `a381d7d90b770adb7daeab78` |
-| e2e-01 standard | moved | 609 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0+adapted` | `556fa8a435c5ff5b10e306b8` |
-| e2e-01 standard | left | 419 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0+adapted` | `8d4933eb0c8b0d9ca7d23f2d` |
-| e2e-02 tall, heavy | reference | 466 | 16/16 | cylindrical, tilt 15°, knees bent 205 mm | 0 | `@1.2.0+adapted` | `ab97846e19cb648f1760b566` |
-| e2e-02 tall, heavy | moved | 624 | 16/16 | cylindrical, tilt 15°, knees bent 154 mm | 0 | `@1.2.0+adapted` | `8b84fd4a009628303343384f` |
-| e2e-02 tall, heavy | left | 426 | 16/16 | cylindrical, tilt 15°, knees bent 205 mm | 0 | `@1.2.0+adapted` | `884e27a7545bab4c3181a1ca` |
-| e2e-03 senior, petite | reference | 448 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `2c7eedadd22f06ad4b5b6c79` |
-| e2e-03 senior, petite | moved | 615 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `35aa074fa9992b101cbe71f7` |
-| e2e-03 senior, petite | left | 409 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `248e05b9dd1859609a69c952` |
+| e2e-01 standard | reference | 467 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `62076826176b39bd38a0dad9` |
+| e2e-01 standard | moved | 630 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0+adapted` | `36442db8faece0e7c4c22067` |
+| e2e-01 standard | left | 440 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0+adapted` | `b415720c744bc3fa3533804d` |
+| e2e-02 tall, heavy | reference | 487 | 16/16 | cylindrical, tilt 15°, knees bent 205 mm | 0 | `@1.2.0+adapted` | `4736157a9d2ae190983a5038` |
+| e2e-02 tall, heavy | moved | 645 | 16/16 | cylindrical, tilt 15°, knees bent 154 mm | 0 | `@1.2.0+adapted` | `8a77f4a861a6dc5e5962e033` |
+| e2e-02 tall, heavy | left | 447 | 16/16 | cylindrical, tilt 15°, knees bent 205 mm | 0 | `@1.2.0+adapted` | `f00a94861833a2d18283054e` |
+| e2e-03 senior, petite | reference | 469 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `3aefbcfb352d5fbcf9a47f34` |
+| e2e-03 senior, petite | moved | 636 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `52e4721441c152e43ba4e13e` |
+| e2e-03 senior, petite | left | 430 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `783f86890bb827ebc7b239dd` |
 
 Before 1.1.0 the reference runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 and 84 frames on the rig exports).
 
@@ -597,20 +622,22 @@ fixtures:
 | 1.05 m, right beside the table on the left, with the left hand | 16/16 | 16/16 | 16/16 |
 | 1.1 m | 16/16 | 16/16 | 16/16 |
 | 1.1 m, right beside the table | 16/16 | 16/16 | 16/16 |
-| 1.15 m | 16/16 | — | 13/16: `carry-walk` 9.2° and `place-transfer` 12.6° off, `recover` |
-| 1.2 m | 14/16: `carry-walk` 7.2° and `place-transfer` 6.8° off | 16/16 | — |
-| 1.2 m, right beside the table | 14/16: `carry-walk` 6.1° off, `recover` | 16/16 | — |
-| 1.3 m | 12/16: `carry-walk` 23.3° and `place-transfer` 23.9° off, `place-lower`, `recover` | 16/16 | — |
-| 1.4 m | — | 15/16: `recover` | — |
+| 1.15 m | 16/16 | — | 14/16: `carry-walk` 9.2° and `place-transfer` 12.3° off |
+| 1.2 m | 14/16: `carry-walk` 7.2° and `place-transfer` 6.7° off | 16/16 | — |
+| 1.2 m, right beside the table | 14/16: `carry-walk` 6.2° and `place-transfer` 5.7° off | 16/16 | — |
+| 1.3 m | 13/16: `carry-walk` 23.3° and `place-transfer` 23.7° off, `place-lower` | 16/16 | — |
+| 1.4 m | — | 16/16 | — |
 
 A dash is a run not made. In every run the whole body stays out of both surfaces (1 mm) in every stage that is done, and the only
 QC findings are on runs that the table names. A cup that is set down stands upright, but for that of e2e-01 at 1.1 m beside the table,
-which leans by 0.8°. Four things were wrong before:
+which leans by 0.8°. Five things were wrong before:
 - **Only the working hand was measured.** Beside a counter of 1.1 m the free hand of e2e-02 went 196 mm deep into it and its
   right shank 70 mm into the table, and all 16 stages passed; in five of the nine runs of the three specs the free hand went 20 to
   37 mm in. The free arm and the stand point now keep out of the surfaces, and a stage that finds any part of the
   body in one fails.
-- **The way back.** The hand of e2e-01 went 19 mm into the counter of 1.1 m.
+- **The way back.** The hand of e2e-01 went 19 mm into the counter of 1.1 m, and in most runs through the cup it had just set down:
+  e2e-01 34 mm at 1.15 m and 42 mm in a layout of its own, e2e-03 23 mm in the reference run. From a stand aside (0.9 m on e2e-03,
+  1.1 m on e2e-01 and e2e-03, right beside the table) the hand now rises over the cup.
 - **The feet beside the table.** The place to stand was chosen by the soles where they stand and turn. With the left hand and the
   counter on the left, a heel of e2e-02 went 1.1 mm through the table as the foot turned on its ball. The walk there is measured now.
 - **The cup was carried too close.** At shoulder height a cup close to the body bends the wrist sideways past its range: e2e-03
@@ -620,16 +647,15 @@ which leans by 0.8°. Four things were wrong before:
 What still fails is the carry over a counter as high as the shoulder, by the rule that the wrist stays within 5° of the pose
 that keeps the cup upright. No arm does it: with the grip that each body takes at the table and the way the cup is turned in the
 carry, the least error at the place over all positions of the arm is 3.3° on e2e-03 at 1.15 m and 4.2° on e2e-01 at 1.2 m, and the
-walk adds to it. There is no way back either: on e2e-03 over 1.15 m the shoulder passes its range by 52.9° on the straight way and
-on every way around, and on e2e-01 at 1.3 m and e2e-02 at 1.4 m the hand goes 24 and 38 mm into the counter. `recover` fails with
-that reason. Turning the cup about its own axis on the way (by 40°, tried on a copy of the code) mends one of these runs, e2e-01 at
-1.2 m apart from the table (wrist 2.5° off). It leaves the way back beside the table as it is, 9.8° at 1.25 m, and 9.2° on
-e2e-03 at 1.15 m. So 1.1 m stays the height that all three bodies serve.
+walk adds to it. The way back is not what stops them: with the elbow below the hand every run of the table has one. Turning the cup
+about its own axis on the way (by 40°, tried on a copy of the code) mends one of these runs, e2e-01 at 1.2 m apart from the table
+(wrist 2.5° off), and leaves e2e-01 beside the table (9.8° at 1.25 m) and e2e-03 at 1.15 m (9.2°) as they are. So 1.1 m stays the height that all three bodies serve.
 
 **The skin.** The measure is made on the skeleton: digits as capsules, the rest of the arm, the legs and the trunk as lines. On the
-rig exports, with the skin on it (linear blend, every sixth frame), no skin is inside a surface on eight of the nine runs of
-the three specs; on `moved` of e2e-01 the skin of the right leg is 2 mm in at one place. Beside a counter of 1.1 m the skin of
-the free arm of e2e-02, whose shoulder is over its edge, is 9 mm in while it crouches at the table.
+rig exports, with the skin on it (linear blend, every third frame), no skin is more than 1 mm inside a surface on the nine runs of the
+three specs nor beside or over a counter of 1.1 m on any of the three bodies, and the free arm is out of the body and the cup. In the
+grip itself the skin is not pressed in: the ball of the thumb is 8 mm (e2e-03), 12 mm (e2e-01) and 16 mm (e2e-02) inside the cup and the
+fingers up to 6 mm, while their capsules touch it. On the way back the hand leaves the cup within three frames and does not come back to it.
 
 **QC of the walks.** Under engine 0.3.0 the e2e-03 reference run had 11 warnings, all in the walks: foot slides up to
 4.5 mm per frame, foot drifts up to 20.1 mm and knees that turned up to 18.9° in one frame; six stayed after recovery.
