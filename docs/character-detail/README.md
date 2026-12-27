@@ -18,8 +18,8 @@ surface at its lowest row (collision 1.6.0), the missing diagonal gazes (`head_e
 checked). Fixed in the Part V rounds: the hood-up jump (round G), the hood collar flips
 (round M), the collar exit inside the container (rounds Q and Q2), the hood's wall below the head (round S); with the
 opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child motion during the hood-up
-transition, single locks that slip off the shoulder late after some neck motions, afro strands in a helmet that slip
-under a nodding head, the hood is a rigid container and not a garment (its hem stays on the body, the rest turns with
+transition, single locks that slip off the shoulder late after some neck motions, afro strands in a helmet and
+hair near the hem of a hood that slip under a nodding head, the hood is a rigid container and not a garment (its hem stays on the body, the rest turns with
 the head), no person has judged the animated hair, the afro L3 shape and card look, the
 side-view recess nasal of the iris (shallower, not closed), the lookUp lash-root line, 10 of the 12 diagonal gazes of
 the three e2e heads (PARTIAL with `face-eye-oral@1.4.0`), e2e-03's eye width. Register: [CARRYOVER.md](CARRYOVER.md).
