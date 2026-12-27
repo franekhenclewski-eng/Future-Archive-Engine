@@ -165,6 +165,8 @@ export interface PlanWalkParams extends GaitParams {
   rampScale: number;
   rampMin: number;
   rampMax: number;
+  /** a walk comes to a stop over at least this many of its steps, a slow one over more (stopStretch) */
+  stopSteps: number;
   /** first part of the acceleration ramp, both feet planted (s) */
   weightShift: number;
   /** the lowest cadence of a walk (steps/s), unless its cruise cadence is lower */
@@ -222,6 +224,7 @@ export const PLAN_WALK: PlanWalkParams = {
   rampScale: 0.7,
   rampMin: 0.5,
   rampMax: 0.9,
+  stopSteps: 1.07,
   weightShift: 0.15,
   minCadence: 1.6,
   firstStepMin: 0.15,
@@ -425,6 +428,17 @@ export const cadenceIn = (v: number, L: number, speeds: readonly number[]): numb
 /** Raised-cosine ramp time (s) of a cruise speed v. */
 export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {
   return Math.min(gait.rampMax, Math.max(gait.rampMin, gait.rampScale * Math.sqrt(Math.max(v, 0))));
+}
+
+/**
+ * How much longer than its ramp the stop of a walk of the speed v is: it takes at least `stopSteps` of the walk's steps, and more by as much as a
+ * slow walk's steps are longer (slowWalk); 1 from 0.8 to 0.95 m/s on, by the length of the legs. The hips pass over the last foot before the
+ * closing pair 1.5 steps before they rest (`footUnderHip`), so the step from there to the pair is 1.5 steady steps long, less half the stop. The
+ * ramp alone is 0.6 of a step at 0.55 m/s: that last step was up to 1.2 times as long as the steady ones, and the hips sank by up to 6 cm
+ * between the two feet.
+ */
+export function stopStretch(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  return Math.max(1, (gait.stopSteps * slowWalk(v, L)) / (cadence(v, L) * rampTime(v, gait)));
 }
 
 /** Absolute speed band (m/s): [minSpeed, min(maxSpeed, the Froude limit)]. The reach limit of a character is `speedBand` in plan.ts. */

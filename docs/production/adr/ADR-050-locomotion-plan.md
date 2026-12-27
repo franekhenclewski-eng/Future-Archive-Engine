@@ -201,6 +201,8 @@ The causes are structural:
 - **A slow walk takes longer steps than the law of the usual speeds gives** (`slowWalk` in `gait/params.ts`). Froude scaling with one
   exponent made the steps between 0.4 and 0.9 m/s too short and too many against the recorded walkers; they are up to 13.5 % longer now.
   The speed that counts is the one that the walk is given, not that of the moment: a usual walk starts, stops and takes its corners as before.
+  A slow walk stops over a time that is counted in its steps (`stopStretch`): with the ramp of the start, 0.6 of a step at 0.55 m/s, the
+  last step was up to 1.2 times as long as the others and the hips sank by up to 6 cm in it.
 - New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
   them with them.
 - Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail

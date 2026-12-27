@@ -25,7 +25,7 @@ const operator = characters['operator-ops11'];
 const BODY: Partial<SyntheticOpts> = { height: operator.height, identity: measuredLegFor(operator)! };
 
 /** The walk that goes at a recorded speed between its start and its stop: its length, the speed a spec writes, the end of the shot. */
-const WALKS: Record<number, [number, number, number]> = { 0.3: [3, 0.29, 13], 0.63: [4, 0.6, 11], 0.75: [6, 0.72, 12], 1: [7, 0.94, 11], 1.4: [7, 1.255, 9], 1.75: [7, 1.52, 8] };
+const WALKS: Record<number, [number, number, number]> = { 0.3: [3, 0.29, 13], 0.63: [3.9, 0.585, 11], 0.75: [6, 0.72, 12], 1: [7, 0.94, 11], 1.4: [7, 1.255, 9], 1.75: [7, 1.52, 8] };
 
 /** The figures of the library, and the bodies generated for the two members of a cast: each on every leg that a renderer draws it on. */
 const generated = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds/testbed-generated-body/project.json'), 'utf8')));
@@ -145,6 +145,34 @@ describe('steady steps lie inside the range of recorded walkers', () => {
     const plan = straight(7, 1.55, 0, { height: security.height, identity: measuredLegFor(security)! });
     for (const s of plan.stances.filter((x) => x.next !== null))
       for (const d of DRAWERS) expect(-plannedLeg(plan, s.to - 1e-4, s.side, d).pitch, `${s.kind} at ${s.to.toFixed(2)} s, ${d}`).toBeLessThan(plan.drawers[d].foot.toeLimit / DEG + 0.01);
+  });
+
+  // regression: a slow walk took longer steps than its stop has room for. The step into the closing pair was up to 1.19 times as long as the
+  // steady ones, the hips sank by up to 60 mm between the two feet, at up to 0.33 m/s
+  it.each([0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75])('a walk at %d m/s does not end in a lunge', (speed) => {
+    const bodies: Array<Partial<SyntheticOpts>> = [
+      { height: 1.6 },
+      { height: 1.75 },
+      { height: 1.9 },
+      { figure: operator },
+      { figure: characters['teodor-vance'] },
+      { figure: characters['researcher-hb04'] },
+    ];
+    for (const [i, body] of bodies.entries())
+      for (const metres of [1.5, 1.75, 2.5, 3.25, 4, 5.75]) {
+        const plan = straight(metres, speed, 0.3, { ...body, horizon: metres / speed + 6 });
+        const prints = plan.stances.filter((s) => s.kind === 'walk' || s.kind === 'start' || s.kind === 'closing').sort((a, b) => a.hs - b.hs);
+        const steps = prints.slice(1).map((s, k) => s.footprint.origin[2] - prints[k].footprint.origin[2]);
+        const last = steps[steps.length - 2];
+        const hips = (t: number) => ((s) => s.root[1] + s.pelvis.offset[1])(sampleAt(plan, t, 'procedural'));
+        const down = range(prints[prints.length - 2].hs - 0.5, plan.walks[0].tArrive + 0.2);
+        const which = `${metres} m, body ${i}, ${prints.length} prints`;
+        // (a walk of three steps has no steady one, and they are as long as its length makes them)
+        const few = prints.length < 5;
+        if (!few) expect(last / median(steps.slice(0, -2)), `last step, ${which}`).toBeLessThan(1.025);
+        expect((hips(0) - Math.min(...down.map(hips))) * 1000, `dip (mm), ${which}`).toBeLessThan(few ? 46 : 33);
+        expect(Math.max(...down.map((t) => Math.abs(hips(t + 0.01) - hips(t - 0.01)) / 0.02)), `speed of the hips, ${which}`).toBeLessThan(few ? 0.26 : 0.175);
+      }
   });
 
   it('a standing knee is close to straight', () => {

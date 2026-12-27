@@ -218,8 +218,8 @@ describe('changing the walking speed', () => {
       [3, 0.8],
       [9, 1.35],
     ]) {
-      const one = makeProfile(0.37, D, v);
-      const none = makeProfile(0.37, D, v, PLAN_WALK, 1, []);
+      const one = makeProfile(0.37, D, v, 0.94);
+      const none = makeProfile(0.37, D, v, 0.94, PLAN_WALK, 1, []);
       expect(none).toEqual(one);
       expect('ramps' in one).toBe(false);
       for (let t = 0; t < 12; t += 0.013) expect([sAt(none, t), vAt(none, t)]).toEqual([sAt(one, t), vAt(one, t)]);

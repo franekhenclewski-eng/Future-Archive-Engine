@@ -198,24 +198,26 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - A tight corner slows a walk down around itself, to at most 30° of turn in a step. Between two short stretches there is no
   room to be fast again: 2 m + 2 m with a 90° corner at 1.42 m/s reaches 0.99 m/s and arrives 1.5 s later; with 3 m on one
   side it reaches its speed. The validator reports the shift and the speed at the corner.
-- **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models) were
-  compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3810 comparisons, none outside. The
-  count holds for these speeds and windows. At eight speeds more, from 0.57 to 0.79 m/s, 27 of 2280 are outside, all at 0.57 to
-  0.70 m/s: the step (16), the cadence (9) and the rise of the pelvis (2). The walk of the comparison is 4 m long and takes a
-  whole number of steps, so its step cannot be the wanted one to the millimetre, and few people were recorded there: at 0.57 m/s
-  they are five, whose shortest step (0.459 m) and lowest cadence (74.8 steps a minute) do not go together at that speed. Inside
-  the range, but off its middle 90 % (558 of 3810): the straightest supporting knee from 1.3 m/s on (10 to 20°, 95 % of the
-  walkers under 9 to 12°), the knee as the foot lands from 1.3 m/s on (10 to 14°), and the pitch of the foot at its landing (13 to
-  15° at usual speeds, 95 % of the walkers over 15). The sole of a drawn boot is round at the heel: landing steeper, its tread
-  slides. Between those moments the supporting knee opens later than in any recorded walk: at 41 to 42 % of the cycle it is up to
-  2.4° softer than the softest walker at 1.3 m/s and 4.6° at the fastest walk. Nobody recorded a walk slower than 0.36 m/s; the
-  slowest here, 0.31, is compared with walks up to 0.5.
+- **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models)
+  were compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3810 comparisons, 3 outside:
+  at 0.65 m/s three figures take steps of 0.449 m, and the shortest recorded there is 0.459. The count holds for these speeds
+  and windows. At eight speeds more, from 0.59 to 0.80 m/s, 21 of 2280 are outside: the step (17, up to 13 mm too short at
+  0.59 to 0.67 m/s, and one 1 mm too long at 0.74) and the cadence (4, at 0.59 m/s). The walk of the comparison is 4 m long
+  and takes a whole number of steps, so its step cannot be the wanted one to the millimetre, and few people were recorded
+  there: at 0.59 m/s they are six, and only a step of 0.459 to 0.473 m has both a length and a cadence of theirs. Inside the
+  range, but off its middle 90 % (569 of 3810): the straightest supporting knee from 1.3 m/s on (10 to 20°, 95 % of the
+  walkers under 9 to 12°), the knee as the foot lands from 1.3 m/s on (10 to 14°), and the pitch of the foot at its landing
+  (13 to 15° at usual speeds, 95 % of the walkers over 15). The sole of a drawn boot is round at the heel: landing steeper,
+  its tread slides. Between those moments the supporting knee opens later than in any recorded walk: at 41 to 42 % of the
+  cycle it is up to 2.4° softer than the softest walker at 1.3 m/s and 4.6° at the fastest walk. Nobody recorded a walk slower
+  than 0.36 m/s; the slowest here, 0.31, is compared with walks up to 0.5.
 - **Starts, stops, corners, turns, seats and kneels have no recordings.** Against straight walkers: a knee turns by up to 675°/s
   in one or two fast steps from standing, 725 at a corner taken at full speed (walkers up to 704) and 930 in a step over a kerb of
   60 mm and 1000 over the corner of a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a
   fast one and 32° at full speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
-  In the first or last step of a short walk the rear ankle bends by up to 33° before its heel rises (at 1 m and 0.5 m/s, where the
-  hips also dip by 4 cm; 32° at 1.5 m and 1.4 m/s): a whole number of steps makes them up to a fifth longer than wanted.
+  In the first or last step of a short walk (1 to 2.5 m) the rear ankle bends by up to 32° before its heel rises and the hips dip
+  by up to 7 cm (at 1 to 1.4 m/s; up to 0.8 m/s 28° and 5 cm, and 3 cm in a walk of five footprints or more at up to 0.75 m/s): a
+  whole number of steps makes them up to a fifth longer than wanted.
 - **How suddenly a knee turns outside a steady walk** (largest change of its turn from one frame to the next, 30 fps; recorded walks
   up to 24°): a turn on the spot 6°, a crouch 7°, a kneel 10°, the step that brings the foot back after a recoil 17 to 21°.
 - **A low swing steps over a raised floor at some places only.** A strip 60 mm deep and 30 or 60 mm high is refused by the validator

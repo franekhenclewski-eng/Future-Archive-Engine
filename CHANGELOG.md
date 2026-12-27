@@ -27,14 +27,15 @@ The plan:
   clip, the list of pinned productions and the older geometry that the sets kept for them are gone. Keys, poses, messages and
   step sounds of all 14 committed specs are the same without it (60 shots, 1325 frames, 0 mm). A spec with an `animation` block, which
   chose a contact model that is gone too, is refused with a message that says to delete the block.
-- **People walk on straight legs.** The planned knee never came under 20° and was bent by 29 to 34° as the foot landed: the figures
-  walked half seated. Now the knee at every named moment of the stride, the pitch of the foot, the height of the pelvis, the speed of
-  the knee and how suddenly it turns lie inside the range of 42 recorded walkers for all 15 figures, from the slowest to the fastest
-  walk ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) says where they are at its edge). Slow walks take longer steps and
-  fewer of them, as people do: at 0.6 m/s they shuffled (0.39 to 0.46 m a step; the walkers from 0.46). Standing people are 11 to 13
-  mm taller and stand on knees of 10 to 11° (was 22°). No figure walks slower than before; the fastest walk is 1.52 to 1.80 m/s (was
-  1.30 to 1.80). Both renderers draw the planned knees within 0.5°. Before a step in place, a kneel and a crouch the knee of the
-  straight leg is not thrown forward in one frame: the heel takes 0.16 s to rise, and the hips leave the standing height more slowly.
+- **People walk on straight legs.** The planned knee never came under 20° and was bent by 29 to 34° as the foot landed: the
+  figures walked half seated. Now the knee at every named moment of the stride, the pitch of the foot, the height of the pelvis,
+  the speed of the knee and how suddenly it turns lie inside the range of 42 recorded walkers for all 15 figures, from the
+  slowest to the fastest walk ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) says where they are at its edge). Slow
+  walks take longer steps and fewer of them, as people do: at 0.6 m/s they shuffled (0.39 to 0.46 m a step; the walkers from
+  0.46), and they stop without a long last step. Standing people are 11 to 13 mm taller and stand on knees of 10 to 11° (was
+  22°). No figure walks slower than before; the fastest walk is 1.52 to 1.80 m/s (was 1.30 to 1.80). Both renderers draw the
+  planned knees within 0.5°. Before a step in place, a kneel and a crouch the knee of the straight leg is not thrown forward in
+  one frame: the heel takes 0.16 s to rise, and the hips leave the standing height more slowly.
 - **Characters run.** `gait: "run"` on a walk action or on an entry of its `pace`, from the top of the walk to 3 m/s. A run starts and
   stops as a walk, changes its gait where people do, has a flight in every step, and its pelvis falls and springs by the forces of a
   run. Cadence, contact time and joint angles are fitted to published measurements

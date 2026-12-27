@@ -115,8 +115,9 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
 - **Speed.** `speed` × the character's `gait`. Step length and cadence follow the speed and the leg length
   (Froude scaling, calibrated in the motion engine: `gait/params.ts`). A walk that is given a slow speed takes longer steps and
   fewer of them than that law gives, as recorded walkers do (up to 13.5 %, `slowWalk`; from about 0.95 m/s on, nothing changes).
-  The walk accelerates and decelerates. One walk
-  can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
+  The walk accelerates and decelerates. A slow walk takes longer to stop than to start: at least 1.07 of its steps, and more by as
+  much as they are longer than that law (`stopStretch`), so that its last step is at most 2 % longer than the ones before it. One
+  walk can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
   `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of them: up to the
   first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path
   point, the arrival rule scales them together, and the cadence follows. A walk without `pace`, or with the same speed at

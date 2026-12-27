@@ -2,8 +2,8 @@
  * The speed profile of a walk and the arrival rule R1.
  *
  * Raised-cosine acceleration from rest over Ta starting at t_go, cruise at v′, raised-cosine deceleration over Td to
- * rest (acceleration is continuous; position is closed form per piece). A walk too short to reach v′ peaks at
- * D/Ta. R1: the root comes to rest at the arrival target T_arr — the authored `end`, else
+ * rest (acceleration is continuous; position is closed form per piece). Td is Ta, longer in a slow walk (params.ts
+ * stopStretch). A walk too short to reach v′ peaks at 2D/(Ta + Td). R1: the root comes to rest at the arrival target T_arr — the authored `end`, else
  * start + L/v + 0.25 — by choosing v′ in v·arrivalScale (and ≤ the speed band's top); when no v′ in range reaches
  * T_arr, v′ is the bound and the difference is published as `arrivalShift`.
  *
@@ -19,7 +19,7 @@
  *
  * A run (gait/run.ts) is a level like any other: the profile only keeps which of its stretches were given as one (`runs`).
  */
-import { PLAN_WALK, rampTime, type PlanWalkParams } from './params.js';
+import { PLAN_WALK, rampTime, stopStretch, type PlanWalkParams } from './params.js';
 import type { SpeedRamp } from './types.js';
 
 export interface SpeedProfile {
@@ -82,23 +82,24 @@ export function meanCruise(p: SpeedProfile, cruise: number): number {
 }
 
 /**
- * The profile of a walk of D m; `stretch` ≥ 1 lengthens the start and stop ramps (a short walk taken more slowly). Levels
- * that do not fit between those two ramps are left out (levelShift null). `run`: the cruise is a run.
+ * The profile of a walk of D m on legs of length L; `stretch` ≥ 1 lengthens the start and stop ramps (a short walk taken more
+ * slowly). Levels that do not fit between those two ramps are left out (levelShift null). `run`: the cruise is a run.
  */
 export function makeProfile(
   tGo: number,
   D: number,
   cruise: number,
+  L: number,
   gait: PlanWalkParams = PLAN_WALK,
   stretch = 1,
   levels: readonly SpeedLevel[] = [],
   zones: readonly SpeedZone[] = [],
   run = false,
 ): SpeedProfile {
-  if (zones.some((z) => z.v < Math.max(cruise, ...levels.map((l) => l.v)))) return zonedProfile(tGo, D, cruise, gait, stretch, levels, zones, run);
-  if (levels.length) return levelProfile(tGo, D, cruise, gait, stretch, levels, run) ?? { ...makeProfile(tGo, D, cruise, gait, stretch, [], [], run), levelShift: null };
+  if (zones.some((z) => z.v < Math.max(cruise, ...levels.map((l) => l.v)))) return zonedProfile(tGo, D, cruise, L, gait, stretch, levels, zones, run);
+  if (levels.length) return levelProfile(tGo, D, cruise, L, gait, stretch, levels, run) ?? { ...makeProfile(tGo, D, cruise, L, gait, stretch, [], [], run), levelShift: null };
   const Ta = rampTime(cruise, gait) * stretch;
-  const Td = Ta;
+  const Td = Ta * stopStretch(cruise, L, gait);
   if (D <= 0) return { tGo, Ta, Td, vp: 0, D: 0, tRest: tGo };
   if (D >= (cruise * (Ta + Td)) / 2) return { tGo, Ta, Td, vp: cruise, D, tRest: tGo + Ta + (D - (cruise * (Ta + Td)) / 2) / cruise + Td, ...runsOf([run]) };
   const vp = (2 * D) / (Ta + Td);
@@ -106,10 +107,10 @@ export function makeProfile(
 }
 
 /** The profile with its levels, or null when their ramps do not fit between the start ramp and the stop ramp. */
-function levelProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[], run: boolean): SpeedProfile | null {
+function levelProfile(tGo: number, D: number, cruise: number, L: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[], run: boolean): SpeedProfile | null {
   const Ta = rampTime(cruise, gait) * stretch;
   const vEnd = levels[levels.length - 1].v;
-  const Td = rampTime(vEnd, gait) * stretch;
+  const Td = rampTime(vEnd, gait) * stopStretch(vEnd, L, gait) * stretch;
   const s0 = (cruise * Ta) / 2;
   const sEnd = D - (vEnd * Td) / 2;
   const ramps: SpeedRamp[] = levels.map((l, i) => {
@@ -183,13 +184,24 @@ function joined(list: readonly Section[]): Section[] {
 }
 
 /** The profile of a walk with slow stretches: every stretch at the highest speed that its ramps leave room for. */
-function zonedProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams, stretch: number, levels: readonly SpeedLevel[], zones: readonly SpeedZone[], run: boolean): SpeedProfile {
+function zonedProfile(
+  tGo: number,
+  D: number,
+  cruise: number,
+  L: number,
+  gait: PlanWalkParams,
+  stretch: number,
+  levels: readonly SpeedLevel[],
+  zones: readonly SpeedZone[],
+  run: boolean,
+): SpeedProfile {
   const T = (v: number) => rampTime(v, gait);
+  const slow = stopStretch(levels[levels.length - 1]?.v ?? cruise, L, gait);
   // what the ramps of a stretch walked at v take of it, from the speed before it and to the one after it (0: standing)
   const start = (v: number) => (v * T(v) * stretch) / 2;
   const between = (u: number, v: number) => (u < v ? ((u + v) / 2) * T(v) : 0);
   let list = joined(sectionsOf(D, cruise, gait, levels, zones, run));
-  const need = (i: number, v: number) => (i === 0 ? start(v) : between(list[i - 1].v, v)) + (i === list.length - 1 ? start(v) : between(list[i + 1].v, v));
+  const need = (i: number, v: number) => (i === 0 ? start(v) : between(list[i - 1].v, v)) + (i === list.length - 1 ? slow * start(v) : between(list[i + 1].v, v));
   for (let changed = true; changed;) {
     changed = false;
     for (let i = 0; i < list.length && !changed; i++) {
@@ -216,7 +228,7 @@ function zonedProfile(tGo: number, D: number, cruise: number, gait: PlanWalkPara
   }
   const [first, last] = [list[0], list[list.length - 1]];
   const Ta = T(first.v) * stretch;
-  const Td = T(last.v) * stretch;
+  const Td = T(last.v) * slow * stretch;
   const ramps: SpeedRamp[] = [];
   let t = tGo + Ta;
   let s = start(first.v);
@@ -229,7 +241,7 @@ function zonedProfile(tGo: number, D: number, cruise: number, gait: PlanWalkPara
     t = r.t + r.T;
     s = r.s + rampLength(r);
   }
-  return { tGo, Ta, Td, vp: first.v, D, tRest: t + (D - start(last.v) - s) / last.v + Td, ...(ramps.length ? { ramps } : {}), ...runsOf(list.map((x) => x.run)) };
+  return { tGo, Ta, Td, vp: first.v, D, tRest: t + (D - slow * start(last.v) - s) / last.v + Td, ...(ramps.length ? { ramps } : {}), ...runsOf(list.map((x) => x.run)) };
 }
 
 /** Arc length travelled at time t. */
@@ -292,11 +304,12 @@ export function solveArrival<T>(
   lo: number,
   hi: number,
   build: (v: number) => { D: number; levels?: readonly SpeedLevel[]; zones?: readonly SpeedZone[]; run?: boolean; extra: T },
+  L: number,
   gait: PlanWalkParams = PLAN_WALK,
 ): ArrivalSolve<T> {
   const at = (v: number) => {
     const b = build(v);
-    return { v, b, prof: makeProfile(tGo, b.D, v, gait, 1, b.levels, b.zones, b.run) };
+    return { v, b, prof: makeProfile(tGo, b.D, v, L, gait, 1, b.levels, b.zones, b.run) };
   };
   const top = at(hi);
   if (top.prof.tRest >= tArr || hi <= lo) return { cruise: hi, profile: top.prof, extra: top.b.extra, shift: top.prof.tRest - tArr };

@@ -287,7 +287,7 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
   });
   const build = (cruise: number, stretch: number, pace?: number) => {
     const path = pathOf(cruise);
-    return course(cruise, path, makeProfile(tGo, path.length, cruise, ramps, stretch, levelsOf(cruise, path), zonesOf(path, pace), leg.run));
+    return course(cruise, path, makeProfile(tGo, path.length, cruise, L, ramps, stretch, levelsOf(cruise, path), zonesOf(path, pace), leg.run));
   };
   const speeds = [{ ratio: 1, run: leg.run }, ...levels];
   const hi = running
@@ -305,6 +305,7 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
         const path = pathOf(cruise);
         return { D: path.length, levels: levelsOf(cruise, path), zones: zonesOf(path), run: leg.run, extra: path };
       },
+      L,
       ramps,
     );
   const r1 = leg.last && leg.arrival !== null ? solve(leg.arrival) : null;

@@ -117,10 +117,10 @@ character changes are not in it.
   - **Straight legs.** The plan follows the pitch of the foot, its place under the hip and the bend of the loaded knee of recorded
     walkers (Fukuchi, Fukuchi and Duarte 2018), as laws over the Froude number of the moment (`gait/params.ts`). The heel of a rear
     foot is as high as its own leg needs when the other foot lands (`pushOffOf`). A walk that is given a slow speed takes the longer
-    steps of recorded slow walkers (`slowWalk`). The hips are the highest smooth curve over the whole
-    plan that both legs reach (`leastDrop`): they come down only as far as the feet need, and turn upward no faster than recorded. A leg
-    may reach 0.999 of its length in a walk (`PLAN_REACH`, knee 5°) and 0.9962 standing (`STAND_REACH`, knee 10°). `LEG_REACH` 0.985 is
-    the motion engine's own.
+    steps of recorded slow walkers (`slowWalk`) and stops over a time counted in them (`stopStretch`). The hips are the highest
+    smooth curve over the whole plan that both legs reach (`leastDrop`): they come down only as far as the feet need, and turn
+    upward no faster than recorded. A leg may reach 0.999 of its length in a walk (`PLAN_REACH`, knee 5°) and 0.9962 standing
+    (`STAND_REACH`, knee 10°). `LEG_REACH` 0.985 is the motion engine's own.
   - **Open ground** (`gait/ground.ts`): `Footprint.tilt`, `PlannedWalk.ground`, `FloorSample.slope`, the issue `steep`.
     `floorSampler(envId, seed)` and the memo of the plans know the shot's seed; a set without open ground ignores it, so the plan of
     such a shot does not depend on the seed.
