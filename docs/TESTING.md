@@ -31,6 +31,7 @@ npm run graphify -- check                       # the Graphify ledger: format, l
 npm run graphify -- status                      # open Graphify claims, accepted risks, fixes not verified, what is recorded for HEAD
 npm run fae -- validate <id>                    # spec, story critique, series voice
 npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills, newest figures (--as-production: those of a film today)
+FAE_CINEMATIC_IDENTITIES=1 npm run fae -- produce <testbed> --quality preview   # a test film with the newest figures
 npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved scripts allowed, labelled)
 ```
 

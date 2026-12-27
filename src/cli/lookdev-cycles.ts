@@ -46,7 +46,7 @@ async function main() {
     byShot.set(id, [...(byShot.get(id) ?? []), frame]);
   }
   // shared identity models first: Blender builds them one at a time, before any Cycles frame
-  const { models } = await trialIdentityModels(spec, log);
+  const { models } = await trialIdentityModels(spec, log, { shots: [...byShot.keys()] });
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   try {

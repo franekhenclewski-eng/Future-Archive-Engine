@@ -1,6 +1,6 @@
 /**
  * Tablet grip measurement in the Three.js runtime (docs/TABLET_GRIP.md): how the drawn hand meets the board in
- * testbed-tablet-grip S01–S04, for the procedural hand and, when available, the cinematic identity model.
+ * testbed-tablet-grip S01–S04, for the procedural hand and for the cinematic identity model (--no-model: the former only).
  *
  *   npx tsx src/cli/grip.ts [--json out.json] [--no-model]
  *
@@ -29,7 +29,7 @@ const log = new Logger('grip');
 const json = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : undefined;
 // the checkout's testbed, wherever the tool is started from
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.testbeds, 'testbed-tablet-grip', 'project.json'), 'utf8')));
-const models = process.argv.includes('--no-model') ? {} : (await trialIdentityModels(spec, log)).models;
+const models = process.argv.includes('--no-model') ? {} : (await trialIdentityModels(spec, log, { wayOut: '`--no-model` measures the procedural hand only' })).models;
 const drawings: Array<{ name: string; models?: Record<string, string> }> = [{ name: 'procedural' }];
 if (Object.keys(models).length) drawings.push({ name: 'model', models });
 

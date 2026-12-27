@@ -1,6 +1,8 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   between,
@@ -13,6 +15,7 @@ import {
   parseMeminfo,
   parsePressure,
   parsePressureLevel,
+  parseProcStat,
   parsePs,
   parseStatSeconds,
   parseSwapUsage,
@@ -114,6 +117,22 @@ describe('machine load: what the system says', () => {
     const cpu = (busy: number, idle: number) => [{ times: { user: busy, nice: 0, sys: 0, idle, irq: 0 } }];
     expect(cpuShare(cpu(100, 100), cpu(175, 125))).toBe(0.75);
     expect(cpuShare(cpu(100, 100), cpu(100, 100))).toBeNull();
+  });
+
+  it('counts the time in which a Linux processor only waits for the disk as idle', () => {
+    const stat = (busy: number, idle: number, disk: number) => `cpu  ${busy} 0 0 ${idle} ${disk} 0 0 0 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n`;
+    // 5 % work, 5 % idle, 90 % waiting for the disk
+    expect(cpuShare(parseProcStat(stat(100, 100, 100))!, parseProcStat(stat(105, 105, 190))!)).toBeCloseTo(0.05);
+    expect(cpuShare(parseProcStat('cpu  10 5 5 80 0 1 1 8 0 0')!, parseProcStat('cpu  20 10 10 80 0 2 2 16 0 0')!)).toBe(1);
+    expect(['', 'cpu0 1 2 3 4 5\n', 'cpu  1 2 3\n'].map(parseProcStat)).toEqual([null, null, null]);
+  });
+
+  it('counts the cores of the machine, whose load it reads, not those that this process may use', { skip: process.platform !== 'linux' || os.cpus().length < 2, timeout: 60_000 }, (test) => {
+    const tool = path.join(import.meta.dirname, '..', 'scripts', 'load.mjs');
+    const r = spawnSync('taskset', ['-c', '0', process.execPath, tool, '--json'], { encoding: 'utf8' });
+    // a Linux without taskset, or one where core 0 is not this process's to take, cannot show it
+    if (r.error || r.status !== 0) test.skip();
+    expect(JSON.parse(r.stdout).cores).toBe(os.cpus().length);
   });
 
   it('reads Linux: MemAvailable (not MemFree), swap, and the time programs waited for memory', () => {

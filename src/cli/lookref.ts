@@ -126,7 +126,7 @@ async function main() {
   const device = chooseDevice((process.env.FAE_CYCLES_DEVICE as 'auto' | 'cpu' | 'gpu' | undefined) ?? cfg.cycles.device, await detectHardware(blender.path));
   const profile = profileFor(cfg, quality);
   const adapterFacts = cyclesAdapterFacts(blender.version);
-  const { models } = await trialIdentityModels(spec, log);
+  const { models } = await trialIdentityModels(spec, log, { shots: shots.map((s) => s.id) });
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   const { width, height } = QUALITY[quality];

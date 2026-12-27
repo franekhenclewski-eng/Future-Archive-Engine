@@ -69,16 +69,29 @@ export interface TrialFigures {
   old: Record<string, string>;
 }
 
+export interface TrialOptions {
+  /** the shots that are drawn: only their cast members are built, judged and reported (default: all shots) */
+  shots?: readonly string[];
+  /** what the tool offers someone who cannot build the newest figures, for the refusal */
+  wayOut?: string;
+}
+
+/** The spec with only the cast members that these shots draw. */
+export function drawnCast(spec: ProductionSpec, shots?: readonly string[]): ProductionSpec {
+  if (!shots) return spec;
+  const drawn = new Set(spec.shots.filter((s) => shots.includes(s.id)).flatMap((s) => s.characters.map((c) => c.cast)));
+  return { ...spec, cast: spec.cast.filter((m) => drawn.has(m.id)) };
+}
+
 /**
  * What a trial render draws of a prepared cast. A cast member that has a newer figure is never drawn by its old one
  * instead: that is an error here (in a production run it is a recorded substitution, character-production.ts).
  */
-export function trialFigures(spec: ProductionSpec, prepared: IdentityModels): TrialFigures {
+export function trialFigures(spec: ProductionSpec, prepared: IdentityModels, wayOut?: string): TrialFigures {
   const missing = Object.entries(prepared.skipped);
   if (missing.length)
     throw new Error(
-      `the old figure would be drawn in place of the newest one: ${missing.map(([c, why]) => `${c}: ${why}`).join('; ')}. ` +
-        'Trial renders draw the newest library; `lookdev --as-production` draws the figures that a film draws today',
+      `the old figure would be drawn in place of the newest one: ${missing.map(([c, why]) => `${c}: ${why}`).join('; ')}. ` + `Trial renders draw the newest library${wayOut ? `; ${wayOut}` : ''}`,
     );
   const newest = new Set(cinematicCast(spec));
   const old = spec.cast.filter((m) => !newest.has(m.id)).map((m) => [m.id, `the library has no identity model of ${m.character}`]);
@@ -86,10 +99,22 @@ export function trialFigures(spec: ProductionSpec, prepared: IdentityModels): Tr
 }
 
 /** The newest figures for a trial render, built when they are missing. Throws when one cannot be built. */
-export async function trialIdentityModels(spec: ProductionSpec, log: Logger): Promise<TrialFigures> {
-  const figures = trialFigures(spec, await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' }));
+export async function trialIdentityModels(spec: ProductionSpec, log: Logger, o: TrialOptions = {}): Promise<TrialFigures> {
+  const drawn = drawnCast(spec, o.shots);
+  const figures = trialFigures(drawn, await prepareIdentityModels(drawn, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' }), o.wayOut);
   for (const [cast, why] of Object.entries(figures.old)) log.warn('trial render draws an old figure', { cast, why });
   return figures;
+}
+
+/**
+ * The models for the stills of a look-dev command (lookdev, lookdev-story, lookdev-cast, `fae stills`): the newest figures,
+ * or with `--as-production` those that a film draws today.
+ */
+export async function lookdevModels(spec: ProductionSpec, log: Logger, o: { asProduction: boolean; shots?: readonly string[] }): Promise<Record<string, string> | undefined> {
+  const { models } = o.asProduction
+    ? await prepareIdentityModels(drawnCast(spec, o.shots), log)
+    : await trialIdentityModels(spec, log, { shots: o.shots, wayOut: '`--as-production` draws the figures that a film draws today' });
+  return Object.keys(models).length ? models : undefined;
 }
 
 /** The models used by one shot (its characters only): passed to the runtime and salted into the shot's cache key. */

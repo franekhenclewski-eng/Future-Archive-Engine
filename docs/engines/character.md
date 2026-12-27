@@ -60,7 +60,7 @@ clip id (logged as a browser error for that shot).
 
 `src/cli/lookdev-cast.ts` places every cast definition in the lab set, renders acting and close-up stills (hands,
 visor, back view, device operation) and tiles them into `output/_lookdev/cast/sheet.jpg`. Usage:
-`npx tsx src/cli/lookdev-cast.ts [preview|final]`. [../lookdev-cast.jpg](../lookdev-cast.jpg) is a dated sheet:
+`npx tsx src/cli/lookdev-cast.ts [preview|final]` (the newest figures; `--as-production`: those of a film today). [../lookdev-cast.jpg](../lookdev-cast.jpg) is a dated sheet:
 it was committed with the tool on 2026-12-03 (character system v2) and has not been re-rendered since, so later
 character changes are not in it.
 

@@ -13,7 +13,7 @@ import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { QUALITY } from '../engines/render/index.js';
 import { renderStills } from '../engines/render/host/index.js';
-import { prepareIdentityModels, trialIdentityModels } from '../pipeline/identity-models.js';
+import { lookdevModels } from '../pipeline/identity-models.js';
 import { qualityArg } from './command.js';
 
 const asProduction = process.argv.includes('--as-production');
@@ -26,8 +26,7 @@ const out = path.join(paths.output, project, 'lookdev');
 const log = new Logger('lookdev');
 
 async function main() {
-  const { models } = await (asProduction ? prepareIdentityModels : trialIdentityModels)(spec, log);
-  await renderStills(spec, reqs, quality, out, log, Object.keys(models).length ? models : undefined);
+  await renderStills(spec, reqs, quality, out, log, await lookdevModels(spec, log, { asProduction, shots: reqs.map((r) => r.shotId) }));
 }
 
 main().catch((e) => {
