@@ -147,13 +147,13 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   of turn steps, and in the hips alone, as far as they reach, when it ends before the steps could. As it ends the body turns
   back: the hips over 0.4 s up to 25° and over up to 1.1 s for 180°, the feet with turn steps. Facing a target that begins
   within 0.5 s after the walk begins before the walk ends, so the closing step already turns. An action that begins during the
-  walk waits with its turn until then; one that ends less than 0.2 s after the walk has come to rest does not turn the body at
-  all, because it would be over before the body had turned. Several actions in a row turn the body one after the other, each
-  from where the last one left it: the hips go as far toward the next target as they can stop within their range, and the feet
-  follow with turn steps when no further action keeps them. The hips never twist more than
-  35° against a planted foot; the validator reports a plan that would. Where the turn steps take over hips that already turn
-  fast (a walk whose closing steps open toward the target), the rate fades in proportion to it instead of stopping and setting
-  off again (`gait/standing.ts`).
+  walk waits with its turn until then. One that is over less than 0.2 s after the walk has come to rest does not turn the
+  body at all if it had to wait for longer than it then has left before its last 0.4 s: it would be over before the body had
+  turned. Several actions in a row turn the body one after the other, each from where the last one left it: the hips go as
+  far toward the next target as they can stop within their range, and the feet follow with turn steps when no further action
+  keeps them. The hips never twist more than 35° against a planted foot; the validator reports a plan that would. Where the
+  turn steps take over hips that already turn fast (a walk whose closing steps open toward the target), the rate fades in
+  proportion to it instead of stopping and setting off again (`gait/standing.ts`).
 - **Speed band.** Each character has one, from 0.3 m/s to the fastest walk its legs reach (at most 1.8 m/s). A faster
   speed is a run and has to say so: [Runs](#runs).
 - **Straight legs.** No height of the hips is authored. The pitch of the foot, its place under the hip and the bend of the loaded
@@ -723,7 +723,7 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   | one action of 1 to 1.5 s (576) | 41°/s | 5 |
   | one action of 0.8 s (192) | 37°/s | 2 |
   | one action of 0.5 s (192) | 55°/s | 68 |
-  | two actions in a row, the same way (1728) | 36°/s | 9 |
+  | two actions in a row, the same way (1728) | 36°/s | 15 |
   | a walk that starts the moment an action ends (240) | 38°/s | 11 |
   | a walk that starts 0.1 to 0.3 s after an action (720) | 58°/s | 51 |
 

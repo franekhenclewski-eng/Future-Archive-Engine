@@ -767,6 +767,25 @@ describe('starting off the heading', () => {
     expectClean(plan);
   });
 
+  // (but a short one that hardly has to wait turns the body, and most of all before it is over)
+  it.each([
+    [120, 1.3, 0.8, 0.7],
+    [60, 1.3, 0.8, 0.7],
+    [60, 0.6, 1.1, 0.9],
+  ])('an action toward %d° that begins as the walk (%d m/s) ends, %d s long, %d s before its arrival: the body turns to it in time', (deg, speed, lasts, before) => {
+    const start = looks({ height: 1.75 }, speed, 1.5, []).walks[0].tArrive - before;
+    const plan = looks({ height: 1.75 }, speed, 1.5, [[deg, start, start + lasts]]);
+    let most = 0;
+    let at = 0;
+    for (let t = start; t < plan.horizon; t += 1 / 60) {
+      const h = rootAt(plan, t).heading / DEG;
+      if (h > most) [most, at] = [h, t];
+    }
+    expect(most).toBeGreaterThan(25);
+    expect(at).toBeLessThan(start + lasts);
+    expectClean(plan);
+  });
+
   // regression: the same stop of fast hips (above) where the feet cannot follow, 32 to 42°/s in one frame
   it.each([
     [60, 0.6, 0],
