@@ -201,9 +201,18 @@ The causes are structural:
   contact metrics was examined and not changed.
 - **A slow walk takes longer steps than the law of the usual speeds gives** (`slowWalk` in `gait/params.ts`). Froude scaling with one
   exponent made the steps between 0.4 and 0.9 m/s too short and too many against the recorded walkers; they are up to 13.5 % longer now.
-  The speed that counts is the one that the walk is given, not that of the moment: a usual walk starts, stops and takes its corners as before.
+  The speed that counts is the one that the walk is given, not that of the moment: a usual walk starts, stops and takes its corners as before,
+  and a slow one takes a corner with the steps of the usual law, because a tight arc has no room for longer ones.
   A slow walk stops over a time that is counted in its steps (`stopStretch`): with the ramp of the start, 0.6 of a step at 0.55 m/s, the
-  last step was up to 1.2 times as long as the others and the hips sank by up to 6 cm in it.
+  last step was up to 1.2 times as long as the others and the hips sank by up to 6 cm in it. That stop takes longer: a walk
+  that would miss its `end` or that of the shot by it keeps the usual steps and the usual stop (`plainWalk`). Rejected: a shorter stop of
+  the longer steps, in which the hips sink further than with one step more.
+- **A turn is asked for from where the body is.** (2026-12-27) The heading that the actions ask for was one function of time, laid down
+  before the plan knew how far hips and feet get: which way round a second look turns, and how the body goes home after the last one, was
+  decided for a body that had made every turn. A look that ended early, or two on opposite sides behind the figure, then left the body with
+  its back to the second one, or spun it by nearly a whole turn. Now the plan asks again as often as it has laid a piece of the heading
+  (`Authored.from` in `gait/standing.ts`), and every turn goes the shorter way from there. Rejected: a rule per pair of looks, which each
+  repaired the reported scenes and broke a neighbouring family.
 - New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
   them with them.
 - Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail

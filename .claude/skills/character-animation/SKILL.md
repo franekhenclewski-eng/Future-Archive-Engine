@@ -163,9 +163,12 @@ Status table. What matters when staging:
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
   a turn. The walk slows down around a corner without room and is at its own speed again behind it.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
-  turn steps. It turns back as the action ends, over up to 1.1 s: give a walk that must start on time that much room. One
-  that begins well before its walk ends and is over less than 0.2 s after it does not turn the body: let it last longer.
-  A body cannot turn toward a moving target; use `look`.
+  turn steps, 50° in a second. One that is over before the body has come round is turned to as far as its time allows
+  (50° in 1.5 s, 100° in 2.5 s), so give a look, point or press behind the figure 3 to 5 s. The next action takes the
+  turn over from it when it begins within 0.4 s, by the shorter way round; the body turns back as the last action
+  ends, over up to 1.1 s: give a walk that must start on time that much room. One that begins well before its walk
+  ends and is over less than 0.2 s after it does not turn the body: let it last longer. A body cannot turn toward a
+  moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,
   36° at 0.4), about 1 s for the next 50°, another second per further 50°.
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
