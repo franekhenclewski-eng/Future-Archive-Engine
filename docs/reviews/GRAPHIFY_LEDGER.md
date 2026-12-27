@@ -1681,7 +1681,7 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 and P24-9 are
+positives. Nor did one of pull request 24: P24-1, P24-2 and P24-8 to P24-11 are
 false positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27). Nor did one of
 pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
 
