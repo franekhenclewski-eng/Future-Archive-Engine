@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { HairStyle, RigidFrame, V3 } from '../src/engines/character-detail/contracts.js';
 import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
 import {
+  armJointsFromRest,
   bodyJointsFromRest,
   bodyJointsToLocal,
   colliderKey,
@@ -30,7 +31,7 @@ import {
 import { groomPreset, growGroom, type Groom } from '../src/engines/character-detail/hair/groom.js';
 import { AIR_DRAG, GROOVE, HAIR_DYNAMICS_DEFAULTS, HairDynamics, lengthError, PULL_SPEED, REST, strandDeviation, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
 import { sequenceBody, sequenceGroomColliders } from '../src/engines/character-detail/hair/pipeline.js';
-import { trunkSurface } from '../src/engines/character-detail/hair/torso.js';
+import { armCapsules, trunkSurface, type BodyExport } from '../src/engines/character-detail/hair/torso.js';
 import { fixtureSkeleton } from './motion-fixture.js';
 
 const measure = (name: string, v: Record<string, unknown>): void => console.info(`HAIR-MEASURE ${JSON.stringify({ test: name, ...v })}`);
@@ -47,11 +48,27 @@ const unit = (a: number[]): V3 => {
   const l = Math.hypot(a[0], a[1], a[2]);
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-const SHOULDERS = (() => {
+const REST_HEAD = (() => {
   const o = 16 * rig.bones.indexOf('head'),
     m = rig.rest;
-  const head = headFrameFromBone({ origin: [m[o + 3], m[o + 7], m[o + 11]], x: unit([m[o], m[o + 4], m[o + 8]]), y: unit([m[o + 1], m[o + 5], m[o + 9]]), z: unit([m[o + 2], m[o + 6], m[o + 10]]) });
-  return shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), head));
+  return headFrameFromBone({ origin: [m[o + 3], m[o + 7], m[o + 11]], x: unit([m[o], m[o + 4], m[o + 8]]), y: unit([m[o + 1], m[o + 5], m[o + 9]]), z: unit([m[o + 2], m[o + 6], m[o + 10]]) });
+})();
+const SHOULDERS = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), REST_HEAD));
+/** the upper arms measured on sleeves of 6 cm around the bones of the rig (the fixture has no arms of its own) */
+const ARMS = (() => {
+  const joints = armJointsFromRest(rig.bones, rig.rest);
+  const positions: number[] = [];
+  for (const s of ['L', 'R'] as const) {
+    const a = joints.upperarm[s],
+      b = joints.elbow[s];
+    const t = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]),
+      u = unit([t[2], 0, -t[0]]),
+      v = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
+    for (let i = 0; i < 40; i++)
+      for (let k = 0; k < 64; k++) for (let j = 0; j < 3; j++) positions.push(a[j] + (i / 40) * (b[j] - a[j]) + 0.06 * (Math.cos((k * Math.PI) / 32) * u[j] + Math.sin((k * Math.PI) / 32) * v[j]));
+  }
+  const arms = armCapsules({ objects: { Sleeves: { kind: 'garment', positions, triangles: [] } } } as unknown as BodyExport, joints);
+  return [...arms.L, ...arms.R].map((c) => colliderToLocal(c, REST_HEAD) as typeof c);
 })();
 const TRUNK = trunkSurface(TORSO, SHOULDERS);
 const HOOD = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...SHOULDERS, NECK, TRUNK], over: [NECK, TRUNK] });
@@ -221,6 +238,42 @@ describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
       },
       TIMEOUT,
     );
+});
+
+describe('the upper arms beside the trunk (torso 1.2.0, armCapsules)', () => {
+  it(
+    'long hair that slides over the edge of the trunk lies on the arm (17 of 60 strands up to 58 mm deep in the sleeve without the arms)',
+    () => {
+      const g = groomOf('long', 60);
+      const { head, stands } = nodTo(24, 0.5, -61, 15);
+      const limbs = (list: typeof SHOULDERS) =>
+        sequenceBody(
+          list.map((c) => colliderToWorld(c, I)),
+          { trunk: TRUNK, neck: NECK },
+          I,
+        );
+      const arms = ARMS.map((c) => colliderToWorld(c, I));
+      /** strands with a point deeper in an arm than 5 mm in the last frame, and the deepest point (m) */
+      const inArms = (body: ReturnType<typeof limbs>) => {
+        const d = new HairDynamics(sequence(`arms-${body.length}`, g, head, 24, { body: head.map(() => body) }));
+        const P = d.frame(d.frames - 1).positions;
+        let deepest = 0;
+        const strands = new Set<number>();
+        for (let i = 0; i < P.length; i += 3) {
+          const depth = Math.max(...arms.map((c) => penetration(c, [P[i], P[i + 1], P[i + 2]])));
+          deepest = Math.max(deepest, depth);
+          if (depth > 0.005) strands.add(Math.floor(i / 3 / g.strands.points));
+        }
+        return { strands: strands.size, deepest };
+      };
+      const without = inArms(limbs(SHOULDERS)),
+        now = inArms(limbs([...SHOULDERS, ...ARMS]));
+      measure('trunk-arms', { stands, without: [without.strands, mm(without.deepest)], now: [now.strands, mm(now.deepest)] });
+      expect(without.strands).toBeGreaterThan(5);
+      expect(now.strands).toBe(0);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('where the hold stops the hair (hair dynamics 1.8.0, REST.stands)', () => {
