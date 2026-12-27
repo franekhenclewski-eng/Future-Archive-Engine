@@ -1,11 +1,11 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import {
   between,
   containerRoom,
   cpuShare,
-  cpuSince,
   format,
   formatLine,
   GB,
@@ -252,10 +252,32 @@ describe('machine load: a container on Linux', () => {
     expect([await at(9), await at(2)]).toEqual([3.5 * GB, 2 * GB]);
   });
 
-  it('counts what a program used between two looks, of one that is new in the second from its beginning', () => {
-    const [before, after] = [new Map([[10, 5], [11, 900], [12, null]]), new Map<number, number | null>([[10, 5.5], [11, 0.2], [12, 700], [13, 0.8]])]; // prettier-ignore
-    // 11: another program with the number of one that ended; 12: its time could not be read at first; 14: newer than both looks
-    expect([10, 11, 12, 13, 14].map((pid) => cpuSince(before, after, pid))).toEqual([0.5, 0, 0, 0.8, 0]);
+  it('counts what a program used during the reading, of one that starts in it from its beginning', async () => {
+    // ticks of 10 ms at the first look and at the second; 11 is another program with the number of one that ended
+    const ticks: Record<string, [number | null, number]> = { 10: [500, 550], 11: [90_000, 20], 12: [null, 70_000], 13: [0, 80] };
+    const looks = [
+      ['10', '11', '12'],
+      ['10', '11', '12', '13'],
+    ];
+    let look = -1;
+    const readdir = vi.spyOn(fs, 'readdirSync').mockImplementation((() => looks[++look]) as never);
+    const file = (p: string) => {
+      const used = ticks[p.split('/')[2]!]?.[look as 0 | 1];
+      if (used === undefined || used === null || !p.endsWith('/stat')) throw new Error(`cannot read ${p}`);
+      return `1 (x) R 1 1 1 0 -1 0 0 0 0 0 ${used} 0 0 0 20 0 1 0 5 0 0`;
+    };
+    const tool = () => Object.keys(ticks).map((pid) => `${pid} 1.0 1000 p${pid}`).join('\n'); // prettier-ignore
+    try {
+      const link = () => {
+        throw new Error('of another account');
+      };
+      const { programs } = await readLoad({ ms: 100, system: { platform: 'linux', tool, file, link } });
+      // nothing is known of 11 and 12; 0.8 s and 0.5 s of processor time in the same stretch
+      expect(programs!.map((p) => p.name)).toEqual(['p13', 'p10']);
+      expect(programs![0]!.cpu / programs![1]!.cpu).toBeCloseTo(1.6, 1);
+    } finally {
+      readdir.mockRestore();
+    }
   });
 
   it('names a program by its file, never by the title it gives itself', () => {

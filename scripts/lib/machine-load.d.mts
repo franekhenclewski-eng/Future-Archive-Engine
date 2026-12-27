@@ -54,7 +54,6 @@ export function parseSwapUsage(text: string): number | null;
 export function parsePressureLevel(text: string): Pressure | null;
 export function parsePs(text: string): { pid: number; cpu: number; memory: number; name: string }[];
 export function parseStatSeconds(text: string): number | null;
-export function cpuSince(before: Map<number, number | null>, after: Map<number, number | null>, pid: number): number;
 export function topPrograms(processes: { name: string; cpu: number; memory: number }[], count?: number): Program[];
 export function containerRoom(file: System['file']): { total: number; available: number } | null;
 export function programName(exe: string | null, title: string): string;

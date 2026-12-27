@@ -324,7 +324,7 @@ const cpuSeconds = ({ file }) => new Map((quiet(() => fs.readdirSync('/proc')) ?
  * Seconds of processor time that a program used between two looks. One that is new in the second look has used all of its time
  * since the first; of one whose time could not be read at first, nothing is known.
  */
-export const cpuSince = (before, after, pid) => {
+const cpuSince = (before, after, pid) => {
   const now = after.get(pid) ?? 0;
   return Math.max(0, now - (before.has(pid) ? (before.get(pid) ?? now) : 0));
 };
