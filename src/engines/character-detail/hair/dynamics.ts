@@ -317,7 +317,7 @@
  *   that finds no way on at its lengths in that time stays where it was before the substep: with the place of the smallest
  *   error it was squeezed between its contacts, by up to 4.8 % of a segment (e2e-02 pitched −40°, 400 guides). It is a
  *   rule, not physics: a lock that would slip later than that does not, and one can stop in the middle of its fall (up to
- *   432 mm from where the solve alone takes it, e2e-02 pitched −34° and turned 33°, 4 of 100 strands). The pre-roll applies the
+ *   361 mm from where the solve alone takes it, e2e-02 pitched −34° and turned 33°, 2 of 100 strands). The pre-roll applies the
  *   same from its frame 60 on; SettleReport.held is above 0 where the solve alone did not bring every strand to rest.
  * - Pace (PACE, SLOWED_SPEED). A figure is never quite still: it breathes and looks about, and its hair must neither jump under
  *   that nor go on falling at full speed the moment a still head moves again. So the share of its own moves the hair makes is
