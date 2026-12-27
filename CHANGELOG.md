@@ -60,6 +60,10 @@ The plan:
   kept its slow cadence and ended in a lunge (72 walks from 0.45 to 0.65 m/s to 0.7 to 0.9: the hips sank by up to 69 mm; now by 49 at most in 400 random
   ones of five footprints or more). A walk that the cut ends on its way keeps the speed it was given; it cruised up to 12 % faster to keep an arrival that
   nobody sees (ARCHIVE 001 S03, 003 S01).
+- **A walk of any stretches stays even.** At a corner between a walk and a run the body jumped by up to 23 cm in one frame (67 of 384
+  walks), and a first stretch too short for its own start held the whole walk to 2 to 26 cm/s for up to 24 s; both are gone. A walk that the
+  longer steps of a slow walk would have refused (off the body's heading, with a stop at a corner, or slowing down at its end) takes
+  the usual ones.
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
   the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
 - **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
@@ -84,7 +88,9 @@ The plan:
   back after the last look: 120° to the left and then 120° to the right is one turn of 120° more, not one of 240° back, and the body
   completes the circle afterwards instead of spinning back. In a row of two looks the same way the body goes on from the first to the
   second (before, it swung back by up to 20° first). A kneel or a crouch right after a look faces its target as far as the hips turn (it
-  stopped up to 11° short of that). An action that is over as its walk ends no longer turns the body after its own end (up to
+  stopped up to 11° short of that). The body stays with a target until the action lets go of it (it could turn back up to a second early,
+  by more than 20° in 27 of 700 single looks), and the face looks at a second target behind the body over the other shoulder when the body
+  turns on through its back to it (it could look the other way for up to a second, 180° off). An action that is over as its walk ends no longer turns the body after its own end (up to
   34°).
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).

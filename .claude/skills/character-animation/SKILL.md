@@ -161,12 +161,14 @@ Status table. What matters when staging:
   the second point of `path` on (`from` counts the listed points from 0). The change is a ramp of 0.5 to 0.9 s around
   that point, so leave about 0.6 m on both sides. Two walks one after the other stop between them.
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
-  a turn. The walk slows down around a corner without room and is at its own speed again behind it.
+  a turn. The walk slows down around a corner without room and is at its own speed again behind it. A slow walk (0.45 to
+  0.65 m/s) loses 0.8 s on average at a corner of 45 to 90° with 0.6 to 1.3 m behind it, 3.0 s at most.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps, 50° in a second. One that is over before the body has come round is turned to as far as its time allows
   (50° in 1.5 s, 100° in 2.5 s), so give a look, point or press behind the figure 3 to 5 s. The next action takes the
-  turn over from it when it begins within 0.4 s, by the shorter way round (a body that has come round sets off for it
-  0.4 s before the first one ends); the body turns back as the last action ends, over up to 1.1 s: give a walk that
+  turn over from it when it begins within 0.4 s, by the shorter way round from where the body has come to (a body that has come round
+  sets off for it 0.4 s before the first one ends); the body stays with the last one until 0.4 s before its end and then turns back, over
+  up to 1.1 s: give a walk that
   must start on time that much room. One that begins well before its walk ends and is over less than 0.2 s after it
   does not turn the body: let it last longer. A body cannot turn toward a moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,

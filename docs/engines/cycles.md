@@ -349,7 +349,8 @@ docs/character-visual/07-production-integration.md.
   - **Actions that overlap hand over.** The trunk leans for all of them in one, each action takes the arm by its weight from
     where the one before has it, and the head goes from one target to the next the same way.
   - **The head keeps to its target.** `gaze.py` has the rule of the Three.js rig (`character/gaze.ts`): straight ahead between
-    the shoulders, and for a target behind over one shoulder, which a gaze keeps from its start to its end. The neck makes up
+    the shoulders, and for a target behind over one shoulder, which a gaze keeps from its start to its end (the one where the
+    target first lies behind, or the other one when the face would come to look away from it over the first). The neck makes up
     for the lean to a key, so the face stays on it, and how far down it can look (40°) counts from the trunk that a kneel or a
     crouch bends, not from the horizon. A lean to a key adds nothing to it: the head would go 60 mm in a frame.
   - **A deep lean** (more than the common rule's) turns the trunk as well, the shoulder of the reaching arm forward and its

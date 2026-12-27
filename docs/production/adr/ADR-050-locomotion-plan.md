@@ -204,14 +204,20 @@ The causes are structural:
   The speed that counts is the one that the walk is given, not that of the moment: a usual walk starts, stops and takes its corners as before,
   and a slow one takes a corner with the steps of the usual law, because a tight arc has no room for longer ones.
   A slow walk stops over a time that is counted in its steps (`stopStretch`): with the ramp of the start, 0.6 of a step at 0.55 m/s, the
-  last step was up to 1.2 times as long as the others and the hips sank by up to 6 cm in it. That stop takes longer: a walk
-  that would miss its `end` or that of the shot by it keeps the usual steps and the usual stop (`plainWalk`). Rejected: a shorter stop of
+  last step was up to 1.2 times as long as the others and the hips sank by up to 6 cm in it. That stop takes longer, and so
+  does a turn or a stop on the way, and the slow steps ask for more room: a walk that would be refused for that takes the usual steps and
+  the usual stop (`plainWalk`), and so does the walk before it that it waits for (`layWalks` lays the walks once, and again where one is
+  refused; 2026-12-27). Rejected: to choose by the arrival at the speeds alone, inside one leg of the walk: slow walks off the body's
+  heading, with a corner stop or slowing down at their end were refused although the usual steps walk them. Rejected: a shorter stop of
   the longer steps, in which the hips sink further than with one step more.
 - **A turn is asked for from where the body is.** (2026-12-27) The heading that the actions ask for was one function of time, laid down
   before the plan knew how far hips and feet get: which way round a second look turns, and how the body goes home after the last one, was
   decided for a body that had made every turn. A look that ended early, or two on opposite sides behind the figure, then left the body with
   its back to the second one, or spun it by nearly a whole turn. Now the plan asks again as often as it has laid a piece of the heading
-  (`Authored.from` in `gait/standing.ts`), and every turn goes the shorter way from there. Rejected: a rule per pair of looks, which each
+  (`Authored.from` in `gait/standing.ts`), and every turn goes the shorter way from there. How far hips and feet get
+  is reckoned with their own pace (`comesTo`): with hips that were taken to turn at once, about one row in 100 of looks on opposite sides went the
+  longer way, with the face away from its target. The step back from a look begins as the hips or the asked heading leave it, not at the first
+  move of either, which let a single look go up to a second early. Rejected: a rule per pair of looks, which each
   repaired the reported scenes and broke a neighbouring family. A kneel or crouch holds the feet, so what comes before it counts as well:
   steps toward a look that is over before they are made are left out, and a turn that is too fast for the hips takes longer (made smaller, it
   stopped short of its target).
