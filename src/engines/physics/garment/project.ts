@@ -95,7 +95,7 @@ export interface ProjectionSheet {
   held: ArrayLike<number>;
   /** the lowest each particle may stand over its own skin, m; lower only where another part of the body lies under that skin */
   low: Float64Array;
-  /** written: particles that ended lower than that */
+  /** read: particles that may start lower than that, as the frame before left them; written: those that another part of the body has lower */
   overlap: Uint8Array;
   /** the skin frame of each particle that has one (fit.ts): normal, height of the skinned position, contact offset */
   framed: ArrayLike<number>;
@@ -115,7 +115,7 @@ export interface ProjectionStats {
   countedAfter: number;
   crossingsBefore: number;
   crossingsAfter: number;
-  /** checks that fail in the state that was kept: the C5 fraction of each covered surface, and crossing pairs of each garment */
+  /** checks that fail in the state that was kept: the C5 fraction of each covered surface, and of each garment its crossing pairs and its depth in the skin */
   failing: number;
 }
 
@@ -148,6 +148,29 @@ function heightOf(s: ProjectionSheet, i: number): number {
   let h = s.h0[i];
   for (let a = i * 3; a < i * 3 + 3; a++) h += (s.x[a] - s.target[a]) * s.n[a];
   return h;
+}
+
+/**
+ * How deep a point lies under the skin near it that faces along `n` (or, `against`, the other way), m: below 0 over that
+ * skin, -Infinity where there is none within `reach`.
+ */
+export function depthUnder(body: BodySurface, p: ArrayLike<number>, n: ArrayLike<number>, reach: number, against = false): number {
+  const { positions: P, tris: T } = body.mesh;
+  const q = body.signed(p[0], p[1], p[2], reach, (t) => {
+    const m = triNormal(P, T[t * 3], T[t * 3 + 1], T[t * 3 + 2]);
+    const cos = m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
+    return against ? cos < 0 : cos > 0;
+  });
+  return q ? -q.signed : -Infinity;
+}
+
+/**
+ * How deep a particle at `x` lies in the body, m, when it stands `depth` under its place over its own skin, along the normal
+ * `n` there. The last step also moves particles sideways, and a frame of a motion has them on their way from another skin:
+ * beside its own skin a particle can be under the height of it and yet over the body.
+ */
+export function depthInside(body: BodySurface, x: ArrayLike<number>, n: ArrayLike<number>, offset: number, depth: number): number {
+  return Math.min(depth, offset + depthUnder(body, x, n, depth));
 }
 
 /** Barycentric coordinates of a point seen along the normal `n` of a triangle; below 0 beyond the edge opposite that corner. */
@@ -255,32 +278,37 @@ function makeRoom(w: Work, body: BodySurface, o: ProjectionOptions, skin: number
   const { s } = w,
     P = body.mesh.positions,
     BT = body.mesh.tris;
-  // how deep a point is under the skin that faces along `n` (or, `against`, the other way), m; below 0 above it
-  const depth = (x: number, y: number, z: number, n: ArrayLike<number>, against: boolean): number => {
-    const q = body.signed(x, y, z, o.reachM, (t) => {
-      const m = triNormal(P, BT[t * 3], BT[t * 3 + 1], BT[t * 3 + 2]);
-      const cos = m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
-      return against ? cos < 0 : cos > 0;
-    });
-    return q ? -q.signed : -Infinity;
-  };
   const corners = [0, 1, 2].map((k) => s.tris[face * 3 + k]);
   for (const i of corners) {
     if (w.room[i] || !s.framed[i]) continue;
     w.room[i] = 1;
     const n = s.n.subarray(i * 3, i * 3 + 3),
       h = heightOf(s, i);
-    const own = depth(s.x[i * 3] - h * n[0], s.x[i * 3 + 1] - h * n[1], s.x[i * 3 + 2] - h * n[2], n, true);
+    const foot = [0, 1, 2].map((a) => s.x[i * 3 + a] - h * n[a]);
+    const own = depthUnder(body, foot, n, o.reachM, true);
     if (own > 0) w.floor[i] = Math.min(w.floor[i], -own - o.clearM);
   }
   if (!wide) return;
   let sunk = w.sunk.get(skin);
   if (sunk === undefined) {
     const n = triNormal(s.x, corners[0], corners[1], corners[2]);
-    sunk = Math.max(0, ...[0, 1, 2].map((k) => BT[skin * 3 + k] * 3).map((v) => depth(P[v], P[v + 1], P[v + 2], n, false)));
+    sunk = Math.max(0, ...[0, 1, 2].map((k) => BT[skin * 3 + k] * 3).map((v) => depthUnder(body, P.subarray(v, v + 3), n, o.reachM)));
     w.sunk.set(skin, sunk);
   }
   if (sunk > SMALL) for (const i of corners) w.floor[i] = Math.min(w.floor[i], -sunk - o.clearM);
+}
+
+/**
+ * A frame of a motion can start deeper in the skin than this step puts a particle, and the frame before leave it no way out:
+ * whether one is deeper than the cloth–body check (G03) allows, other than between two parts of the body.
+ */
+function tooDeep({ s, floor }: Work, body: BodySurface, o: ProjectionOptions): boolean {
+  return s.low.some((low, i) => {
+    if (!s.framed[i] || s.overlap[i]) return false;
+    const at = Math.min(low, floor[i]) + o.underOffsetM;
+    const depth = at - heightOf(s, i);
+    return depth > o.toleranceM && depthInside(body, s.x.subarray(i * 3, i * 3 + 3), s.n.subarray(i * 3, i * 3 + 3), at, depth) > o.toleranceM;
+  });
 }
 
 /** Where skin crosses a garment (`skinCrossing`, measure.ts): counts the pairs of triangles, and collects what moves the cloth out. */
@@ -406,7 +434,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
       return {
         s,
         start: Float64Array.from(s.x),
-        floor: Float64Array.from(s.low, (low, i) => (s.framed[i] ? Math.min(heightOf(s, i), low) : -Infinity)),
+        floor: Float64Array.from(s.low, (low, i) => (!s.framed[i] ? -Infinity : s.held[i] || s.overlap[i] ? Math.min(heightOf(s, i), low) : low)),
         u: new Float64Array(s.x.length),
         led: new Uint8Array(s.x.length / 3),
         sum: new Float64Array(s.x.length),
@@ -448,6 +476,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
       fails.push(c.pairs > 0);
       pairs += c.pairs;
       asked += c.asked;
+      fails.push(tooDeep(w, body, o));
     }
     const score = [fails.filter(Boolean).length, counted + pairs, asked];
     if (!best) {
@@ -486,7 +515,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
   work.forEach((w, i) => {
     w.s.x.set(best!.x[i]);
     w.s.bvh.refit();
-    for (let k = 0; k < w.s.low.length; k++) if (w.s.framed[k] && heightOf(w.s, k) < w.s.low[k] - SMALL) w.s.overlap[k] = 1;
+    for (let k = 0; k < w.s.low.length; k++) w.s.overlap[k] = w.s.framed[k] && w.floor[k] < w.s.low[k] - SMALL && heightOf(w.s, k) < w.s.low[k] - SMALL ? 1 : 0;
   });
   return stats;
 }

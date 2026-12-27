@@ -27,12 +27,12 @@
  * how far a correction spreads (stiffer in bending: further). Why this formulation: docs/physics/adr/ADR-010-garment-fit.md.
  */
 import { blendKeys, keySupport, type KeyRange } from '../../../core/key-blend.js';
-import { motionNear } from '../../../core/near-motion.js';
+import { nearMotion } from '../../../core/near-motion.js';
 import { BODY_REGIONS, regionParams, type BodyCollisionSpec, type BodyRegion, type ContactDiagnostic, type LayerRelation, type RegionParams } from './contracts.js';
 import { BodySurface } from './body-surface.js';
 import type { GarmentMaterial } from './materials.js';
 import { MeshBvh, meshEdges } from './mesh.js';
-import { DEFAULT_PROJECTION, projectGarments, type GarmentCover, type ProjectionOptions, type ProjectionStats } from './project.js';
+import { DEFAULT_PROJECTION, depthInside, projectGarments, type GarmentCover, type ProjectionOptions, type ProjectionStats } from './project.js';
 import { sideName, type BodyRegionMap } from './regions.js';
 
 export const GARMENT_FIT_VERSION = '1.1.0';
@@ -132,12 +132,12 @@ export interface FitOptions {
    */
   motionSpacing: number;
   /**
-   * How far a particle may move from one frame of a motion to the next beyond its skinned position, never more than `capM`:
-   * `share` of the largest motion of skin or skinned cloth within `nearM` of it, or what the blend of the height fits
-   * changes there, up to `fitShare` of that motion. The two distances are those of the contact correction of the skin
-   * (ADR-052). The share is 1, because cloth over a point that moves on at a steady pace falls behind it with less; the
-   * other one lets cloth start ahead of a contact in a motion that starts slowly, and still has no noise of a held pose
-   * move it by more than ten times itself.
+   * How far a particle may move from one frame of a motion to the next, seen from its skinned position, and never more than
+   * `capM`: `share` of the largest motion of skin or skinned cloth within `nearM` of it, seen from there too
+   * (core/near-motion.ts), or what the blend of the height fits changes there, up to `fitShare` of that motion. The share is
+   * 1, because cloth over a point that moves on at a steady pace falls behind it with less; the other one lets cloth start
+   * ahead of a contact in a motion that starts slowly, and still has no noise of a held pose move it by more than ten times
+   * itself. Only where a check fails otherwise does a particle move further than `capM` (`GarmentFit.motion`).
    */
   motionStep: { share: number; fitShare: number; nearM: number; capM: number };
   /** what to solve (diagnosis and tests) */
@@ -163,7 +163,7 @@ export const DEFAULT_FIT_OPTIONS: FitOptions = {
   edgeReach: 0.003,
   projection: DEFAULT_PROJECTION,
   motionSpacing: 2,
-  motionStep: { share: 1, fitShare: 10, nearM: 0.05, capM: 0.008 },
+  motionStep: { share: 1, fitShare: 10, nearM: 0.05, capM: 0.004 },
   enable: { body: true, gaps: true, layers: true, faces: true, equipment: true },
 };
 
@@ -342,8 +342,12 @@ const copy = (c: Cloth): Cloth => ({
 
 /** A particle that may move less than this in a step of a motion does not move, m: a held pose moves by the last bits of its arithmetic. */
 const STILL = 1e-9;
-/** Where a check fails within what a frame may move, every particle may move at least this far, one after the other, m. */
-const WIDER = [5e-4, 0.002, 0.008, Infinity];
+/**
+ * Where a check fails within what a frame may move, the frame is placed towards the fit of its own pose, and every particle
+ * may move at least this far, one after the other, m: first no further than before, then past `capM` (4 mm) by as little as
+ * lets the checks pass.
+ */
+const WIDER = [0, 0.005, 0.006, 0.007, 0.008, 0.012, Infinity];
 
 /** What the solve of one pose leaves behind: enough to report it, and to blend it with the frames beside it. */
 interface Solved {
@@ -1142,12 +1146,15 @@ export class GarmentFit {
    *
    *  - where the cloth is going is the blend in time (core/key-blend.ts) of the fits of the frames around it, each alone:
    *    what is blended is how far a particle was moved from its skinned position;
-   *  - how far it gets in one frame is limited per particle by what moves near it (`motionStep`), so cloth on a held pose is
-   *    held, whatever the last bits of the pose do. Further than that it goes only as far as the blend of the height fits
-   *    changes: they follow the pose far more steadily than what the last step (project.ts) ends in;
+   *  - the skin takes the cloth along: a particle starts from where the frame before had it, turned with what is near it. How
+   *    far it gets from there in one frame is limited by what moves near it against the rest (`motionStep`), so cloth on a
+   *    held pose is held, whatever the last bits of the pose do and wherever the figure or the limb goes. Further than that
+   *    it goes only as far as the blend of the height fits changes: they follow the pose far more steadily than what the last
+   *    step (project.ts) ends in;
    *  - the last step corrects what is left in the skin or across it, within the same limit. Only where a check then still
-   *    fails, every particle may move further, step by step, until none does; where none of these ways passes, the frame is
-   *    fitted like a pose alone; and where that fails a check too, it stays within its limit, and the check says so.
+   *    fails, the frame is placed towards the fit of its own pose, which can lie on the other side of a fold, and every
+   *    particle may move further, step by step, until none does; and where no way passes, it stays within its limit, and the
+   *    check says so.
    *
    * The first frame is corrected from the blend without a limit. A frame therefore depends on the whole motion before it
    * and the few frames after it that the blend reads, and on nothing else: not on the frames asked for before. The frames
@@ -1200,35 +1207,56 @@ export class GarmentFit {
       if (!Number.isInteger(frame) || frame < m.first || frame > m.last) throw new Error(`garment fit: the motion has the frames ${m.first}..${m.last}, not ${frame}`);
       if (last && last.frame > frame) last = undefined;
       while (!last || last.frame < frame) last = place(last ? last.frame + 1 : m.first, last);
+      // the solver may have been used for another pose since this frame was placed
+      this.body.update(last.body);
       return this.result({ ...last, ms: performance.now() - t0 }, true);
     };
   }
 
-  /** How far each particle of each garment may move from the frame `before` to this one beyond its skinned position, m. */
-  private motionSteps(body: Float64Array, own: Cloth[], smooth: Float64Array[], before: Placed): Float64Array[] {
+  /**
+   * For each particle of each garment, on the way from the frame `before` to this one: where the skin near it takes it, and
+   * how far from there it may be put, m.
+   */
+  private carried(body: Float64Array, own: Cloth[], smooth: Float64Array[], before: Placed): { at: Float64Array[]; steps: Float64Array[] } {
     const { share, fitShare, nearM, capM } = this.options.motionStep;
-    const all = (b: Float64Array, cloths: Cloth[]) => {
-      const out = new Float64Array(b.length + cloths.reduce((n, c) => n + c.target.length, 0));
-      out.set(b);
-      let at = b.length;
+    const all = (skin: Float64Array, cloths: Cloth[]) => {
+      const out = new Float64Array(skin.length + cloths.reduce((n, c) => n + c.target.length, 0));
+      out.set(skin);
+      let to = skin.length;
       for (const c of cloths) {
-        out.set(c.target, at);
-        at += c.target.length;
+        out.set(c.target, to);
+        to += c.target.length;
       }
       return out;
     };
-    const near = motionNear(all(before.body, before.cloths), all(body, own), nearM, capM / share);
-    let first = body.length / 3;
-    return own.map((c, i) => {
-      const steps = Float64Array.from({ length: c.nv }, (_, p) => {
-        const [x, y, z] = [0, 1, 2].map((a) => smooth[i][p * 3 + a] - before.smooth[i][p * 3 + a]);
-        const moves = near[first + p];
-        const step = Math.min(capM, Math.max(share * moves, Math.min(fitShare * moves, Math.sqrt(x * x + y * y + z * z))));
-        return step < STILL ? 0 : step;
-      });
+    const near = nearMotion(all(before.body, before.cloths), all(body, own), nearM, body.length / 3);
+    const at: Float64Array[] = [],
+      steps: Float64Array[] = [];
+    let first = 0;
+    own.forEach((c, k) => {
+      const old = before.cloths[k];
+      const x = new Float64Array(c.nv * 3),
+        step = new Float64Array(c.nv);
+      for (let i = 0; i < c.nv; i++) {
+        const q = i * 3,
+          r = (first + i) * 9;
+        let changed = 0;
+        for (let a = 0; a < 3; a++) {
+          const turned = (of: (m: number) => number) => near.turns[r + a * 3] * of(q) + near.turns[r + a * 3 + 1] * of(q + 1) + near.turns[r + a * 3 + 2] * of(q + 2);
+          const off = turned((m) => old.x[m] - old.target[m]);
+          // the same place, to the bit, where neither the skinned position nor the way from it changes
+          x[q + a] = c.target[q + a] === old.target[q + a] && off === old.x[q + a] - old.target[q + a] ? old.x[q + a] : c.target[q + a] + off;
+          changed += (smooth[k][q + a] - turned((m) => before.smooth[k][m])) ** 2;
+        }
+        const moves = near.moves[first + i];
+        const s = Math.min(capM, Math.max(share * moves, Math.min(fitShare * moves, Math.sqrt(changed))));
+        step[i] = s < STILL ? 0 : s;
+      }
       first += c.nv;
-      return steps;
+      at.push(x);
+      steps.push(step);
     });
+    return { at, steps };
   }
 
   /**
@@ -1243,42 +1271,47 @@ export class GarmentFit {
       for (const f of ['target', 'framed', 'n', 'h0', 'footVertex', 'off', 'gap'] as const) c[f].set(s[f]);
       Object.assign(c, { sweeps: s.sweeps, rounds: s.rounds, residual: s.residual, lastCorrection: s.lastCorrection });
     });
-    // where the blend has each particle: the fit of its own pose, to the bit, where all of them agree
-    const goal = own.cloths.map((s, k) => s.x.map((x, a) => (aim[k][a] === x - s.target[a] ? x : s.target[a] + aim[k][a])));
-    // where the frame before had it, on the skinned positions of this one
-    const at = before && own.cloths.map((s, k) => s.target.map((t, a) => (t === before.cloths[k].target[a] ? before.cloths[k].x[a] : t + (before.cloths[k].x[a] - before.cloths[k].target[a]))));
-    const start = (within?: Float64Array[]) =>
-      this.cloths.forEach((c, k) => {
-        c.flags.set(own.flags[k]);
-        c.x.set(goal[k]);
-        for (let i = 0; i < c.nv; i++) {
-          const q = i * 3;
-          if (at && within) {
-            const long = Math.hypot(c.x[q] - at[k][q], c.x[q + 1] - at[k][q + 1], c.x[q + 2] - at[k][q + 2]);
-            if (long - within[k][i] > STILL) for (let a = q; a < q + 3; a++) c.x[a] = at[k][a] + ((c.x[a] - at[k][a]) * within[k][i]) / long;
-          }
-          if (!c.solved || !c.framed[i] || c.pinned[i] || c.flags[i] & F_EQUIP) continue;
-          // what the blend or the frame before leaves lower over its skin than this pose allows is brought back up to there,
-          // but not where the last step has put it under its skin, between two parts of the body
-          const sunk = before && before.cloths[k].flags[i] & F_OVERLAP ? heightAt(c, at![k], i) : Infinity;
-          const up = Math.min(low[k][i], heightAt(c, own.cloths[k].x, i), sunk) - heightAt(c, c.x, i);
-          if (up <= 0) continue;
-          for (let a = 0; a < 3; a++) c.x[q + a] += c.n[q + a] * up;
-          if (at && within) within[k][i] = Math.max(within[k][i], Math.hypot(c.x[q] - at[k][q], c.x[q + 1] - at[k][q + 1], c.x[q + 2] - at[k][q + 2]));
-        }
-        c.bvh.refit();
-      });
-    if (!before || !at) {
-      start();
-      return this.project(low);
-    }
-    const steps = this.motionSteps(body, own.cloths, smooth, before);
     const put = (x: ArrayLike<number>[], marks: Cloth['flags'][]) =>
       this.cloths.forEach((c, k) => {
         c.x.set(x[k]);
         c.flags.set(marks[k]);
         c.bvh.refit();
       });
+    // where the blend has each particle: the fit of its own pose, to the bit, where all of them agree
+    const goal = own.cloths.map((s, k) => s.x.map((x, a) => (aim[k][a] === x - s.target[a] ? x : s.target[a] + aim[k][a])));
+    const way = before && this.carried(body, own.cloths, smooth, before);
+    // the lowest each particle may stand over its own skin in this frame: as this pose allows, or as its own last step has it,
+    // under that skin between two parts of the body
+    const least = low.map((of, k) => of.map((h, i) => Math.min(h, heightAt(this.cloths[k], own.cloths[k].x, i))));
+    const under = least.map((of, k) => Uint8Array.from(of, (h, i) => (h < low[k][i] ? 1 : 0)));
+    // on the way to `to`: no further than `within` from where the skin has taken it, and over its skin as this pose allows
+    const start = (to: Float64Array[], within?: Float64Array[]) => {
+      put(to, own.flags);
+      this.cloths.forEach((c, k) => {
+        for (let i = 0; i < c.nv; i++) {
+          const q = i * 3;
+          const hold = () => {
+            if (!way || !within) return;
+            const at = way.at[k];
+            const long = Math.hypot(c.x[q] - at[q], c.x[q + 1] - at[q + 1], c.x[q + 2] - at[q + 2]);
+            if (long - within[k][i] > STILL) for (let a = q; a < q + 3; a++) c.x[a] = at[a] + ((c.x[a] - at[a]) * within[k][i]) / long;
+          };
+          hold();
+          if (!c.solved || !c.framed[i] || c.pinned[i] || c.flags[i] & F_EQUIP) continue;
+          // what the blend or the frame before leaves lower than that is brought back up to there, as far as the frame may move it
+          const up = least[k][i] - heightAt(c, c.x, i);
+          if (up <= 0) continue;
+          for (let a = 0; a < 3; a++) c.x[q + a] += c.n[q + a] * up;
+          hold();
+        }
+        c.bvh.refit();
+      });
+    };
+    if (!before || !way) {
+      start(goal);
+      return this.project(low, under);
+    }
+    const { at, steps } = way;
     // a held pose keeps the frame before it
     if (steps.every((of) => of.every((step) => step === 0))) {
       put(
@@ -1287,24 +1320,23 @@ export class GarmentFit {
       );
       return before.projection;
     }
-    const within = steps.map((of) => of.slice());
-    start(within);
-    const near = this.project(low, { at, within });
+    start(goal, steps);
+    const near = this.project(low, under, { at, within: steps });
     if (!near?.failing) return near;
     const nearest = this.cloths.map(copy);
-    for (const least of WIDER) {
-      const wider = steps.map((of) => of.map((step) => Math.max(step, least)));
-      start(wider);
-      const stats = this.project(low, { at, within: wider }, 'passing');
+    const alone = own.cloths.map((s) => s.x);
+    for (const wide of WIDER) {
+      const within = steps.map((of) => of.map((step) => Math.max(step, wide)));
+      start(alone, within);
+      const stats = this.project(low, under, { at, within }, 'passing');
       if (!stats?.failing) return stats;
     }
-    // no way from the frame before: the pose alone, or, where that fails a check as well, what this frame may move
-    const [kept, stats] = own.projection?.failing ? [nearest, near] : [own.cloths, own.projection];
+    // no way passes
     put(
-      kept.map((c) => c.x),
-      kept.map((c) => c.flags),
+      nearest.map((c) => c.x),
+      nearest.map((c) => c.flags),
     );
-    return stats;
+    return near;
   }
 
   /** The lowest each particle may stand over its own skin after the last step, m: where the height fit had it, or a little under its offset. */
@@ -1388,9 +1420,9 @@ export class GarmentFit {
    * The last step: what a height cannot clear (project.ts). Particles that a rigid part holds keep their place. `low` and
    * `near` per garment, in the order of `cloths`.
    */
-  private project(low: Float64Array[], near?: { at: Float64Array[]; within: Float64Array[] }, until?: 'best' | 'passing'): ProjectionStats | undefined {
+  private project(low: Float64Array[], under?: Uint8Array[], near?: { at: Float64Array[]; within: Float64Array[] }, until?: 'best' | 'passing'): ProjectionStats | undefined {
     if (this.options.projection.rounds <= 0 || !this.order.some((c) => c.solved && c.g.cover)) return undefined;
-    const overlap = this.order.map((c) => new Uint8Array(c.nv));
+    const overlap = this.order.map((c) => under?.[c.index].slice() ?? new Uint8Array(c.nv));
     const stats = projectGarments(
       this.order.map((c, k) => ({
         id: c.g.id,
@@ -1472,7 +1504,12 @@ export class GarmentFit {
           my = c.x[i * 3 + 1] - c.target[i * 3 + 1],
           mz = c.x[i * 3 + 2] - c.target[i * 3 + 2];
         const d = c.solved ? mx * c.n[i * 3] + my * c.n[i * 3 + 1] + mz * c.n[i * 3 + 2] : 0;
-        const after = c.off[i] - (c.h0[i] + d);
+        // deeper than the last step leaves a particle under its own skin, it may have come from beside it
+        const under = c.off[i] - (c.h0[i] + d);
+        const after =
+          under > this.options.projection.toleranceM && !(f & (F_OVERLAP | F_CONFINED | F_DEEP)) && c.solved
+            ? depthInside(this.body, c.x.subarray(i * 3, i * 3 + 3), c.n.subarray(i * 3, i * 3 + 3), c.off[i], under)
+            : under;
         const v = c.footVertex[i];
         const p = this.paramsOf(v);
         const counts = p.enabled;

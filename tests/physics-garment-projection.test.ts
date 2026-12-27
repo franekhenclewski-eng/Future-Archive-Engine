@@ -22,6 +22,8 @@ import {
   DRESSED_SCHEMA,
   type DressedPoses,
 } from '../src/engines/physics/index.js';
+import { BodySurface } from '../src/engines/physics/garment/body-surface.js';
+import { depthInside } from '../src/engines/physics/garment/project.js';
 import { selfIntersectingPairs } from '../src/engines/deformation/index.js';
 
 type V3 = [number, number, number];
@@ -466,6 +468,32 @@ describe('the projection step', () => {
     expect(at(solve({}))).not.toEqual(d.items.collar.positions.pose.slice(0, 9));
   });
 
+  it('takes no particle further from its skinned position than its garment may be', () => {
+    const d = collar();
+    const { input } = buildDressedSystem(d);
+    const body = { tris: Uint32Array.from(input.body.tris), bind: Float64Array.from(input.body.bind), visible: input.body.visible };
+    const furthest = (g: Partial<(typeof input.garments)[number]>) =>
+      new GarmentFit({ ...input, body, garments: input.garments.map((x) => ({ ...x, ...g })) }).solve(
+        Float64Array.from(d.body.positions.pose),
+        { collar: Float64Array.from(d.items.collar.positions.pose) },
+        [],
+      ).stats.garments.collar.maxDisplacementM;
+    // the neck stands 5 mm through the collar
+    expect(furthest({})).toBeGreaterThan(0.005);
+    expect(furthest({ maxDistanceM: 0.003 })).toBeCloseTo(0.003, 9);
+  });
+
+  it('takes a particle for as deep as it lies in the body, not under the height of its own skin', () => {
+    // a finger of 10 mm radius, and a particle whose own skin is the front of it (normal +y)
+    const finger = ring(() => 0.01, 0, 0.04, 32, 8);
+    const body = new BodySurface(Uint32Array.from(finger.tris.flat()), Float64Array.from(finger.positions.flat()));
+    const depth = (p: V3) => depthInside(body, p, [0, 1, 0], 0.001, 0.001 + 0.01 - p[1]);
+    // 3 mm under the skin, and its contact offset of 1 mm
+    expect(depth([0, 0.007, 0.02])).toBeCloseTo(0.004, 3);
+    // moved 14 mm sideways it is 10 mm lower than that skin, and beside the finger
+    expect(depth([0.014, 0.001, 0.02])).toBeLessThan(0);
+  });
+
   it('gives the same result for the same input', () => {
     expect(fitted(hem()).positions).toEqual(fitted(hem()).positions);
   });
@@ -483,6 +511,12 @@ describe('a frame of a motion', () => {
     garmentQc(r)
       .filter((q) => q.status === 'fail')
       .map((q) => q.id);
+  /** the motion that goes the given shares of the way from the bind pose to the pose */
+  const partWay = (d: DressedPoses, ...shares: number[]): DressedPoses => {
+    const of = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(shares.map((t, i) => [`f${i}`, p.bind.map((x, k) => x + (p.pose[k] - x) * t)])) });
+    const items = Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, positions: of(it.positions) }]));
+    return { ...d, poses: shares.map((_, i) => `f${i}`), body: { ...d.body, positions: of(d.body.positions) }, items };
+  };
   const still = (n: number) => Array.from({ length: n }, () => 'bind');
   /** how far a particle moves from each frame to the next beyond what its skinned position moves, at most, m */
   const steps = (d: DressedPoses, fits: Solved[]) =>
@@ -519,6 +553,32 @@ describe('a frame of a motion', () => {
     }
   });
 
+  // Regression (second review of this step): what moves near the cloth was measured in the room, so that a held pose was held
+  // only on a figure that stood still: seated and carried on by 58 mm a frame, the cloth of e2e-02 flickered by up to 3.6 mm
+  it('holds the cloth on a held pose of a figure that travels and turns', () => {
+    const a = (3.75 * Math.PI) / 180;
+    const about = (x: number, y: number, by: number) => [Math.cos(by) * x - Math.sin(by) * y, Math.sin(by) * x + Math.cos(by) * y];
+    const carry = (p: ArrayLike<number>, i: number) => Array.from({ length: p.length / 3 }, (_, v) => [...about(p[v * 3], p[v * 3 + 1] - 0.058 * i, a * i), p[v * 3 + 2]]).flat();
+    const back = (p: ArrayLike<number>, i: number) =>
+      Array.from({ length: p.length / 3 }, (_, v) => {
+        const [x, y] = about(p[v * 3], p[v * 3 + 1], -a * i);
+        return [x, y + 0.058 * i, p[v * 3 + 2]];
+      }).flat();
+    for (const make of [sunkArm, collar, fold, pinched]) {
+      const held = shaken(film(make(), ...Array.from({ length: 5 }, () => 'pose')), 1e-9);
+      const on = (p: Record<string, number[]>) => Object.fromEntries(Object.entries(p).map(([pose, x]) => [pose, pose === 'bind' ? x : carry(x, held.poses.indexOf(pose))]));
+      const d = {
+        ...held,
+        body: { ...held.body, positions: on(held.body.positions) },
+        items: Object.fromEntries(Object.entries(held.items).map(([id, it]) => [id, { ...it, positions: on(it.positions) }])),
+      };
+      const fits = frames(d);
+      expect(fits.map(failed)).toEqual(d.poses.map(() => []));
+      const seen = fits.map((f, i) => ({ ...f, positions: Object.fromEntries(Object.entries(f.positions).map(([id, x]) => [id, Float64Array.from(back(x, i))])) }));
+      expect(Math.max(...steps(held, seen))).toBeLessThan(1e-8);
+    }
+  });
+
   it('follows what moves under the cloth at its pace', () => {
     // a fingertip that rises 1.5 mm a frame through the middle of a face: a cloth that may move by less than what moves near
     // it falls behind, and is still behind when the motion ends
@@ -533,7 +593,9 @@ describe('a frame of a motion', () => {
     };
     const fits = frames(up);
     expect(fits.map((f) => f.after.items.shirt.pokeThrough.vertices)).toEqual(up.poses.map(() => 0));
-    expect(fits[n].stats.garments.shirt.maxDisplacementM).toBeCloseTo(fitted(d).stats.garments.shirt.maxDisplacementM, 6);
+    // a thousandth of the way is what the turn of the skin round the fingertip takes sideways
+    const behind = fitted(d).stats.garments.shirt.maxDisplacementM - fits[n].stats.garments.shirt.maxDisplacementM;
+    expect(Math.abs(behind)).toBeLessThan(2e-6);
     expect(Math.max(...steps(up, fits))).toBeLessThan(0.0015 + 1e-6);
   });
 
@@ -544,6 +606,27 @@ describe('a frame of a motion', () => {
     const fits = frames(d);
     expect(fits.map((f) => gate(f, 'G12'))).toEqual(d.poses.map(() => 'fail'));
     expect(Math.max(...steps(d, fits))).toBeLessThan(DEFAULT_FIT_OPTIONS.motionStep.capM);
+  });
+
+  it('leaves the cloth where it is where no state passes, whatever the fit of the pose alone does', () => {
+    // the same with noise that lets the cloth move by a few micrometres a frame: none of the wider steps is kept
+    const d = shaken(film(cuff(true), 'pose', 'pose', 'pose'), 1e-6);
+    const fits = frames(d);
+    expect(fits.map((f) => gate(f, 'G12'))).toEqual(d.poses.map(() => 'fail'));
+    expect(Math.max(...steps(d, fits))).toBeLessThan(1e-4);
+  });
+
+  it('says that the skin has come through the cloth where the frame before leaves that no way out of it', () => {
+    // the hand in the wall of the cuff, so that no wider step passes; from frame 2 on the arm in the cuff is twice as thick, 6 mm
+    // more than the cloth may move. The particles under that skin were marked as cloth between two parts of the body, which
+    // takes them out of the check
+    const held = film(cuff(true), 'pose', 'pose', 'pose', 'pose');
+    const thick = (p: number[], i: number) => (i < 2 ? p : p.map((x, k) => (k % 3 < 2 && p[k - (k % 3) + 2] < 0.05 && Math.hypot(p[k - (k % 3)], p[k - (k % 3) + 1]) < 0.0201 ? x * 2 : x)));
+    const d = { ...held, body: { ...held.body, positions: Object.fromEntries(Object.entries(held.body.positions).map(([pose, p]) => [pose, thick(p, held.poses.indexOf(pose))])) } };
+    const fits = frames(d);
+    // before, those particles went up as far as they needed: 12.7 mm in one frame, with G05 and G12 failing all the same
+    expect(steps(d, fits)[1]).toBeLessThan(0.006);
+    expect(fits.map((f) => gate(f, 'G03'))).toEqual(['pass', 'pass', 'fail', 'fail']);
   });
 
   // Regression (review of the blend): a defect that lasts one frame has little weight in the blend of that frame, so the
@@ -559,6 +642,17 @@ describe('a frame of a motion', () => {
     const alone = solveDressedPose(d, buildDressedSystem(d), 'f4');
     expect(failed(alone)).toEqual([]);
     expect(frames(d).map(failed)).toEqual(d.poses.map(() => []));
+  });
+
+  it('moves the cloth further than a frame may where a check needs it, and by as little as lets it pass', () => {
+    // a neck that comes 10 mm through its collar in two frames
+    const d = partWay(collar(0.035), 0, 0, 0.5, 1, 1);
+    const fits = frames(d);
+    expect(fits.map(failed)).toEqual(d.poses.map(() => []));
+    // 4.91 mm; the fit of the pose alone, which the frame took before, is 7.27 mm from the frame before
+    const most = Math.max(...steps(d, fits));
+    expect(most).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM);
+    expect(most).toBeLessThan(0.005 + 1e-6);
   });
 });
 

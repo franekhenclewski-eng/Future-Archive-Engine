@@ -240,10 +240,9 @@ describe('the frames of a motion', () => {
       items: { shirt: { ...tubes.items.shirt, positions: of(tubes.items.shirt.positions) } },
     };
   };
-  /** the same frames while the whole figure moves on by 1 mm a frame: what moves near the cloth lets it move by that much */
-  const WALK_M = 0.001;
-  const walking = (m: DressedPoses): DressedPoses => {
-    const on = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(m.poses.map((f, i) => [f, p[f].map((v, k) => (k % 3 === 0 ? v + i * WALK_M : v))])) });
+  /** the same frames on a figure that is drawn out by 3 % along its height in every second one: skin that moves lets the cloth on it move */
+  const drawn = (m: DressedPoses): DressedPoses => {
+    const on = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(m.poses.map((f, i) => [f, p[f].map((v, k) => (k % 3 === 2 && i % 2 ? 1.2 + (v - 1.2) * 1.03 : v))])) });
     return { ...m, body: { ...m.body, positions: on(m.body.positions) }, items: { shirt: { ...m.items.shirt, positions: on(m.items.shirt.positions) } } };
   };
   const pop = (m: DressedPoses, sequence: boolean) => runBenchCase({ id: 'm', title: 'm', inputs: [{ d: m, options: { sequence } }], sequence: true }, tmp()).report.popM!;
@@ -254,7 +253,7 @@ describe('the frames of a motion', () => {
   const fits = (p: ReturnType<typeof run>[number]) => p.result.stats.garments.shirt;
 
   it('are blended: a jump of the fit is spread over the frames before it, and the cloth never waits in the skin', () => {
-    const jump = walking(film(tubes, ...hold(6), ...hold(6, 'bulge')));
+    const jump = drawn(film(tubes, ...hold(6), ...hold(6, 'bulge')));
     const frames = run(jump);
     const own = fits(frames[11]).maxDisplacementM;
     expect(own).toBeGreaterThan(0.005);
@@ -270,7 +269,7 @@ describe('the frames of a motion', () => {
     [1, 8, 23, 32, 23, 8, 1].forEach((of96, i) => expect(frames[5].result.blend![i].weight).toBeCloseTo(of96 / 96, 12));
     // what is left of the jump is the step of the skin that the cloth has to follow
     expect(pop(jump, true)).toBeLessThan(0.7 * pop(jump, false));
-    const once = walking(film(tubes, ...hold(5), 'bulge', ...hold(5)));
+    const once = drawn(film(tubes, ...hold(5), 'bulge', ...hold(5)));
     expect(pop(once, true)).toBeLessThan(0.8 * pop(once, false));
   });
 
@@ -283,27 +282,55 @@ describe('the frames of a motion', () => {
     for (const i of [0, 1, 2, 3, 4, 5]) expect(shirt(frames[i]), `f${i}`).toEqual(shirt(still));
     for (const i of [7, 8, 9, 10, 11]) expect(shirt(frames[i]), `f${i}`).toEqual(shirt(frames[6]));
     expect(shirt(frames[6])).not.toEqual(shirt(still));
-    // where the figure moves on, the cloth arrives where the pose alone has it but for what the last step moved it by on the way
-    const last = shirt(run(walking(film12))[11]).map((x, k) => (k % 3 === 0 ? x - 11 * WALK_M : x));
+    // where the skin goes on moving, the cloth arrives where the pose alone has it but for what the last step moved it by on the way
+    const last = shirt(run(drawn(film(tubes, ...hold(6), ...hold(7, 'bulge'))))[12]);
     expect(Math.max(...shirt(bulge).map((x, k) => Math.abs(x - last[k])))).toBeLessThan(1e-5);
     expect(still.result).not.toHaveProperty('blend');
   });
 
+  // the last step would hide what is measured in these two, so it is off
+  const noLastStep = { fit: { projection: { ...DEFAULT_FIT_OPTIONS.projection, rounds: 0 } } };
+
   it('raise what the blend leaves lower over its skin than the last step may put it, before that step', () => {
-    // the skin swells by 20 mm from frame 5 to frame 6, where the blend has a third of the correction less than it needs:
-    // 4.4 mm under the contact offset. The last step would hide it, so it is off here
-    const swollen = syntheticDressed({ layers: false, arm: false, bulgeM: 0.02 });
+    // the skin swells by 12 mm from frame 5 to frame 6, where the blend has a third of the correction less than it needs
+    const swollen = syntheticDressed({ layers: false, arm: false, bulgeM: 0.012 });
     const { underOffsetM } = DEFAULT_FIT_OPTIONS.projection;
-    const depth = run(film(swollen, ...hold(6), ...hold(6, 'bulge')), { fit: { projection: { ...DEFAULT_FIT_OPTIONS.projection, rounds: 0 } } }).map((f) => fits(f).maxDepthAfterM);
+    const depth = run(drawn(film(swollen, ...hold(6), ...hold(6, 'bulge'))), noLastStep).map((f) => fits(f).maxDepthAfterM);
     expect(underOffsetM).toBe(0.0015);
     expect(depth[6]).toBeCloseTo(underOffsetM, 9);
     expect(Math.max(...depth)).toBeLessThan(underOffsetM + 1e-9);
   });
 
+  // Regression (second review of the blend, G8): that raise had no limit, and cloth went by up to 29 mm in a frame in which no
+  // check failed. Here 4.4 mm
+  it.each([
+    ['with the last step', {}],
+    ['by the raise and the blend alone', noLastStep.fit],
+  ])('take no particle further than a frame may move it where the checks pass without that: %s', (_, fit) => {
+    const swollen = syntheticDressed({ layers: false, arm: false, bulgeM: 0.0128 });
+    const capM = 0.004;
+    const motion = drawn(film(swollen, ...hold(6), ...hold(6, 'bulge'), ...hold(5)));
+    const input = { d: motion, options: { sequence: true, fit: { ...fit, motionStep: { ...DEFAULT_FIT_OPTIONS.motionStep, capM } } } };
+    const { report } = runBenchCase({ id: 'm', title: 'm', inputs: [input], sequence: true }, tmp());
+    expect(report.qc.failed).toEqual([]);
+    expect(report.stepM!).toBeGreaterThan(capM - 1e-9);
+    // the last micrometre is the turn of the skin that takes the cloth along
+    expect(report.stepM!).toBeLessThan(capM + 1e-5);
+    expect(DEFAULT_FIT_OPTIONS.motionStep.capM).toBeLessThanOrEqual(capM);
+  });
+
+  it('move the cloth further than that where the skin would be too deep in it (G03), and by as little as lets the check pass', () => {
+    // 5.4 mm of swelling in the frame, 14 in all: no covered vertex is through the shirt and no edge crosses the skin
+    const motion = drawn(film(syntheticDressed({ layers: false, arm: false, bulgeM: 0.014 }), ...hold(6), ...hold(6, 'bulge')));
+    const { report } = runBenchCase({ id: 'm', title: 'm', inputs: [{ d: motion, options: { sequence: true } }], sequence: true }, tmp());
+    expect(report.qc.failed).toEqual([]);
+    expect(report.stepM!).toBeCloseTo(0.005, 9);
+  });
+
   it('do not depend on which frames are asked for, and are stored under the frames that decide them', () => {
     const through = [...hold(4), 'bulge', 'bulge', ...hold(4)];
-    // the figure walks: over skin at rest the cloth would rest, whatever the frames after it are
-    const walk = (...names: string[]) => walking(film(tubes, ...names));
+    // the skin moves: over skin at rest the cloth would rest, whatever the frames after it are
+    const walk = (...names: string[]) => drawn(film(tubes, ...names));
     const whole = run(walk(...through));
     // Regression (review of the blend): the diagnostics counted the consecutive solves of the shared system, so the record
     // of a frame differed with the frames asked for before it although its cloth did not
@@ -349,11 +376,29 @@ describe('benchmark harness', () => {
   it('a pose sequence reports how far the result jumps beyond its input between frames', () => {
     const seq = blendedSequence(syntheticDressed({ layers: false, arm: false }), ['still', 'bulge'], 4);
     expect(seq.poses).toEqual(['f00', 'f01', 'f02', 'f03', 'f04']);
-    const { report } = runBenchCase({ id: 's', title: 'sequence', inputs: [{ d: seq }], sequence: true }, tmp());
+    const { report, runs } = runBenchCase({ id: 's', title: 'sequence', inputs: [{ d: seq }], sequence: true }, tmp());
     expect(report.stability.converged).toBe(5);
     expect(report.popM).toBeGreaterThanOrEqual(0);
     // the swelling grows by 2 mm a frame; the cloth follows it without jumping further than that
     expect(report.popM!).toBeLessThan(0.003);
+    // the shirt is at rest here, so that its step from its input is its own motion
+    const at = runs[0].poses.map((p) => p.result.garments.shirt.positions);
+    const long = at.slice(1).flatMap((x, f) => Array.from({ length: x.length / 3 }, (_, i) => Math.hypot(...[0, 1, 2].map((k) => x[i * 3 + k] - at[f][i * 3 + k]))));
+    expect(report.stepM).toBeCloseTo(Math.max(...long), 12);
+  });
+
+  // Regression (second review of the blend): the difference of two lengths was the only number of a motion, and cloth that
+  // stays behind a figure, or jumps across its way, has none of its step in it
+  it('a step of the cloth against or across the motion of its input is in the step it reports, not in the pop', () => {
+    const still = syntheticDressed({ layers: false, arm: false });
+    // the figure moves by 30 mm along x; the swelling at its front goes down again, so the shirt steps back across that way
+    const seq: DressedPoses = { ...still, poses: ['f0', 'f1'] };
+    const on = (p: Record<string, number[]>, by: string[]) => ({ bind: p.bind, ...Object.fromEntries(by.map((name, i) => [`f${i}`, p[name].map((v, k) => (k % 3 === 0 ? v + i * 0.03 : v))])) });
+    seq.body = { ...still.body, positions: on(still.body.positions, ['bulge', 'still']) };
+    seq.items = { shirt: { ...still.items.shirt, positions: on(still.items.shirt.positions, ['still', 'still']) } };
+    const { report } = runBenchCase({ id: 's', title: 'sequence', inputs: [{ d: seq, options: { sequence: false } }], sequence: true }, tmp());
+    expect(report.stepM!).toBeGreaterThan(0.005);
+    expect(report.popM!).toBeLessThan(report.stepM! / 3);
   });
 });
 
