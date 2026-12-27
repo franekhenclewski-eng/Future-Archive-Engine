@@ -95,6 +95,10 @@ interface Sim {
   ran: number;
   waited: number;
   got: number;
+  /** it has been asked to stop, and will stand still when this is over */
+  stopping?: ReturnType<typeof setTimeout>;
+  /** it waits inside the kernel, where nothing stops */
+  deep?: boolean;
   end?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** macOS: put into the background by another program, or by itself */
   from?: { outside: boolean; inside: boolean };
@@ -102,7 +106,8 @@ interface Sim {
 
 /**
  * A machine with four cores and 16 GB: Linux with autogroup. Every process leads a session. The processor goes to the
- * processes by the weight of their session's nice value, as the kernel does it. Its time is the fake one of vitest.
+ * processes by the weight of their session's nice value, as the kernel does it. Its time is the fake one of vitest, and the start of
+ * a process counts hundredths of a second, as there.
  */
 class World implements System {
   platform = 'linux';
@@ -123,13 +128,14 @@ class World implements System {
     this.add({ pid: 40, ppid: 1 });
     this.add({ pid: 50, ppid: 40 });
   }
+  clock = () => Math.floor(Date.now() / 10);
   add(o: Partial<Sim>): Sim {
     const pid = o.pid ?? ++this.next;
     const p: Sim = {
       pid,
       ppid: 1,
       sid: pid,
-      start: this.next * 10,
+      start: this.clock(),
       uid: 1000,
       cwd: '/',
       stopped: false,
@@ -200,7 +206,7 @@ class World implements System {
     const p = this.at(pid);
     const threads = Math.max(1, Math.ceil(p.wants));
     if (tid) return `${Math.round((p.ran * 1e9) / threads)} ${Math.round((p.waited * 1e9) / threads)} 1\n`;
-    if (what === 'stat') return `${p.pid} (a (b) c) ${p.stopped ? 'T' : 'R'} ${p.ppid} ${p.sid} ${p.sid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${p.start} 0 0\n`;
+    if (what === 'stat') return `${p.pid} (a (b) c) ${p.stopped ? 'T' : p.deep ? 'D' : 'R'} ${p.ppid} ${p.sid} ${p.sid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${p.start} 0 0\n`;
     if (what === 'status') return `Name:\ta\nUid:\t${p.uid}\t${p.uid}\t${p.uid}\t${p.uid}\nRssAnon:\t${Math.round(p.memory / 1024)} kB\nRssFile:\t999 kB\nRssShmem:\t0 kB\n`;
     if (what === 'autogroup') return `/autogroup-${p.sid} nice ${p.nice}\n`;
     if (what === 'oom_score_adj') return `${p.oom}\n`;
@@ -223,17 +229,30 @@ class World implements System {
   setNice = (_id: number, _nice: number): void => {
     throw new Error('with autogroup nobody sets a nice value');
   };
+  /** milliseconds until a process that was asked to stop stands still */
+  lag = 0;
+  /** who hears a signal: one process, or the group of that number */
+  hearers = (pid: number) => [...this.procs.values()].filter((p) => (pid > 0 ? p.pid === pid : p.sid === -pid));
   kill = (pid: number, signal: NodeJS.Signals | 0) => {
     if (signal === 0) return;
     this.signals.push([pid, signal]);
-    const p = this.at(String(-pid));
-    if (signal === 'SIGSTOP') p.stopped = true;
-    else if (signal === 'SIGCONT') p.stopped = false;
-    else this.quit(p, null, signal);
+    const all = this.hearers(pid);
+    if (!all.length) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    for (const p of all) {
+      if (signal !== 'SIGSTOP') clearTimeout(p.stopping);
+      if (signal === 'SIGCONT') p.stopped = false;
+      else if (signal !== 'SIGSTOP') this.quit(p, null, signal);
+      else if (p.deep) continue;
+      else if (!this.lag) p.stopped = true;
+      else p.stopping ??= setTimeout(() => ([p.stopped, p.stopping] = [true, undefined]), this.lag);
+      if (signal === 'SIGCONT') p.stopping = undefined;
+    }
   };
   /** what the next started commands are like, by their name */
   commands = new Map<string, Partial<Sim>>();
   spawned: { name: string; pid: number; env: NodeJS.ProcessEnv; detached?: boolean }[] = [];
+  /** what the guards of held commands were told last */
+  guard: number[] = [];
   exists = (_path: string) => true;
   ask = (_script: string): Promise<string | null> => Promise.reject(new Error('there is no PowerShell here'));
   spawn = (cmd: string, _args: string[], options: { env?: NodeJS.ProcessEnv; detached?: boolean }): ChildProcess => {
@@ -242,7 +261,7 @@ class World implements System {
       let groups: number[] = [];
       const stdin = new EventEmitter() as EventEmitter & Record<string, unknown>;
       stdin.write = (line: string, done?: () => void) => {
-        groups = line.trim().split(' ').filter(Boolean).map(Number);
+        this.guard = groups = line.trim().split(' ').filter(Boolean).map(Number);
         done?.();
       };
       stdin.end = () => groups.forEach((g) => this.kill(g, 'SIGCONT'));
@@ -329,6 +348,8 @@ class MacWorld extends World {
   /** what happens just before taskpolicy puts a process into the background (-b) or takes it out (-B) */
   before = (_how: string, _pid: number): unknown => null;
   spent = () => this.paid;
+  // seconds there
+  override clock = () => Math.floor(Date.now() / 1000);
   override file = (name: string): string => {
     throw new Error(`no ${name} on a Mac`);
   };
@@ -673,6 +694,66 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect(await code).toBe(143);
   });
 
+  it.each(['with autogroup', 'without it'])('a command does not keep what a rule of `manage` gave the program that starts it: %s', async (how) => {
+    const { world, deps, by, registry } = simulated();
+    const autogroup = how === 'with autogroup';
+    if (!autogroup) withoutAutogroup(world, () => true);
+    const rule = { ...EMPTY, name: 'lanes', priority: 'low', holder: [40, world.procs.get(40)!.start], beat: Date.now(), sessions: [] } as unknown as Task;
+    registry.write(rule);
+    // what a program takes over from the one that starts it: with autogroup a session begins with 0 of its own
+    for (const name of ['film', 'build', 'other']) world.commands.set(name, { nice: autogroup ? 0 : 19, oom: 500 });
+    const codes = [run(command('film', 'critical'), deps), run(command('build', 'normal'), deps)];
+    await pass(world, 2);
+    // a part of the command that chose its own place in the order of memory, as a browser does for its pages
+    const page = world.add({ ppid: by('film')!.pid, oom: 300 });
+    await pass(world, 8);
+    expect([by('film'), page, by('build')].map((p) => [p!.nice, p!.oom])).toEqual([[0, 0], [0, 300], [13, 250]]); // prettier-ignore
+    // one that is started at this moment takes the old values over from a program that has them for a moment more
+    const late = world.add({ ppid: by('film')!.pid, nice: autogroup ? 0 : 19, oom: 500 });
+    await pass(world, 3);
+    expect([late.nice, late.oom]).toEqual([0, 0]);
+    // this one was started elsewhere: what a part of it has comes from itself
+    codes.push(run(command('plain', 'critical'), deps));
+    await pass(world, 5);
+    const part = world.add({ ppid: by('plain')!.pid, oom: 500 });
+    await pass(world, 3);
+    expect([by('plain')!.oom, part.oom]).toEqual([0, 500]);
+    // no rule gave it to this one
+    registry.remove(rule.id);
+    codes.push(run(command('other', 'critical'), deps));
+    await pass(world, 5);
+    expect([by('other')!.nice, by('other')!.oom]).toEqual([autogroup ? 0 : 19, 500]);
+    for (const { pid } of world.spawned) world.kill(-pid, 'SIGTERM');
+    await pass(world, 3);
+    expect(await Promise.all(codes)).toEqual([143, 143, 143, 143]);
+  });
+
+  it('takes nothing for good from a command beside programs of a less important rule, which keep theirs', async () => {
+    const { world, deps, by, registry } = simulated();
+    withoutAutogroup(world);
+    const rule = { ...EMPTY, name: 'lanes', priority: 'normal', holder: [40, world.procs.get(40)!.start], beat: Date.now(), sessions: [] } as unknown as Task;
+    registry.write(rule);
+    for (const name of ['high', 'low']) world.commands.set(name, { wants: 1 });
+    const codes = [run(command('high', 'high'), deps), run(command('low', 'low'), deps)];
+    await pass(world, 20);
+    // the one below that rule gives way as ever
+    expect([by('high')!.nice, by('low')!.nice, registry.read().tasks.map((t) => t.note)]).toEqual([0, 19, [null, null, null]]);
+    const s = status({ rules: null }, deps);
+    await pass(world, 2);
+    expect((await s).tasks.map((t) => [t.name, t.share.nice, t.why])).toEqual([
+      ['high', 0, 'keeps its full share, as "lanes" (normal) below it does'],
+      ['lanes', 0, 'keeps the share it has: this account could not give it back'],
+      ['low', 19, 'gives way to what is more important'],
+    ]);
+    // once nobody below it is left
+    registry.remove(rule.id);
+    await pass(world, 3);
+    expect(by('high')!.nice).toBe(7);
+    for (const { pid } of world.spawned) world.kill(-pid, 'SIGTERM');
+    await pass(world, 3);
+    expect(await Promise.all(codes)).toEqual([143, 143]);
+  });
+
   it('gives a signal that comes twice within a fifth of a second to the command once', async () => {
     const { world, deps, by } = simulated();
     world.commands.set('build', { wants: 1 });
@@ -721,6 +802,155 @@ describe('machine power: `power run` in a simulated machine', () => {
     for (const name of ['lint', 'walk']) kill(-by(name)!.pid, 'SIGKILL');
     await pass(world, 3);
     expect(await Promise.all(all)).toEqual([137, 137]);
+  });
+
+  /** `side`, which may be held, beside `walk`: while memory is short the next look holds it, and later it goes on. */
+  const beside = async () => {
+    const s = simulated();
+    for (const name of ['side', 'walk']) s.world.commands.set(name, { wants: 1 });
+    const codes = [run(command('walk', 'critical'), s.deps), run(command('side', 'low', { pausable: true }), s.deps)];
+    await pass(s.world, 15);
+    const memory = async (there: boolean, seconds: number) => {
+      s.world.total = (there ? 16 : 4) * GB;
+      await pass(s.world, seconds);
+    };
+    const end = async () => {
+      for (const name of ['side', 'walk']) s.world.quit(s.by(name)!, 0, null);
+      await pass(s.world, 1);
+      expect(await Promise.all(codes)).toEqual([0, 0]);
+    };
+    return { ...s, side: s.by('side')!, task: () => s.registry.read().tasks.find((t) => t.name === 'side')!, memory, end };
+  };
+
+  it('stops a program that started others first and waits until it stands still, and lets it go last', async () => {
+    const { world, side, task, memory, end } = await beside();
+    // as a shell with job control: a job is a group of its own. This one has a lower number, since the numbers begin again
+    const job = world.add({ pid: 900, ppid: side.pid });
+    const same = world.add({ ppid: job.pid, sid: job.pid });
+    const below = world.add({ ppid: same.pid });
+    const all = [side, job, same, below];
+    world.lag = 30;
+    const { kill } = world;
+    const wrong: string[] = [];
+    world.kill = (pid, signal) => {
+      const to = world.hearers(pid);
+      for (const p of to) {
+        const parent = all.find((x) => x.pid === p.ppid);
+        if (signal === 'SIGSTOP' && !p.stopped && parent && !parent.stopped) wrong.push(`${p.pid} has to stop while ${parent.pid} runs`);
+        // whoever has to let it go when this ends
+        if (signal === 'SIGSTOP' && !(world.guard.includes(-p.sid) && task().groups.some(([id]) => id === p.sid))) wrong.push(`nobody knows that ${p.pid} is held`);
+        // of one group the kernel lets the newest go first
+        if (signal === 'SIGCONT') wrong.push(...all.filter((x) => x.ppid === p.pid && x.stopped && !to.includes(x)).map((x) => `${p.pid} goes on before ${x.pid}`));
+      }
+      kill(pid, signal);
+    };
+    // a task that has just been held runs for a while before the next time
+    for (const seconds of [3, 30]) {
+      await memory(false, seconds);
+      expect(all.map((p) => p.stopped)).toEqual(all.map(() => true));
+      expect(world.guard).toEqual([-below.pid, -job.pid, -side.pid]);
+      await memory(true, 15);
+      expect(all.map((p) => p.stopped)).toEqual(all.map(() => false));
+      expect(world.guard).toEqual([]);
+    }
+    expect(wrong).toEqual([]);
+    await end();
+  });
+
+  it('gives a hold up when a program does not stand still in time, and tries again after a slice', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const job = world.add({ ppid: side.pid });
+    world.lag = 1e6;
+    await memory(false, 5);
+    const asked = () => world.signals.filter(([, signal]) => signal === 'SIGSTOP').map(([pid]) => Math.abs(pid));
+    // nobody below it was asked, and it has been let go
+    expect([asked(), task().state, task().groups, world.guard]).toEqual([[side.pid], 'running', [], []]);
+    expect([side, job].map((p) => [p.stopped, p.stopping])).toEqual([[false, undefined], [false, undefined]]); // prettier-ignore
+    await pass(world, 20);
+    expect(asked()).toHaveLength(1);
+    world.lag = 30;
+    await pass(world, 10);
+    expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
+    await memory(true, 15);
+    await end();
+  });
+
+  it('stops what a program started that itself waits inside the kernel, as one does until the program that it starts is there', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const job = world.add({ ppid: side.pid });
+    side.deep = true;
+    await memory(false, 5);
+    expect([job.stopped, task().state]).toEqual([true, 'held']);
+    expect(world.signals.slice(0, 2)).toEqual([
+      [side.pid, 'SIGSTOP'],
+      [job.pid, 'SIGSTOP'],
+    ]);
+    await memory(true, 15);
+    expect([job.stopped, task().state]).toEqual([false, 'running']);
+    await end();
+  });
+
+  it('stops also a program of the group that began while the processes were listed', async () => {
+    const { world, side, memory, end } = await beside();
+    const { list } = world;
+    let late: Sim | undefined;
+    world.list = (dir) => {
+      const found = list(dir);
+      if (dir === '/proc' && side.stopped) late ??= world.add({ ppid: side.pid, sid: side.pid });
+      return found;
+    };
+    await memory(false, 3);
+    expect([side.stopped, late?.stopped]).toEqual([true, true]);
+    await memory(true, 15);
+    expect([side.stopped, late?.stopped]).toEqual([false, false]);
+    await end();
+  });
+
+  it('does not stop a program that has the number of a group by then that ended while the others were stopped', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const job = world.add({ ppid: side.pid });
+    world.lag = 30;
+    const { kill } = world;
+    let other = job;
+    world.kill = (pid, signal) => {
+      kill(pid, signal);
+      if (other !== job) return;
+      world.quit(job, 0, null);
+      other = world.add({ pid: job.pid });
+    };
+    await memory(false, 5);
+    expect([other === job, side.stopped, other.stopped, other.stopping, task().state]).toEqual([false, true, false, undefined, 'held']);
+    await memory(true, 15);
+    expect(world.signals.filter(([pid]) => Math.abs(pid) === job.pid)).toEqual([]);
+    await end();
+  });
+
+  it('holds also a group that began since, and one in the place of a group that has ended; the registry and the guard know of both', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const job = world.add({ ppid: side.pid });
+    const groups = () => task().groups.map(([id]) => id);
+    await memory(false, 3);
+    expect([side.stopped, job.stopped, groups()]).toEqual([true, true, [side.pid, job.pid]]);
+    const more = world.add({ ppid: side.pid });
+    await pass(world, 3);
+    expect([more.stopped, groups(), world.guard]).toEqual([true, [side.pid, job.pid, more.pid], [-more.pid, -job.pid, -side.pid]]);
+    world.quit(job, null, 'SIGKILL');
+    const last = world.add({ ppid: side.pid });
+    await pass(world, 3);
+    expect([last.stopped, groups(), world.guard]).toEqual([true, [side.pid, more.pid, last.pid], [-last.pid, -more.pid, -side.pid]]);
+    await memory(true, 15);
+    expect([side, more, last].map((p) => p.stopped)).toEqual([false, false, false]);
+    await end();
+  });
+
+  it('does not let go what the command itself has stopped', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const [asleep, job] = [world.add({ ppid: side.pid, stopped: true }), world.add({ ppid: side.pid })];
+    await memory(false, 5);
+    expect([job.stopped, task().groups.map(([id]) => id)]).toEqual([true, [side.pid, job.pid]]);
+    await memory(true, 15);
+    expect([side, asleep, job].map((p) => p.stopped)).toEqual([false, true, false]);
+    await end();
   });
 
   it('gives a task the share of a more important one that waits for its lock', async () => {
@@ -800,8 +1030,8 @@ describe('machine power: `power run` in a simulated machine', () => {
     });
     expect([...codes.values()], `seed ${seed}`).toEqual(tasks.map(() => 0));
     for (const at of starts.values()) at.forEach((s, i) => i && expect(s - at[i - 1]!).toBeGreaterThanOrEqual((TIMES.slice - TIMES.tick) / 1000));
-    const own = new Set(world.spawned.map((s) => -s.pid));
-    expect(world.signals.filter(([pid]) => !own.has(pid))).toEqual([]);
+    const own = new Set(world.spawned.map((s) => s.pid));
+    expect(world.signals.filter(([pid]) => !own.has(Math.abs(pid)))).toEqual([]);
     expect(strangers.map((p) => [p.nice, p.oom, p.stopped])).toEqual([
       [0, 0, false],
       [0, 0, false],
@@ -1445,6 +1675,21 @@ describe('machine power: which processes belong to a task', () => {
     expect(groupsOf([a, b], [own(a), own(b, null)]).map(([id]) => id)).toEqual([100]);
     expect(groupsOf([proc(5, { pgid: 1 }), proc(6, { pgid: 0 })], [own(proc(5, { pgid: 1 })), own(proc(6, { pgid: 0 }))])).toEqual([]);
   });
+
+  it('holds from the top down, nothing below a group that goes on, and nothing that stands still already', () => {
+    const ids = (list: Process[], procs: OwnProcess[]) => groupsOf(list, procs).map(([id]) => id);
+    // a shell, its job, and what that started; the numbers have begun again meanwhile
+    const [shell, job, part, deep] = [proc(300), proc(200, { ppid: 300 }), proc(201, { ppid: 200, pgid: 200 }), proc(100, { ppid: 201 })];
+    const all = [deep, job, part, shell];
+    expect(ids(all, all.map((p) => own(p)))).toEqual([300, 200, 100]); // prettier-ignore
+    // the job runs partly under another account: who started what is below it would see that stop
+    expect(ids(all, all.map((p) => own(p, p !== part)))).toEqual([300]); // prettier-ignore
+    // the command stopped its job by itself: that one stays so, and hears nothing
+    const asleep = [deep, { ...job, state: 'T' }, { ...part, state: 'T' }, shell];
+    expect(ids(asleep, asleep.map((p) => own(p)))).toEqual([300, 100]); // prettier-ignore
+    // or a part of it, which would go on with the rest
+    expect(ids([deep, { ...job, state: 'T' }, part, shell], all.map((p) => own(p)))).toEqual([300]); // prettier-ignore
+  });
 });
 
 describe('machine power: measuring and sharing', () => {
@@ -1532,16 +1777,16 @@ describe('machine power: measuring and sharing', () => {
     };
     const system = files({}, content);
     const three = [100, 101, 102].map((pid) => own(proc(pid, { sid: 100 })));
-    expect(give(system, three, GIVES.normal, null, true)).toBeNull();
+    expect(give(system, three, GIVES.normal, [], true)).toBeNull();
     // the oom value only goes up: a browser marks its pages by itself
     expect(Object.values(content)).toEqual(['13', '250', '300\n', '900\n']);
     content['/proc/100/autogroup'] = '/autogroup-7 nice 13\n';
-    give(system, three, GIVES.critical, GIVES.normal, true);
+    give(system, three, GIVES.critical, [GIVES.normal], true);
     expect(Object.values(content)).toEqual(['0', '0', '300\n', '900\n']);
     content['/proc/100/autogroup'] = '/autogroup-7 nice -9\n';
-    give(system, three, GIVES.critical, null, true);
+    give(system, three, GIVES.critical, [], true);
     expect(content['/proc/100/autogroup']).toBe('/autogroup-7 nice -9\n');
-    give(system, three, GIVES.low, null, true);
+    give(system, three, GIVES.low, [], true);
     expect(content['/proc/100/autogroup']).toBe('19');
   });
 
@@ -1561,12 +1806,12 @@ describe('machine power: measuring and sharing', () => {
       { '/proc/100/task/100/x': '', '/proc/100/task/101/x': '' },
     );
     const procs = [own(proc(100))];
-    expect(give(system, procs, GIVES.high, null, false)).toBeNull();
+    expect(give(system, procs, GIVES.high, [], false)).toBeNull();
     // the thread with 19 made itself less important: that is the command's business
     expect([...values.values()]).toEqual([7, 19]);
-    expect(give(system, procs, GIVES.normal, GIVES.high, false)).toBeNull();
+    expect(give(system, procs, GIVES.normal, [GIVES.high], false)).toBeNull();
     expect([...values.values()]).toEqual([13, 19]);
-    expect(give(system, procs, GIVES.critical, GIVES.normal, false)).toBe('a larger share again needs administrator rights');
+    expect(give(system, procs, GIVES.critical, [GIVES.normal], false)).toBe('a larger share again needs administrator rights');
     expect([...values.values()]).toEqual([13, 19]);
   });
 
@@ -1585,12 +1830,12 @@ describe('machine power: measuring and sharing', () => {
       },
     });
     const three = [100, 101, 102].map((pid) => own(proc(pid, { sid: 100 })));
-    expect([give(system, three, GIVES.low, null, true), nice]).toEqual([null, 19]);
-    expect([give(system, three, GIVES.critical, GIVES.low, true), nice]).toEqual([null, 0]);
+    expect([give(system, three, GIVES.low, [], true), nice]).toEqual([null, 19]);
+    expect([give(system, three, GIVES.critical, [GIVES.low], true), nice]).toEqual([null, 0]);
     // only the closed one is left
-    expect(give(system, three.slice(0, 2), GIVES.low, null, true)).toBeNull();
+    expect(give(system, three.slice(0, 2), GIVES.low, [], true)).toBeNull();
     nice = 19;
-    expect([give(system, three.slice(0, 2), GIVES.critical, null, true), nice]).toEqual(['a larger share again needs administrator rights', 19]);
+    expect([give(system, three.slice(0, 2), GIVES.critical, [], true), nice]).toEqual(['a larger share again needs administrator rights', 19]);
   });
 
   it('goes no lower with the order of memory than the system lets it: what somebody with rights gave the program is what it had', () => {
@@ -1607,9 +1852,9 @@ describe('machine power: measuring and sharing', () => {
         content[p] = `${text}\n`;
       };
       const system = files({ write }, content);
-      expect(give(system, [own(proc(100))], GIVES.low, null, true)).toBeNull();
+      expect(give(system, [own(proc(100))], GIVES.low, [], true)).toBeNull();
       expect(content['/proc/100/oom_score_adj']).toBe('500\n');
-      expect(give(system, [own(proc(100))], GIVES.critical, GIVES.low, true)).toBeNull();
+      expect(give(system, [own(proc(100))], GIVES.critical, [GIVES.low], true)).toBeNull();
       expect(Number(content['/proc/100/oom_score_adj'])).toBe(end);
     }
   });
@@ -1620,7 +1865,7 @@ describe('machine power: measuring and sharing', () => {
       { write: (p) => touched.push(p), setNice: (id) => touched.push(String(id)) },
       { '/proc/100/autogroup': 'x nice 0', '/proc/100/oom_score_adj': '0', '/proc/100/task/100/x': '' },
     );
-    for (const autogroup of [true, false]) give(system, [own(proc(100), false), own(proc(100), null)], GIVES.low, null, autogroup);
+    for (const autogroup of [true, false]) give(system, [own(proc(100), false), own(proc(100), null)], GIVES.low, [], autogroup);
     expect(touched).toEqual([]);
   });
 
@@ -1718,7 +1963,7 @@ describe('machine power: the registry', () => {
   const held = blank({ state: 'held', held: 1e6 - 5000, groups: [[100, 1000], [102, 1020]], holder: [60, 600] }); // prettier-ignore
 
   it('lets go of a held task whose `run` has ended, however it ended, and forgets it', () => {
-    const go = { sent: [[-100, 'SIGCONT'], [-102, 'SIGCONT']], tasks: 0, left: 0 }; // prettier-ignore
+    const go = { sent: [[-102, 'SIGCONT'], [-100, 'SIGCONT']], tasks: 0, left: 0 }; // prettier-ignore
     expect(seenBy(held, [me, proc(100), proc(102)])).toEqual(go);
     // its number belongs to another program by now, or it has ended and nobody has asked for its result yet
     expect(seenBy(held, [me, proc(60, { start: 9 }), proc(100), proc(102)])).toEqual(go);
@@ -1732,7 +1977,7 @@ describe('machine power: the registry', () => {
 
   it('lets go of a task that a stopped `run` has held for too long, and keeps it in the registry', () => {
     const long = { ...held, held: 1e6 - TIMES.hold - TIMES.slice - 1 };
-    expect(seenBy(long, [me, proc(60), proc(100), proc(102)])).toMatchObject({ tasks: 1, sent: [[-100, 'SIGCONT'], [-102, 'SIGCONT']] }); // prettier-ignore
+    expect(seenBy(long, [me, proc(60), proc(100), proc(102)])).toMatchObject({ tasks: 1, sent: [[-102, 'SIGCONT'], [-100, 'SIGCONT']] }); // prettier-ignore
   });
 
   it('declares nobody dead when the system does not list the processes', () => {
@@ -1885,10 +2130,115 @@ describe('machine power: `power manage`', () => {
     const { world, deps, registry } = simulated();
     const lane = world.add({ cwd: '/work/co-a', wants: 1, nice: 19, oom: 500 });
     registry.write({ ...JSON.parse(JSON.stringify(EMPTY)), name: 'lanes', priority: 'low', holder: [77, 1], sessions: [[lane.pid, lane.start]] } as Task);
+    // the command that looks may belong to a lane itself: this program, or the shell above it
+    const mine = [40, 50].map((pid) => Object.assign(world.procs.get(pid)!, { nice: 19, oom: 500 }));
+    const t = registry.read().tasks[0]!;
+    registry.write({ ...t, sessions: [...t.sessions, ...mine.map((p) => [p.pid, p.start] as [number, number])] });
     const s = status({ rules: null }, deps);
     await pass(world, 3);
     expect((await s).tasks).toEqual([]);
-    expect([lane.nice, lane.oom]).toEqual([0, 0]);
+    expect([lane, ...mine].map((p) => [p.nice, p.oom])).toEqual([[0, 0], [0, 0], [0, 0]]); // prettier-ignore
+    expect(registry.read().tasks).toEqual([]);
+  });
+
+  /** What a killed `manage`, or one that ends, is to leave alone: a program with values of its own, which one of a rule started. */
+  const byHand = { cwd: '/home', nice: 10, oom: 500 };
+
+  it.each(['goes on', 'was killed'])('gives nothing to a program that it never managed, though one of a rule started it, but takes back what such a one took over: `manage` %s', async (how) => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a' });
+    const own = world.add({ ppid: lane.pid, ...byHand });
+    const values = (...ps: Sim[]) => ps.map((p) => [p.nice, p.oom]);
+    const code = manage({ rules: file, minutes: 1 }, deps);
+    await pass(world, 10);
+    // begun since the last look, elsewhere, in a session of its own: it has the place in the order of memory of the one that started
+    // it, and gave itself less of the processor at once
+    const born = () => world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom, nice: 5 });
+    const early = born();
+    await pass(world, 5);
+    expect(values(lane, own, early)).toEqual([[19, 500], [10, 500], [5, 0]]); // prettier-ignore
+    // what somebody gives it later is not a matter of `manage` either
+    Object.assign(early, byHand);
+    if (how === 'was killed') {
+      const files = registry.read().tasks;
+      await pass(world, 50);
+      await code;
+      // as it was when it was killed; the lane has gone on since
+      Object.assign(lane, { nice: 19, oom: 500 });
+      for (const t of files) registry.write({ ...t, holder: [77, t.holder[1]] });
+      const [late, build] = [born(), born()];
+      Object.assign(build, { nice: 19 });
+      registry.write({ ...EMPTY, id: '00000002', kind: 'run', name: 'build', priority: 'low', holder: [40, world.procs.get(40)!.start], sessions: [[build.pid, build.start]] } as unknown as Task);
+      look(world, registry, Date.now());
+      // `build` has a `power run` that looks after it
+      expect(values(lane, own, early, late, build)).toEqual([[0, 0], [10, 500], [10, 500], [5, 0], [19, 500]]); // prettier-ignore
+      return expect(registry.read().tasks.map((t) => t.name)).toEqual(['build']);
+    }
+    lane.cwd = '/home';
+    await pass(world, 5);
+    expect(values(lane, own, early)).toEqual([[0, 0], [10, 500], [10, 500]]); // prettier-ignore
+    lane.cwd = '/work/co-a';
+    await pass(world, 28);
+    const late = born();
+    await pass(world, 15);
+    expect(await code).toBe(0);
+    expect(values(lane, own, early, late)).toEqual([[0, 0], [10, 500], [10, 500], [5, 0]]); // prettier-ignore
+  });
+
+  it('at its end also gives it to a program that began while it gave it to others, and to one that such a one starts', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, JSON.stringify(['a', 'b'].map((name) => ({ name, priority: 'low', folders: [`/work/${name}`] }))));
+    const [a, b] = ['a', 'b'].map((name) => world.add({ cwd: `/work/${name}` })) as [Sim, Sim];
+    const code = manage({ rules: file, minutes: 0.1 }, deps);
+    await pass(world, 4);
+    expect([a.oom, b.oom]).toEqual([500, 500]);
+    // each time one of them gets its share back, somebody that still has the smaller one starts another
+    const { write } = world;
+    const born: Sim[] = [];
+    world.write = (name, value) => {
+      const by = [b, ...born].filter((p) => p.oom === 500).pop();
+      if (value === '0' && name.endsWith('/oom_score_adj') && by && born.length < 3) born.push(world.add({ ppid: by.pid, sid: b.sid, oom: 500 }));
+      write(name, value);
+    };
+    await pass(world, 5);
+    expect([await code, registry.read().tasks]).toEqual([0, []]);
+    expect([a, b, ...born].map((p) => p.oom)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('ends also when a program of a rule starts one after the other', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a' });
+    const code = manage({ rules: file, minutes: 0.1 }, deps);
+    await pass(world, 4);
+    const { write } = world;
+    const born: Sim[] = [];
+    world.write = (name, value) => {
+      if (value === '0' && name.endsWith('/oom_score_adj') && born.length < 100) born.push(world.add({ ppid: lane.pid, sid: lane.sid, oom: 500 }));
+      write(name, value);
+    };
+    await pass(world, 5);
+    expect([await code, registry.read().tasks]).toEqual([0, []]);
+    expect(born.length).toBeLessThan(10);
+  });
+
+  it('gives the programs of a rule their new share when `set` makes it more important', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a' });
+    const code = manage({ rules: file, minutes: 0.5 }, deps);
+    await pass(world, 5);
+    expect([lane.nice, lane.oom]).toEqual([19, 500]);
+    registry.wish(registry.read().tasks.find((t) => t.sessions.length)!.id, 'high');
+    await pass(world, 5);
+    expect([lane.nice, lane.oom]).toEqual([7, 100]);
+    await pass(world, 30);
+    expect([await code, lane.nice, lane.oom]).toEqual([0, 0, 0]);
   });
 
   /** Two lanes under a rule of low priority, one of them with a nice value of its own, on a machine without autogroup. */
@@ -1988,6 +2338,24 @@ describe('machine power: `power manage`', () => {
     registry.write({ ...JSON.parse(JSON.stringify(EMPTY)), name: 'lanes', priority: 'low', holder: [77, 1], sessions: lanes.map((p) => [p.pid, p.start]) } as Task);
     look(world, registry, Date.now());
     expect([lanes.map((p) => p.nice), registry.read().tasks]).toEqual([lanes.map(() => 0), []]);
+  });
+
+  it('gives the others their share back also when one session is closed to everybody', async () => {
+    const { world, deps, said } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const [closed, ...lanes] = Array.from({ length: 4 }, () => world.add({ cwd: '/work/co-a' }));
+    oneAtATime(world, 50);
+    const code = manage({ rules: file, minutes: 0.5 }, deps);
+    await pass(world, 20);
+    const { write } = world;
+    world.write = (name, value) => {
+      if (name === `/proc/${closed!.pid}/autogroup`) throw Object.assign(new Error('closed'), { code: 'EACCES' });
+      write(name, value);
+    };
+    await pass(world, 12);
+    expect([await code, closed!.nice, lanes.map((p) => p.nice)]).toEqual([0, 19, [0, 0, 0]]);
+    expect(said).toEqual(['"lanes" (low) keeps a smaller share: a larger share again needs administrator rights']);
   });
 
   it('leaves the file of `manage` to the next power command while the system still refuses a share', async () => {
@@ -2128,7 +2496,7 @@ describe('machine power: with real programs', () => {
       const memory = { total: 16e9, available: fs.existsSync(process.env.TMPDIR + '/full') ? 1e9 : 9.9e9, swapUsed: 0, pressure: null };
       return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory, disk: null, programs: null };
     };
-    const times = { ...TIMES, tick: 50, stale: 600000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
+    const times = { ...TIMES, slice: Number(process.env.SLICE ?? TIMES.slice), tick: 50, stale: 600000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
     process.exit(await main(process.argv.slice(1), { read, times }));`;
   const power = (...args: string[]) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
@@ -2142,12 +2510,16 @@ describe('machine power: with real programs', () => {
   /** The states of a group's processes. One that waits for a stopped child in the kernel (vfork) is not T itself: it stands still too. */
   const states = (pgid: number) => processes(SYSTEM).flatMap((p) => (p.pgid === pgid && p.state !== 'Z' ? [p.state] : []));
   const stopped = (pgid: number) => states(pgid).includes('T') && states(pgid).every((s) => 'TDU'.includes(s));
-  /** A pausable command that says when it is asked to end (and ends by itself, should a test fail), beside a critical task that this test pretends to look after. */
+  /** A critical task that this test pretends to look after. */
+  const pretend = () => {
+    const me = processes(SYSTEM).find((p) => p.pid === process.pid)!;
+    registry().write({ ...EMPTY, id: '00000001', name: 'walk', priority: 'critical', holder: [me.pid, me.start], beat: Date.now(), sessions: [] } as unknown as Task);
+  };
+  /** A pausable command that says when it is asked to end (and ends by itself, should a test fail), beside a critical task. */
   const held = async () => {
     const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'sh', '-c', 'trap "echo asked; exit 5" TERM; echo up; i=0; while [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done');
     await until('the command', () => run.out().includes('up') && registry().read().tasks[0]?.state === 'running');
-    const me = processes(SYSTEM).find((p) => p.pid === process.pid)!;
-    registry().write({ ...EMPTY, id: '00000001', name: 'walk', priority: 'critical', holder: [me.pid, me.start], beat: Date.now(), sessions: [] } as unknown as Task);
+    pretend();
     fs.writeFileSync(path.join(tmp, 'full'), '');
     const pid = await until(
       'the hold',
@@ -2261,6 +2633,28 @@ describe('machine power: with real programs', () => {
     await goesOn(pid);
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(5);
+  });
+
+  elsewhere('holds a shell with job control eight times, and neither its output nor its exit code tells', { timeout: 60_000 }, async () => {
+    env.SLICE = '0';
+    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'bash', '-c', 'set -m; while [ ! -e "$TMPDIR/end" ]; do sleep 0.3; done; echo done');
+    let err = '';
+    run.child.stderr!.on('data', (d) => (err += d));
+    const side = () =>
+      registry()
+        .read()
+        .tasks.find((t) => t.name === 'side');
+    await until('the command', () => side()?.state === 'running' && side()!.sessions.length);
+    pretend();
+    for (let i = 0; i < 8; i++) {
+      fs.writeFileSync(path.join(tmp, 'full'), '');
+      const [pid] = await until('the hold', () => side()?.groups[0]);
+      await until('the stopped command', () => stopped(pid));
+      fs.rmSync(path.join(tmp, 'full'));
+      await until('the end of the hold', () => side()?.state === 'running');
+    }
+    fs.writeFileSync(path.join(tmp, 'end'), '');
+    expect([await run.code, run.out(), err]).toEqual([0, 'done\n', '']);
   });
 
   /**
