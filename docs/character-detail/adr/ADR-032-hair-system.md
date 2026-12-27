@@ -380,10 +380,16 @@ item comes off; those describe 1.7.0 and earlier.
 - **Still open.** The hood is a container and not a garment (production hair stays the catalogue cards, which wear a hood
   as a rigid cap that hides them). Its wall turns with the head and its hem lies on the body, so under a head that never
   stands still the two move against each other, and hair that lies on the wall near the hem slips out under it and back
-  in once in each period: a ponytail on e2e-01, the head pitched back 25° and nodding by ±1° in 2 s, up to 17 mm in a
-  frame, 29 of 100 strands by more than 1 mm (0.7 mm and none without the hood). A bias towards the side a point is on
-  was tried: half of the strands still slipped. Hair on the body slides under a nod where the head is turned
-  as well, without a jump: the free end of a lock on the back at up to 6.3 mm a frame (e2e-01 turned 40°).
+  in once in each period: the head pitched back 25° and nodding by ±1° in 2 s, a ponytail by up to 24 mm in a frame,
+  35 of 100 strands by more than 1 mm at the tip (e2e-03; 17 mm and 29 strands on e2e-01), long hair and a braid by up to 20 and 18 mm.
+  For a ponytail in that pose this is worse than 1.7.0, whose hem turned with the head (4.8 mm, 6 strands); without
+  the hood it is 0.7 mm and none. Cause: at the hem a point that has to keep its distance from the point before it has two separate places, on the
+  wall and outside below it, 14 mm apart, and the hem that moves over it closes one of them. Tried and not taken: a bias
+  towards the side a point is on (half of the strands still slipped), leaving under the hem only from where a point had already
+  passed it (3 strands instead of 29 on e2e-01, their largest move the same), a wall that widens below the hem (more slips, up to
+  152 mm). A hem that gives way, a garment, would remove it.
+  Hair on the body slides under a nod as well where the head is turned or pitched back, without a jump: the free end of
+  a lock at up to 7.6 mm a frame (a braid on e2e-03, turned 40°).
   A single lock can still slip off the shoulder late, up to 47 mm in a frame and up to two seconds after a motion.
   Hair wedged without room (a hood made from the cranium that presses into the head, pitched 60° to 90° with the body in
   one frame) still comes free by up to 40 mm in a frame, at its segment lengths (0.5 %). Hair pressed
