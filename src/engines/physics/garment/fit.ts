@@ -29,11 +29,11 @@
 import { blendKeys, keySupport, type KeyRange } from '../../../core/key-blend.js';
 import { nearMotion } from '../../../core/near-motion.js';
 import { BODY_REGIONS, regionParams, type BodyCollisionSpec, type BodyRegion, type ContactDiagnostic, type LayerRelation, type RegionParams } from './contracts.js';
-import { BodySurface } from './body-surface.js';
+import { BodySurface, type SurfaceHit } from './body-surface.js';
 import type { GarmentMaterial } from './materials.js';
 import { MeshBvh, meshEdges } from './mesh.js';
 import { DEFAULT_PROJECTION, depthInside, projectGarments, type GarmentCover, type ProjectionOptions, type ProjectionStats } from './project.js';
-import { sideName, type BodyRegionMap } from './regions.js';
+import { limbs, sideName, type BodyRegionMap } from './regions.js';
 
 export const GARMENT_FIT_VERSION = '1.1.0';
 
@@ -137,7 +137,8 @@ export interface FitOptions {
    * (core/near-motion.ts), or what the blend of the height fits changes there, up to `fitShare` of that motion. The share is
    * 1, because cloth over a point that moves on at a steady pace falls behind it with less; the other one lets cloth start
    * ahead of a contact in a motion that starts slowly, and still has no noise of a held pose move it by more than ten times
-   * itself. Only where a check fails otherwise does a particle move further than `capM` (`GarmentFit.motion`).
+   * itself. Only where a check fails otherwise does a particle move further than `capM` (`GarmentFit.motion`). All of it is
+   * per frame, as `motionSpacing` is: the same movement at another frame rate has the cloth elsewhere on the way.
    */
   motionStep: { share: number; fitShare: number; nearM: number; capM: number };
   /** what to solve (diagnosis and tests) */
@@ -387,6 +388,8 @@ export class GarmentFit {
   private bodyBind: Float64Array;
   private regionOfVertex: ArrayLike<number> | null;
   private sideOfVertex: ArrayLike<number> | null;
+  /** the limb each body vertex belongs to (regions.ts) */
+  private limbOf: ArrayLike<number> | null;
   private visible: Uint8Array;
   /** the visible skin that garments collide with: not the regions that the body contract masks */
   private contactSkin: Uint8Array;
@@ -407,6 +410,7 @@ export class GarmentFit {
     this.bodyBind = Float64Array.from(input.body.bind);
     this.regionOfVertex = input.body.regions?.region ?? null;
     this.sideOfVertex = input.body.regions?.side ?? null;
+    this.limbOf = input.body.regions ? limbs(input.body.regions) : null;
     const nb = input.body.bind.length / 3;
     this.visible = new Uint8Array(nb).fill(1);
     if (input.body.visible) for (let v = 0; v < nb; v++) this.visible[v] = input.body.visible[v] ? 1 : 0;
@@ -563,6 +567,26 @@ export class GarmentFit {
     return N[bv * 3] * c.anchorN[i * 3] + N[bv * 3 + 1] * c.anchorN[i * 3 + 1] + N[bv * 3 + 2] * c.anchorN[i * 3 + 2] > this.options.ownCos;
   }
 
+  /**
+   * Cloth of an armpit lies near the skin of two parts of the body, and either can be its own. Where one of them has come
+   * through the particle (`q`, the nearest own skin) and the particle still stands over the other, the one it lies over in the
+   * bind pose, that stays its skin: the part that came through is then what lies ahead of it. Taken for the skin under the
+   * particle, it would throw the particle out by its nearest side, one way in one frame and the other in the next.
+   */
+  private overAnchor(c: Cloth, i: number, q: SurfaceHit): SurfaceHit | null {
+    const limb = this.limbOf,
+      T = this.body.mesh.tris;
+    if (!limb || q.signed >= 0) return null;
+    const anchor = limb[T[c.anchorTri[i] * 3]];
+    if (limb[T[q.tri * 3]] === anchor) return null;
+    const p = c.target.subarray(i * 3, i * 3 + 3);
+    const over = this.body.signed(p[0], p[1], p[2], this.options.frameReach, (t) => limb[T[t * 3]] === anchor && this.own(c, i, T[t * 3]));
+    if (!over || over.signed <= 0) return null;
+    // over it, not beside its border: the nearest point is the one straight under the particle
+    const up = [0, 1, 2].reduce((h, a) => h + (p[a] - over.point[a]) * over.normal[a], 0);
+    return up > 0.9 * over.distance ? over : null;
+  }
+
   /** Skin frames of a garment in the current pose, and the bounds the body alone puts on each particle. */
   private frames(c: Cloth): void {
     const o = this.options;
@@ -599,8 +623,9 @@ export class GarmentFit {
       const x = c.target[i * 3],
         y = c.target[i * 3 + 1],
         z = c.target[i * 3 + 2];
-      const q = body.signed(x, y, z, o.frameReach, (t) => this.own(c, i, T[t * 3]));
-      if (!q) continue;
+      const own = body.signed(x, y, z, o.frameReach, (t) => this.own(c, i, T[t * 3]));
+      if (!own) continue;
+      const q = this.overAnchor(c, i, own) ?? own;
       // the frame's normal: the skin's vertex normals at the foot point (continuous over the surface)
       let nx = 0,
         ny = 0,
