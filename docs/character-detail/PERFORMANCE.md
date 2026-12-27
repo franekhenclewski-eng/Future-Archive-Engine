@@ -100,10 +100,12 @@ representations 1.5.0; the times above are 1.2.0 and 1.3.0 measurements and were
 test's own 400-guide walk (`HAIR-MEASURE` line `performance` of `tests/character-detail-dynamics.test.ts`, bob,
 12 points, 2 substeps, one interleaved pass) printed 7.7–9.1 ms per frame in five runs at cbfff51 on the 4-vCPU
 session machine (load average below 1), with 8 checkpoints of 230 400 bytes each; test runs, not a benchmark. Hair
-dynamics 1.8.0 keeps a rest anchor per point and a count per strand: 346 000 bytes a checkpoint. The solver itself costs
-about what 1.7.0 did, the torso as a collider makes a frame three times as long: long hair, 400 guides, the head turned 70° on
-e2e-01 (86 frames, no item, the median of three runs taken in turns at a load average of 7 to 8, so for the ratio and not for the time
-alone) takes 24 ms a frame with 1.7.0, 25 with 1.8.0 on the shoulder capsules alone and 78 with the torso, as the commands run it.
+dynamics 1.8.0 keeps a rest anchor per point, a count per strand and where the wall of an item that goes on stands: 346 016
+bytes a checkpoint. The solver itself costs about what 1.7.0 did, the whole body as a collider makes a frame about three
+times as long: long hair, 400 guides, the head turned 70° on e2e-01 (86 frames, no item, processor time, the median of three
+runs taken in turns on a busy machine) takes 23 ms a frame with 1.7.0, 20 with 1.8.0 on the shoulder capsules alone and 57 on
+the whole body, as the commands run it (75 with the torso alone before the distance to a radial surface was computed
+without a loop over its grid points; same results).
 
 **Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed
 timeline is bit-identical forward, backward, in random order, repeated, after a reset and in a second instance
