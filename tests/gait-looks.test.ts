@@ -108,6 +108,37 @@ describe('looks in a row', () => {
     expect(bad).toEqual([]);
   });
 
+  it('a body that has come round to a look sets off for the next one as the first lets go of it', () => {
+    const rnd = prng(4106);
+    const scenes: Scene[] = [
+      { seen: looks('12@0.3-2.4 102@2.6-') },
+      { seen: looks('18@0.5-3.5 -60@3.9-') },
+      { seen: looks('45@0.5-3.5 130@3.9-') },
+      ...Array.from({ length: 14 }, (): Scene => {
+        // (one that the hips make alone, or one of a pair of steps)
+        const first = pick(rnd, [-1, 1]) * (rnd() < 0.5 ? 10 + 8 * rnd() : 25 + 20 * rnd());
+        const end = 3 + rnd();
+        return {
+          seen: [
+            [round(first), 0.5, round(end)],
+            [round(first + pick(rnd, [-1, 1]) * (30 + 135 * rnd())), round(end + pick(rnd, [-0.2, 0, 0.2, 0.4]))],
+          ],
+        };
+      }),
+    ];
+    const late = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const [[a, , end], [b, start]] = s.seen;
+      let there = after(s);
+      while (Math.abs(short(heading(plan, there), b)) <= 5) there -= 1 / 60;
+      // 50° for each pair of steps (0.96 s) from where the feet stand
+      const pairs = Math.ceil((Math.abs(short(a, b)) + (Math.abs(a) <= 20 ? Math.abs(a) : 0)) / 50);
+      const most = Math.min(start, end! - 0.4) + 0.96 * pairs + 0.05;
+      return there <= most ? [] : [`${name(s)}: at ${there.toFixed(2)} s, not ${most.toFixed(2)}`];
+    });
+    expect(late).toEqual([]);
+  });
+
   it('after the last look the body only turns back to its heading, the short way, and stays there', () => {
     const scenes: Scene[] = [
       { seen: looks('-120@1-4 120@4-7') },

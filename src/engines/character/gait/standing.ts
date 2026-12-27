@@ -156,6 +156,8 @@ interface Turning {
   /** when its weight begins to fall */
   fall: number;
   hold: number;
+  /** the one that takes its turn over (its index) */
+  next?: number;
   toward: (t: number) => number;
 }
 
@@ -163,6 +165,8 @@ interface Turning {
 interface Ways {
   to: number;
   home: number;
+  /** when the turn to its target begins */
+  from: number;
 }
 
 /** The actions that turn the heading from `gate` on. */
@@ -184,8 +188,10 @@ function turnings(input: PlanInput, actions: readonly Action[], gate: number, ro
   }
   // one that is followed by another holds its turn until that one has taken it over (or is over as well)
   for (let i = out.length - 1; i >= 0; i--) {
-    const next = out.slice(i + 1).find((x) => x.fall > out[i].fall && x.from <= out[i].fall + 2 * ACTION_BLEND + GRID_DT / 2);
-    if (next) out[i].hold = Math.max(out[i].fall, Math.min(next.from + turnTimeOf(next.a.clip), next.hold));
+    const n = out.findIndex((x, k) => k > i && x.fall > out[i].fall && x.from <= out[i].fall + 2 * ACTION_BLEND + GRID_DT / 2);
+    if (n < 0) continue;
+    out[i].next = n;
+    out[i].hold = Math.max(out[i].fall, Math.min(out[n].from + turnTimeOf(out[n].a.clip), out[n].hold));
   }
   return out;
 }
@@ -205,7 +211,8 @@ function comesTo(at: number, to: number, time: number, clip = ''): number {
  * The facing layer over a base heading: each root-turning action turns the heading toward its target, by its weight
  * × smoothstep(0, turnTime, t − max(start, gate)), and back from the moment its weight begins to fall (for the hips over `backTime`). An action
  * that has waited for the gate for longer than it has left before that moment, and has less than ACTION_BLEND left, does not turn it at all: the
- * body would swing round for an action that has ended. One that begins at most ACTION_BLEND after another has ended takes the heading over from it.
+ * body would swing round for an action that has ended. One that begins at most ACTION_BLEND after another has ended takes the heading over from it:
+ * as that one lets go, where the body has come round to its target, else (it still turns to it) when it begins itself.
  * Actions that lie over each other and have ended go back together, in one way back: one way back inside another adds their rates up.
  *
  * Which way round is chosen once for every action, when it begins, and once more when it ends, for the way back: the shorter way from where the
@@ -214,16 +221,16 @@ function comesTo(at: number, to: number, time: number, clip = ''): number {
  */
 export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3, among = actions): Authored {
   const all = turnings(input, among, gate, root);
-  const top = (t: number) => all.map((x) => x.from <= t && t < x.hold).lastIndexOf(true);
-  const events = [...new Set(all.flatMap((x) => [x.from, x.hold]))].filter(Number.isFinite).sort((p, q) => p - q);
+  const events = [...new Set(all.flatMap((x) => [x.from, x.hold, ...(x.next !== undefined && x.fall > x.from ? [x.fall] : [])]))].filter(Number.isFinite).sort((p, q) => p - q);
 
   /** `before`: the ways chosen so far; `body`: where the body is at t, from which on they are chosen (again). */
   const wound = (before: readonly Ways[], body: { t: number; at: number } | null): Authored => {
-    const ways = before.map((w) => ({ ...w }));
+    const ways = before.map((w, i) => ({ ...w, from: body && w.from > body.t ? all[i].from : w.from }));
+    const top = (t: number) => all.map((x, i) => ways[i].from <= t && t < x.hold).lastIndexOf(true);
     // the heading asked for once every turn has been made
     const settled = (t: number, below = all.length) => {
       let h = base(t);
-      for (const [i, x] of all.slice(0, below).entries()) if (t >= x.from) h = t < x.hold ? x.toward(t) + ways[i].to : h + ways[i].home;
+      for (const [i, x] of all.slice(0, below).entries()) if (t >= ways[i].from) h = t < x.hold ? x.toward(t) + ways[i].to : h + ways[i].home;
       return h;
     };
     const rounds = (way: number) => (Math.abs(way) <= Math.PI + UNWIND ? 0 : way - wrap(way));
@@ -238,9 +245,12 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     for (const t of events.filter((e) => !body || e > body.t)) {
       const was = top(t - GRID_DT);
       const at: number = last ? comesTo(last.at, settled(t - GRID_DT), t - last.t, all[was]?.a.clip) : base(t);
+      // a body that has come round to a target sets off for the next one as the action lets go of it
+      const next = was >= 0 && all[was].fall === t ? all[was].next : undefined;
+      if (next !== undefined && ways[next].from > t && Math.abs(at - settled(t - GRID_DT)) < 1e-6) ways[next].from = t;
       if (!last || top(t) !== was) last = { t, at };
       all.forEach((x, i) => {
-        if (x.from === t) ways[i].to = unwrapNear(x.toward(t), at) - x.toward(t);
+        if (ways[i].from === t) ways[i].to = unwrapNear(x.toward(t), at) - x.toward(t);
         if (x.hold === t && i === was) ways[i].home = rounds(at - settled(t, i));
       });
     }
@@ -259,7 +269,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
         const x = all[i];
         const onto = (under: (t: number) => number) => (t: number) => {
           const h = under(t);
-          return t <= x.from ? h : h + (x.toward(t) + ways[i].to - h) * actionWeight({ start: x.a.start }, t) * smoothstep(0, turnTimeOf(x.a.clip), t - x.from);
+          return t <= ways[i].from ? h : h + (x.toward(t) + ways[i].to - h) * actionWeight({ start: Math.min(x.a.start, ways[i].from) }, t) * smoothstep(0, turnTimeOf(x.a.clip), t - ways[i].from);
         };
         const turning = onto(stack(i, end, whole));
         if (x.hold >= end) return turning;
@@ -283,7 +293,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     let hips = layered(backTime);
     if (body) {
       const now = all[top(body.t)];
-      if (!now || body.t >= now.from + turnTimeOf(now.a.clip)) {
+      if (!now || body.t >= ways[top(body.t)].from + turnTimeOf(now.a.clip)) {
         // (an action that is over within a moment is over)
         const over = now && now.hold <= body.t + ACTION_BLEND ? now.hold : body.t;
         const rest = settled(over);
@@ -294,7 +304,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     return Object.assign((t: number) => hips(t), { steps: layered(() => ACTION_BLEND), from: (t: number, at: number) => wound(ways, { t, at }) });
   };
   return wound(
-    all.map(() => ({ to: 0, home: 0 })),
+    all.map((x) => ({ to: 0, home: 0, from: x.from })),
     null,
   );
 }

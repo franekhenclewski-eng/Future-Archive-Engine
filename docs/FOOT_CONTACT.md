@@ -158,7 +158,8 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   walk waits with its turn until then. One that is over less than 0.2 s after the walk has come to rest does not turn the
   body at all if it had to wait for longer than it then has left before its last 0.4 s: it would be over before the body had
   turned. Several actions in a row turn the body one after the other, each from where the last one left it: an action keeps
-  its turn while the next one begins within 0.4 s of its end. Each turn goes the shorter way round from where the body stands as the
+  its turn while the next one begins within 0.4 s of its end, and a body that has come round to it by then sets off for the next
+  one as it lets go, 0.4 s before its end. Each turn goes the shorter way round from where the body stands as the
   action begins, and so does the way back after the last one: a body that has gone on from 120° to 240° goes on to 360°. (Only one
   that has turned by up to 10° more than half a turn goes back the way it came.) A turn takes its time whatever is asked for: for
   a second target on the other side, 120° further round, the body needs three pairs of steps, about 3 s, and one that is
