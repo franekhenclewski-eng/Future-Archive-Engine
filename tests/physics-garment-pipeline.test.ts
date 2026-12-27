@@ -330,8 +330,12 @@ describe('the frames of a motion', () => {
 
   // Regression (the fit on a walk of the motion engine, e2e-02): one particle that a thigh took in too deep let every particle
   // of the garment go as far as that one had to, and up to 45 of them moved by more than 12 mm in the frame
-  it('bring out what lies too deep in the skin, and move nothing else further for it than a frame may', () => {
-    // in one frame the front of the body swells by 18 mm and its back goes down by 12, over which the shirt settles slowly
+  it.each([
+    ['its back goes down by 12 mm, over which the shirt settles slowly', 0.012, 0],
+    // Regression (third review): there nothing else had to rise. Here the raise alone would take the back by 4.24 mm
+    ['its back swells by 9 mm, for which the shirt there has to rise too', 0, 0.009],
+  ])('bring out what lies too deep in the skin, and move nothing else further for it than a frame may: %s', (_, before, after) => {
+    // in one frame the front of the body swells by 18 mm
     const { positions } = syntheticDressed({ layers: false, arm: false, bulgeM: 0.018 }).body;
     const n = positions.still.length / 3;
     const swelling = (v: number) => [0, 1, 2].map((a) => positions.bulge[v * 3 + a] - positions.still[v * 3 + a]);
@@ -345,11 +349,13 @@ describe('the frames of a motion', () => {
       return best;
     };
     const still = syntheticDressed({ layers: false, arm: false });
-    still.body.positions.back = Array.from({ length: n }, (_, v) => {
-      const [x, y, z] = swelling(behind(v));
-      return [positions.still[v * 3] - (x * 2) / 3, positions.still[v * 3 + 1] - (y * 2) / 3, positions.still[v * 3 + 2] + (z * 2) / 3];
-    }).flat();
-    still.body.positions.front = positions.bulge;
+    const withBack = (of: number[], byM: number) =>
+      Array.from({ length: n }, (_, v) => {
+        const [x, y, z] = swelling(behind(v)).map((c) => (c * byM) / 0.018);
+        return [of[v * 3] - x, of[v * 3 + 1] - y, of[v * 3 + 2] + z];
+      }).flat();
+    still.body.positions.back = withBack(positions.still, before);
+    still.body.positions.front = withBack(positions.bulge, after);
     still.items.shirt.positions = { ...still.items.shirt.positions, back: still.items.shirt.positions.still, front: still.items.shirt.positions.still };
     const frames = run(film(still, ...hold(4, 'back'), ...hold(4, 'front')));
     for (const f of frames)
@@ -363,6 +369,7 @@ describe('the frames of a motion', () => {
     expect(step(side(true))).toBeGreaterThan(0.012);
     // the last micrometre is the turn of the skin that takes the cloth along
     expect(step(side(false))).toBeLessThan(DEFAULT_FIT_OPTIONS.motionStep.capM + 1e-5);
+    expect(step(side(false))).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM - 1e-5);
   });
 
   it('do not depend on which frames are asked for, and are stored under the frames that decide them', () => {
