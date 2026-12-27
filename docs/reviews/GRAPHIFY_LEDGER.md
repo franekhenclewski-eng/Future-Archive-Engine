@@ -207,7 +207,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 73; coverage complete 12, partial 33, unknown 28; status completed 55, unfinished 18 |
+| Reviews recorded | 74; coverage complete 12, partial 34, unknown 28; status completed 56, unfinished 18 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 267 = 251 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 230 (5 of them hold 26 findings whose text is lost) |
@@ -224,7 +224,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Repeat rows, not counted again | 49 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 33, SIMILAR_DIFFERENT_CAUSE 7 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1245 of 5956 (21 %) in 47 reviews |
+| Files inspected, where a review gives both counts | 1245 of 5956 (21 %) in 48 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
 | Evidence of rows | test 132, test-missing 0, test-file 30, typecheck 6, probe 26, none 36 |
 
@@ -279,6 +279,17 @@ with it.
 
 The small package before pull request 24: the owner's standing rules, the load monitor, and look-dev commands that draw the
 newest figures or stop.
+
+### Review 3 of `065fecc`
+
+Reviewed SHA `065fecce413598ede53d011c605e68e37910a0fe`, the head that carried the ledger of review 2, requested in our comment
+8129035986 on 2026-12-27 at 19:51 UTC; the check run ended before 19:57 UTC. Summary review 6523290812; check run 161298653158
+("Graphify", success): 5/5, "Looks safe to merge", high impact, "the investigation completed and reported no issues". No findings.
+No source file had changed since review 2, so it looked at the open review comments only; 2 earlier findings were not checked
+again. The source files of this pull request were inspected in reviews 1 (11 of 11) and 2 (14 of 14). Tests were not run by
+Graphify.
+
+Coverage: status completed; scope incremental since `e899f40`; changed 0; inspected 0; not inspected 0; non-source 13; complete no; findings 0; re-checked unknown; not re-checked 2; re-raised none; source check run 161298653158, summary review 6523290812.
 
 ### Review 2 of `e899f40`
 
