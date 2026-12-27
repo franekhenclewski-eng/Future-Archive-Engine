@@ -5,7 +5,7 @@ Verification has five levels. They answer different questions and are never merg
 | Level | Question | How | Where |
 |---|---|---|---|
 | 1. Static | Does it compile? Is it formatted? Are the engines compatible? Are the dependencies allowed and the lockfile sound? Is no secret in the history or the tree? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines`, `node scripts/deps-report.mjs --check`, `npm audit --omit=dev --audit-level=high`, `node scripts/audit-signatures.mjs` (`npm audit signatures`; a checksum-pinned npm 11 audits again only after npm/cli#10300's `EMISSINGSIGNATUREKEY`, [DEPENDENCIES.md](DEPENDENCIES.md)), gitleaks with `.gitleaks.toml` | CI `static-and-unit` and `secret-scan` |
-| 2. Unit and architecture | Are pure functions, contracts, boundaries and docs right? | `npm test` (vitest, every file); `npm run test:quick` for the inner loop | CI `static-and-unit` |
+| 2. Unit and architecture | Are pure functions, contracts, boundaries and docs right? | `npm test` (vitest, every file); `npm run test:quick` for the inner loop | CI `static-and-unit` and `unit-heavy`, side by side |
 | 3. Integration and render | Do the projects validate? Does the runtime build? Do a draft still and a draft shot render? | see the CI job | CI `integration-render` |
 | 4. Production-quality verification | Does a whole film pass technical QC, and is it production-ready? | `npm run fae -- produce <id> --quality draft\|preview\|final`, then `output/<id>/qc/report.md` | manually, or the `draft-film` CI job (draft + scratch voice: a pipeline check, never a production-ready film) |
 | 5. Human approval | Is the script right? Is the film good? | a person reads `script.md` and watches the MP4, then runs `fae approve <id> script\|film` | never automated |
@@ -25,6 +25,7 @@ npm run -s verify -- --preflight                # read-only: git, HEAD against t
 npm run -s verify -- --quick                    # inner loop, never a gate: environment, typecheck, format check, test:quick (~3–3.5 min)
 npm run -s verify                               # the full procedure at the end of a stage (vitest alone ≈ 10 min on 4 vCPU: run it in the background)
 npm run test:quick                              # every test file except the heavy ones in tests/tiers.json
+npm run test:heavy                              # only those heavy files
 npx vitest run tests/architecture.test.ts       # boundaries, entry points, cycles
 node scripts/deps-report.mjs --check            # licences, lockfile sources/integrity/install scripts, .npmrc, docs/DEPENDENCIES.md up to date
 npm run graphify -- check                       # the Graphify ledger: format, lifecycle states, relations, coverage lines, metrics block (offline)
@@ -87,7 +88,7 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | Q4 engines | `npm run -s fae -- engines` (must print `compatibility: OK`) | F (yes) | both | — | — | ~2 s |
 | Q5 validate | `npm run -s fae -- validate <id>` for every `projects/*/project.json` and `testbeds/*/project.json` | F (yes) | both (CI: projects only) | — | warnings allowed; any error fails; blocked when no spec is invalid and a validation gave no result (3 min limit per spec) | ~1.6 s per spec (13 specs: 3 projects, 10 testbeds) |
 | D1 docs fast check | `npx vitest run tests/docs.test.ts tests/docs-images.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts` | F (yes) | local (part of F6 in CI) | — | — | ~2 s |
-| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=… --reporter=./scripts/lib/vitest-errors-reporter.mjs` with `FAE_VITEST_ERRORS_FILE=….errors.json` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict); blocked when the run (limit 60 min, quick 30 min) or the re-run alone (20 min) gave no result (also exit 129, 130 or 143 with no JSON report or with one that shows no failure: an outside signal ended it) | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` (measured before `tests/shot-qc.test.ts` built its fixtures once) |
+| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=… --reporter=./scripts/lib/vitest-errors-reporter.mjs` with `FAE_VITEST_ERRORS_FILE=….errors.json` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm run test:quick` and `npm run test:heavy`, in two jobs) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict); blocked when the run (limit 60 min, quick 30 min) or the re-run alone (20 min) gave no result (also exit 129, 130 or 143 with no JSON report or with one that shows no failure: an outside signal ended it) | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` (measured before `tests/shot-qc.test.ts` built its fixtures once) |
 | F7 skip audit | from F6's JSON report, against the change set since `origin/main`: `git diff --name-only --no-renames -z <merge base> HEAD` (a moved file counts at both its paths) and the local changes of `git status --porcelain=v1 -z` (both paths of a rename). Paths are read NUL-separated, so a name git would print quoted (non-ASCII, a space, a quote) is compared as it is on disk | Q, F (yes) | local | — | blocked: Blender code changed (or no `origin/main` to compare with) and Blender-gated tests were skipped (enable with `scripts/setup-blender.sh`; two tests also need the MakeHuman assets, see below) | <1 s |
 | F8 runtime bundle | `npm run -s build:runtime` | F (yes) | both (CI `integration-render`) | — | — | ~2 s |
 | F9 draft still | `npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft` | F (no) | CI `integration-render` | — | not run locally: no render runs on ARCHIVE 001–003 (a render writes the tracked `production.json`) until Part VI WP1's `FAE_PROJECTS_DIR`/`FAE_OUTPUT_DIR` scratch isolation exists; then on a scratch copy of a testbed | — |
@@ -130,10 +131,21 @@ CI has no Blender: the tests that start it skip there.
 
 | CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |
 |---|---|---|---|
-| `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, `npm audit` and the signature gate (`node scripts/audit-signatures.mjs`) | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
+| `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm run test:quick`, `npm audit` and the signature gate (`node scripts/audit-signatures.mjs`) | Q1, Q2, Q3, Q4, F6 (with `unit-heavy`), F10, F11 | yes |
+| `load-macos` | `node scripts/load.mjs` on macOS: every value measured (public repository only) | none | no |
+| `unit-heavy` | beside `static-and-unit`: dependency gate (before `npm ci`), `npm run test:heavy` | Q4, F6 (with `static-and-unit`) | yes |
 | `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (four vitest runs: the one-browser files two at a time, then pipeline-run, render-stage-parity and continuity-runtime each alone; every run is made, and a skip or a failure in any of them fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
 | `draft-film` | dispatch only: makes a draft film with scratch narration and uploads its QC report, not the film | none (film-level QC) | never; skipped is not a pass |
+
+**Two unit jobs.** Until 2026-12-27 `static-and-unit` ran every test file. With locomotion 2.0.0 that took 14 min 50 s
+of its 20 minutes (run 51474985164: 2199 s summed over the files, 820 s of tests on 3 workers), and the longest file
+alone, `tests/character-detail-dynamics.test.ts`, 305 s. Now that job runs the quick tier and `unit-heavy` the heavy
+files of `tests/tiers.json` at the same time; `integration-render` waits for both. `tests/verify.test.ts` lists both
+tiers with vitest and compares them with the list of every file: each file runs in exactly one of the two jobs.
+`tests/ci-workflow.test.ts` holds the jobs to those two commands. `unit-heavy` has 40 minutes, a guard against a hang.
+A file that takes about a minute or more in CI belongs in `tests/tiers.json`; when `unit-heavy` passes 20 minutes,
+split its longest files first, because one file runs on one worker.
 
 GitHub requires no status check yet; which checks `main` requires is owner action O2. CI has no Blender and no
 speech models, so their tests are skipped there: compare a local run with CI by test name, not by totals.
@@ -196,10 +208,11 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 26 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 30 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
   eight of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
-  and seven of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
+  and eleven of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
+  `tests/gait-steps.test.ts`, `tests/gait-run.test.ts`, `tests/open-ground.test.ts`, `tests/locomotion-validate.test.ts`,
   `tests/gait-transitions.test.ts`, `tests/story-framing.test.ts`, `tests/floor-parity.test.ts`,
   `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`). Five of the
   eight start Blender (`tests/cycles-abort-blender.test.ts`, `tests/cycles-acting-blender.test.ts`,
@@ -217,8 +230,9 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
   `tests/renderer-comparison.test.ts`, `tests/register-stage.test.ts`); the tiers have not been measured again against
   it. `tests/shot-qc.test.ts` took 75.8 s in CI run 49382085660; it now builds each test image once and takes about 1.2
   s locally. A new test file is in the quick tier unless it is listed there. It never replaces the full run: `npm test`,
-  `npm run check`, `npm run verify` and CI run every file (`npm test` sets `FAE_TEST_TIER=full` itself, so an exported
+  `npm run check` and `npm run verify` run every file, and CI runs every file in two jobs (`npm test` sets `FAE_TEST_TIER=full` itself, so an exported
   value cannot shrink it; a bare `npx vitest run` follows the variable). An unknown `FAE_TEST_TIER` value is an error.
+- `npm run test:heavy` (`FAE_TEST_TIER=heavy`) runs only the heavy files: the other part of the full run, for CI.
 - `npm run test:changed` (`vitest run --changed`) runs the tests that import changed files. It misses tests that
   read files through fs or git (docs, docs images, repo hygiene, resources): run the docs fast check for those.
 - Docs-only change:
@@ -235,7 +249,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
-and the Cycles close-out joined): 299 files in all. All files: `npm test`.
+and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`): 300 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|

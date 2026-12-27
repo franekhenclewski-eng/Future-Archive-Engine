@@ -347,6 +347,27 @@ Changed and fixed besides:
   test in its temporary directory then wrote `core.worktree` into the configuration of this repository.
   `vitest.config.ts` takes git's location variables out before the test workers start.
 
+### `npm run load`: how loaded the machine is
+
+- One command for a cloud session and for a Mac (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
+  programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
+  heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
+  the whole machine. A value the system does not give is "not measured", never zero
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+- CI runs it on a real Mac (`load-macos`), because the tests can only imitate the output of the macOS tools.
+- The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
+  CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there.
+
+### CI: the unit tests in two jobs
+
+- `static-and-unit` ran every test file and took 14 min 50 s of its 20 minutes with locomotion 2.0.0 (run 51474985164).
+  It now runs the quick tier, and the new job `unit-heavy` the heavy files of `tests/tiers.json` beside it
+  (`npm run test:heavy`, `FAE_TEST_TIER=heavy`), after the same dependency gate; `integration-render` waits for both. No test is left
+  out: `tests/verify.test.ts` compares the two tiers with the list of every file, and `tests/ci-workflow.test.ts` reports a unit job that is
+  missing, optional or runs another command. `npm test` and `npm run check` still run every file.
+- The CI verdict of `npm run verify` requires `unit-heavy` too.
+- Four more locomotion test files are in the heavy tier: `gait-steps`, `gait-run`, `open-ground`, `locomotion-validate`.
+
 ### CI: a package mirror that hangs no longer fails the run
 
 - The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step

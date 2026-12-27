@@ -124,7 +124,7 @@ Sigstore TUF host from which npm already reads its keys). Free (Artistic-2.0). I
 
 There is one workflow, `.github/workflows/ci.yml`. It uses three actions, each pinned to a full commit SHA:
 `actions/checkout`, `actions/setup-node` and `actions/upload-artifact`. Stage III Part VI (global stage 4) added no
-workflow and no action; for the delivery and the Chromium-gated tests it added a job and a step to this workflow:
+workflow and no action; it added three jobs and a step to this workflow:
 
 - **`delivery`** (manual: `workflow_dispatch` with `delivery=true`, after `integration-render`). It makes a draft of a
   testbed (never an archive) with scratch narration, packages it by catalogue version with the `github-artifact`
@@ -136,6 +136,12 @@ workflow and no action; for the delivery and the Chromium-gated tests it added a
   ([ADR-041](production/adr/ADR-041-delivery-transports.md)). `scripts/fetch-delivery-artifact.sh` retrieves a run's
   artifacts with `gh api`, compares each zip with the digest GitHub gives and checks what it holds
   ([production/SCENARIO_H.md](production/SCENARIO_H.md)). The job uses no secret and runs only when dispatched.
+- **`unit-heavy`** runs the heavy unit tests of `tests/tiers.json` beside `static-and-unit`, which ran every file
+  before and used 15 of its 20 minutes ([TESTING.md](TESTING.md), "Two unit jobs"). It has the same actions, pins and
+  dependency gate, and runs no new tool.
+- **`load-macos`** runs `scripts/load.mjs` on a real Mac for under a minute and fails when it cannot measure a value
+  there ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"). It installs nothing and has the same actions and
+  pins. macOS runners are free for a public repository only, so the job is skipped in a private one.
 - **The Chromium-gated test files** run in `integration-render`, where Chromium is installed, in four vitest runs:
   `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and `shot-render-frames` in one run
   at two workers, then `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Every run is made,

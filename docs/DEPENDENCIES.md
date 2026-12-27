@@ -156,8 +156,8 @@ that moves or changes them makes the check fail until the gate is updated (docs/
 
 The order is always the gate, then `npm ci`, then `npm run check`, because `npm ci` runs the install scripts of
 the lock it is given:
-- CI runs `node scripts/deps-report.mjs --check` as the step before `npm ci` (`static-and-unit` in
-  `.github/workflows/ci.yml`);
+- CI runs `node scripts/deps-report.mjs --check` as a step before `npm ci` (`static-and-unit` and `unit-heavy` in
+  `.github/workflows/ci.yml`; the other jobs that install wait for them);
 - `scripts/setup.sh` runs `node scripts/deps-report.mjs --check-lock` before its `npm ci` and stops when it fails.
   `--check-lock` is the same check without the last rule below, the generated part of this file: a stale document
   must not stop a session, and that rule protects no install;

@@ -212,8 +212,9 @@ the same page.
 - Keep `FAE-MAIN-PROTECTION`. Add a second branch ruleset whose target is the default branch, with **no bypass
   list** and the rules **Restrict deletions** and **Block force pushes**, so not even an administrator token (which
   the agents use) can rewrite `main`.
-- Require the status checks `static-and-unit`, `integration-render` and `secret-scan` on `main`, after pull request
-  7 is merged: pull requests are back and CI passed on every head of that pull request it finished on (five since
+- Require the status checks `static-and-unit`, `unit-heavy`, `integration-render` and `secret-scan` on `main`
+  (`unit-heavy` only once the workflow on `main` has that job), after pull request 7 is merged: pull
+  requests are back and CI passed on every head of that pull request it finished on (five since
   2026-12-15), but the workflow on `main` has no `secret-scan` job until then, and a pull request based on such a
   `main` would wait for a check that never reports. Until checks are required GitHub merges whatever their state:
   pull request 9 was merged on 2026-12-15 at 20:04:02 UTC while the two CI runs then on its head were unfinished;

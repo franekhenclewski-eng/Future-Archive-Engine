@@ -26,9 +26,11 @@ import { describe, expect, it } from 'vitest';
  *   `continue-on-error`, and the using step does not run after a failure (`always()`, `failure()`, `cancelled()`);
  *   `inputs` as a whole, `github.event` and `github.head_ref` are not used there at all (`github.event_name` is
  *   trusted and allowed);
- * - ci.yml: the jobs static-and-unit, integration-render and secret-scan exist, draft-film runs only on a manual
- *   dispatch, static-and-unit runs the dependency gate (`node scripts/deps-report.mjs --check`, never through
- *   `npm run`, which applies the project .npmrc) before `npm ci`, and after it the advisory audit and the registry
+ * - ci.yml: the jobs static-and-unit, unit-heavy, integration-render and secret-scan exist, draft-film runs only on a
+ *   manual dispatch; static-and-unit runs the quick test tier and unit-heavy the heavy one, each once and as npm
+ *   scripts, and integration-render waits for both; static-and-unit and unit-heavy, which do not wait for another
+ *   job, run the dependency gate (`node scripts/deps-report.mjs --check`, never through
+ *   `npm run`, which applies the project .npmrc) before `npm ci`, and static-and-unit after it the advisory audit and the registry
  *   signature gate (`node scripts/audit-signatures.mjs`; no workflow runs `npm audit signatures` outside it, or fetches
  *   a package to run with `npx --yes` or installs one globally), and the gitleaks pin equals config/resources.json;
  * - ci.yml integration-render: every Chromium-gated test file runs once, after the Chromium and flite checks;
@@ -374,20 +376,55 @@ const violations = (w: Workflow): string[] => Object.values(RULES).flatMap((r) =
 
 /**
  * ci.yml: the step running the dependency gate with plain node (`node scripts/deps-report.mjs --check`) comes before the
- * one running `npm ci` in static-and-unit, and no step runs the gate through `npm run`: npm applies the project .npmrc
+ * one running `npm ci` in static-and-unit and in every other job that installs without waiting for a job that ran it, so no install
+ * script runs from a lock that nothing has checked; and no step runs the gate through `npm run`: npm applies the project .npmrc
  * to `npm run`, whose script-shell or node-options would replace the gate or load code into it (docs/DEPENDENCIES.md)
  */
 function depsBeforeInstall(w: Workflow): string[] {
-  const job = w.jobs.find((j) => j.id === 'static-and-unit');
-  if (!job) return [`${w.file}: no static-and-unit job`];
-  const index = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+  if (!w.jobs.some((j) => j.id === 'static-and-unit')) return [`${w.file}: no static-and-unit job`];
   const viaNpm = w.jobs.flatMap((j) => j.steps.filter((s) => s.script.some((l) => /\bnpm\s+run\b.*\bdeps:report\b/.test(l.text))));
   if (viaNpm.length > 0) return viaNpm.map((s) => `${at(w, s.line)}: runs the dependency gate through npm run, which applies the project .npmrc to it`);
-  const deps = index(/^\s*node\s+scripts\/deps-report\.mjs\s+--check\s*$/),
-    install = index(/\bnpm\s+ci\b/);
-  if (deps < 0) return [`${w.file}: static-and-unit does not run node scripts/deps-report.mjs --check`];
-  if (install < 0) return [`${w.file}: static-and-unit does not run npm ci`];
-  return deps < install ? [] : [`${at(w, job.steps[deps].line)}: node scripts/deps-report.mjs --check runs after npm ci`];
+  const index = (job: Job, re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+  const gate = (job: Job) => index(job, /^\s*node\s+scripts\/deps-report\.mjs\s+--check\s*$/);
+  /** a job that this one waits for, directly or through others, has run the gate */
+  const waitsForGate = (job: Job, seen: string[] = []): boolean => {
+    const needs = job.entries.find((e) => e.key === 'needs');
+    const ids = needs
+      ? [needs.value, ...w.L.slice(...needs.children)]
+          .map((t) => t.replace(/#.*/, ''))
+          .join(' ')
+          .match(/[\w-]*\w/g)
+      : null;
+    return w.jobs.some((j) => ids?.includes(j.id) && !seen.includes(j.id) && (gate(j) >= 0 || waitsForGate(j, [...seen, job.id])));
+  };
+  return w.jobs.flatMap((job) => {
+    const deps = gate(job),
+      install = index(job, /\bnpm\s+ci\b/);
+    if (job.id !== 'static-and-unit' && (install < 0 || waitsForGate(job))) return [];
+    if (deps < 0) return [`${w.file}: ${job.id} does not run node scripts/deps-report.mjs --check`];
+    if (install < 0) return [`${w.file}: ${job.id} does not run npm ci`];
+    return deps < install ? [] : [`${at(w, job.steps[deps].line)}: node scripts/deps-report.mjs --check runs after npm ci`];
+  });
+}
+
+/**
+ * ci.yml runs every test file: static-and-unit the quick tier and unit-heavy the heavy one (tests/tiers.json; that the
+ * two tiers together are every file is tests/verify.test.ts), each as the npm script, in one step that nothing makes
+ * optional, and integration-render waits for both
+ */
+function unitTests(w: Workflow): string[] {
+  const out: string[] = [];
+  const runs = w.jobs.flatMap((j) => j.steps.flatMap((s) => s.script.filter((l) => /\bnpm\s+(?:run\s+)?test(?::\w+)?\b/.test(l.text)).map((l) => `${j.id}: ${l.text.trim()}`)));
+  const want = ['static-and-unit: npm run test:quick', 'unit-heavy: npm run test:heavy'];
+  if (runs.sort().join() !== want.join()) out.push(`${w.file}: runs the unit tests as [${runs.join(', ')}], not as [${want.join(', ')}]`);
+  for (const id of ['static-and-unit', 'unit-heavy']) {
+    const job = w.jobs.find((j) => j.id === id);
+    for (const e of job?.entries ?? []) if (['if', 'needs', 'continue-on-error'].includes(e.key)) out.push(`${at(w, e.line)}: ${id} has \`${e.key}\``);
+    for (const s of job?.steps ?? []) for (const e of s.entries) if (['if', 'continue-on-error'].includes(e.key)) out.push(`${at(w, e.line)}: a step of ${id} has \`${e.key}\``);
+  }
+  const needs = w.jobs.find((j) => j.id === 'integration-render')?.entries.find((e) => e.key === 'needs')?.value;
+  if (needs !== '[static-and-unit, unit-heavy]') out.push(`${w.file}: integration-render needs ${needs ?? 'nothing'}, not [static-and-unit, unit-heavy]`);
+  return out;
 }
 
 /**
@@ -474,9 +511,9 @@ describe('CI workflows (public repository rules)', () => {
     expect(ci.ctx.filter((c) => c === 'with').length).toBeGreaterThan(0);
   });
 
-  it('ci.yml: static-and-unit, integration-render and secret-scan exist; draft-film runs only on a manual dispatch', () => {
+  it('ci.yml: static-and-unit, unit-heavy, integration-render and secret-scan exist; draft-film runs only on a manual dispatch', () => {
     const ids = ci.jobs.map((j) => j.id);
-    expect(ids).toEqual(expect.arrayContaining(['static-and-unit', 'integration-render', 'secret-scan', 'draft-film']));
+    expect(ids).toEqual(expect.arrayContaining(['static-and-unit', 'unit-heavy', 'integration-render', 'secret-scan', 'draft-film']));
     const draft = ci.jobs.find((j) => j.id === 'draft-film')!;
     // a further condition may be added with &&, never an alternative trigger with ||
     const cond = draft.entries.find((e) => e.key === 'if')?.value ?? '';
@@ -484,8 +521,12 @@ describe('CI workflows (public repository rules)', () => {
     expect(cond).not.toContain('||');
   });
 
-  it('ci.yml: static-and-unit checks the lockfile (node scripts/deps-report.mjs --check) before npm ci', () => {
+  it('ci.yml: every job that installs without waiting for another checks the lockfile (node scripts/deps-report.mjs --check) before npm ci', () => {
     expect(depsBeforeInstall(ci)).toEqual([]);
+  });
+
+  it('ci.yml: the two unit jobs run every test file, once, and integration-render waits for both', () => {
+    expect(unitTests(ci)).toEqual([]);
   });
 
   it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {
@@ -695,6 +736,41 @@ describe('CI workflow rules: negative controls', () => {
     ]);
     // another mode is not the full check
     expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check-lock', 'npm ci'))).toEqual([expect.stringContaining('does not run')]);
+    // a second job: it needs the gate of its own only when it installs without waiting for a job
+    const two = (...job: string[]) => parseWorkflow('t.yml', [...steps('node scripts/deps-report.mjs --check', 'npm ci').L, '  second:', ...job].join('\n'));
+    expect(depsBeforeInstall(two('    steps:', '      - run: npm ci'))).toEqual(['t.yml: second does not run node scripts/deps-report.mjs --check']);
+    expect(depsBeforeInstall(two('    steps:', '      - run: npm ci', '      - run: node scripts/deps-report.mjs --check'))).toEqual([expect.stringContaining('runs after npm ci')]);
+    expect(depsBeforeInstall(two('    steps:', '      - run: node scripts/deps-report.mjs --check', '      - run: npm ci'))).toEqual([]);
+    expect(depsBeforeInstall(two('    needs: static-and-unit', '    steps:', '      - run: npm ci'))).toEqual([]);
+    // to wait is not enough: a job it waits for has to have run the gate, itself or through the jobs before it
+    expect(depsBeforeInstall(two('    needs: other', '    steps:', '      - run: npm ci', '  other:', '    steps:', '      - run: echo'))).toEqual([
+      't.yml: second does not run node scripts/deps-report.mjs --check',
+    ]);
+    expect(depsBeforeInstall(two('    needs: [other]', '    steps:', '      - run: npm ci', '  other:', '    needs: static-and-unit', '    steps:', '      - run: echo'))).toEqual([]);
+    expect(depsBeforeInstall(two('    steps:', '      - run: echo'))).toEqual([]);
+  });
+
+  it('a unit job that is missing, optional, runs another tier or twice, or that integration-render does not wait for, is reported', () => {
+    const text = readFileSync('.github/workflows/ci.yml', 'utf8');
+    const changed = (from: string, to: string) => {
+      expect(text.split(from), from).toHaveLength(2);
+      return unitTests(
+        parseWorkflow(
+          't.yml',
+          text.replace(from, () => to),
+        ),
+      );
+    };
+    const runs = [expect.stringContaining('runs the unit tests as')];
+    expect(changed('        run: npm run test:heavy\n', '        run: echo\n')).toEqual(runs);
+    expect(changed('        run: npm run test:heavy\n', '        run: npm run test:quick\n')).toEqual(runs);
+    expect(changed('        run: npm run test:quick\n', '        run: npm test\n')).toEqual(runs);
+    expect(changed('        run: npm run test:heavy\n', '        run: npm run test:heavy || true\n')).toEqual(runs);
+    expect(changed('      - name: Heavy unit tests\n', '      - name: Heavy unit tests\n        continue-on-error: true\n')).toEqual([
+      expect.stringContaining('a step of unit-heavy has `continue-on-error`'),
+    ]);
+    expect(changed('  unit-heavy:\n', "  unit-heavy:\n    if: github.ref == 'refs/heads/main'\n")).toEqual([expect.stringContaining('unit-heavy has `if`')]);
+    expect(changed('    needs: [static-and-unit, unit-heavy]\n', '    needs: static-and-unit\n')).toEqual([expect.stringContaining('integration-render needs static-and-unit, not')]);
   });
 
   it('a signature gate that is missing, before npm ci, bypassed or replaced by an unpinned package is reported', () => {
