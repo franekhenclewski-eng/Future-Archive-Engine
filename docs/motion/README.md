@@ -308,9 +308,9 @@ knows the moment of every lift and landing. Three more jumps showed in runs to o
   way of its next step only once that roll had ended, all at once. It now turns on its ball from the moment it is on it.
 - **The hips, 4 to 8 mm** halfway between two stances of a different depth: each rose there by a share of its own. Both now end
   at the rise of the shallower one, and over a crest the hips bend no more sharply than the runners' (`HIP_CREST`).
-- **The hips, 9 to 16 mm,** and the knees 6 to 10° before a turn on the spot: the middle of the long stance before the turn
-  fell on the moment of the last dip. A foot that turns next has stopped, and its dip lies where that of a last step does. A knee
-  turns by at most 0.7° in one sample there now.
+- **The hips, up to 14 mm,** before a turn on the spot, where a knee turned by up to 6.7° in one sample: the middle of the long stance before the turn
+  fell on the moment of the last dip. A foot that turns next has stopped, and its dip lies where that of a last step does. That
+  knee turns by at most 0.7° now.
 
 The tests hold seven runs (2.1 m at 35° off the heading, 2.3, 2.5 and 3.3 m, 3.1 m at 30°, 5.5 m at 20°, and 4 m at 20° with a
 turn of 180° after it) to jumps of 2.5 mm while a foot stands, 3 mm at its lift and landing and 1 mm at the hips. Sixty more runs
