@@ -548,6 +548,8 @@ describe('CI workflows (public repository rules)', () => {
       expect(paths.split(/ {6}- |\n/).filter(Boolean), file).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', 'scripts/power.mjs', 'scripts/lib/machine-power.mjs', ...tests, file]);
       // the dependency gate, then the packages, as in ci.yml
       expect(text, file).toMatch(/\n {8}run: node scripts\/deps-report\.mjs --check\n[^]*\n {6}- run: npm ci --ignore-scripts /);
+      // both have to show what an ordinary account can do
+      expect(text.replace(/(#| name: ).*$/gm, ''), file).not.toMatch(/\bsudo\b/);
     }
   });
 

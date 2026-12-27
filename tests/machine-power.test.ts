@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GB } from '../scripts/lib/machine-load.mjs';
-import { decide, feel, PRIORITIES, workersFor } from '../scripts/lib/machine-power.mjs';
+import { decide, feel, GIVES, PRIORITIES, workersFor } from '../scripts/lib/machine-power.mjs';
 import type { Look, Priority, Row, Task } from '../scripts/lib/machine-power.mjs';
 
 const NOW = 1_800_000_000_000;
@@ -29,6 +29,8 @@ const task = (o: Partial<Task> = {}): Task => ({
   held: null,
   freed: null,
   calm: null,
+  back: null,
+  before: [],
   sessions: [],
   groups: [],
   note: null,
@@ -43,8 +45,8 @@ const machine = (o: { cpu?: number | null; free?: number | null; pressure?: Look
   memory: { total: 16 * GB, available: o.free === null ? null : (o.free ?? 10) * GB, swapUsed: 0, pressure: o.pressure ?? null },
   disk: o.disk === undefined ? { used: 50 * GB, free: 50 * GB } : o.disk,
 });
-const plan = (tasks: Task[], reading = machine()) => {
-  const rows = decide({ tasks, reading, now: NOW });
+const plan = (tasks: Task[], reading = machine(), background = false) => {
+  const rows = decide({ tasks, reading, now: NOW, background });
   return tasks.map((t) => rows.get(t.id)!);
 };
 const does = (tasks: Task[], reading = machine()) => plan(tasks, reading).map((r) => r.does);
@@ -120,12 +122,20 @@ describe('machine power: whose turn it is', () => {
     expect(plan([other(1), mine])[1]!.why).toBe('asks for 4 GB, 5 GB of memory is free');
   });
 
-  it('without --memory needs the room of a heavy job, a critical task only the last reserve', () => {
-    const at = (o: Partial<Task>, free: number) => does([waiting(o)], machine({ free }))[0];
-    expect([at({}, 5), at({}, 4.9), at({ priority: 'critical' }, 1.5), at({ priority: 'critical' }, 1.4)]).toEqual(['start', 'wait', 'start', 'wait']);
+  it('without --memory needs only the last reserve, but beside another task of unknown size the room of a heavy job', () => {
+    const at = (o: Partial<Task>, free: number, ...others: Task[]) => does([waiting(o), ...others], machine({ free }))[0];
+    expect([at({}, 1.5), at({}, 1.4), at({ priority: 'critical' }, 1.5), at({ priority: 'critical' }, 1.4)]).toEqual(['start', 'wait', 'start', 'wait']);
+    // a critical one only beside another critical one
+    const critical = task({ priority: 'critical' });
+    expect([at({ priority: 'critical' }, 5, critical), at({ priority: 'critical' }, 4.9, critical), at({ priority: 'critical', asked: GB }, 2.5, critical)]).toEqual(['start', 'wait', 'start']);
+    const unknown = (o: Partial<Task> = {}) => task({ priority: 'low', ...o });
+    for (const other of [unknown(), unknown({ state: 'starting' }), unknown({ state: 'held', held: ago(9) }), unknown({ beat: ago(99) })])
+      expect([at({}, 5, other), at({}, 4.9, other), at({ priority: 'critical' }, 1.5, other)], other.state).toEqual(['start', 'wait', 'start']);
+    // what the others need is known, or they have nothing yet
+    for (const other of [unknown({ asked: 1 * GB, used: 1 * GB }), unknown({ kind: 'rule', used: 2 * GB }), waiting({ priority: 'low' })]) expect(at({}, 1.5, other)).toBe('start');
   });
 
-  it('keeps a critical task waiting for memory and disk only', () => {
+  it('keeps a critical task waiting for memory, disk and a critical one that has just started only', () => {
     const at = (reading: Look) => does([waiting({ priority: 'critical' }), waiting()], reading);
     expect(at(machine({ cpu: 1 }))).toEqual(['start', 'wait']);
     expect(does([waiting()], machine({ cpu: 1 }))).toEqual(['wait']);
@@ -139,6 +149,9 @@ describe('machine power: whose turn it is', () => {
     expect(plan([hungry(), waiting()])[1]!.why).toBe('"walk" (critical) misses 1.5 cores');
     const fresh = (priority: Priority) => does([task({ priority, started: ago(4) }), waiting()])[1];
     expect((['low', 'normal', 'high'] as const).map(fresh)).toEqual(['start', 'wait', 'wait']);
+    // nor two critical ones with the same free memory: nobody sees yet what the first one takes of it
+    const second = (o: Partial<Task>) => does([task({ priority: 'critical', ...o }), waiting({ priority: 'critical' })])[1];
+    expect([second({ started: ago(4) }), second({ started: ago(6) }), second({ started: ago(4), priority: 'high' })]).toEqual(['wait', 'start', 'start']);
   });
 
   it('does not count what less important tasks take of the processor, nor the load of the last minute', () => {
@@ -270,6 +283,8 @@ describe('machine power: holding and letting go', () => {
       });
       const reading = machine({ cpu: r.next(), free: r.next() * 12, cores: r.pick([4, 10]) });
       const rows = plan(tasks, reading);
+      // only macOS has the background
+      expect(rows.some((row) => row.back)).toBe(false);
       const rank = (t: Task) => Math.max(PRIORITIES.indexOf(t.priority), PRIORITIES.indexOf(t.as as Priority));
       const same = (a: Task, b: Task) => a.beat === b.beat && (a.state === 'waiting') === (b.state === 'waiting') && a.state !== 'starting' && b.state !== 'starting' && a.pausable === b.pausable;
       tasks.forEach((a, m) =>
@@ -292,5 +307,198 @@ describe('machine power: holding and letting go', () => {
         expect(row.does === 'start' || row.does === 'wait').toBe(t.state === 'waiting' || t.state === 'starting');
       });
     }
+  });
+});
+
+describe('machine power: the background of macOS', () => {
+  const low = (o: Partial<Task> = {}) => task({ priority: 'low', gets: 1, wants: 3, ...o });
+  const behind = (o: Partial<Task> = {}) => low({ back: ago(60), ...o });
+  const at = (tasks: Task[], cpu = 0.2) => plan(tasks, machine({ cpu }), true);
+  const backs = (tasks: Task[], cpu?: number) => at(tasks, cpu).map((r) => r.back);
+
+  it('is only for what stands below a task that has missed much for some seconds, and takes something itself', () => {
+    expect(at([hungry(), low()])).toMatchObject([
+      { back: false, why: 'keeps its full share' },
+      { back: true, does: 'run', why: 'goes into the background: "walk" (critical) misses 1.5 cores' },
+    ]);
+    const never = [low({ gets: 0.05 }), low({ kind: 'rule' }), low({ priority: 'critical' }), low({ as: 'critical' }), waiting({ priority: 'low' })];
+    expect(never.map((t) => backs([hungry(), t])[1])).toEqual(never.map(() => false));
+    expect([hungry({ short: ago(4) }), hungry({ short: null }), hungry({ beat: ago(16) }), hungry({ state: 'held' })].map((h) => backs([h, low()])[1])).toEqual([false, false, false, false]);
+    // nowhere else is there one
+    expect(plan([hungry(), low()])[1]).toMatchObject({ back: false, why: 'gives way to what is more important' });
+  });
+
+  it('takes the least important first, and the next one when the effect can be seen', () => {
+    const [high, normal, a, b] = [low({ priority: 'high' }), low({ priority: 'normal' }), low({ since: ago(50) }), low({ since: ago(40) })];
+    expect(backs([hungry(), high, normal, a, b])).toEqual([false, false, false, false, true]);
+    expect(backs([hungry(), high, normal, a, { ...b, back: ago(4) }])).toEqual([false, false, false, false, true]);
+    expect(backs([hungry(), high, normal, a, { ...b, back: ago(6) }])).toEqual([false, false, false, true, true]);
+    // what begins below one that is there goes there too
+    expect(at([hungry(), high, { ...normal, back: ago(1) }, a])).toMatchObject([
+      { back: false },
+      { back: false },
+      { back: true },
+      { back: true, why: 'goes into the background: "normal" (normal) is there' },
+    ]);
+  });
+
+  it('gives it back at once when nothing more important runs, the task is as important, or that one waits for its lock', () => {
+    expect(at([behind()], 1)).toMatchObject([{ back: false, why: 'comes out of the background' }]);
+    expect([behind({ priority: 'critical' }), behind({ as: 'critical' })].map((t) => backs([hungry(), t], 1)[1])).toEqual([false, false]);
+    expect(backs([hungry({ beat: ago(16) }), behind()], 1)[1]).toBe(false);
+  });
+
+  it('gives it back otherwise when there has been room for ten seconds, the most important first', () => {
+    const walk = task({ priority: 'critical', name: 'walk' });
+    const one = (o: Partial<Task>, cpu = 0.2, h = walk) => at([h, behind(o)], cpu)[1]!;
+    expect(one({})).toMatchObject({ back: true, calm: NOW, why: 'in the background: there is room, it comes back in a moment' });
+    expect([one({ calm: ago(9) }), one({ calm: ago(11) })].map((r) => r.back)).toEqual([true, false]);
+    expect(one({ calm: ago(11) }, 0.2, hungry())).toMatchObject({ back: true, calm: null, why: 'in the background: "walk" (critical) misses 1.5 cores' });
+    // it wants 3 cores: half of that is there with what it gets itself, or not
+    expect(one({ calm: ago(11) }, 0.9).why).toBe('in the background: "walk" (critical) uses the processor');
+    expect(one({ calm: ago(11) }, 0.85).back).toBe(false);
+    const [a, b] = [behind({ priority: 'normal', calm: ago(20) }), behind({ calm: ago(20) })];
+    expect(at([walk, a, b])).toMatchObject([{ back: false }, { back: false }, { back: true, why: 'in the background: "normal" (normal) comes back first' }]);
+    expect(backs([walk, { ...a, back: null }, b])).toEqual([false, false, false]);
+  });
+
+  it('leaves what was there before it began, and nobody follows that one', () => {
+    expect(at([task({ priority: 'high', back: 0, gets: 1 }), low()])).toMatchObject([{ back: true, why: 'in the background, as before it began' }, { back: false }]);
+  });
+
+  it('lets a task that is held there go on first, and take it from there', () => {
+    const held = behind({ state: 'held', pausable: true, held: ago(20), gets: 0 });
+    expect(at([hungry(), held])[1]).toMatchObject({ does: 'hold', back: true });
+    expect(at([held], 1)[0]).toMatchObject({ does: 'run', back: true });
+    expect(at([hungry(), behind({ pausable: true })])[1]).toMatchObject({ does: 'hold', back: true });
+  });
+
+  it('in 4000 random situations is never for the more important one of two that are alike', () => {
+    const r = random(20261228);
+    let there = 0;
+    for (let i = 0; i < 4000; i++) {
+      const time = (max: number) => (r.next() < 0.4 ? null : ago(r.below(max)));
+      const tasks = Array.from({ length: 2 + r.below(5) }, () => {
+        const [gets, misses] = [r.next() * 3, r.next() * 2];
+        return task({
+          priority: r.pick(PRIORITIES),
+          beat: ago(r.next() < 0.1 ? 20 : 1),
+          since: ago(r.below(900)),
+          gets,
+          misses,
+          wants: gets + misses,
+          short: time(30),
+          back: time(60),
+          calm: time(20),
+        });
+      });
+      const reading = machine({ cpu: r.next(), cores: r.pick([2, 10]) });
+      const rows = plan(tasks, reading, true);
+      const rank = (t: Task) => PRIORITIES.indexOf(t.priority);
+      const best = Math.max(...tasks.filter((t) => t.beat === ago(1)).map(rank));
+      tasks.forEach((a, m) => {
+        if (rows[m]!.back) there++;
+        if (rank(a) >= best) expect(rows[m]!.back, `${i}`).toBe(false);
+        for (const b of tasks) {
+          if (rank(a) <= rank(b) || a.beat !== b.beat) continue;
+          const twins = decide({ tasks: tasks.map((t) => (t === a ? { ...b, id: a.id, priority: a.priority } : t)), reading, now: NOW, background: true });
+          expect(Number(twins.get(a.id)!.back), `${i}`).toBeLessThanOrEqual(Number(twins.get(b.id)!.back));
+        }
+      });
+    }
+    expect(there).toBeGreaterThan(1000);
+  });
+});
+
+describe('machine power: other machines', () => {
+  /** cores, GB in all, and GB that the system and other programs keep */
+  const MACHINES: [string, number, number, number][] = [
+    ['2 cores, 4 GB', 2, 4, 1.4],
+    ['4 cores, 8 GB', 4, 8, 3.5],
+    ['8 cores, 8 GB', 8, 8, 4.5],
+    ['4 cores, 16 GB, a container with a limit', 4, 16, 0.2],
+    ['10 cores, 32 GB', 10, 32, 8],
+    ['32 cores, 128 GB', 32, 128, 6],
+    ['128 cores, 512 GB', 128, 512, 10],
+  ];
+  interface Job {
+    t: Task;
+    at: number;
+    workers: number;
+    left: number;
+    got: number;
+  }
+  /**
+   * Two tasks of each priority that nobody described, on such a machine: each starts the workers that it is told, one core and
+   * 1 GB for each, and has work for a minute of half the machine. The processor goes to them by their shares, on a Mac first to
+   * those that are not in the background. Two seconds from look to look. `apart`: seconds from one priority to the next, the
+   * least important first. For two that ran beside each other `pairs` has what each got of what it could use in that time.
+   */
+  const day = ([, cores, total, taken]: (typeof MACHINES)[number], mac: boolean, apart: number) => {
+    let now = NOW;
+    let jobs: Job[] = PRIORITIES.flatMap((priority, i) =>
+      ['a', 'b'].map((x) => ({ t: waiting({ priority, name: `${priority} ${x}`, since: NOW + i * apart * 1000, calm: null }), at: NOW + i * apart * 1000, workers: 0, left: cores * 30, got: 0 })),
+    );
+    const [starts, pairs] = [[] as Job[], new Map<string, [number, number]>()];
+    for (; jobs.length; now += 2000) {
+      if (now > NOW + 3600e3) throw new Error(`still there: ${jobs.map((j) => `${j.t.name} ${j.t.state}`).join(', ')}`);
+      const here = jobs.filter((j) => j.at <= now);
+      const up = here.filter((j) => j.t.state === 'running');
+      const weight = (j: Job) => (mac ? (j.t.back === null ? 1 : 1e-6) : 1.25 ** -GIVES[j.t.priority].nice);
+      let [room, open] = [cores, up];
+      while (open.length && room > 1e-9) {
+        const share = room / open.reduce((sum, j) => sum + weight(j), 0);
+        const full = open.filter((j) => j.workers <= share * weight(j) + 1e-9);
+        for (const j of full.length ? full : open) j.got = full.length ? j.workers : share * weight(j);
+        room = full.length ? room - full.reduce((sum, j) => sum + j.workers, 0) : 0;
+        open = open.filter((j) => full.length && !full.includes(j));
+      }
+      for (const j of up) {
+        j.left -= j.got * 2;
+        j.t = { ...j.t, ...feel(j.t, { ran: j.got, waited: j.workers - j.got }, cores, now), used: j.workers * GB };
+        for (const k of up)
+          if (k !== j && now - Math.max(j.t.started!, k.t.started!) >= 20_000) {
+            const [a, b] = pairs.get(`${j.t.name} > ${k.t.name}`) ?? [0, 0];
+            pairs.set(`${j.t.name} > ${k.t.name}`, [a + j.got / j.workers, b + k.got / k.workers]);
+          }
+      }
+      const free = total - taken - up.reduce((sum, j) => sum + j.workers, 0);
+      // each starts only while the last reserve is there, and has one worker at least
+      expect(free).toBeGreaterThanOrEqual(0.5);
+      const reading = { ...machine({ cores, cpu: 1 - room / cores, free }), disk: null };
+      for (const j of here) {
+        j.t.beat = now;
+        const row = decide({ tasks: here.map((x) => x.t), reading, now, background: mac }).get(j.t.id)!;
+        if (row.does !== 'start') {
+          j.t = { ...j.t, calm: row.calm, back: row.back ? (j.t.back ?? now) : null };
+          continue;
+        }
+        j.workers = workersFor({ priority: j.t.priority, cores, free: free * GB, asked: null });
+        expect(j.workers).toBeGreaterThanOrEqual(1);
+        expect(j.workers).toBeLessThanOrEqual(Math.min(cores, Math.max(1, free - 1.5)));
+        j.t = { ...j.t, state: 'running', started: now, calm: null };
+        starts.push(j);
+      }
+      jobs = jobs.filter((j) => j.left > 0);
+    }
+    return { starts, pairs };
+  };
+  const rank = (name: string) => PRIORITIES.indexOf(name.split(' ')[0] as Priority);
+
+  it.each(MACHINES)('%s: every task starts, the more important one first and with more', (...m) => {
+    let more = 0;
+    for (const mac of [false, true]) {
+      const { starts } = day(m, mac, 0);
+      expect(starts.map((j) => rank(j.t.name))).toEqual([3, 3, 2, 2, 1, 1, 0, 0]);
+      const late = day(m, mac, 40);
+      expect(late.starts).toHaveLength(8);
+      for (const [pair, [a, b]] of late.pairs) {
+        const [x, y] = pair.split(' > ').map(rank);
+        if (x! > y!) expect(a, `${pair}, on a Mac: ${mac}`).toBeGreaterThanOrEqual(b);
+        if (x! > y! && a > b) more++;
+      }
+    }
+    // on the small ones a task runs alone, or beside another one for which there are cores enough
+    if (m[2] >= 16) expect(more).toBeGreaterThan(20);
   });
 });

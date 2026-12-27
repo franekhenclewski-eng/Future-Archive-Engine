@@ -17,6 +17,7 @@ import {
   classScript,
   familiesOf,
   familyOf,
+  feel,
   format,
   give,
   GIVES,
@@ -38,6 +39,8 @@ import {
   set,
   status,
   SYSTEM,
+  timedTool,
+  timedSeconds,
   TIMES,
   untouchable,
   windowsCommand,
@@ -48,6 +51,7 @@ const uid = SYSTEM.uid;
 /** What needs sessions, signals, modes or links of Linux and macOS; what needs Windows. */
 const elsewhere = it.runIf(process.platform !== 'win32');
 const onWindows = it.runIf(process.platform === 'win32');
+const onMac = it.runIf(process.platform === 'darwin');
 const dirs: string[] = [];
 const folder = () => {
   dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'power-test-')));
@@ -92,6 +96,8 @@ interface Sim {
   waited: number;
   got: number;
   end?: (code: number | null, signal: NodeJS.Signals | null) => void;
+  /** macOS: put into the background by another program, or by itself */
+  from?: { outside: boolean; inside: boolean };
 }
 
 /**
@@ -107,6 +113,8 @@ class World implements System {
   locks = '';
   taken = 3 * GB;
   cores = 4;
+  total = 16 * GB;
+  disk: Reading['disk'] = null;
   private last = Date.now();
   private next = 1000;
   constructor(public registry: Registry) {
@@ -167,14 +175,14 @@ class World implements System {
     p.end?.(code, signal);
   }
   get free() {
-    return 16 * GB - this.taken - [...this.procs.values()].reduce((sum, p) => sum + p.memory, 0);
+    return this.total - this.taken - [...this.procs.values()].reduce((sum, p) => sum + p.memory, 0);
   }
   read = async ({ ms }: { ms: number }): Promise<Reading> => {
     await sleep(ms);
     this.step();
     const cpu = [...this.procs.values()].reduce((sum, p) => sum + p.got, 0) / this.cores;
-    const memory = { total: 16 * GB, available: this.free, swapUsed: 0, pressure: null };
-    return { at: new Date().toISOString(), platform: 'linux', cores: this.cores, cpu, load: [0, 0, 0], memory, disk: null, programs: null, verdict: { level: 'room', reasons: [] } };
+    const memory = { total: this.total, available: this.free, swapUsed: 0, pressure: null };
+    return { at: new Date().toISOString(), platform: 'linux', cores: this.cores, cpu, load: [0, 0, 0], memory, disk: this.disk, programs: null, verdict: { level: 'room', reasons: [] } };
   };
   private at(pid: string) {
     const p = this.procs.get(Number(pid));
@@ -305,6 +313,74 @@ class WindowsWorld extends World {
     }
     return '';
   };
+}
+
+/** What the kernel of macOS lets a program in the background have, as a nice value: next to nothing beside the others. */
+const BEHIND = 60;
+/** The same machine with macOS: no shares, but a background that children take over, and tools that cost processor time. */
+class MacWorld extends World {
+  override platform = 'darwin';
+  /** every tool that was started, with its time and its arguments */
+  tools: [number, string, string[]][] = [];
+  paid = 0;
+  /** taskpolicy says that it is done, but nothing changes */
+  deaf = false;
+  /** what happens just before taskpolicy puts a process into the background (-b) or takes it out (-B) */
+  before = (_how: string, _pid: number): unknown => null;
+  spent = () => this.paid;
+  override file = (name: string): string => {
+    throw new Error(`no ${name} on a Mac`);
+  };
+  override list = (dir: string): string[] => {
+    throw new Error(`no ${dir} on a Mac`);
+  };
+  override setNice = (_pid: number, _nice: number): void => {
+    throw new Error('a nice value never comes down again there');
+  };
+  override add(o: Partial<Sim>): Sim {
+    const parent = this.procs.get(o.ppid ?? 1);
+    return this.settle(super.add({ from: { outside: false, inside: false, ...parent?.from }, ...o }));
+  }
+  /** Gives a process the priority that its two marks mean. */
+  settle(p: Sim) {
+    p.nice = p.from!.outside || p.from!.inside ? BEHIND : 0;
+    return p;
+  }
+  /** One busy thread that does not get its core sinks as low as the background; with more threads one is always idle. */
+  pri = (p: Sim) => (p.nice === BEHIND ? 4 : p.wants === 1 && p.got < 0.9 && p.ran > 1 ? 2 : 31);
+  names = (...ps: (Sim | null | undefined)[]) => ps.map((p) => (p!.nice === BEHIND ? 'behind' : 'front')).join(' ');
+  override tool = ((cmd: string, args: string[]): string | null => {
+    this.tools.push([Date.now(), cmd, args]);
+    this.paid += cmd === '/bin/ps' ? 0.03 : 0.003;
+    this.step();
+    if (cmd === '/usr/sbin/taskpolicy') {
+      const [how, p, id] = args;
+      this.before(how!, Number(id));
+      const sim = this.procs.get(Number(id));
+      if (p !== '-p' || args.length !== 3 || !['-b', '-B'].includes(how!)) throw new Error(`taskpolicy does not know ${args.join(' ')}`);
+      if (!sim || (sim.uid !== this.uid && this.uid !== 0)) return null;
+      // from outside only the mark from outside
+      if (!this.deaf) sim.from = { ...sim.from!, outside: how === '-b' };
+      this.settle(sim);
+      return '';
+    }
+    if (cmd !== '/bin/ps') throw new Error(`there is no ${cmd} here`);
+    const state = (p: Sim) => (p.stopped ? 'T' : p.wants ? 'R' : 'S');
+    if (args[0] === '-Ao' && args[1] === 'pid=,ppid=,pgid=,uid=,rss=,pri=,state=,time=,lstart=')
+      return [...this.procs.values()]
+        .map((p) => {
+          // Thu, 01 Jan 1970 02:46:40 GMT -> Thu Jan  1 02:46:40 1970
+          const [day, date, month, year, time] = new Date(p.start * 1000).toUTCString().replace(',', '').split(' ');
+          const cpu = `${Math.floor(p.ran / 60)}:${(p.ran % 60).toFixed(2).padStart(5, '0')}`;
+          return `${p.pid} ${p.ppid} ${p.sid} ${p.uid} ${Math.round(p.memory / 1024)} ${this.pri(p)} ${state(p)}s ${cpu} ${day} ${month} ${String(Number(date)).padStart(2)} ${time} ${year}\n`;
+        })
+        .join('');
+    const pids = /^-o pid=,state= -M -p ([\d,]+)$/.exec(args.join(' '))![1]!.split(',').map(Number);
+    const threads = pids
+      .flatMap((pid) => this.procs.get(pid) ?? [])
+      .flatMap((p) => [...Array.from({ length: p.wants }, () => state(p)), 'S'].map((s) => `${p.pid} ${s}    me ${p.pid} ?? 0.0 ${s} 31T\n`));
+    return threads.length ? `      USER   PID   TT   %CPU STAT PRI\n${threads.join('')}` : null;
+  }) as () => null;
 }
 
 const command = (name: string, priority: Priority, o: Partial<Parameters<typeof run>[0]> = {}) => ({ name, priority, memory: null, pausable: false, wait: 30, command: [name], ...o });
@@ -453,6 +529,72 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect(await code).toBe(0);
   });
 
+  it('follows a machine that changes while tasks run; a command keeps the workers that it began with', async () => {
+    const { world, deps, by, said } = simulated();
+    world.commands.set('side', { wants: 2 });
+    world.commands.set('walk', { wants: 1 });
+    const codes = [run(command('walk', 'critical'), deps), run(command('side', 'low', { pausable: true }), deps)];
+    await pass(world, 15);
+    const workers = () => world.spawned.map((s) => `${s.name} ${s.env.FAE_POWER_WORKERS}`);
+    expect(workers()).toEqual(['walk 4', 'side 1']);
+    // the memory limit of a container is lowered below what is in use, and raised again
+    world.total = 4 * GB;
+    await pass(world, 3);
+    expect([by('side')!.stopped, by('walk')!.stopped]).toEqual([true, false]);
+    world.total = 16 * GB;
+    await pass(world, 15);
+    expect(by('side')!.stopped).toBe(false);
+    // the disk fills up
+    world.disk = { used: 99 * GB, free: GB };
+    world.commands.set('a', { wants: 1 });
+    codes.push(run(command('a', 'normal'), deps));
+    await pass(world, 10);
+    expect([by('a'), said.at(-1)]).toEqual([undefined, '"a" (normal) waits: 1 GB of disk free']);
+    // it has room again, and there are more cores
+    [world.disk, world.cores] = [{ used: 50 * GB, free: 50 * GB }, 8];
+    await pass(world, 5);
+    expect(workers()).toEqual(['walk 4', 'side 1', 'a 4']);
+    // two of the cores are left: what is less important gives way, and nobody else begins
+    world.cores = 2;
+    by('walk')!.wants = 2;
+    await pass(world, 10);
+    world.commands.set('b', { wants: 1 });
+    codes.push(run(command('b', 'normal'), deps));
+    await pass(world, 15);
+    expect([by('walk')!.got > 1.8, by('side')!.stopped || by('side')!.got < 0.1, by('b')]).toEqual([true, true, undefined]);
+    world.cores = 8;
+    await pass(world, 30);
+    expect([by('walk')!.got, by('side')!.got, by('b')!.got]).toEqual([2, 2, 1]);
+    // the processor becomes slower: the same work wants more of it
+    world.cores = 4;
+    by('walk')!.wants = 4;
+    await pass(world, 30);
+    expect(by('walk')!.got).toBeGreaterThan(3.5);
+    // autogroup is switched off: now every thread needs a nice value of its own
+    const threads = new Map<number, number>();
+    const { file } = world;
+    world.file = (name) => (name.endsWith('/sched_autogroup_enabled') ? '0\n' : file(name));
+    world.getNice = (id) => threads.get(id) ?? 0;
+    world.setNice = (id, nice) => void threads.set(id, nice);
+    await pass(world, 3);
+    expect(['walk', 'side'].map((name) => world.getNice(by(name)!.pid * 100))).toEqual([0, 19]);
+    for (const { pid } of world.spawned) world.kill(-pid, 'SIGTERM');
+    await pass(world, 3);
+    expect(await Promise.all(codes)).toEqual([143, 143, 143, 143]);
+  });
+
+  it('on a small computer starts one task after the other, also when nobody said what they need', async () => {
+    const { world, deps } = simulated();
+    [world.total, world.taken] = [8 * GB, 4 * GB];
+    const names = ['a', 'b', 'c'];
+    for (const name of names) world.commands.set(name, { wants: 1, work: 30, grows: 2 * GB });
+    const codes = names.map((name) => run(command(name, 'normal'), deps));
+    let most = 0;
+    await pass(world, 150, () => void (most = Math.max(most, world.spawned.filter((s) => world.procs.has(s.pid)).length)));
+    expect(await Promise.all(codes)).toEqual([0, 0, 0]);
+    expect([most, world.spawned.map((s) => s.env.FAE_POWER_WORKERS)]).toEqual([1, ['2', '2', '2']]);
+  });
+
   it('gives a task the share of a more important one that waits for its lock', async () => {
     const { world, deps, by } = simulated();
     world.commands.set('side', { wants: 1 });
@@ -477,6 +619,9 @@ describe('machine power: `power run` in a simulated machine', () => {
     [20, World],
     [4, WindowsWorld],
     [5, WindowsWorld],
+    [3, MacWorld],
+    [20, MacWorld],
+    [35, MacWorld],
   ] as const)('on random day %d of eight tasks: no flutter, no more memory than there is, nothing held for ever, everything ends, nothing else is touched', async (seed, Kind) => {
     let holds = 0;
     const { world, deps, registry } = simulated<World>(Kind);
@@ -492,6 +637,7 @@ describe('machine power: `power run` in a simulated machine', () => {
     const starts = new Map<string, number[]>();
     const was = new Map<string, boolean>();
     const worse = new Map<string, number>();
+    const [behind, phases] = [new Map<string, number>(), [] as number[]];
     let t = 0;
     await pass(world, 5400, () => {
       if (codes.size === tasks.length) return true;
@@ -506,13 +652,20 @@ describe('machine power: `power run` in a simulated machine', () => {
           holds++;
         }
         was.set(o.name, p.stopped);
+        // how long a task stays in the background when it does not end there
+        if (p.nice === BEHIND) behind.set(o.name, behind.get(o.name) ?? t);
+        else if (behind.has(o.name)) {
+          if (up.some((x) => PRIORITIES.indexOf(x.o.priority) > PRIORITIES.indexOf(o.priority))) phases.push(t - behind.get(o.name)!);
+          behind.delete(o.name);
+        }
         // of two that want the same, the more important one gets no less, but for the few seconds until everybody has looked
         for (const other of up) {
           const key = `${o.name} ${other.o.name}`;
           const less = PRIORITIES.indexOf(o.priority) > PRIORITIES.indexOf(other.o.priority) && o.pausable === other.o.pausable && p.wants === other.p.wants && p.got < other.p.got - 0.01;
           const long = less ? (worse.get(key) ?? 0) + 0.5 : 0;
           worse.set(key, long);
-          if (long > 3 * (TIMES.tick / 1000)) expect.fail(`seed ${seed}, ${t} s: ${key} for ${long} s`);
+          // on a Mac the looks are further apart, and one task after the other goes into the background
+          if (long > (Kind === MacWorld ? 30 : 3 * (TIMES.tick / 1000))) expect.fail(`seed ${seed}, ${t} s: ${key} for ${long} s`);
         }
       }
       return false;
@@ -526,8 +679,12 @@ describe('machine power: `power run` in a simulated machine', () => {
       [0, 0, false],
     ]);
     expect(registry.read().tasks).toEqual([]);
-    // of the first twenty days those with the most holds
-    expect(holds > 0).toBe(Kind === World);
+    // of the first twenty days those with the most holds, on a Mac with the most tasks in the background, and one that comes back
+    if (world instanceof MacWorld) {
+      expect(world.tools.filter(([, , args]) => args[0] === '-b').length).toBeGreaterThan(1);
+      expect(phases).toHaveLength(seed === 35 ? 1 : 0);
+      for (const s of phases) expect(s).toBeGreaterThanOrEqual(TIMES.calm / 1000);
+    } else expect(holds > 0).toBe(Kind === World);
   });
 });
 
@@ -781,6 +938,238 @@ describe('machine power: `power run` in a simulated Windows', () => {
   });
 });
 
+describe('machine power: `power run` in a simulated Mac', () => {
+  const at = () => {
+    const s = simulated(MacWorld);
+    const start = (name: string, priority: Priority, o: Partial<Sim> = {}) => {
+      s.world.commands.set(name, o);
+      return run(command(name, priority), s.deps);
+    };
+    const shown = async () => {
+      const told = status({ rules: null }, s.deps);
+      await pass(s.world, 2);
+      return told;
+    };
+    const quit = async (...names: string[]) => {
+      for (const name of names) s.world.quit(s.by(name)!, 0, null);
+      await pass(s.world, 1);
+    };
+    /** `slow` in the background, because `walk` misses the processor. */
+    const both = async (o: Partial<Sim> = {}) => {
+      const slow = start('slow', 'low', { wants: 4, ...o });
+      await pass(s.world, 5);
+      const walk = start('walk', 'critical', { wants: 4 });
+      await pass(s.world, 25);
+      return { slow, walk };
+    };
+    return { ...s, start, shown, quit, both };
+  };
+
+  it('puts the less important task into the background while a more important one misses the processor, and takes it out again', async () => {
+    const { world, start, shown, quit, by, registry } = at();
+    const slow = start('slow', 'low', { wants: 4 });
+    await pass(world, 20);
+    expect([world.names(by('slow')), by('slow')!.got]).toEqual(['front', 4]);
+    // whoever had to take it out, if this `run` were killed now, reads there that it is in
+    const written: unknown[] = [];
+    world.before = (how) => how === '-b' && written.push(registry.read().tasks.find((t) => t.name === 'slow')!.back);
+    const walk = start('walk', 'critical', { wants: 4 });
+    await pass(world, 25);
+    expect(world.names(by('walk'), by('slow'))).toBe('front behind');
+    expect(written).toEqual([expect.any(Number)]);
+    expect(by('walk')!.got).toBeGreaterThan(3.9);
+    const s = await shown();
+    expect(s.tasks.map((t) => [t.name, t.share, t.note])).toEqual([
+      ['walk', { nice: 0, oom: 0, background: false }, null],
+      ['slow', { nice: 0, oom: 0, background: true }, null],
+    ]);
+    expect(s.administrator).toBe(false);
+    expect(format(s)).toMatch(/^ {2}low +slow .* in the background: "walk" \(critical\) (misses|uses) /m);
+    // the more important one ends: the next look takes the other one out
+    await quit('walk');
+    await pass(world, TIMES.stale / 2000 + 1);
+    expect([await walk, world.names(by('slow')), by('slow')!.got]).toEqual([0, 'front', 4]);
+    expect((await shown()).tasks[0]).toMatchObject({ share: { background: false }, why: 'keeps its full share' });
+    await quit('slow');
+    expect([await slow, registry.read().tasks]).toEqual([0, []]);
+    // no other tool, and nobody else
+    const pid = String(world.spawned[0]!.pid);
+    expect(world.tools.filter(([, cmd]) => cmd !== '/bin/ps').map(([, ...x]) => x)).toEqual(['-b', '-B'].map((how) => ['/usr/sbin/taskpolicy', [how, '-p', pid]]));
+    expect(world.signals).toEqual([]);
+  });
+
+  it('does not flutter beside a task that wants the processor every few seconds only', async () => {
+    const { world, both, quit, by } = at();
+    const { slow, walk } = await both();
+    let [t, was] = [0, 'behind'];
+    const changes: number[] = [];
+    await pass(world, 900, () => {
+      t += 0.5;
+      by('walk')!.wants = t % 40 < 15 ? 4 : 0;
+      const now = world.names(by('slow'));
+      if (now !== was) changes.push(t);
+      was = now;
+    });
+    expect(changes.length).toBeGreaterThan(4);
+    // 5 s until it goes there, 10 s of room until it comes back, and at most one look less
+    changes.forEach((at, i) => i && expect(at - changes[i - 1]!).toBeGreaterThanOrEqual(TIMES.settle / 1000));
+    expect(changes.length).toBeLessThan((900 / 40) * 2 + 1);
+    await quit('walk', 'slow');
+    await Promise.all([slow, walk]);
+  });
+
+  it('leaves everybody alone while there is room for all', async () => {
+    const { world, start, quit } = at();
+    const all = [start('slow', 'low', { wants: 2 }), start('walk', 'critical', { wants: 2 })];
+    await pass(world, 60);
+    await quit('slow', 'walk');
+    await Promise.all(all);
+    expect(world.tools.filter(([, cmd]) => cmd !== '/bin/ps')).toEqual([]);
+  });
+
+  it('takes a task out that `power set` makes as important, and with it all that it started meanwhile', async () => {
+    const { world, both, quit, by, deps } = at();
+    const { slow, walk } = await both();
+    const [child, foreign] = [world.add({ ppid: by('slow')!.pid }), world.add({ ppid: by('slow')!.pid, uid: 2000 })];
+    const grandchild = world.add({ ppid: child.pid });
+    // one more begins between the list and the call
+    let late: Sim | null = null;
+    world.before = (how, pid) => how === '-B' && pid === by('slow')!.pid && (late ??= world.add({ ppid: pid }));
+    expect(world.names(child, grandchild, foreign)).toBe('behind behind behind');
+    set({ task: 'slow', priority: 'critical' }, deps);
+    await pass(world, 10);
+    // what runs under another account by now only an administrator can take out
+    expect(world.names(by('slow'), child, grandchild, late, foreign)).toBe('front front front front behind');
+    await quit('slow', 'walk');
+    await Promise.all([slow, walk]);
+  });
+
+  it('leaves what was in the background before, with what that starts, and what goes there by itself', async () => {
+    const { world, start, both, quit, by } = at();
+    const slow = start('early', 'low', { wants: 1 });
+    await pass(world, 5);
+    const root = by('early')!;
+    // `taskpolicy -b -p` of somebody else, and a program that marks itself
+    const [put, itself] = [world.add({ ppid: root.pid, from: { outside: true, inside: false } }), world.add({ ppid: root.pid, from: { outside: false, inside: true } })];
+    await pass(world, 10);
+    const rest = await both();
+    const child = world.add({ ppid: put.pid });
+    expect(world.names(root, put, itself, child)).toBe('behind behind behind behind');
+    await pass(world, 10);
+    await quit('walk', 'slow');
+    await pass(world, 10);
+    expect(world.names(root, put, itself, child)).toBe('front behind behind behind');
+    await quit('early');
+    await Promise.all([slow, rest.slow, rest.walk]);
+    expect(world.names(put, itself, child)).toBe('behind behind behind');
+  });
+
+  it('puts a program there also when its priority has sunk as low by itself', async () => {
+    const { world, both, quit, by } = at();
+    // it had its core at first, and has sunk since `walk` began
+    const { slow, walk } = await both({ wants: 1 });
+    expect(world.names(by('slow'))).toBe('behind');
+    await quit('walk');
+    await pass(world, 9);
+    expect(world.names(by('slow'))).toBe('front');
+    await quit('slow');
+    await Promise.all([slow, walk]);
+  });
+
+  it('changes nothing for a command that is started in the background', async () => {
+    const { world, both, quit, by, shown } = at();
+    for (const pid of [40, 50]) world.settle(Object.assign(world.procs.get(pid)!, { from: { outside: false, inside: true } }));
+    const { slow, walk } = await both();
+    expect(world.names(by('slow'), by('walk'))).toBe('behind behind');
+    expect((await shown()).tasks.map((t) => [t.share.background, t.why])).toEqual([
+      [true, 'in the background, as before it began'],
+      [true, 'in the background, as before it began'],
+    ]);
+    await quit('slow', 'walk');
+    await Promise.all([slow, walk]);
+    expect(world.tools.filter(([, cmd]) => cmd !== '/bin/ps')).toEqual([]);
+  });
+
+  it('says so when the system did not put a task there', async () => {
+    const { world, both, quit, shown } = at();
+    world.deaf = true;
+    const { slow, walk } = await both();
+    await pass(world, 10);
+    const s = await shown();
+    expect(s.tasks[1]).toMatchObject({ name: 'slow', note: 'macOS did not put it into the background' });
+    expect(format(s)).toContain('(macOS did not put it into the background)');
+    // each of them once, and not at every look
+    expect(world.tools.filter(([, cmd]) => cmd !== '/bin/ps')).toHaveLength(1);
+    await quit('walk');
+    await pass(world, 9);
+    expect((await shown()).tasks[0]!.note).toBeNull();
+    await quit('slow');
+    await Promise.all([slow, walk]);
+  });
+
+  it('takes out what a command leaves behind when it ends', async () => {
+    const { world, both, quit, by } = at();
+    const { slow, walk } = await both();
+    const child = world.add({ ppid: by('slow')!.pid, sid: by('slow')!.pid });
+    await quit('slow');
+    expect([await slow, world.names(child)]).toEqual([0, 'front']);
+    await quit('walk');
+    await walk;
+  });
+
+  it('takes a task out whose `run` was killed, at the next power command, but for what was there before', async () => {
+    const { world, deps, registry, shown } = at();
+    const behind = { outside: true, inside: false };
+    const root = world.add({ from: behind, wants: 1 });
+    const [child, before, stranger] = [world.add({ ppid: root.pid }), world.add({ ppid: root.pid }), world.add({ from: behind })];
+    const later = world.add({ ppid: before.pid });
+    const id = (p: Sim): [number, number] => [p.pid, p.start];
+    const dead = { ...EMPTY, kind: 'run', name: 'slow', priority: 'low', holder: [77, 1], sessions: [id(root)], back: Date.now(), before: [id(before)] } as Task;
+    registry.write(dead);
+    // the first command cannot do it: its file stays for the next one
+    const { tool } = world;
+    world.tool = ((cmd: string, args: string[]) => (cmd === '/bin/ps' ? (tool as System['tool'])(cmd, args) : null)) as never;
+    expect((await shown()).tasks).toEqual([]);
+    expect(registry.read().tasks).toHaveLength(1);
+    world.tool = tool;
+    expect(() => set({ task: 'slow', priority: 'low' }, deps)).toThrow('no task "slow"');
+    expect(world.names(root, child, before, later, stranger)).toBe('front front behind behind behind');
+    expect(registry.read().tasks).toEqual([]);
+  });
+
+  it('looks less often the more its tools cost: about one per cent of a core, and never so late that it seems gone', async () => {
+    const { world, start, quit, registry } = at();
+    const code = start('slow', 'low', { wants: 1 });
+    await pass(world, 20);
+    const [paid, from] = [world.paid, Date.now()];
+    let oldest = 0;
+    await pass(world, 600, () => void (oldest = Math.max(oldest, Date.now() - registry.read().tasks[0]!.beat)));
+    expect((world.paid - paid) / ((Date.now() - from) / 1000)).toBeLessThan(0.0125);
+    expect(oldest).toBeLessThan(TIMES.stale);
+    await quit('slow');
+    expect(await code).toBe(0);
+  });
+
+  it('works as root as well, says that nothing needs it, and leaves what runs under another account alone there too', async () => {
+    const { world, start, both, quit, by, shown } = at();
+    world.uid = 0;
+    const { slow, walk } = await both({ uid: 0 });
+    expect(world.names(by('slow'))).toBe('behind');
+    expect(format(await shown())).toMatch(/\n {2}this runs as root, which it does not need: /);
+    // root could, but neither takes the one out nor puts the other one there
+    const inside = world.add({ ppid: by('slow')!.pid, uid: 1000 });
+    await quit('walk');
+    await pass(world, 9);
+    const outside = world.add({ ppid: by('slow')!.pid, uid: 1000 });
+    expect(world.names(by('slow'), inside, outside)).toBe('front behind front');
+    const next = start('next', 'critical', { wants: 4 });
+    await pass(world, 25);
+    expect(world.names(by('slow'), inside, outside)).toBe('behind behind front');
+    await quit('slow', 'next');
+    await Promise.all([slow, walk, next]);
+  });
+});
+
 /** A process as the lists have it. */
 const proc = (pid: number, o: Partial<Process> = {}): Process => ({ pid, ppid: 1, pgid: pid, sid: pid, start: pid * 10, state: 'S', cpu: 0, ...o });
 const own = (p: Process, mine: boolean | null = true): OwnProcess => ({ ...p, mine, memory: 0 });
@@ -812,12 +1201,12 @@ const files = (over: Partial<System>, content: Record<string, string> = {}): Sys
   setNice: () => {},
   ...over,
 });
-/** The form of `ps -Ao pid=,ppid=,pgid=,uid=,rss=,state=,time=,lstart=` on macOS, from the source of its ps (print.c); the figures are made up. */
-const MAC_PS = `    1     0     1     0   9000 Ss     1:02.50 Sun Dec 27 08:00:01 2026
-   50    40    50   501  40000 S+     0:00.31 Sun Dec 27 15:46:27 2026
-  900    50   900   501 524288 R      2:05.25 Sun Dec 27 15:46:30 2026
-  901   900   900   501  80000 RN   123:00.00 Sun Dec  6 15:46:31 2026
-  902     1   902    -2    100 T      0:00.00 Sun Dec 27 15:46:31 2026
+/** The form of `ps -Ao pid=,ppid=,pgid=,uid=,rss=,pri=,state=,time=,lstart=` on macOS, from the source of its ps (print.c); the figures are made up. */
+const MAC_PS = `    1     0     1     0   9000  37 Ss     1:02.50 Sun Dec 27 08:00:01 2026
+   50    40    50   501  40000  31 S+     0:00.31 Sun Dec 27 15:46:27 2026
+  900    50   900   501 524288   4 R      2:05.25 Sun Dec 27 15:46:30 2026
+  901   900   900   501  80000   0 RN   123:00.00 Sun Dec  6 15:46:31 2026
+  902     1   902    -2    100  31 T      0:00.00 Sun Dec 27 15:46:31 2026
 `;
 const calm: Look = { cores: 4, cpu: 0.2, load: [1, 1, 1], memory: { total: 16 * GB, available: 10 * GB, swapUsed: 0, pressure: null }, disk: null };
 
@@ -830,7 +1219,7 @@ describe('machine power: which processes belong to a task', () => {
   it('reads the processes of a Mac, where the process group takes the place of the session', () => {
     const list = processes(files({ platform: 'darwin', tool: (cmd) => (cmd === '/bin/ps' ? MAC_PS : null) }));
     expect(list).toHaveLength(5);
-    expect(list[2]).toEqual({ pid: 900, ppid: 50, pgid: 900, sid: 900, uid: 501, memory: GB / 2, state: 'R', cpu: 125.25, start: Date.UTC(2026, 11, 27, 15, 46, 30) / 1000 });
+    expect(list[2]).toEqual({ pid: 900, ppid: 50, pgid: 900, sid: 900, uid: 501, memory: GB / 2, pri: 4, state: 'R', cpu: 125.25, start: Date.UTC(2026, 11, 27, 15, 46, 30) / 1000 });
     expect([list[3]!.cpu, list[4]!.uid, list[4]!.state]).toEqual([7380, -2, 'T']);
     expect(parsePsTasks('ps: something went wrong\n\n')).toEqual([]);
   });
@@ -900,8 +1289,39 @@ describe('machine power: measuring and sharing', () => {
     expect([second.ran, second.waited]).toEqual([2, 0.75]);
   });
 
-  it('without those figures takes the waiting from the load, at most what the processes that are ready did not get', () => {
-    const mac = files({ platform: 'darwin' });
+  it('counts on a Mac the threads that could run and did not, while the processor is busy', () => {
+    let lines: string | null = '';
+    const mac = files({ platform: 'darwin', tool: (cmd, args) => (cmd === '/bin/ps' && args.join(' ') === '-o pid=,state= -M -p 100,102' ? lines : null) });
+    const list = [...'RSR'].map((state, i) => proc(100 + i, { state, cpu: 10 }));
+    const { seen } = measure(mac, list, null, 2, calm);
+    const at = (cpu: number | null) => {
+      const now = list.map((p) => ({ ...p, cpu: 11 }));
+      const { ran, waited } = measure(mac, now, seen, 2, { ...calm, cpu, load: [99, 99, 99] });
+      return [ran, waited];
+    };
+    // the form of `ps -M`, from the source of its ps: a line for each thread, with the header of the fields that follow
+    lines =
+      '            USER   PID   TT   %CPU STAT PRI     STIME     UTIME COMMAND\n  100 R    me    100 s000   40.0 R    20T   0:00.10   0:09.90 node a\n  100 S           100         0.0 S    31T   0:00.00   0:00.00\n  100 R           100        50.0 R     4T   0:00.10   0:09.90\n  102 R    me    102 s000   40.0 R    20T   0:00.10   0:09.90 R R R\n';
+    expect([at(0.85), at(0.84), at(null)]).toEqual([[1.5, 1.5], [1.5, 0], [1.5, 0]]); // prettier-ignore
+    // one look finds fewer than have run since the last one: the average of the looks is what counts
+    lines = '  100 S\n  102 S\n';
+    expect(at(1)).toEqual([1.5, -1.5]);
+    expect(feel({ gets: 1, misses: 1, short: 5 }, { ran: 1.5, waited: -1.5 }, 4, 9)).toMatchObject({ misses: 0, short: null });
+    // without that list a process counts once
+    lines = null;
+    expect(at(1)).toEqual([1.5, 0.5]);
+  });
+
+  it('tells the processor time of a tool from the shell that starts it, and passes on what the tool says', { skip: process.platform === 'win32' }, () => {
+    const spin = 'let n = 0; const end = process.cpuUsage().user + 2e5; while (process.cpuUsage().user < end) n++; console.log("a  b"); console.error("7m9s")';
+    expect(timedTool(process.execPath, ['-e', spin])).toBe('a  b\n');
+    expect(timedSeconds()).toBeGreaterThan(0.2);
+    expect(timedSeconds()).toBeLessThan(5);
+    expect([timedTool(process.execPath, ['-e', 'console.log(1); process.exit(3)']), timedTool('/no/such/tool', [])]).toEqual([null, null]);
+  });
+
+  it('on a Linux without those figures takes the waiting from the load, at most what the processes that are ready did not get', () => {
+    const mac = files({});
     const at = (load: number, states: string) => {
       const list = [...states].map((state, i) => proc(100 + i, { state, cpu: 10 }));
       const { seen } = measure(mac, list, null, 2, calm);
@@ -953,7 +1373,7 @@ describe('machine power: measuring and sharing', () => {
     expect(content['/proc/100/autogroup']).toBe('19');
   });
 
-  it('elsewhere raises the nice value of every thread, lowers only what it set, and says when the system refuses that', () => {
+  it('without sessions that share raises the nice value of every thread, lowers only what it set, and says when the system refuses that', () => {
     const values = new Map([
       [100, 0],
       [101, 19],
@@ -976,10 +1396,6 @@ describe('machine power: measuring and sharing', () => {
     expect([...values.values()]).toEqual([13, 19]);
     expect(give(system, procs, GIVES.critical, GIVES.normal, false)).toBe('a larger share again needs administrator rights');
     expect([...values.values()]).toEqual([13, 19]);
-    // on a Mac one value counts for the whole process
-    values.set(100, 0);
-    give({ ...system, platform: 'darwin' }, procs, GIVES.low, null, false);
-    expect(values.get(100)).toBe(19);
   });
 
   it('leaves the processes of another account alone, and one that has ended', () => {
@@ -1002,7 +1418,7 @@ describe('machine power: measuring and sharing', () => {
 describe('machine power: the registry', () => {
   const blank = (o: Partial<Task> = {}): Task => ({
     ...{ v: 1, id: 'abcdef01', kind: 'run', name: 'build', priority: 'normal', as: null, state: 'running', holder: [50, 500], since: 1, beat: 1, started: 1, asked: null, used: 0, pausable: true },
-    ...{ gets: 0, misses: 0, wants: 0, short: null, held: null, freed: null, calm: null, sessions: [[100, 1000]], groups: [], note: null },
+    ...{ gets: 0, misses: 0, wants: 0, short: null, held: null, freed: null, calm: null, back: null, before: [], sessions: [[100, 1000]], groups: [], note: null },
     ...o,
   });
   const here = () => {
@@ -1279,7 +1695,7 @@ describe('machine power: `power manage`', () => {
 /** The file of a rule, before its name, priority and sessions. */
 const EMPTY = {
   ...{ v: 1, id: '0000abcd', kind: 'rule', as: null, state: 'running', since: 1, beat: 1, started: 0, asked: null, used: 0, pausable: false, gets: 0, misses: 0, wants: 0 },
-  ...{ short: null, held: null, freed: null, calm: null, groups: [], note: null },
+  ...{ short: null, held: null, freed: null, calm: null, back: null, before: [], groups: [], note: null },
 };
 
 describe('machine power: the command line', () => {
@@ -1371,7 +1787,7 @@ describe('machine power: with real programs', () => {
       const memory = { total: 16e9, available: fs.existsSync(process.env.TMPDIR + '/full') ? 1e9 : 9.9e9, swapUsed: 0, pressure: null };
       return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory, disk: null, programs: null };
     };
-    const times = { ...TIMES, tick: 50, stale: 60000, settle: 0, step: 0, calm: 100, list: 500 };
+    const times = { ...TIMES, tick: 50, stale: 60000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
     process.exit(await main(process.argv.slice(1), { read, times }));`;
   const power = (...args: string[]) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
@@ -1426,7 +1842,7 @@ describe('machine power: with real programs', () => {
     const pid = t.sessions[0]![0];
     expect(processes(SYSTEM).find((p) => p.pid === pid)).toMatchObject({ pid, pgid: pid, sid: pid });
     if (byAutogroup(SYSTEM)) expect(fs.readFileSync(`/proc/${pid}/autogroup`, 'utf8')).toMatch(/ nice 19\n$/);
-    else await until('its nice value', () => os.getPriority(pid) === 19);
+    else if (process.platform === 'linux') await until('its nice value', () => os.getPriority(pid) === 19);
     if (process.platform === 'linux') expect(fs.readFileSync(`/proc/${pid}/oom_score_adj`, 'utf8')).toBe('500\n');
     const told = power('status', '--json');
     expect(await told.code).toBe(0);
@@ -1551,6 +1967,34 @@ describe('machine power: with real programs', () => {
     expect(registry().read().tasks).toEqual([]);
     // what the command had started goes on: it ends by the file
     fs.writeFileSync(path.join(tmp, 'end'), '');
+  });
+
+  onMac('puts a command and what it started into the background, and takes both out again, also when its `run` was killed', { timeout: 120_000 }, async () => {
+    const spin = `const end = Date.now() + 90_000;
+      if (process.argv[1]) process.stdout.write(process.pid + ' ' + require('node:child_process').spawn(process.execPath, ['-e', process.argv[1]], { stdio: 'ignore' }).pid);
+      while (Date.now() < end);`;
+    const run = power('run', '--priority', 'low', '--name', 'side', '--', process.execPath, '-e', spin, spin);
+    const [pid, child] = await until('the command', () => /^(\d+) (\d+)$/.exec(run.out())?.slice(1).map(Number));
+    const behind = () => processes(SYSTEM).flatMap((p) => (p.pid === pid || p.pid === child ? [p.pri! <= 4] : []));
+    const walk = { ...EMPTY, id: '00000001', kind: 'run', name: 'walk', priority: 'critical', gets: 1, misses: 2, wants: 3, sessions: [] };
+    const hungry = () => {
+      const me = processes(SYSTEM).find((p) => p.pid === process.pid)!;
+      registry().write({ ...walk, holder: [me.pid, me.start], beat: Date.now(), short: Date.now() - 20_000 } as unknown as Task);
+    };
+    try {
+      hungry();
+      await until('the background', () => behind().join() === 'true,true');
+      registry().remove('00000001');
+      await until('the end of it', () => behind().join() === 'false,false');
+      hungry();
+      await until('the background again', () => behind().join() === 'true,true');
+      run.child.kill('SIGKILL');
+      await run.code;
+      expect(await power('set', 'side', 'low').code).toBe(2);
+      await until('the end of it, from the next power command', () => behind().join() === 'false,false');
+    } finally {
+      process.kill(-pid!, 'SIGKILL');
+    }
   });
 
   elsewhere('costs less than one per cent of a core for each task', async () => {

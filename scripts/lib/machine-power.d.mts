@@ -40,6 +40,10 @@ export interface Task {
   freed: At;
   /** since when nothing keeps it from starting, or from going on */
   calm: At;
+  /** macOS: since when it is in the background; 0: all of it was there before it began, and nobody takes it out */
+  back: At;
+  /** those of its processes that were in the background before it was put there */
+  before: Id[];
   sessions: Id[];
   /** the process groups that are held */
   groups: Id[];
@@ -55,6 +59,8 @@ export interface Times {
   calm: number;
   hold: number;
   slice: number;
+  /** how many times as long as they took the tools of the system rest */
+  rest: number;
 }
 export interface Row {
   does: 'start' | 'wait' | 'run' | 'hold';
@@ -63,6 +69,8 @@ export interface Row {
   about: string | null;
   nice: number;
   oom: number;
+  /** macOS: it belongs in the background */
+  back: boolean;
 }
 export interface Process {
   pid: number;
@@ -75,6 +83,8 @@ export interface Process {
   cpu: number;
   uid?: number;
   memory?: number;
+  /** macOS: the highest priority that one of its threads has now */
+  pri?: number;
 }
 export type OwnProcess = Process & { mine: boolean | null; memory: number };
 export interface System extends LoadSystem {
@@ -90,6 +100,8 @@ export interface System extends LoadSystem {
   exists(path: string): boolean;
   /** what PowerShell answers to a script; null: nothing */
   ask(script: string): Promise<string | null>;
+  /** macOS: the seconds of processor time that the tools of the system took so far */
+  spent?(): number;
 }
 export interface Rule {
   name: string;
@@ -126,7 +138,8 @@ export interface RunOptions {
 export interface StatusTask extends Pick<Task, 'id' | 'name' | 'priority' | 'as' | 'state' | 'asked' | 'pausable' | 'note'> {
   does: Row['does'];
   why: string;
-  share: { nice: number; oom: number };
+  /** `background`: only on macOS, where the other two are 0 */
+  share: { nice: number; oom: number; background?: boolean };
   /** null on Windows, where nobody tells it */
   misses: number | null;
   /** null on Windows until the processes of the task have been listed */
@@ -139,6 +152,8 @@ export interface StatusTask extends Pick<Task, 'id' | 'name' | 'priority' | 'as'
 export interface Status extends Pick<Reading, 'at' | 'cores' | 'cpu' | 'verdict'> {
   memoryFree: number | null;
   ignored: string[];
+  /** macOS: this was started as root, which nothing here needs */
+  administrator: boolean;
   tasks: StatusTask[];
 }
 export type Options =
@@ -151,7 +166,9 @@ export const SYSTEM: System;
 export const USAGE: string;
 export function feel(task: Pick<Task, 'gets' | 'misses' | 'short'>, m: { ran: number; waited: number }, cores: number, now: number): Pick<Task, 'gets' | 'misses' | 'wants' | 'short'>;
 export function workersFor(o: { priority: Priority; cores: number; free: number | null; asked: number | null }): number;
-export function decide(o: { tasks: Task[]; reading: Look; now: number; times?: Times }): Map<string, Row>;
+export function decide(o: { tasks: Task[]; reading: Look; now: number; times?: Times; background?: boolean }): Map<string, Row>;
+export function timedTool(cmd: string, args: string[]): string | null;
+export function timedSeconds(): number;
 export function parseStat(text: string): Process;
 export function parsePsTasks(text: string): Process[];
 export function processes(system: System): Process[];

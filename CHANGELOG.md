@@ -368,8 +368,8 @@ Changed and fixed besides:
   ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
 - GitHub runs it on a real Mac when it changes (`.github/workflows/load-macos.yml`), because the tests can only imitate the
   output of the macOS tools. The same for Windows (`load-windows.yml`): there the reading asks PowerShell once, in numbers that
-  do not depend on the language of the system, and has a queue of waiting threads in place of a load. Not tested on Windows
-  yet.
+  do not depend on the language of the system, and has a queue of waiting threads in place of a load. The Windows run is green;
+  no Mac has run it yet, because GitHub had no free runner.
 - The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
   CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there.
 
@@ -387,8 +387,12 @@ Changed and fixed besides:
   and 0.16 with it (`critical` and `low`). One `run` takes 0.4 % of a core.
 - On Windows a task gets a priority class and its turn, its workers and its exit code as elsewhere; nothing is held there and
   there is no `manage`. docs/DEVELOPMENT.md has one table for the three systems, "Load and power on Linux, macOS and Windows".
-- Not tested on a Mac or on Windows yet: `.github/workflows/load-macos.yml` and `load-windows.yml` run its tests with real
-  programs there.
+- On macOS a less important task goes into the background state while a more important one misses the processor, and comes out
+  of it again. That needs no administrator rights, whatever the kind of account; `sudo` is neither needed nor advised.
+- Small computers: with 1.5 to 5 GB of memory free, tasks that did not say what they need start one at a time instead of never.
+  Tests take seven machines from 2 cores and 4 GB to 128 cores and 512 GB through the same rules.
+- `.github/workflows/load-windows.yml` runs its tests with real programs on Windows (green on 2026-12-27) and `load-macos.yml`
+  on macOS: not tested on a Mac yet, because GitHub had no free runner.
 
 ### CI: the unit tests in two jobs
 

@@ -139,7 +139,9 @@ CI has no Blender: the tests that start it skip there.
 
 `.github/workflows/load-macos.yml` is not part of CI and of its verdict: it runs `node scripts/load.mjs` on macOS when a
 push changes the monitor or `scripts/power.mjs`, or by hand (public repository only), and fails when a value is not
-measured there. Then it runs `tests/machine-power-system.test.ts`, whose real programs are started, held and stopped.
+measured there. Then, as the ordinary account of the runner and without `sudo`, it puts a program into the background and takes
+it out again, runs two tasks of different priority, fails when one `power run` costs 2 % of a core, and runs
+`tests/machine-power-system.test.ts`, whose real programs are started, held and stopped.
 `.github/workflows/load-windows.yml` does the same on Windows, without holds; the tests that need PowerShell run only there.
 
 **Two unit jobs.** Until 2026-12-27 `static-and-unit` ran every test file. With locomotion 2.0.0 that took 14 min 50 s
