@@ -137,7 +137,8 @@ parser both use.
   comment on that pull request uses them. P18-n are the findings of pull request 18, numbered by this ledger in the
   order of Graphify's reviews and of each review's list; our comment on that pull request uses them. P19-n are the
   findings of pull request 19, numbered the same way; our comment on that pull request uses them. P23-n are the
-  findings of pull request 23, numbered the same way; our replies in their threads use them.
+  findings of pull request 23, numbered the same way; our replies in their threads use them. P24-n are the findings of
+  pull request 24, numbered the same way; our comment on that pull request uses them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -204,26 +205,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 67; coverage complete 11, partial 28, unknown 28; status completed 51, unfinished 16 |
+| Reviews recorded | 68; coverage complete 11, partial 29, unknown 28; status completed 51, unfinished 17 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 251 = 235 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 214 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 167: 116 real defects, 45 false claims, 6 unconfirmed |
-| Decided claims that held | 116 of 161 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 82, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
+| Findings as Graphify counted them | 253 = 237 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 216 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 168: 116 real defects, 46 false claims, 6 unconfirmed |
+| Decided claims that held | 116 of 162 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 25, VERIFIED 82, ACCEPTED_RISK 8, FALSE_POSITIVE 46 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 29, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 83 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 23 | 6 claims (6 rows) |
+| New in pull request 24 | 1 claim (2 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 82 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 13 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 14 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 45 claims (81 rows) |
-| Repeat rows, not counted again | 47 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
+| False positives | 46 claims (83 rows) |
+| Repeat rows, not counted again | 48 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 5 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1130 of 5594 (20 %) in 41 reviews |
+| Files inspected, where a review gives both counts | 1183 of 5894 (20 %) in 42 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 4, probe 26, none 35 |
+| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 6, probe 26, none 35 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -271,6 +272,32 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 24
+
+Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
+both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
+two jobs.
+
+### Review 1 of `a388754`
+
+Reviewed SHA `a3887543a65856011eaa20ad835c23b79bb03dc4`, requested in our comment 8123074729 on 2026-12-27 at 14:51 UTC;
+the check run ended at 14:58 UTC. No inline thread; summary review 6521981317; check run 161180478318 ("Graphify",
+neutral): 3/5, "Review before merging", high impact. Graphify reported 2 findings (2 P2 bugs). **The review stopped before
+it finished**: it inspected 53 of 300 changed files, and says that no reviewer opened the other 247, because the pull
+request changes more files than one review can show; 106 files that are not source code were not reviewed. So it says
+nothing about most of the change, the gait plan and the Blender locomotion among it, which rest on our own reviews and
+tests. Tests were not run by Graphify. Its formal verification tried 36 changed functions and proved none (1 sampled
+without a difference, 24 it could not run, 11 beyond its cap).
+
+Coverage: status unfinished; scope whole; changed 300; inspected 53; not inspected 247; non-source 106; complete no; findings 2 (2 P2 bugs); re-checked 0; not re-checked 0; re-raised none; source check run 161180478318, summary review 6521981317.
+
+Severity: P24-1 P2, P24-2 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-1 | `src/engines/character/index.ts`:7, exports of the entry | The entry of the character engine no longer exports the names of locomotion 1.0.0 (`evaluateLocomotion`, `footstepTimes`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED`) nor `measureFootContact` and its types, so an import of them fails | FALSE_POSITIVE | The exports are gone, on purpose, and no import of them exists. The package is `private` and has no `main` or `exports`, so nothing outside the repository can import the entry; at `a388754` `git grep` finds the removed names in documents only (`measureFootContact` in `contact-metrics.ts` is the new function), and `npm run typecheck` passes over the sources and the tests. The engine's contract went from 1.5.0 to 2.0.0 for it, every engine that uses it asks for `^2.0.0`, and `docs/engines/character.md` ("3.0.0 + contract 2.0.0", "Breaking") names what replaces each name. An alias would bring back the code that let the feet slide (ADR-050, decision 26). The claim is of the kind of S11-5 (an exported type of this private package) | summary only | n/a |
+| P24-2 | `src/engines/character/index.ts`:32, `measureFootContact` | The entry exports the new measurement as `measureContact` and has no `measureFootContact(samples, fps, tolerance)` any more | FALSE_POSITIVE; DUPLICATE of P24-1 | The same removal, named for one function; checked at `a388754` with the same `git grep` and typecheck. The old function took samples of the ankle and toe joints; the new one takes the drawn soles, the contact plan and the floor, so an alias with the old signature could not call it | summary only | n/a |
 
 ## Pull request 23
 
@@ -1516,7 +1543,7 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives.
+positives. Nor did one of pull request 24: P24-1 and P24-2 are false positives.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
