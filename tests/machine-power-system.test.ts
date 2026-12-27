@@ -696,6 +696,12 @@ describe('machine power: `power run` in a simulated machine', () => {
     const late = world.add({ ppid: by('film')!.pid, nice: autogroup ? 0 : 19, oom: 500 });
     await pass(world, 3);
     expect([late.nice, late.oom]).toEqual([0, 0]);
+    // this one was started elsewhere: what a part of it has comes from itself
+    codes.push(run(command('plain', 'critical'), deps));
+    await pass(world, 5);
+    const part = world.add({ ppid: by('plain')!.pid, oom: 500 });
+    await pass(world, 3);
+    expect([by('plain')!.oom, part.oom]).toEqual([0, 500]);
     // no rule gave it to this one
     registry.remove(rule.id);
     codes.push(run(command('other', 'critical'), deps));
@@ -703,7 +709,7 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect([by('other')!.nice, by('other')!.oom]).toEqual([autogroup ? 0 : 19, 500]);
     for (const { pid } of world.spawned) world.kill(-pid, 'SIGTERM');
     await pass(world, 3);
-    expect(await Promise.all(codes)).toEqual([143, 143, 143]);
+    expect(await Promise.all(codes)).toEqual([143, 143, 143, 143]);
   });
 
   it('takes nothing for good from a command beside programs of a less important rule, which keep theirs', async () => {
@@ -801,7 +807,7 @@ describe('machine power: `power run` in a simulated machine', () => {
   };
 
   it('stops a program that started others first and waits until it stands still, and lets it go last', async () => {
-    const { world, side, memory, end } = await beside();
+    const { world, side, task, memory, end } = await beside();
     // as a shell with job control: a job is a group of its own. This one has a lower number, since the numbers begin again
     const job = world.add({ pid: 900, ppid: side.pid });
     const same = world.add({ ppid: job.pid, sid: job.pid });
@@ -815,6 +821,8 @@ describe('machine power: `power run` in a simulated machine', () => {
       for (const p of to) {
         const parent = all.find((x) => x.pid === p.ppid);
         if (signal === 'SIGSTOP' && !p.stopped && parent && !parent.stopped) wrong.push(`${p.pid} has to stop while ${parent.pid} runs`);
+        // whoever has to let it go when this ends
+        if (signal === 'SIGSTOP' && !(world.guard.includes(-p.sid) && task().groups.some(([id]) => id === p.sid))) wrong.push(`nobody knows that ${p.pid} is held`);
         // of one group the kernel lets the newest go first
         if (signal === 'SIGCONT') wrong.push(...all.filter((x) => x.ppid === p.pid && x.stopped && !to.includes(x)).map((x) => `${p.pid} goes on before ${x.pid}`));
       }
@@ -2101,11 +2109,12 @@ describe('machine power: `power manage`', () => {
     const values = (...ps: Sim[]) => ps.map((p) => [p.nice, p.oom]);
     const code = manage({ rules: file, minutes: 1 }, deps);
     await pass(world, 10);
-    // begun since the last look, elsewhere, in a session of its own: it has the place in the order of memory of the one that started it
-    const born = () => world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom });
+    // begun since the last look, elsewhere, in a session of its own: it has the place in the order of memory of the one that started
+    // it, and gave itself less of the processor at once
+    const born = () => world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom, nice: 5 });
     const early = born();
     await pass(world, 5);
-    expect(values(lane, own, early)).toEqual([[19, 500], [10, 500], [0, 0]]); // prettier-ignore
+    expect(values(lane, own, early)).toEqual([[19, 500], [10, 500], [5, 0]]); // prettier-ignore
     // what somebody gives it later is not a matter of `manage` either
     Object.assign(early, byHand);
     if (how === 'was killed') {
@@ -2120,7 +2129,7 @@ describe('machine power: `power manage`', () => {
       registry.write({ ...EMPTY, id: '00000002', kind: 'run', name: 'build', priority: 'low', holder: [40, world.procs.get(40)!.start], sessions: [[build.pid, build.start]] } as unknown as Task);
       look(world, registry, Date.now());
       // `build` has a `power run` that looks after it
-      expect(values(lane, own, early, late, build)).toEqual([[0, 0], [10, 500], [10, 500], [0, 0], [19, 500]]); // prettier-ignore
+      expect(values(lane, own, early, late, build)).toEqual([[0, 0], [10, 500], [10, 500], [5, 0], [19, 500]]); // prettier-ignore
       return expect(registry.read().tasks.map((t) => t.name)).toEqual(['build']);
     }
     lane.cwd = '/home';
@@ -2131,7 +2140,7 @@ describe('machine power: `power manage`', () => {
     const late = born();
     await pass(world, 15);
     expect(await code).toBe(0);
-    expect(values(lane, own, early, late)).toEqual([[0, 0], [10, 500], [10, 500], [0, 0]]); // prettier-ignore
+    expect(values(lane, own, early, late)).toEqual([[0, 0], [10, 500], [10, 500], [5, 0]]); // prettier-ignore
   });
 
   it('at its end also gives it to a program that began while it gave it to others, and to one that such a one starts', async () => {
@@ -2153,6 +2162,39 @@ describe('machine power: `power manage`', () => {
     await pass(world, 5);
     expect([await code, registry.read().tasks]).toEqual([0, []]);
     expect([a, b, ...born].map((p) => p.oom)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('ends also when a program of a rule starts one after the other', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a' });
+    const code = manage({ rules: file, minutes: 0.1 }, deps);
+    await pass(world, 4);
+    const { write } = world;
+    const born: Sim[] = [];
+    world.write = (name, value) => {
+      if (value === '0' && name.endsWith('/oom_score_adj') && born.length < 100) born.push(world.add({ ppid: lane.pid, sid: lane.sid, oom: 500 }));
+      write(name, value);
+    };
+    await pass(world, 5);
+    expect([await code, registry.read().tasks]).toEqual([0, []]);
+    expect(born.length).toBeLessThan(10);
+  });
+
+  it('gives the programs of a rule their new share when `set` makes it more important', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a' });
+    const code = manage({ rules: file, minutes: 0.5 }, deps);
+    await pass(world, 5);
+    expect([lane.nice, lane.oom]).toEqual([19, 500]);
+    registry.wish(registry.read().tasks.find((t) => t.sessions.length)!.id, 'high');
+    await pass(world, 5);
+    expect([lane.nice, lane.oom]).toEqual([7, 100]);
+    await pass(world, 30);
+    expect([await code, lane.nice, lane.oom]).toEqual([0, 0, 0]);
   });
 
   /** Two lanes under a rule of low priority, one of them with a nice value of its own, on a machine without autogroup. */
