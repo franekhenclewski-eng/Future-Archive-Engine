@@ -365,6 +365,25 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect(await code).toBe(143);
   });
 
+  it('steps back when another claim appears beside its own, and starts when that one is gone', async () => {
+    const { world, deps, registry } = simulated();
+    let other: Task | null = null;
+    // the other one wrote its claim between our look and our claim: it has the same priority and came first
+    const write = (t: Task) => {
+      registry.write(t);
+      if (t.state !== 'starting' || other) return;
+      other = { ...t, id: '00000001', name: 'other', since: t.since - 1, holder: [40, world.procs.get(40)!.start], beat: Date.now() + 10_000 };
+      registry.write(other);
+    };
+    const code = run(command('build', 'normal'), { ...deps, registry: { ...registry, write } });
+    await pass(world, 10);
+    expect([other!.state, world.spawned]).toEqual(['starting', []]);
+    world.commands.set('build', { wants: 1, work: 1 });
+    registry.remove('00000001');
+    await pass(world, 20);
+    expect(await code).toBe(0);
+  });
+
   it('gives a task the share of a more important one that waits for its lock', async () => {
     const { world, deps, by } = simulated();
     world.commands.set('side', { wants: 1 });
@@ -702,7 +721,10 @@ describe('machine power: the registry', () => {
     put('00000001.json', '{"v":1,');
     put('00000002.json', JSON.stringify(blank()));
     put('notes and\nmore.txt', 'x');
-    fs.symlinkSync(path.join(dir, 'abcdef01.json'), path.join(dir, '00000003.json'));
+    // a link to what would be a task, and a pipe that nobody writes into
+    const outside = path.join(folder(), 'task.json');
+    fs.writeFileSync(outside, JSON.stringify(blank({ id: '00000003' })));
+    fs.symlinkSync(outside, path.join(dir, '00000003.json'));
     spawnSync('mkfifo', [path.join(dir, '00000004.json')]);
     const { tasks, ignored } = registry.read();
     expect(tasks).toEqual([blank()]);
@@ -835,6 +857,19 @@ describe('machine power: `power manage`', () => {
     expect(await code).toBe(0);
     expect([walk, lane].map((p) => [p!.nice, p!.oom])).toEqual([[0, 0], [0, 0]]); // prettier-ignore
     expect([world.signals, registry.read().tasks]).toEqual([[], []]);
+  });
+
+  it('leaves a command of `power run` to that one, also in a folder of a rule', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const [taken, lane] = [world.add({ cwd: '/work/co-a' }), world.add({ cwd: '/work/co-a' })];
+    registry.write({ ...EMPTY, kind: 'run', name: 'build', priority: 'high', holder: [40, world.procs.get(40)!.start], sessions: [[taken.pid, taken.start]] } as unknown as Task);
+    const code = manage({ rules: file, minutes: 0.1 }, deps);
+    await pass(world, 4);
+    expect([taken.nice, lane.nice]).toEqual([0, 19]);
+    await pass(world, 4);
+    expect(await code).toBe(0);
   });
 
   it('gives the shares of a `manage` back that was killed, at the next power command', async () => {
@@ -972,9 +1007,9 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
   /** The states of a group's processes. One that waits for a stopped child in the kernel (vfork) is not T itself: it stands still too. */
   const states = (pgid: number) => processes(SYSTEM).flatMap((p) => (p.pgid === pgid && p.state !== 'Z' ? [p.state] : []));
   const stopped = (pgid: number) => states(pgid).includes('T') && states(pgid).every((s) => 'TDU'.includes(s));
-  /** A pausable command that says when it is asked to end, beside a critical task that this test pretends to look after. */
+  /** A pausable command that says when it is asked to end (and ends by itself, should a test fail), beside a critical task that this test pretends to look after. */
   const held = async () => {
-    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'sh', '-c', 'trap "echo asked; exit 5" TERM; echo up; while :; do sleep 0.05; done');
+    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'sh', '-c', 'trap "echo asked; exit 5" TERM; echo up; i=0; while [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done');
     await until('the command', () => run.out().includes('up') && registry().read().tasks[0]?.state === 'running');
     const me = processes(SYSTEM).find((p) => p.pid === process.pid)!;
     registry().write({ ...EMPTY, id: '00000001', name: 'walk', priority: 'critical', holder: [me.pid, me.start], beat: Date.now(), sessions: [] } as unknown as Task);
@@ -1001,7 +1036,7 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
   });
 
   it('starts the command in a session of its own with its share, and tells its state without a path or a command line', async () => {
-    const run = power('run', '--priority', 'low', '--', process.execPath, '-e', 'setTimeout(() => {}, 60000)', 'secret-argument');
+    const run = power('run', '--priority', 'low', '--', process.execPath, '-e', 'setTimeout(() => {}, 90000)', 'secret-argument');
     const t = await until('the command', () =>
       registry()
         .read()
@@ -1064,7 +1099,7 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
   });
 
   it('costs less than one per cent of a core for each task', async () => {
-    const run = power('run', '--priority', 'low', '--', process.execPath, '-e', 'setTimeout(() => {}, 60000)');
+    const run = power('run', '--priority', 'low', '--', process.execPath, '-e', 'setTimeout(() => {}, 90000)');
     const beats = new Set<number>();
     const beat = () => {
       const t = registry().read().tasks[0];
