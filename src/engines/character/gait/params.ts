@@ -394,19 +394,19 @@ export const walkFroude = (v: number, L: number): number => Math.min(PLAN_WALK.m
  * 0.54 to 0.58 of this leg length L in the median, where the law gives 0.46 to 0.51: they walk slowly by stepping less often. Below 0.36 m/s
  * nobody was recorded, and the law is left as it is.
  */
-export function slowWalk(v: number, L: number): number {
-  const [from, most, to] = PLAN_WALK.slowFroude.map(Math.log);
+export function slowWalk(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  const [from, most, to] = gait.slowFroude.map(Math.log);
   const fr = Math.log(froude(Math.max(v, 1e-3), L));
-  return 1 + PLAN_WALK.slowStep * smoothstep(from, most, fr) * (1 - smoothstep(most, to, fr));
+  return 1 + gait.slowStep * smoothstep(from, most, fr) * (1 - smoothstep(most, to, fr));
 }
 
 /**
  * Step length (m) at speed v (m/s) for leg length L: the calibrated ratio at the gait's Froude number, Alexander's power law around it, longer
- * in a slow walk. `steady` is the speed the walk is given, where it is slower for a while (it starts, stops or goes round a corner).
+ * in a slow walk. `steady` is the speed the walk is given, where it is slower for a while (it starts or stops); 0: Alexander's law alone.
  */
-export function stepLength(v: number, L: number, steady = v): number {
+export function stepLength(v: number, L: number, steady = v, gait: PlanWalkParams = PLAN_WALK): number {
   if (v <= 0) return 0;
-  return PLAN_WALK.stepRatio * Math.pow(froude(v, L) / PLAN_WALK.froude, PLAN_WALK.stepExponent) * L * slowWalk(steady, L);
+  return gait.stepRatio * Math.pow(froude(v, L) / gait.froude, gait.stepExponent) * L * slowWalk(steady, L, gait);
 }
 
 /** Share of a step both feet are down at speed v. */
@@ -417,13 +417,17 @@ export function doubleSupport(v: number, L: number, gait: PlanWalkParams = PLAN_
 }
 
 /** Cadence (steps/s) at speed v, in a walk of the speed `steady`. */
-export function cadence(v: number, L: number, steady = v): number {
+export function cadence(v: number, L: number, steady = v, gait: PlanWalkParams = PLAN_WALK): number {
   if (v <= 0) return 0;
-  return v / stepLength(v, L, steady);
+  return v / stepLength(v, L, steady, gait);
 }
 
-/** Cadence (steps/s) of a walk at speed v: that of a slow walk (slowWalk) only as far as the walk is given a slow speed (`given`), not where a faster one starts, stops or goes round a corner. */
-export const cadenceIn = (v: number, L: number, given: number): number => cadence(v, L, Math.max(v, given));
+/**
+ * Cadence (steps/s) of a walk at speed v: that of a slow walk (slowWalk) only as far as the walk is given a slow speed (`given`), not where a
+ * faster one starts, stops or goes round a corner; its steps are at most `longest` times as long as Alexander's law gives (in a tight arc).
+ */
+export const cadenceIn = (v: number, L: number, given: number, gait: PlanWalkParams = PLAN_WALK, longest = Infinity): number =>
+  cadence(v, L, 0, gait) / Math.min(longest, slowWalk(Math.max(v, given), L, gait));
 
 /** Raised-cosine ramp time (s) of a cruise speed v. */
 export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {
@@ -438,8 +442,14 @@ export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {
  * between the two feet.
  */
 export function stopStretch(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
-  return Math.max(1, (gait.stopSteps * slowWalk(v, L)) / (cadence(v, L) * rampTime(v, gait)));
+  return Math.max(1, (gait.stopSteps * slowWalk(v, L, gait)) / (cadence(v, L, v, gait) * rampTime(v, gait)));
 }
+
+/**
+ * The walk without what a slow one does otherwise (slowWalk, stopStretch): steps by Alexander's law at every speed, and a stop as quick as the
+ * start. For an end, authored or that of the shot, which the longer stop alone would miss.
+ */
+export const plainWalk = (gait: PlanWalkParams): PlanWalkParams => ({ ...gait, slowStep: 0, stopSteps: 0 });
 
 /** Absolute speed band (m/s): [minSpeed, min(maxSpeed, the Froude limit)]. The reach limit of a character is `speedBand` in plan.ts. */
 export function froudeSpeedLimit(L: number, gait: PlanWalkParams = PLAN_WALK): number {

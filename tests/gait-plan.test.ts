@@ -5,12 +5,12 @@
  * The regressions at the end measure the motion they were found on with the same assertion: it fails there.
  */
 import { describe, expect, it } from 'vitest';
-import { smoothstep } from '../src/core/math.js';
+import { prng, smoothstep } from '../src/core/math.js';
 import { characters } from '../src/engines/character/characters.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { hipTwist } from '../src/engines/character/gait/heading.js';
-import { ACTION_BLEND, turnPairTime } from '../src/engines/character/gait/params.js';
+import { ACTION_BLEND, rampTime, turnPairTime } from '../src/engines/character/gait/params.js';
 import {
   GRID_DT,
   PLAN_WALK,
@@ -350,6 +350,82 @@ describe('corners and turns', () => {
         name,
       ).toEqual([]);
       expectClean(plan);
+    }
+  });
+
+  // regression: the longer steps of a slow walk asked for a wider arc, a walk at 0.45 m/s stopped at a corner that it walks around at 0.9
+  it('a slow walk takes a corner as a faster one does: around it wherever that one goes around it, at most 30° in a step', () => {
+    const corner = (speed: number, deg: number, length: number) =>
+      synthetic({
+        actions: [
+          {
+            clip: 'walk',
+            start: 0.3,
+            speed,
+            path: [
+              [0, 0, 2],
+              [length * Math.sin(deg * DEG), 0, 2 + length * Math.cos(deg * DEG)],
+            ],
+          },
+        ],
+        horizon: (2 + length) / speed + 8,
+      });
+    for (const [speed, deg, length, late] of [
+      // authored speed (m/s), corner, segment behind it (m); at rest at most so late (s)
+      [0.45, 75, 0.8, 0.8],
+      [0.55, 90, 1.3, 0.25],
+      [0.55, 60, 0.8, 0.8],
+      [0.65, 45, 0.6, 0.8],
+      [0.65, 90, 1.3, 0.8],
+    ] as const) {
+      const plan = corner(speed, deg, length);
+      const name = `${speed} m/s, ${deg}°, ${length} m`;
+      expect(plan.walks.length, name).toBe(corner(1, deg, length).walks.length);
+      expect(plan.walks, name).toHaveLength(1);
+      expect(plan.walks[0].arrivalShift, name).toBeLessThanOrEqual(late);
+      const prints = plan.stances.filter((s) => s.kind === 'walk' || s.kind === 'start').sort((x, y) => x.hs - y.hs);
+      for (let k = 1; k < prints.length; k++) expect(Math.abs(wrapA(prints[k].footprint.yaw - prints[k - 1].footprint.yaw)), name).toBeLessThanOrEqual(PLAN_WALK.maxTurnWalking * DEG + 1e-9);
+      expectClean(plan);
+    }
+  });
+
+  // regression: the longer stop of a slow walk refused an authored `end` that the walk reaches with the stop of any other
+  it('a slow walk meets every end that its ramps and 1.15 times its speed can meet', () => {
+    const [, faster] = PLAN_WALK.arrivalScale;
+    const rnd = prng(4201);
+    const people = Object.values(characters);
+    const walks = Array.from({ length: 16 }, (_, i) => {
+      const figure = people[Math.floor(rnd() * people.length)];
+      const speed = 0.45 + 0.3 * rnd();
+      const length = 1.2 + 1.6 * rnd();
+      const top = speed * faster;
+      return { figure, speed, length, end: 0.3 + length / top + rampTime(top) + 0.01 + 0.2 * rnd(), asked: 0.3 + length / speed + 0.25, shot: i % 4 === 3 };
+    });
+    const late = walks.flatMap(({ figure, speed, length, end, asked, shot }) => {
+      const input = (own: boolean) =>
+        syntheticInput({ figure, actions: [{ clip: 'walk', start: 0.3, speed: speed / (figure.gait ?? 1), ...(own ? { end } : {}), path: [[0, 0, length]] }], horizon: end + 3 });
+      // every fourth one has no end of its own, but that of the shot
+      const by = shot ? Math.max(end, asked) : end;
+      const [w] = planCharacter(shot ? { ...input(false), shotEnd: by } : input(true)).walks;
+      return w.tArrive <= by + 1e-3 ? [] : [`${figure.id}, ${speed.toFixed(3)} m/s, ${length.toFixed(3)} m: ${(w.tArrive - by).toFixed(3)} s after ${shot ? 'the shot' : 'its end'}`];
+    });
+    expect(late).toEqual([]);
+    // the two walks it was found on: one straight ahead, one round a corner
+    const found = (id: string, action: Record<string, unknown>) =>
+      synthetic({ figure: characters[id], actions: [{ clip: 'walk', start: 0.3, ...action }] as SyntheticOpts['actions'], horizon: 10 }).walks.map((w) => w.arrivalShift);
+    for (const shifts of [
+      found('operator-hale', { end: 3.48, speed: 0.6842, path: [[0, 0, 1.902]] }),
+      found('ana-petrov', {
+        end: 5.84,
+        speed: 0.6284,
+        path: [
+          [0, 0, 2.351],
+          [0.413, 0, 2.747],
+        ],
+      }),
+    ]) {
+      expect(shifts).toHaveLength(1);
+      expect(Math.abs(shifts[0])).toBeLessThan(1 / 30);
     }
   });
 

@@ -16,13 +16,14 @@
  *
  * A walk with a run in it (run.ts) is fitted in the same way, with the speeds, corners and cadence of a run where it runs.
  */
+import { smoothstep } from '../../../core/math.js';
 import { DEG, clamp, headingTo, leftOf, smoother, wrap } from './frame.js';
 import { FLIGHT_PACES, climbAt, climbsOf, flightFits, flightZones, flightsOn, leadAt, reachOf, type FlightFit, type PlacedFlight, type StepsAhead } from './flight.js';
 import { placeSwings } from './floor.js';
 import type { FootContext } from './foot.js';
 import { groundCurve, isLevel } from './ground.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
-import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength, type PlanWalkParams } from './params.js';
+import { PLAN_RUN, PLAN_STEPS, PLAN_WALK, cadence, cadenceIn, doubleSupport, froudeSpeedLimit, plainWalk, slowWalk, stepLength, type PlanWalkParams } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
 import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { givenAt, lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
@@ -140,9 +141,9 @@ function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
   return drop / d.input.body.height;
 }
 
-/** Split a polyline at its corner stops in a walk of the speed `steady`; `room`: the length beside each corner that its fillet may use (flight.ts). */
-function splitAtStops(pts: V3[], L: number, steady: number, room: readonly number[]): V3[][] {
-  const stops = cornerStops(pts, L, steady, room);
+/** Split a polyline at its corner stops; `room`: the length beside each corner that its fillet may use (flight.ts). */
+function splitAtStops(pts: V3[], L: number, room: readonly number[]): V3[][] {
+  const stops = cornerStops(pts, L, room);
   const legs: V3[][] = [];
   let cur: V3[] = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
@@ -163,6 +164,8 @@ interface Candidate {
   profile: SpeedProfile;
   /** the further speeds of the leg on this path */
   levels: SpeedLevel[];
+  /** the walk its steps and ramps are of: PLAN_WALK, with the ramps of a run in it, or a plain one */
+  gait: PlanWalkParams;
   steps: number;
   kappa: number;
   /** a walk over steps: its flights on the path, and the phase and the footprints that they give */
@@ -185,18 +188,31 @@ const MAX_STRETCH = 2.4;
 /** The longest ramps of a walk with a run in it: slower into the run and out of it. */
 const RUN_STRETCH = 1.4;
 
+/** The longer steps of a slow walk are shortened toward a tight arc over this length of the path, and grow again behind it (m). */
+const ARC_EASE = 0.5;
+
+/**
+ * How much longer than Alexander's law the steps of a leg may be at the path length s: in a tight arc as long as it leaves room for (at most
+ * maxTurnWalking of turn in a step). `speed`: the one it is given there.
+ */
+function longestSteps(c: Course, L: number, speed: number): (s: number) => number {
+  const slow = slowWalk(speed, L, c.gait);
+  const arcs = c.path.slow.map((z) => ({ ...z, most: Math.min(slow, stepLength(z.v, L, 0) / stepLength(Math.min(speed, z.v), L, 0)) }));
+  return (s) => Math.min(...arcs.map((z) => z.most + (slow - z.most) * smoothstep(0, ARC_EASE, Math.max(z.s0 - s, s - z.s1))), Infinity);
+}
+
 /** The phase of a leg's walk: from the speeds it is given (a corner or a flight slows the root, not the cadence floor). */
 function phaseOf(c: Course, L: number): StepFit {
   const speeds = c.path.slow.length || c.placed ? [c.cruise, ...c.levels.map((l) => l.v)] : [c.cruise, ...(c.profile.ramps ?? []).map((r) => r.to)];
-  if (c.profile.runs) {
-    const top = froudeSpeedLimit(L);
-    const given = givenAt(
-      c.profile,
-      speeds.map((v) => Math.min(v, top)),
-    );
-    return fitSteps(c.profile, given, supportOf(c, L), L, mixedCadence(c.profile, gaitChanges(c.profile, L), given, L));
-  }
-  return fitSteps(c.profile, givenAt(c.profile, speeds), supportOf(c, L), L);
+  const p = c.profile;
+  const top = p.runs ? froudeSpeedLimit(L) : Infinity;
+  const given = givenAt(
+    p,
+    speeds.map((v) => Math.min(v, top)),
+  );
+  const longest = c.path.slow.length ? longestSteps(c, L, Math.min(...speeds)) : () => Infinity;
+  const walking = (t: number) => cadenceIn(vAt(p, t), L, given(t), c.gait, longest(sAt(p, t)));
+  return fitSteps(p, p.runs ? mixedCadence(p, gaitChanges(p, L), walking, L) : walking, (t) => cadence(given(t), L, given(t), c.gait), supportOf(c, L));
 }
 
 /** The solutions of a leg in the order they are tried; κ is not checked here. */
@@ -228,6 +244,8 @@ interface Leg {
   steps: StepsAhead[];
   room: number[];
   arrival: number | null;
+  /** when it must be at rest: its authored `end`, or else that of the shot (s) */
+  by: number;
   /** when the walk would be at rest by its speeds alone (s) */
   asked: number;
   last: boolean;
@@ -248,27 +266,29 @@ interface Fit {
   due: number;
 }
 
-/**
- * Lay the leg from tGo on into the draft: the first solution that holds, else the least bad one. With `giveUp` it stops at
- * a solution whose start blend cannot be slow enough for the trailing foot (cost Infinity).
- */
-function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolean): Fit {
-  const { b } = d;
-  const L = b.L;
+/** The courses of a leg from tGo on: the first one, the one for a cruise speed and a stretch of the ramps, and the slowest cruise. */
+interface Courses {
+  first: Course;
+  lowest: number;
+  build: (cruise: number, stretch: number, pace?: number) => Course;
+}
+
+function coursesOf(leg: Leg, tGo: number, L: number, plain: boolean): Courses {
   const vTop = froudeSpeedLimit(L);
   const limits = (run: boolean) => (run ? runLimits(L) : { min: PLAN_WALK.minSpeed, max: vTop });
   const within = (speed: number, run: boolean) => clamp(speed, limits(run).min, limits(run).max);
   const v = within(leg.authoredSpeed, leg.run);
   const running = leg.run || leg.pace.some((p) => p.run);
-  const ramps = running ? RUN_RAMPS : PLAN_WALK;
+  const walk = running ? RUN_RAMPS : PLAN_WALK;
+  const gait = plain ? plainWalk(walk) : walk;
   // the speeds of the leg as multiples of its cruise, and the one it has at a corner (the faster of the two sides)
   const levels = leg.pace.map((p) => ({ at: p.at, ratio: within(p.speed, p.run) / v, run: p.run }));
   const levelAfter = (i: number) => levels.reduce((r, l) => (l.at <= i ? l : r), { ratio: 1, run: leg.run });
-  const radiusOf = (cruise: number, run: boolean) => (run ? runStep(cruise, L) / (PLAN_RUN.maxTurn * DEG) : stepLength(cruise, L) / (PLAN_WALK.maxTurnWalking * DEG));
+  const radiusOf = (cruise: number, run: boolean) => (run ? runStep(cruise, L) / (PLAN_RUN.maxTurn * DEG) : stepLength(cruise, L, cruise, gait) / (PLAN_WALK.maxTurnWalking * DEG));
   const radius = (cruise: number) => radiusOf(cruise, leg.run);
   const radiusAt = (cruise: number, i: number) => Math.max(...[levelAfter(i - 1), levelAfter(i)].map((l) => radiusOf(cruise * l.ratio, l.run)));
   const pathOf = (cruise: number) => {
-    const path = filletPath(leg.points, levels.length ? (i) => radiusAt(cruise, i) : radius(cruise), leg.points[0][1], L, cruise * Math.min(1, ...levels.map((l) => l.ratio)), leg.room);
+    const path = filletPath(leg.points, levels.length ? (i) => radiusAt(cruise, i) : radius(cruise), leg.points[0][1], L, leg.room);
     // a corner that is too tight for the run: run more slowly, or walked
     if (running)
       path.slow = path.slow.map((z) => {
@@ -286,11 +306,12 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
     path,
     profile,
     levels: levelsOf(cruise, path),
+    gait,
     ...(leg.steps.length ? { placed: placedOn(path) } : {}),
   });
   const build = (cruise: number, stretch: number, pace?: number) => {
     const path = pathOf(cruise);
-    return course(cruise, path, makeProfile(tGo, path.length, cruise, L, ramps, stretch, levelsOf(cruise, path), zonesOf(path, pace), leg.run));
+    return course(cruise, path, makeProfile(tGo, path.length, cruise, L, gait, stretch, levelsOf(cruise, path), zonesOf(path, pace), leg.run));
   };
   const speeds = [{ ratio: 1, run: leg.run }, ...levels];
   const hi = running
@@ -309,10 +330,27 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
         return { D: path.length, levels: levelsOf(cruise, path), zones: zonesOf(path), run: leg.run, extra: path };
       },
       L,
-      ramps,
+      gait,
     );
   const r1 = leg.last && leg.arrival !== null ? solve(leg.arrival) : null;
   const first = r1 ? course(r1.cruise, r1.extra, r1.profile) : build(leg.arrival === null ? v : hi, 1);
+  return { first, lowest: Math.min(lo, first.cruise), build };
+}
+
+/**
+ * Lay the leg from tGo on into the draft: the first solution that holds, else the least bad one. With `giveUp` it stops at
+ * a solution whose start blend cannot be slow enough for the trailing foot (cost Infinity).
+ */
+function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolean): Fit {
+  const { b } = d;
+  const L = b.L;
+  let courses = coursesOf(leg, tGo, L, false);
+  // an end that only the longer stop of a slow walk would miss
+  if (leg.last && courses.first.profile.tRest > leg.by + 1e-6) {
+    const plain = coursesOf(leg, tGo, L, true);
+    if (plain.first.profile.tRest < courses.first.profile.tRest) courses = plain;
+  }
+  const { first, lowest, build } = courses;
   const due = leg.arrival ?? first.profile.tRest;
 
   // the first solution that holds; else the least bad one
@@ -325,7 +363,7 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
   };
   const [kMin, kMax] = PLAN_WALK.cadenceScale;
   let best: { c: Candidate; cost: number } | null = null;
-  for (const c of solutions(first, Math.min(lo, first.cruise), L, build)) {
+  for (const c of solutions(first, lowest, L, build)) {
     if (!repair) {
       walkLeg(d, leg, c);
       return { c, drop: dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1), cost: 0, due };
@@ -702,7 +740,7 @@ export function planWalks(d: Draft, repair: boolean): void {
     const cut = asked > (input.shotEnd ?? Infinity) + 1e-3;
     const arrival = w.end ?? (steps.length || run || cut || pace.some((p) => p.run) ? null : asked);
     const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
-    const legs = splitAtStops(authored, b.L, Math.min(speed, ...pace.map((p) => p.speed)), room);
+    const legs = splitAtStops(authored, b.L, room);
     let first = 0;
     legs.forEach((pts, i) => {
       const from = first;
@@ -722,6 +760,7 @@ export function planWalks(d: Draft, repair: boolean): void {
         steps: ahead,
         room: room.slice(from, first - 1),
         arrival,
+        by: w.end ?? (cut ? Infinity : (input.shotEnd ?? Infinity)),
         asked,
         last: i === legs.length - 1,
         start,
