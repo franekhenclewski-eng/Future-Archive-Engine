@@ -17,14 +17,14 @@ export const GB = 2 ** 30;
 /**
  * Where "busy" and "overloaded" begin. Load is the number of programs that run or wait, per core; it follows a new job
  * only after a minute or so, the processor in use follows it at once. Memory is an amount, not a share: a render worker
- * needs about 1 GB and Blender 2 to 4 GB on every machine. Disk: above 80 % used the repository's rule is to clean up,
+ * needs about 1 GB and Blender 2 to 4 GB on every machine. Disk: above 95 % used the repository's rule is to clean up,
  * unless a large disk still has plenty; below 2 GB a run fails for space.
  */
 export const LIMITS = {
   cpu: { busy: 0.85 },
   loadPerCore: { busy: 1, overloaded: 3 },
   memoryFreeGb: { busy: 5, overloaded: 1.5 },
-  disk: { usedShare: 0.8, freeGb: 50, overloadedFreeGb: 2 },
+  disk: { usedShare: 0.95, freeGb: 50, overloadedFreeGb: 2 },
 };
 
 const LEVELS = ['room', 'busy', 'overloaded'];

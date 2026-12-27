@@ -62,7 +62,7 @@ npm run -s load -- --watch 60 --json >> output/load.ndjson   # a log, one JSON o
 | Verdict | When | What to do |
 |---|---|---|
 | `room` | nothing below holds | a heavy job can start |
-| `busy` | processor 85 % in use, load from 1 per core, under 5 GB of memory free, memory pressure `warn`, disk over 80 % used with under 50 GB free, or processor, load or memory not measured | start no further heavy job |
+| `busy` | processor 85 % in use, load from 1 per core, under 5 GB of memory free, memory pressure `warn`, disk over 95 % used with under 50 GB free, or processor, load or memory not measured | start no further heavy job |
 | `overloaded` | load from 3 per core, under 1.5 GB of memory free, memory pressure `critical`, or under 2 GB of disk free | let running work finish first |
 
 The limits are in one place, `LIMITS` in `scripts/lib/machine-load.mjs`. They are amounts, not shares: Blender takes 2 to
@@ -124,8 +124,8 @@ When the last pull request of a stage (or of a Part of one) is merged, remove wh
    Local worktrees, package branches and caches are removed directly (see "Worktree hygiene" above). The stage report
    lists both.
 
-**Exception: disk more than 80 % full.** Read the use with `df --output=pcent /` in the preflight and after every merged
-pull request. Above 80 %, the clean-up does not wait for the end of the stage: run steps 1 to 4 right after the next
+**Exception: disk more than 95 % full.** Read the use with `df --output=pcent /` in the preflight and after every merged
+pull request. Above 95 %, the clean-up does not wait for the end of the stage: run steps 1 to 4 right after the next
 pull request is merged, and remove everything that is not needed, including scratch renders and intermediate output that
 no evidence or film needs. Step 3 still holds, and a worktree, branch or file that work in progress uses stays until that
 work is merged. Read the use again afterwards and give both figures in the report.

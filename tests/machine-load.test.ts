@@ -162,11 +162,11 @@ describe('machine load: the verdict', () => {
     expect([3.9, 4, 11.9, 12].map((load) => level({ load }))).toEqual(['room', 'busy', 'busy', 'overloaded']);
     expect([5, 4.9, 1.5, 1.4].map((free) => level({ free }))).toEqual(['room', 'busy', 'busy', 'overloaded']);
     expect((['normal', 'warn', 'critical'] as const).map((pressure) => level({ pressure }))).toEqual(['room', 'busy', 'overloaded']);
-    // 81 % of a small disk is a reason to clean up; 81 % of 2 TB leaves 380 GB
+    // 96 % of a small disk is a reason to clean up; 96 % of 2 TB leaves 80 GB
     const disks = [
-      { used: 80, free: 20 },
-      { used: 81, free: 19 },
-      { used: 1620, free: 380 },
+      { used: 95, free: 5 },
+      { used: 96, free: 4 },
+      { used: 1920, free: 80 },
       { used: 10, free: 1.9 },
     ];
     expect(disks.map((d) => level({ disk: { used: d.used * GB, free: d.free * GB } }))).toEqual(['room', 'busy', 'room', 'overloaded']);
