@@ -39,11 +39,12 @@ export const GIVES = {
  * Milliseconds. `tick`: from one look to the next. `stale`: a task whose `run` has not written for so long does not count
  * (it was stopped). `settle`: how long a new task has before others are judged by what it takes. `hungry`: how long a task
  * must miss much before a less important one is held. `step`: between two holds, and between two that go on. `calm`: how long
- * there must be room before a held task goes on. `hold`: the longest hold; `slice`: how long it then runs at least. `list`: how
- * long a command runs on Windows before its processes are listed for the first time. `rest` is a factor: where a look needs tools
- * of the system (macOS, Windows), they rest that many times as long as they took; 100 is one per cent of a core.
+ * there must be room before a held task goes on. `hold`: the longest hold; `slice`: how long it then runs at least. `still`: how
+ * long its programs may take to stand still, or the hold is given up. `list`: how long a command runs on Windows before its
+ * processes are listed for the first time. `rest` is a factor: where a look needs tools of the system (macOS, Windows), they rest
+ * that many times as long as they took; 100 is one per cent of a core.
  */
-export const TIMES = { list: 10_000, tick: 2000, stale: 15_000, settle: 5000, hungry: 10_000, step: 10_000, calm: 10_000, hold: 300_000, slice: 30_000, rest: 100 };
+export const TIMES = { list: 10_000, tick: 2000, stale: 15_000, settle: 5000, hungry: 10_000, step: 10_000, calm: 10_000, hold: 300_000, slice: 30_000, still: 2000, rest: 100 };
 
 const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 const gb = (bytes) => `${round(bytes / GB)} GB`;
@@ -55,6 +56,8 @@ const quiet = (f) => {
   }
 };
 
+const rest = (ms) => new Promise((done) => setTimeout(done, ms));
+/** The same for all of this program. */
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -95,7 +98,8 @@ export function workersFor({ priority, cores, free, asked }) {
  * that the next task would wait before an idle machine; two looks at the processor in a row take its place.
  *
  * `background` (macOS): the only share there that can be taken and given back is to be in the background or not (`back`).
- * `forGood` (Linux): a share that is taken cannot be given back (`takesForGood`), so programs that something else started keep theirs.
+ * `forGood` (Linux): a share that is taken cannot be given back (`takesForGood`), so programs that something else started keep theirs,
+ * and with them every command that is more important than one of those.
  */
 export function decide({ tasks, reading, now, times = TIMES, background = false, forGood = false }) {
   const { cores } = reading;
@@ -197,7 +201,7 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
   };
 
   const row = (x) => {
-    const keeps = forGood && x.kind === 'rule' && rank(x) < CRITICAL;
+    const keeps = forGood && rank(x) < CRITICAL && (x.kind === 'rule' ? x : all.find((t) => t.kind === 'rule' && rank(t) < rank(x)));
     const { oom, nice: share } = GIVES[PRIORITIES[rank(x)]];
     const nice = keeps ? 0 : share;
     // a held task stays in the background, and when it goes on, the next look sees what is to be done with it
@@ -223,7 +227,7 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
     const [there, calm = null] = behind(x);
     if (there) return get('run', there, calm, null, true);
     if (x.back !== null) return get('run', 'comes out of the background');
-    if (keeps) return get('run', 'keeps the share it has: this account could not give it back');
+    if (keeps) return get('run', keeps === x ? 'keeps the share it has: this account could not give it back' : `keeps its full share, as "${keeps.name}" (${keeps.priority}) below it does`);
     return get('run', x.as ? `a ${x.as} task waits for a lock that it has` : nice && !background ? 'gives way to what is more important' : 'keeps its full share');
   };
   return new Map(all.map((t) => [t.id, row(t)]));
@@ -408,16 +412,19 @@ const REFUSED = 'a larger share again needs administrator rights';
 const LATER = 'Linux changes one session at a time, the others follow';
 /**
  * Gives these processes their share on Linux: the value of each session (autogroup), or the nice value of every thread, and the
- * order in which the system would end them when memory runs out. It raises what is below; it lowers only what it set itself
- * (`last`), since a command may have made a part of itself less important. Returns a note when the system does not let a value
- * come back down, or not yet.
+ * order in which the system would end them when memory runs out. It raises what is below; it lowers only a value that was given here
+ * before (`given`, all of them: a program that begins at the moment of a change still takes the old one over), since a command may
+ * have made a part of itself less important. `nice` null: only the order of memory. Returns a note when the system does not let a
+ * value come back down, or not yet.
  */
-export function give(system, procs, { nice, oom }, last, autogroup) {
+export function give(system, procs, { nice, oom }, given, autogroup) {
+  const before = (what) => (now) => given.some((g) => g[what] === now);
+  const always = () => true;
   /** null: it has its value, or keeps what it has. Otherwise it could not be changed, with a note where that matters. */
-  const change = (now, want, was, set) => {
+  const change = (now, want, ours, set) => {
     if (!Number.isFinite(now)) return '';
     // below 0 somebody with more rights gave it more than its share: a critical task keeps that
-    if (!(now < want || (now > want && now === was)) || (now < 0 && want === 0)) return null;
+    if (!(now < want || (now > want && ours(now))) || (now < 0 && want === 0)) return null;
     try {
       set(want);
       return null;
@@ -442,7 +449,7 @@ export function give(system, procs, { nice, oom }, last, autogroup) {
   const notes = new Map();
   for (const p of procs) {
     if (!p.mine) continue;
-    if (autogroup) {
+    if (nice !== null && autogroup) {
       // a process that has ended, or is closed to others (ssh-agent), does not let its session be changed; another one of it does
       if (![null, LATER].includes(notes.get(p.sid))) {
         const at = `/proc/${p.pid}/autogroup`;
@@ -450,26 +457,36 @@ export function give(system, procs, { nice, oom }, last, autogroup) {
         // from 0 up every account may change it both ways
         notes.set(
           p.sid,
-          change(now, nice, now, (n) => system.write(at, String(n))),
+          change(now, nice, always, (n) => system.write(at, String(n))),
         );
       }
-    } else {
+    } else if (nice !== null) {
       for (const id of (quiet(() => system.list(`/proc/${p.pid}/task`)) ?? []).map(Number)) {
         const now = quiet(() => system.getNice(id));
         notes.set(
           id,
-          change(now, nice, last?.nice, (n) => system.setNice(id, n)),
+          change(now, nice, before('nice'), (n) => system.setNice(id, n)),
         );
       }
     }
     const at = `/proc/${p.pid}/oom_score_adj`;
     const now = quiet(() => Number(system.file(at)));
-    change(now, oom, last?.oom, (n) => setOom(at, now, n));
+    change(now, oom, before('oom'), (n) => setOom(at, now, n));
   }
-  return [REFUSED, LATER].find((note) => [...notes.values()].includes(note)) ?? null;
+  // what can still change comes first: whoever gives a share back goes on until nothing of it is left
+  return [LATER, REFUSED].find((note) => [...notes.values()].includes(note)) ?? null;
 }
-/** What programs have by now: where a larger share was refused, still the one from before. */
-const given = (row, last, note) => (note === REFUSED ? { ...row, nice: (last ?? row).nice } : row);
+/** Adds a share to those that were given, each of them once. */
+const remember = (given, { nice, oom }) => given.some((g) => g.nice === nice && g.oom === oom) || given.push({ nice, oom });
+
+/**
+ * What a new command has from a rule of `manage`, when it was started by a program of that rule: it takes the place in the order of
+ * memory over, and the nice value. It is told by the value alone, because a session that has just begun is in nobody's list yet.
+ */
+function tookOver(system, tasks, pid) {
+  const now = quiet(() => Number(system.file(`/proc/${pid}/oom_score_adj`)));
+  return tasks.flatMap((t) => (t.kind === 'rule' && GIVES[t.as ?? t.priority].oom === now ? [GIVES[t.as ?? t.priority]] : []));
+}
 
 /** /proc/locks: who has a lock, and who waits for it. */
 export function parseLocks(text) {
@@ -498,19 +515,64 @@ function lentBy(system, list, procs, me, tasks) {
   return best > PRIORITIES.indexOf(me.priority) ? PRIORITIES[best] : null;
 }
 
-/** The process groups of a task that may be held: every process of the group belongs to the task and to this account. */
+/** Groups with their start times: those whose number does not belong to another process by now. */
+const same = (list, groups) =>
+  groups.filter(([id, start]) => {
+    const first = list.find((p) => p.pid === id);
+    return !first || first.start === start;
+  });
+
+/**
+ * The process groups of a task that may be held, from the top down: every process of the group belongs to the task and to this
+ * account. What the command itself has stopped has to stay so: such a group is not named, and one in which only some processes
+ * stand still is left alone. So is all that is below a group that goes on: who started it would see it stand still.
+ */
 export function groupsOf(list, procs) {
-  const [mine, starts] = [new Map(procs.map((p) => [p.pid, p.mine !== false])), new Map(list.map((p) => [p.pid, p.start]))];
-  const ids = [...new Set(procs.map((p) => p.pgid))].filter((id) => id > 1 && list.every((p) => p.pgid !== id || mine.get(p.pid)));
-  return ids.map((id) => [id, starts.get(id) ?? null]);
+  const mine = new Map(procs.map((p) => [p.pid, p.mine !== false]));
+  const starts = new Map(list.map((p) => [p.pid, p.start]));
+  const group = new Map(procs.map((p) => [p.pid, p.pgid]));
+  const members = Map.groupBy(list, (p) => p.pgid);
+  const all = (id, ok) => members.get(id).every(ok);
+  const asleep = (id) => all(id, (p) => 'TZ'.includes(p.state));
+  const open = [...new Set(group.values())].filter((id) => id > 1 && all(id, (p) => mine.get(p.pid)) && (asleep(id) || all(id, (p) => p.state !== 'T')));
+  // one after the other, as soon as the groups that started its processes are among them; what is above the task does not count
+  const found = new Set();
+  const below = (id) => (p) => [undefined, id].includes(group.get(p.ppid)) || found.has(group.get(p.ppid));
+  const next = () => open.find((id) => !found.has(id) && all(id, below(id)));
+  for (let id = next(); id; id = next()) found.add(id);
+  return [...found].filter((id) => !asleep(id)).map((id) => [id, starts.get(id) ?? null]);
 }
 
-/** Lets held groups go on; a group whose number belongs to another process by now is left alone. */
-function goOn(system, list, groups) {
-  for (const [id, start] of groups) {
-    const first = list.find((p) => p.pid === id);
-    if (!first || first.start === start) quiet(() => system.kill(-id, 'SIGCONT'));
+/**
+ * Stops these groups from the top down: nobody is asked before the one that started it stands still. A shell with job control, and
+ * everybody who waits for a child in the same way, would otherwise hear that it was stopped, and go on without it. Resolves with
+ * whether all of them stand still: not in time (`ms`), or not any more when `held` says that somebody has let them go.
+ */
+async function standStill(system, groups, ms, held) {
+  const asked = new Set();
+  for (const end = performance.now() + ms; held() && performance.now() <= end; await rest(5)) {
+    const list = processes(system);
+    if (!list.length) return false;
+    const ids = same(list, groups).map(([id]) => id);
+    // one that waits inside the kernel (D, on macOS U) stops before it does anything else
+    const moving = list.filter((p) => ids.includes(p.pgid) && !'TtZX'.includes(p.state) && !('DU'.includes(p.state) && asked.has(keyOf(p))));
+    const up = new Set(moving.map((p) => p.pid));
+    for (const p of moving) {
+      if (up.has(p.ppid) || asked.has(keyOf(p))) continue;
+      asked.add(keyOf(p));
+      quiet(() => system.kill(p.pid, 'SIGSTOP'));
+    }
+    if (moving.length) continue;
+    // one that began while the list was read is not in it
+    for (const id of ids) quiet(() => system.kill(-id, 'SIGSTOP'));
+    return true;
   }
+  return false;
+}
+
+/** Lets held groups go on, for the same reason from the bottom up. */
+function goOn(system, list, groups) {
+  for (const [id] of same(list, groups).toReversed()) quiet(() => system.kill(-id, 'SIGCONT'));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -836,7 +898,7 @@ export function look(system, registry, now, times = TIMES) {
       const here = alive(t.holder);
       if (!here || (t.held !== null && t.groups.length && Math.abs(now - t.held) > times.hold + times.slice)) goOn(system, list, t.groups);
       if (here) return true;
-      const back = t.kind === 'rule' ? giveBack(system, list, t, GIVES[t.as ?? t.priority]) !== LATER : !(t.back > 0) || outOfBackground(system, t);
+      const back = t.kind === 'rule' ? giveBack(system, registry, t, [GIVES[t.as ?? t.priority]]) !== LATER : !(t.back > 0) || outOfBackground(system, t);
       // its file stays for the next command that looks as long as something of it is left to do
       if (back) registry.remove(t.id);
       return false;
@@ -844,14 +906,41 @@ export function look(system, registry, now, times = TIMES) {
   };
 }
 
-/** What `power manage` leaves alone from now on gets the full share back in place of `last`. Returns a note, as `give`, when not all of them did. */
-function giveBack(system, list, task, last) {
-  const procs = details(system, familyOf(list, new Map(task.sessions), untouchable(list, system.pid)));
+/**
+ * The processes that have a smaller share from a rule of `manage`, as its task (`task`) was at its last look: those of its sessions, but
+ * for the sessions in `still`, and what these started since then in a session of its own, which took the values over. An older one
+ * was never managed: what it has came from somebody else. And a command has its own `run`.
+ */
+function indebted(list, task, others, still) {
+  const sessions = new Map(task.sessions);
+  const own = new Set(sessions.keys());
+  const runs = others.flatMap((t) => (t.kind === 'run' ? t.sessions.map(([sid]) => sid) : []));
+  // both counted from the beginning of `manage`: starts in hundredths of a second, looks in milliseconds
+  const since = (p) => (p.start - task.holder[1]) * 10 > task.beat - task.since;
+  return familyOf(list, sessions, new Set([0, 1, ...runs.filter((sid) => !own.has(sid))])).filter((p) => !still.has(p.sid) && (own.has(p.sid) || since(p)));
+}
+
+/**
+ * What `power manage` leaves alone from now on gets the full share back in place of those that were `given`. The command that looks
+ * may belong to it: that harms nobody. Returns a note, as `give`, when not all of them did.
+ */
+function giveBack(system, registry, task, given, still = new Set()) {
+  const [own, done] = [new Set(task.sessions.map(([sid]) => sid)), new Set()];
   // nobody may look again after this one: it waits for the turn of every session, and a second for others who change some
-  for (let i = task.sessions.length + 10; ; i--) {
-    const note = give(system, procs, GIVES.critical, last, byAutogroup(system));
-    if (note !== LATER || !i) return note;
-    pause(100);
+  let [turns, rounds] = [own.size + 10, 5];
+  while (true) {
+    const procs = details(system, indebted(processes(system), task, quiet(() => registry.read().tasks) ?? [], still));
+    const autogroup = byAutogroup(system);
+    const [here, elsewhere] = [true, false].map((x) => procs.filter((p) => own.has(p.sid) === x));
+    const { nice, oom } = GIVES.critical;
+    const note = give(system, here, { nice, oom }, given, autogroup);
+    // the value of a session is not taken over: a new one has its own
+    const more = give(system, elsewhere, { nice: autogroup ? null : nice, oom }, given, autogroup);
+    // what one of them started meanwhile still took the old values over: once more, until there is no new one
+    const fresh = procs.filter((p) => !done.has(keyOf(p)));
+    for (const p of fresh) done.add(keyOf(p));
+    if (note === LATER ? !turns-- : !fresh.length || !rounds--) return note ?? more;
+    if (note === LATER) pause(100);
   }
 }
 
@@ -938,6 +1027,8 @@ export async function run(
     if (guard) guard.stdin.write('\n');
     me = { ...me, state: 'running', held: null, freed: Date.now(), calm: null, groups: [] };
   };
+  /** The groups that are not held yet. */
+  const fresh = (list, procs) => groupsOf(list, procs).filter(([id]) => !me.groups.some(([held]) => held === id));
   const hold = async (list, procs) => {
     if (!guard) {
       guard = system.spawn('/bin/sh', ['-c', GUARD], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], cwd: '/', env: {} });
@@ -948,13 +1039,14 @@ export async function run(
       guard.on('error', lost).on('exit', lost);
       guard.stdin.on('error', () => {});
     }
-    const groups = groupsOf(list, procs);
+    const groups = [...me.groups.filter(([id]) => list.some((p) => p.pgid === id)), ...fresh(list, procs)];
     me = { ...me, state: 'held', held: me.held ?? Date.now(), gets: 0, misses: 0, short: null, calm: null, groups };
     // first everybody who would have to let it go knows of it, then it is held
     registry.write(me);
-    await new Promise((done) => guard.stdin.write(`${groups.map(([id]) => -id).join(' ')}\n`, done));
-    // unless a signal or the end of the guard let it go meanwhile
-    if (me.state === 'held') for (const [id] of groups) quiet(() => system.kill(-id, 'SIGSTOP'));
+    const line = groups.map(([id]) => -id).toReversed();
+    await new Promise((done) => guard.stdin.write(`${line.join(' ')}\n`, done));
+    // a signal or the end of the guard can let it go meanwhile
+    if (!(await standStill(system, groups, times.still, () => me.state === 'held'))) letGo();
   };
 
   const off = onSignals((signal) => {
@@ -984,9 +1076,9 @@ export async function run(
   try {
     // ---- its turn
     const end = now + o.wait * 60_000;
-    let [told, workers] = [null, 1];
+    let [told, workers, reading] = [null, 1, null];
     for (let ms = o.priority === 'critical' ? 50 : Math.min(1000, times.tick); ; ms = pace()) {
-      const reading = await Promise.race([read({ ms, programs: false }), signalled]);
+      reading = await Promise.race([read({ ms, programs: false }), signalled]);
       if (stopped) return codeOf(stopped);
       if (asked > reading.memory.total) throw new Error(`${o.memory} GB of memory never fit: there are ${gb(reading.memory.total)} in all`);
       const plan = () => {
@@ -1021,8 +1113,9 @@ export async function run(
 
     // ---- it runs
     const sessions = new Map();
-    let [seen, last, before] = [new Map(), null, performance.now()];
-    const tick = async (reading) => {
+    const given = [];
+    let [seen, before] = [null, performance.now()];
+    const tick = async () => {
       now = Date.now();
       const { tasks, list } = look(system, registry, now, times);
       if (windows) {
@@ -1035,19 +1128,23 @@ export async function run(
       me = { ...me, beat: now, priority: registry.wished(me.id) ?? me.priority, sessions: [...sessions] };
       me.used = procs.reduce((sum, p) => sum + p.memory, 0);
       me.as = lentBy(system, list, procs, me, tasks);
-      if (reading) {
+      // at the first look it has just begun
+      if (seen) {
         const m = measure(system, procs, seen, (performance.now() - before) / 1000, reading);
         [seen, before] = [m.seen, performance.now()];
         if (me.state === 'running') me = { ...me, ...feel(me, m, reading.cores, now) };
-      }
-      const row = reading ? decide({ tasks: [...tasks.filter((t) => t.id !== me.id), me], reading, now, times, background: mac }).get(me.id) : { ...GIVES[me.priority], does: 'run', calm: null };
+      } else seen = new Map();
+      const row = decide({ tasks: [...tasks.filter((t) => t.id !== me.id), me], reading, now, times, background: mac, forGood: takesForGood(system) }).get(me.id);
       if (mac) me = background.step(me, procs, row.back, now);
-      else me.note = give(system, procs, row, last, byAutogroup(system));
-      last = given(row, last, me.note);
+      else {
+        if (!given.length) given.push(...tookOver(system, tasks, child.pid));
+        remember(given, row);
+        me.note = give(system, procs, row, given, byAutogroup(system));
+      }
       me.calm = row.calm;
       if (row.does === 'run') letGo(list);
       // also a group that began since: a held task is held as a whole
-      else if (!stopped && (me.state === 'running' || groupsOf(list, procs).length > me.groups.length)) return hold(list, procs);
+      else if (!stopped && (me.state === 'running' || fresh(list, procs).length)) await hold(list, procs);
       registry.write(me);
     };
     const e = { ...env, [WORKERS_ENV]: String(workers), VITEST_MAX_WORKERS: env.VITEST_MAX_WORKERS || String(workers) };
@@ -1058,9 +1155,9 @@ export async function run(
       if (windows) tree = watchTree(system, c.pid, classOf(GIVES[me.priority].nice), times);
       me = { ...me, state: 'running', started: Date.now(), calm: null };
     }).finally(() => (over = true));
-    for (let reading = null; !over && child;) {
+    while (!over && child) {
       // nothing that goes wrong here may reach the command, and it is not held by somebody who does not know what happens
-      await tick(reading).catch(() => letGo());
+      await tick().catch(() => letGo());
       reading = await Promise.race([read({ ms: pace(), programs: false }), code.then(() => null)]);
     }
     return await code;
@@ -1123,7 +1220,7 @@ export function familiesOf(system, list, rules, never) {
 /** The rules as tasks (`own`), and one look at their programs (`step`): each is a task like any other, and none is ever held. */
 function watch(system, rules, times) {
   const start = processes(system).find((p) => p.pid === system.pid)?.start ?? null;
-  const each = rules.map((r) => ({ me: newTask({ kind: 'rule', name: r.name, priority: r.priority, state: 'running', started: 0 }, system, start, Date.now()), seen: null, last: null }));
+  const each = rules.map((r) => ({ me: newTask({ kind: 'rule', name: r.name, priority: r.priority, state: 'running', started: 0 }, system, start, Date.now()), seen: null, given: [] }));
   let before = performance.now();
   const step = (registry, reading) => {
     const now = Date.now();
@@ -1179,26 +1276,26 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
       for (const r of own) registry.write((r.me = { ...r.me, beat: Date.now() }));
       if (!another()) break;
       for (const r of own) registry.remove(r.me.id);
-      await Promise.race([new Promise((done) => setTimeout(done, 50 + Math.random() * 450)), signalled]);
+      await Promise.race([rest(50 + Math.random() * 450), signalled]);
       if (stopped) return codeOf(stopped);
     }
     for (let ms = 1; Date.now() < end; ms = Math.min(times.tick, Math.max(1, end - Date.now()))) {
       const reading = await Promise.race([read({ ms, programs: false }), signalled]);
       if (stopped) return codeOf(stopped);
       try {
+        const before = own.map((r) => r.me);
         const state = step(registry, reading);
         if (state.forGood && !told) say('the programs of the rules keep the share they have: only nice values count here, and this account could not lower one again');
         told ||= state.forGood;
-        // what works elsewhere by now has its full share again, before another rule may find it
-        for (const r of state.each) {
-          const sessions = (r.had ?? []).filter(([sid]) => !r.me.sessions.some(([now]) => now === sid));
-          if (sessions.length) giveBack(system, state.list, { ...r.me, sessions }, r.last);
-          r.had = r.me.sessions;
-        }
-        for (const r of state.each) {
+        // what works elsewhere by now, or was started there, has its full share again before another rule may find it
+        own.forEach((r, i) => {
+          const still = new Set(r.me.sessions.map(([sid]) => sid));
+          if (indebted(state.list, before[i], state.others, still).length) giveBack(system, registry, before[i], r.given, still);
+        });
+        for (const r of own) {
           const row = state.rows.get(r.me.id);
-          r.me.note = give(system, r.procs, row, r.last, byAutogroup(system));
-          r.last = given(row, r.last, r.me.note);
+          remember(r.given, row);
+          r.me.note = give(system, r.procs, row, r.given, byAutogroup(system));
           registry.write(r.me);
         }
       } catch (e) {
@@ -1209,9 +1306,8 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
     return 0;
   } finally {
     off();
-    const list = processes(system);
     for (const r of own) {
-      const note = giveBack(system, list, r.me, r.last);
+      const note = giveBack(system, registry, r.me, r.given);
       if (note) say(`"${r.me.name}" (${r.me.priority}) keeps a smaller share: ${note}`);
       if (note !== LATER) registry.remove(r.me.id);
     }

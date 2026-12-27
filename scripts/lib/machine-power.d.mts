@@ -59,6 +59,7 @@ export interface Times {
   calm: number;
   hold: number;
   slice: number;
+  still: number;
   /** how many times as long as they took the tools of the system rest */
   rest: number;
 }
@@ -182,7 +183,7 @@ export function measure(
   reading: Look,
 ): { ran: number; waited: number; seen: Map<string | number, [number, number]> };
 export function byAutogroup(system: System): boolean;
-export function give(system: System, procs: OwnProcess[], row: { nice: number; oom: number }, last: { nice: number; oom: number } | null, autogroup: boolean): string | null;
+export function give(system: System, procs: OwnProcess[], row: { nice: number | null; oom: number }, given: { nice: number; oom: number }[], autogroup: boolean): string | null;
 export function parseLocks(text: string): { pid: number; waiters: number[] }[];
 export function groupsOf(list: Process[], procs: OwnProcess[]): Id[];
 export function classScript(procs: Pick<WindowsProcess, 'pid' | 'start'>[], nice: number): string;

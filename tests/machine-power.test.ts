@@ -268,6 +268,20 @@ describe('machine power: holding and letting go', () => {
     expect(plan([low({ as: 'critical' })])[0]).toMatchObject({ nice: 0, oom: 0, why: 'a critical task waits for a lock that it has' });
   });
 
+  it('where a share is taken for good puts nobody below a less important rule, whose programs keep theirs', () => {
+    const at = (forGood: boolean, ...tasks: Task[]) => [...decide({ tasks, reading: machine(), now: NOW, forGood }).values()].map((r) => r.nice);
+    const rule = (priority: Priority, o: Partial<Task> = {}) => task({ kind: 'rule', priority, ...o });
+    const all = PRIORITIES.map((priority) => task({ priority })).reverse();
+    // the plan has the most important one first
+    expect(at(true, ...all, rule('normal', { since: ago(1) }))).toEqual([0, 0, 13, 0, 19]);
+    expect(at(true, ...all, rule('low', { since: ago(1) }))).toEqual([0, 0, 0, 19, 0]);
+    // also one whose `manage` was stopped: its programs run on
+    expect(at(true, ...all, rule('low', { since: ago(1), beat: ago(99) }))).toEqual([0, 0, 0, 19, 0]);
+    expect(at(true, ...all, rule('critical', { since: ago(1) }))).toEqual([0, 0, 7, 13, 19]);
+    expect(at(true, ...all)).toEqual([0, 7, 13, 19]);
+    expect(at(false, ...all, rule('low', { since: ago(1) }))).toEqual([0, 7, 13, 19, 19]);
+  });
+
   it('in 4000 random situations never gives a more important task less than a less important one that wants the same', () => {
     const r = random(20261227);
     const place = { start: 1, wait: 0, run: 1, hold: 0 };
@@ -277,6 +291,7 @@ describe('machine power: holding and letting go', () => {
         const state = r.pick(['waiting', 'starting', 'running', 'running', 'held'] as const);
         const [gets, misses] = state === 'running' ? [r.next() * 3, r.next() * 2] : [0, 0];
         return task({
+          kind: state === 'running' && r.next() < 0.2 ? 'rule' : 'run',
           priority: r.pick(PRIORITIES),
           as: r.next() < 0.1 ? 'critical' : null,
           state,
@@ -297,15 +312,20 @@ describe('machine power: holding and letting go', () => {
       });
       const reading = machine({ cpu: r.next(), free: r.next() * 12, cores: r.pick([4, 10]) });
       const rows = plan(tasks, reading);
+      // where nobody can give a share back: nobody has less there, and no less important one has more
+      const good = decide({ tasks, reading, now: NOW, forGood: true });
       // only macOS has the background
       expect(rows.some((row) => row.back)).toBe(false);
       const rank = (t: Task) => Math.max(PRIORITIES.indexOf(t.priority), PRIORITIES.indexOf(t.as as Priority));
-      const same = (a: Task, b: Task) => a.beat === b.beat && (a.state === 'waiting') === (b.state === 'waiting') && a.state !== 'starting' && b.state !== 'starting' && a.pausable === b.pausable;
+      const same = (a: Task, b: Task) =>
+        a.beat === b.beat && (a.state === 'waiting') === (b.state === 'waiting') && a.state !== 'starting' && b.state !== 'starting' && a.pausable === b.pausable && a.kind === b.kind;
       tasks.forEach((a, m) =>
         tasks.forEach((b, n) => {
           if (rank(a) <= rank(b)) return;
           expect(rows[m]!.nice, `${i}`).toBeLessThan(rows[n]!.nice);
           expect(rows[m]!.oom, `${i}`).toBeLessThan(rows[n]!.oom);
+          expect(good.get(a.id)!.nice, `${i}`).toBeLessThanOrEqual(good.get(b.id)!.nice);
+          expect(good.get(a.id)!.oom, `${i}`).toBe(rows[m]!.oom);
           // the same wishes and the same past: then what happens to them is no worse for the more important one
           const twin = { ...b, id: a.id, priority: a.priority, as: a.as, name: a.name };
           if (!same(a, b)) return;
