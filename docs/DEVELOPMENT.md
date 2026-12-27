@@ -98,9 +98,9 @@ is the command's own. What it does with a task:
 
 | | |
 |---|---|
-| Share | nice 0, 7, 13 or 19 from `critical` to `low`: each step has about four times the share of the next, and an idle machine belongs to whoever wants it. On Linux with autogroup it sets the value of the session, because `nice` has no effect between two sessions there |
+| Share | nice 0, 7, 13 or 19 from `critical` to `low`: each step has about four times the share of the next, and an idle machine belongs to whoever wants it. On Linux with autogroup it sets the value of the session, because `nice` has no effect between two sessions there. A command that a program of a rule of `manage` starts gets the share of its own priority all the same |
 | Turn | more important tasks start first. A command starts when the load monitor finds room, without what less important tasks take of the processor and without the memory that others asked for (`--memory`, in GB) and have not used yet. With 1.5 to 5 GB free, equals that did not say their size run one after the other, so a computer with 8 GB gets through all of them; what waits names the one in the way, and `--memory` helps. A less important one, a server for example, keeps a more important one waiting for its first 5 seconds only. A `critical` one waits for memory and disk only, and a few seconds for another `critical` one that has just started |
-| Hold | when a more important task misses a quarter of the processor it wants for 10 seconds, or memory runs out, the least important `--pausable` task is stopped (SIGSTOP), one every 10 seconds. It goes on when there is room again, after 5 minutes at the latest, and then runs for 30 seconds at least |
+| Hold | when a more important task misses a quarter of the processor it wants for 10 seconds, or memory runs out, the least important `--pausable` task is stopped (SIGSTOP), one every 10 seconds. It goes on when there is room again, after 5 minutes at the latest, and then runs for 30 seconds at least. Whoever started a program stands still before that program does, and goes on after it, so a shell with job control in the command does not notice. What does not stand still within 2 seconds goes on and is tried again after 30; what the command stopped itself stays stopped |
 | Memory | what is less important is what Linux ends first when memory has run out (`oom_score_adj`). The tool itself never ends a program |
 | Workers | `FAE_POWER_WORKERS`, and `VITEST_MAX_WORKERS` unless you set it: all, three quarters, half or a quarter of the cores, and 1 GB of memory for each. They are counted once, at the start: a command that runs keeps its number when the machine changes, while cores, memory limit and disk are read again at every look |
 
@@ -118,7 +118,8 @@ is the command's own. What it does with a task:
 - **Where only nice values count** (Linux without autogroup, or with a processor share for each control group, as on many
   machines with systemd and in some containers), an ordinary account can take a share but not give it back. `set` to a higher
   priority then changes the turn and the holds, not the share, and `manage` takes nothing from the programs of its rules: they
-  only count for the turn of others and in the order of memory. `status` says so in both cases, `manage` when it begins.
+  only count for the turn of others and in the order of memory. A command that is more important than one of these rules then
+  keeps its full share too, or it would have less than they do. `status` says all of it, `manage` when it begins.
 - **On macOS (not tested on a Mac) the share is the background state** (`taskpolicy`), because a nice value never comes back down there without
   administrator rights, and this state does. It is coarse: the program also gets less of the disk and the network, and the
   small cores on Apple silicon. So a less important task goes there only while a more important one misses the processor, the
@@ -131,8 +132,10 @@ is the command's own. What it does with a task:
 `manage` reads a JSON list of rules, kept outside git because it names folders of the machine. A folder means everything
 that works in it, a `*` at the end everything whose folder begins so; the first rule that fits counts. It only sets shares:
 it holds nothing, because the programs never agreed to it. A program that goes to work elsewhere gets the full share back, and
-all of them do when it ends (nice 0, also one that had less before). `power status --rules <file>` shows what it would find, and
-changes nothing.
+all of them do when it ends (nice 0, also one that had less before), or at the next `power` command when it was killed. What one
+of them starts elsewhere gives back only what it took over at its start; a value that it was given otherwise stays. If the
+program that started it is gone by the next look, nobody knows of it, and it keeps what it took over. `power status --rules <file>`
+shows what it would find, and changes nothing.
 
 ```json
 [
