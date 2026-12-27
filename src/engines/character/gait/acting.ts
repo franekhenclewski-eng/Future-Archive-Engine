@@ -32,6 +32,11 @@ const BALANCE_MARGIN = 0.02;
 /** Flight of a balance step and of a kneel step (s); both feet must be down 0.35 s after a recoil starts. */
 const BALANCE_SWING = 0.27;
 const KNEEL_SWING = 0.34;
+/**
+ * The rear foot stands on its toes this long (s) before the knee is down. The heel still comes up in the last moment of the step and takes the
+ * knee along: a knee that came down with it slid 6 to 10 mm over the floor.
+ */
+const KNEE_AFTER = 0.02;
 /** Back of the pelvis between the feet of a kneel, share of the height. */
 const KNEEL_BACK = 0.15;
 /** Largest dorsiflexion of a planted ankle in a crouch (degrees): beyond it the heel rises. */
@@ -257,10 +262,10 @@ function balance(s: Standing, h: Balance, t1: number): void {
 function kneel(s: Standing, h: Posture, end: number): void {
   const { b, input, pieces, pos } = s;
   const lift = liftAt(b, REAR, s.t);
-  const land = lift + KNEEL_SWING;
-  const full = Math.max(land, s.t + ACTION_BLEND);
-  const rise = Math.max(end - ACTION_BLEND, land);
-  const need = land + ACTION_BLEND;
+  const down = lift + KNEEL_SWING;
+  const full = Math.max(down, s.t + ACTION_BLEND);
+  const rise = Math.max(end - ACTION_BLEND, down);
+  const need = down + ACTION_BLEND;
   if (h.t1 <= end && end < b.horizon && need - end > 1e-6) {
     const after = lift - TURN_ROLL - h.t0 > 1e-6 ? ', with the step before it' : '';
     issue(b, {
@@ -272,7 +277,7 @@ function kneel(s: Standing, h: Posture, end: number): void {
   }
   s.held(end);
   const { print, pitch } = kneelPrint(b, input, pos, headingAt(pieces, Math.min(full + 0.5, rise)), full);
-  step(b, REAR, print, lift, land, 'kneel', 'kneel-transition', pitch);
+  step(b, REAR, print, lift, down - KNEE_AFTER, 'kneel', 'kneel-transition', pitch);
   b.kneels.push({ side: REAR, full, until: Math.max(full, rise), back: KNEEL_BACK * input.body.height, weight: (x) => actionWeight(h.action, x) });
   if (h.t1 > end || end > b.horizon) return;
   const up = rise + TURN_ROLL / 2;
