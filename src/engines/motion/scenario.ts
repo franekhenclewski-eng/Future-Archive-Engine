@@ -409,20 +409,16 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     FINGERS.flatMap((d) => hand.digits[d]),
   );
 
-  // 1.2.0: beside another surface the standing hand may hang into it, and no way back leads there, or a leg stand in it:
-  // stand aside then, the least that leaves the hand, both legs and every foot on the way there free. A stand point that
-  // leaves them free is kept, as is one that no step aside mends
-  const soleOfFoot = (s: Side): V3[] => {
-    const foot = xInverse(skel.restWorld[jointBone(skel, `foot.${s}`)]);
-    return soles[s].local.map((p, i) => xApply(xMul(foot, skel.restWorld[soles[s].bones[i]]), p));
-  };
-  const soleLocal = { L: soleOfFoot('L'), R: soleOfFoot('R') };
+  // 1.2.0: beside another surface the standing hand may hang into it, and no way back leads there, or a leg stand or walk in
+  // it: stand aside then, the least that leaves the hand and, on the whole way there, both legs free. A stand point that
+  // leaves them free is kept, as is one that no step aside mends. The walk itself is measured: a foot turns on its ball
+  // before it lifts, and its heel was in the table beside a place where the sole was not
   const standingMm = (stand: StandPoint): number => {
-    const { steps, end } = planFootsteps(sp, plan1.end, stand, GAITS.walk);
+    const plan = planFootsteps(sp, plan1.end, stand, GAITS.walk);
+    const way = synthesizeLocomotion(skel, sp, plan, soles, { fps, floor, base: stand1 }).map((lf) => worldTransforms(skel, lf.pose));
+    const { end } = plan;
     const { pose } = neutralStance(skel, sp, { x: (end.L.x + end.R.x) / 2, y: (end.L.y + end.R.y) / 2, heading: stand.heading }, floor);
-    const w = worldTransforms(skel, pose);
-    const feet = steps.flatMap(({ side: s, to }) => soleLocal[s].map((p) => -Math.min(...surfaces.map((sdf) => sdf(xApply(footTransform(offsets[s], to, floor), p))))));
-    return Math.max(handObstaclePenetration(skel, w, hand, surfaces), standingDepth(skel, w, soles, surfaces).m, ...feet) * 1000;
+    return Math.max(handObstaclePenetration(skel, worldTransforms(skel, pose), hand, surfaces), ...way.map((w) => standingDepth(skel, w, soles, surfaces).m)) * 1000;
   };
   if (standingMm(standPlace) > 1) {
     const l = scale(leftOf(standPlace.heading), side === 'R' ? 1 : -1);
@@ -1073,9 +1069,18 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       }
     }
   }
-  const { restWrist, hoverWrist } = bestRest!;
+  const { hoverWrist } = bestRest!;
+  let { restWrist } = bestRest!;
   const fromWrist = worldTransforms(skel, stand2)[hand.wrist];
   const bodyPlace: BodyReachParams | null = bestRest!.body;
+  // 1.2.0: a wrist a little off its place tilts the cup, and the rim went up to 1.3 mm into the top: it is set down on its
+  // rim, the wrist higher by as much
+  for (let i = 0; i < 3; i++) {
+    const p = armFrame(stand2, bodyPlace, 1, anchors2, standPlace.heading, restWrist, 1, { a: closedL, b: closedL, w: 1 }, surfaces);
+    const { gap } = supportCheck(spec.placeOn, xMul(worldTransforms(skel, p)[hand.wrist], offset), radius, halfH);
+    if (gap > -1e-5) break;
+    restWrist = { q: restWrist.q, t: add(restWrist.t, [0, 0, -gap]) };
+  }
   resetErr();
   f0 = frames.length;
   const nT = n(T.transfer);
@@ -1113,7 +1118,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   digitSpan = [digitSpan[0], attachEnd];
   const placed = cupPoses[cupPoses.length - 1];
   const support = supportCheck(spec.placeOn, placed, radius, halfH, MOTION_QC_THRESHOLDS.supportToleranceMm / 1000);
-  stage('place-lower', true, f0, frames.length - 1, support.supported && maxObstacleMm <= 1 ? 'done' : 'failed', support.reason, {
+  stage('place-lower', true, f0, frames.length - 1, support.supported && support.gap >= -0.001 && maxObstacleMm <= 1 ? 'done' : 'failed', support.reason, {
     ...errMeasures(),
     gapMm: +(support.gap * 1000).toFixed(2),
     tiltDeg: +support.tiltDeg.toFixed(2),

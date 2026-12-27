@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { CUP_SPECS, fixtureSkeleton } from './motion-fixture.js';
 import { skeletonFingerprint } from '../src/engines/motion/skeleton.js';
 import { CUP_SCENARIO_GENERATOR, cupScenario, referenceCupSpec, type CupScenarioResult, type CupScenarioSpec } from '../src/engines/motion/scenario.js';
+import * as locomotion from '../src/engines/motion/locomotion.js';
 import { surfaceSdf } from '../src/engines/motion/objects.js';
 import { MOTION_TRACK_SCHEMA } from '../src/engines/motion/track.js';
 import { cupScenarioConstants, cupScenarioKey, trackHash } from '../src/engines/motion/fingerprint.js';
@@ -117,7 +118,7 @@ describe('cup scenario: determinism', () => {
     // shows the same bits on a second machine with the same Node major version. If it fails, the track is
     // machine-dependent: record that (docs/motion/README.md) instead of updating the hash.
     const { r } = run('reference', referenceCupSpec());
-    expect(trackHash(r.track)).toBe('b709d4b06ec0e0a4c0702171');
+    expect(trackHash(r.track)).toBe('a381d7d90b770adb7daeab78');
   });
 });
 
@@ -188,6 +189,10 @@ describe('cup scenario: cache key', () => {
     expect(c.character).toEqual({ id: 'character', version: expect.stringMatching(/^\d+\.\d+\.\d+$/), grasp: expect.any(Object) });
     // the recovery rules the recovered track went through (1.1.0: the re-lock edge check; 1.2.0: weighed against what the run removes)
     expect(c.recovery).toEqual({ version: '1.2.0', guardMm: 0.5 });
+    // every constant the locomotion exports shapes a walk, but for the ankle limit of production's gait, which it does not read
+    expect(Object.keys(c.locomotion as object).sort()).toEqual(
+      [...Object.keys(locomotion).filter((k) => /^[A-Z][A-Z_]+$/.test(k) && k !== 'GAITS' && k !== 'MAX_STANCE_DORSIFLEXION'), 'STANDING_KNEE'].sort(),
+    );
   });
 
   it('hashes, by value, the character engine grasp strategies the cup lists and the limits of their grasp classes (1.1.0)', () => {

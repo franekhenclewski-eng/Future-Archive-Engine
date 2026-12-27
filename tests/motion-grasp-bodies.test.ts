@@ -7,7 +7,7 @@
 // large-diameter wrap, and carries it lower than the counter and the shelf it is taken to, so the cup comes up on the
 // way (1.2.0). e2e-01 needs none of these rules (tests/motion-scenario.test.ts).
 // The rig fixtures are skeleton-only (tests/fixtures/motion/README.md).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CUP_SPECS, fixtureSkeleton, type CupSpecId } from './motion-fixture.js';
 import { CUP_SCENARIO_GENERATOR_1_1, CUP_SCENARIO_RATIOS, cupScenario, referenceCupSpec, type CupScenarioResult, type CupScenarioSpec } from '../src/engines/motion/scenario.js';
 import { trackHash } from '../src/engines/motion/fingerprint.js';
@@ -20,6 +20,19 @@ import { neutralStance, stanceParams } from '../src/engines/motion/stance.js';
 import { clonePose, jointBone, worldTransforms, type CanonicalJoint, type MotionPose, type Skeleton } from '../src/engines/motion/skeleton.js';
 import { armDepth, holdArmIn } from '../src/engines/motion/clearance.js';
 import { DEG, dist, dot, qAngle, qConj, qMul, qRotate, sub, type V3 } from '../src/engines/motion/math.js';
+
+// a run (one test below) with the free arm left as it swings, a cup measured `wider` metres thicker than it is, and nothing
+// measured against the surfaces: what the stages then find is what they measure against the cup
+const swinging = vi.hoisted(() => ({ on: false, wider: 0.15 }));
+vi.mock('../src/engines/motion/clearance.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/engines/motion/clearance.js')>();
+  return {
+    ...real,
+    cylinderObstacle: (...[pose, r, h]: Parameters<typeof real.cylinderObstacle>) => real.cylinderObstacle(pose, swinging.on ? r + swinging.wider : r, h),
+    holdArmIn: (...args: Parameters<typeof real.holdArmIn>) => (swinging.on ? null : real.holdArmIn(...args)),
+    bodyDepth: (...args: Parameters<typeof real.bodyDepth>) => (swinging.on ? { m: -1, part: '', obstacle: -1 } : real.bodyDepth(...args)),
+  };
+});
 
 const STAGES = [
   'walk-to-table',
@@ -172,6 +185,15 @@ function cupIntoPlaceMm(spec: CupScenarioSpec, r: CupScenarioResult): number {
   return deepest;
 }
 
+/** How high the lowest of 64 points of the released cup's base rim is over the top it stands on, mm (negative: in it). */
+function cupOnTopMm(spec: CupScenarioSpec, r: CupScenarioResult): number {
+  const cup = r.track.objects.find((o) => o.shape.kind === 'cylinder')!;
+  const shape = cup.shape as { radius: number; length: number };
+  const at = cup.poses[cup.poses.length - 1];
+  const rim = Array.from({ length: 64 }, (_, k) => (k * Math.PI) / 32).map((a) => qRotate(at.q, [shape.radius * Math.cos(a), -shape.length / 2, shape.radius * Math.sin(a)]));
+  return (Math.min(...rim.map((p) => at.t[2] + p[2])) - spec.placeOn.height) * 1000;
+}
+
 describe('the independent capsule check', () => {
   const box: Surface = { id: 't', kind: 'table', centre: [0.3, -0.5], size: [0.2, 0.2], height: 0.76, yaw: 0.4 };
   const toWorld = (l: V3): V3 => [0.3 + Math.cos(0.4) * l[0] - Math.sin(0.4) * l[1], -0.5 + Math.sin(0.4) * l[0] + Math.cos(0.4) * l[1], l[2]];
@@ -253,7 +275,7 @@ describe('cup scenario on e2e-02 (tall, heavy): knee bend and fingers out of the
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
     // same evidence as the e2e-01 reference hash (tests/motion-scenario.test.ts): if it fails on another machine, the
     // track is machine-dependent; record that in docs/motion/README.md instead of updating the hash
-    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('2114ebffdd102c64074c2a55');
+    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('ab97846e19cb648f1760b566');
   });
 });
 
@@ -312,7 +334,7 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
   });
 
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
-    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('3526837f0f3a505d0ae34e15');
+    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('2c7eedadd22f06ad4b5b6c79');
   });
 });
 
@@ -366,6 +388,10 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
     const spec = referenceCupSpec();
     return { ...spec, placeOn: { ...spec.placeOn, height, ...(centre ? { centre } : {}) } };
   };
+  const leftHanded = (height: number, centre: [number, number]): CupScenarioSpec => {
+    const spec = CUP_SPECS.left();
+    return { ...spec, placeOn: { ...spec.placeOn, height, centre } };
+  };
   const placed = (id: Body, spec: CupScenarioSpec) => {
     const { skel, ground } = fixtureSkeleton(id);
     const r = cupScenario(skel, ground, spec);
@@ -386,6 +412,9 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
     ['e2e-03-senior-petite', 'a counter of 1.05 m', counter(1.05)],
     ['e2e-03-senior-petite', 'a counter of 1.1 m', counter(1.1)],
     ['e2e-03-senior-petite', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
+    // where the soles stand and turn the feet were clear 50 mm aside, but the heel of the left foot, which turns on its ball
+    // before it lifts, passed 1.1 mm deep through the table
+    ['e2e-02-tall-heavy', 'the left hand and a counter of 1.05 m right beside the table', leftHanded(1.05, [-0.95, -1.15])],
   ];
   it.each(cases)('%s, %s: every stage is done, the whole body stays out of both surfaces and no joint pops or passes its range', { timeout: 600_000 }, (id, _, spec) => {
     const { r, back, digitsMm } = placed(id, spec);
@@ -394,6 +423,9 @@ describe('the way back of the emptied hand round a surface (scenario 1.2.0)', ()
     expect(num(back.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
     expect(digitsMm).toBeLessThanOrEqual(1);
     checkBody(id, spec, r);
+    // it stands on the top, on its rim where it leans: beside the table the cup of e2e-01 leans by 0.8° on the counter of
+    // 1.1 m, and its rim was 1.3 mm in the top while the middle of its base, 0.8 mm in it, was all that was measured
+    expect(Math.abs(cupOnTopMm(spec, r))).toBeLessThanOrEqual(0.1);
     expect(r.qc.findings).toEqual([]);
     expect(r.recovery?.qc.findings ?? []).toEqual([]);
     // straight down over the edge of 1.1 m the hand of e2e-03 stays out, but its shoulder went 46.6° past its range
@@ -474,6 +506,23 @@ describe('the free arm held in front of the body (scenario 1.2.0)', () => {
         const b = jointBone(skel, j);
         expect(qAngle(qMul(qConj(held.frames[f - 1].local[b]), held.frames[f].local[b])) / DEG, `${j}, frame ${f}`).toBeLessThanOrEqual(MOTION_QC_THRESHOLDS.popMinDeg);
       }
+  });
+});
+
+describe('the stages measure the free arm against the cup (scenario 1.2.0)', () => {
+  it('fails the walk to the table where the free hand passes through the cup, and says where', { timeout: 600_000 }, () => {
+    // e2e-03 walks past the cup of the moved scenario with the free hand at the height of the desk's top. It passes 100 mm
+    // beside the cup, so the cup is taken 150 mm wider: no layout of these tests brings the free hand into the real one
+    const { skel: petite, ground: petiteGround } = fixtureSkeleton('e2e-03-senior-petite');
+    swinging.on = true;
+    try {
+      const walk = stageOf(cupScenario(petite, petiteGround, CUP_SPECS.moved()), 'walk-to-table');
+      expect(walk.status).toBe('failed');
+      expect(walk.reason).toMatch(/the left (thumb|\w+ finger) is \d+\.\d mm inside the cup$/);
+      expect(num(walk.measures!.bodyIntoSurfaceMm)).toBeGreaterThan(1);
+    } finally {
+      swinging.on = false;
+    }
   });
 });
 
