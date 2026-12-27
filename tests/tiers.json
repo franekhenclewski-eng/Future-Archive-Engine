@@ -27,6 +27,7 @@
     "tests/pipeline-run.test.ts": "about 150 s locally: a whole draft run of a testbed copy, registered in the catalogue (needs Chromium and ffmpeg's flite filter; CI runs it in integration-render)",
     "tests/scenario-g-recovery.test.ts": "581 to 783 s locally in four runs (load 2 to 17, beside other renders): scenario G, three draft film runs of a testbed copy, two of them interrupted and resumed, and two renders of one shot (needs Chromium and ffmpeg's flite filter; runs locally only, not in CI)",
     "tests/floating-promises.test.ts": "43 s locally at load 16: the TypeScript checker over every source and test file",
+    "tests/gait-knees.test.ts": "112 s locally at load 14: the knees, steps and hips of a straight walk against the recorded walkers",
     "tests/gait-steps.test.ts": "115.3 s in CI run 51474985164: steps up and down of the locomotion plan, whole and slow, on five measured bodies",
     "tests/open-ground.test.ts": "64.9 s in CI run 51474985164: walks over the open ground of the sets",
     "tests/locomotion-validate.test.ts": "61.0 s in CI run 51474985164: the validator's locomotion rules on whole specs",

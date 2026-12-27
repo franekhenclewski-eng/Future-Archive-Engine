@@ -208,7 +208,7 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 30 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 31 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
   eight of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
   and eleven of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
