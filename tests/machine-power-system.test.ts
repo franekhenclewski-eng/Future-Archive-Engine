@@ -10,10 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GB } from '../scripts/lib/machine-load.mjs';
+import { GB, windowsQuery } from '../scripts/lib/machine-load.mjs';
 import type { Reading } from '../scripts/lib/machine-load.mjs';
 import {
   byAutogroup,
+  classScript,
   familiesOf,
   familyOf,
   format,
@@ -30,6 +31,7 @@ import {
   parsePsTasks,
   parseRules,
   parseStat,
+  patiently,
   PRIORITIES,
   processes,
   run,
@@ -38,9 +40,14 @@ import {
   SYSTEM,
   TIMES,
   untouchable,
+  windowsCommand,
 } from '../scripts/lib/machine-power.mjs';
 import type { Look, OwnProcess, Priority, Process, Registry, System, Task } from '../scripts/lib/machine-power.mjs';
 
+const uid = SYSTEM.uid;
+/** What needs sessions, signals, modes or links of Linux and macOS; what needs Windows. */
+const elsewhere = it.runIf(process.platform !== 'win32');
+const onWindows = it.runIf(process.platform === 'win32');
 const dirs: string[] = [];
 const folder = () => {
   dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'power-test-')));
@@ -48,7 +55,7 @@ const folder = () => {
 };
 afterEach(() => {
   vi.useRealTimers();
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -203,11 +210,12 @@ class World implements System {
     if (p.uid !== this.uid) throw Object.assign(new Error('not yours'), { code: 'EACCES' });
     p[what === 'autogroup' ? 'nice' : 'oom'] = Number(text);
   };
-  getNice = () => 0;
-  setNice = () => {
+  getNice = (_id: number) => 0;
+  setNice = (_id: number, _nice: number): void => {
     throw new Error('with autogroup nobody sets a nice value');
   };
-  kill = (pid: number, signal: NodeJS.Signals) => {
+  kill = (pid: number, signal: NodeJS.Signals | 0) => {
+    if (signal === 0) return;
     this.signals.push([pid, signal]);
     const p = this.at(String(-pid));
     if (signal === 'SIGSTOP') p.stopped = true;
@@ -216,8 +224,10 @@ class World implements System {
   };
   /** what the next started commands are like, by their name */
   commands = new Map<string, Partial<Sim>>();
-  spawned: { name: string; pid: number; env: NodeJS.ProcessEnv }[] = [];
-  spawn = (cmd: string, _args: string[], options: { env?: NodeJS.ProcessEnv }): ChildProcess => {
+  spawned: { name: string; pid: number; env: NodeJS.ProcessEnv; detached?: boolean }[] = [];
+  exists = (_path: string) => true;
+  ask = (_script: string): Promise<string | null> => Promise.reject(new Error('there is no PowerShell here'));
+  spawn = (cmd: string, _args: string[], options: { env?: NodeJS.ProcessEnv; detached?: boolean }): ChildProcess => {
     const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
     if (cmd === '/bin/sh') {
       let groups: number[] = [];
@@ -233,8 +243,67 @@ class World implements System {
     const p = this.add({ ppid: this.pid, ...this.commands.get(cmd) });
     p.end = (code, signal) => child.emit('exit', code, signal);
     child.pid = p.pid;
-    this.spawned.push({ name: cmd, pid: p.pid, env: options.env! });
+    this.spawned.push({ name: cmd, pid: p.pid, env: options.env!, detached: options.detached });
     return child as unknown as ChildProcess;
+  };
+}
+
+/** Milliseconds from 1601, where Windows begins to count, to 1970. */
+const SINCE_1601 = 11_644_473_600_000;
+/** What Node calls the classes, and a nice value whose weight is next to nothing beside that of the class above it. */
+const CLASS = { Normal: [0, 0, 8], BelowNormal: [10, 60, 6], Idle: [19, 120, 4] } as const;
+type Class = keyof typeof CLASS;
+
+/** The same machine with Windows: classes instead of shares, children that take them over, and a PowerShell that takes a second. */
+class WindowsWorld extends World {
+  override platform = 'win32';
+  override uid = -1;
+  /** when PowerShell was asked */
+  asked: number[] = [];
+  seconds = 1;
+  override add(o: Partial<Sim>): Sim {
+    return super.add({ start: Date.now() + SINCE_1601, nice: this.procs.get(o.ppid ?? 1)?.nice ?? 0, ...o });
+  }
+  classOf = (p: Sim) => (Object.keys(CLASS) as Class[]).find((c) => CLASS[c][1] === p.nice)!;
+  private sim(pid: number) {
+    const p = this.procs.get(pid);
+    if (!p) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    return p;
+  }
+  override getNice = (pid: number): number => CLASS[this.classOf(this.sim(pid))][0];
+  override setNice = (pid: number, nice: number) => {
+    this.sim(pid).nice = Object.values(CLASS).find((c) => c[0] === nice)![1];
+  };
+  override kill = (pid: number, signal: NodeJS.Signals | 0) => {
+    if (signal !== 0) this.signals.push([pid, signal]);
+    this.sim(pid);
+  };
+  override file = (name: string): string => {
+    throw new Error(`no ${name} on Windows`);
+  };
+  override list = (dir: string): string[] => {
+    throw new Error(`no ${dir} on Windows`);
+  };
+  override exists = (file: string) => file.endsWith('.exe');
+  override ask = async (script: string): Promise<string | null> => {
+    this.asked.push(performance.now());
+    await sleep(this.seconds * 1000);
+    this.step();
+    if (script === windowsQuery(0)) {
+      // 100 ns, in which no two processes begin together
+      const time = (ms: number, more = 0) => String(BigInt(ms) * 10_000n + BigInt(more));
+      return [
+        time(Date.now() + SINCE_1601),
+        ...[...this.procs.values()].map((p) => [p.pid, p.ppid, time(p.start, p.pid), Math.round(p.ran * 1e7), Math.round(p.memory), CLASS[this.classOf(p)][2], 'a b.exe'].join(' ')),
+      ].join('\n');
+    }
+    // the script of classScript, as PowerShell would follow it
+    const name = /PriorityClass = '(\w+)'/.exec(script)![1] as Class;
+    for (const [, pid, start] of script.matchAll(/(\d+) = (\d+)/g)) {
+      const p = this.procs.get(Number(pid));
+      if (p && Math.abs(p.start - Number(start)) < 2) p.nice = CLASS[name][1];
+    }
+    return '';
   };
 }
 
@@ -247,12 +316,12 @@ async function pass(world: World, seconds: number, each: () => unknown = () => {
     if (each() === true) return;
   }
 }
-const simulated = () => {
+const simulated = <W extends World = World>(Kind: new (registry: Registry) => W = World as never) => {
   vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'], now: 1_800_000_000_000 });
-  const registry = openRegistry({ uid: process.getuid!(), dir: path.join(folder(), 'registry') });
-  const world = new World(registry);
+  const registry = openRegistry({ uid, dir: path.join(folder(), 'registry') });
+  const world = new Kind(registry);
   const said: string[] = [];
-  const deps = { system: world, registry, read: world.read, env: {}, say: (line: string) => said.push(line) };
+  const deps = { system: world as World, registry, read: world.read, env: {}, say: (line: string) => said.push(line) };
   return { world, registry, deps, said, by: (name: string) => world.procs.get(world.spawned.find((s) => s.name === name)?.pid ?? -1) };
 };
 
@@ -404,8 +473,14 @@ describe('machine power: `power run` in a simulated machine', () => {
 
   it('in random days of eight tasks: no flutter, no more memory than there is, nothing held for ever, everything ends, nothing else is touched', async () => {
     let holds = 0;
-    for (const seed of [1, 2, 3]) {
-      const { world, deps, registry } = simulated();
+    for (const [seed, Kind] of [
+      [1, World],
+      [2, World],
+      [3, World],
+      [4, WindowsWorld],
+      [5, WindowsWorld],
+    ] as const) {
+      const { world, deps, registry } = simulated<World>(Kind);
       const r = random(seed);
       const strangers = [world.add({ wants: r.next() * 2 }), world.add({ uid: 2000, wants: 1 })];
       const tasks = Array.from({ length: 8 }, (_, i) => {
@@ -455,6 +530,243 @@ describe('machine power: `power run` in a simulated machine', () => {
       vi.useRealTimers();
     }
     expect(holds).toBeGreaterThan(0);
+  });
+});
+
+describe('machine power: `power run` in a simulated Windows', () => {
+  const on = () => {
+    const s = simulated(WindowsWorld);
+    // a command has the name of its file, without the ending
+    const start = (name: string, priority: Priority, o: Parameters<typeof command>[2] = {}) => run(command(name, priority, { command: [`${name}.exe`], ...o }), s.deps);
+    return { ...s, start, by: (name: string) => s.by(`${name}.exe`) };
+  };
+  const names = (world: WindowsWorld, ...ps: (Sim | null | undefined)[]) => ps.map((p) => world.classOf(p!));
+
+  it('gives the class at once, holds nothing, and gives a more important task what it wants', async () => {
+    const { world, start, by, deps, registry } = on();
+    world.commands.set('slow.exe', { wants: 4 });
+    world.commands.set('walk.exe', { wants: 4, work: 200 });
+    const slow = start('slow', 'low', { pausable: true });
+    await pass(world, 4);
+    const child = world.add({ ppid: by('slow')!.pid, wants: 1, memory: GB, grows: GB });
+    expect(names(world, by('slow'), child)).toEqual(['Idle', 'Idle']);
+    // PowerShell is asked after ten seconds: only then somebody knows that the processor is full of what gives way
+    const walk = start('walk', 'high');
+    await pass(world, 5);
+    expect(by('walk')).toBeUndefined();
+    await pass(world, 10);
+    const a = registry.read().tasks.find((t) => t.name === 'slow')!;
+    expect(a).toMatchObject({ pausable: false, used: GB, note: 'Windows holds no program', wants: a.gets });
+    expect(a.sessions.map(([pid]) => pid)).toEqual([by('slow')!.pid, child.pid]);
+    expect(a.gets).toBeGreaterThan(3.9);
+    expect(names(world, by('walk'))).toEqual(['BelowNormal']);
+    expect(by('walk')!.got).toBeGreaterThan(3.9);
+    const s = status({ rules: null }, deps);
+    await pass(world, 2);
+    const told = (await s).tasks.map((t) => [t.name, t.share.nice, t.misses, t.does].join());
+    expect(told).toEqual(['walk,10,,run', 'slow,19,,run']);
+    expect(format(await s)).toMatch(/low +slow .* gets 4 cores  .*\(Windows holds no program\)/);
+    await pass(world, 60);
+    expect(await walk).toBe(0);
+    // a window of its own is what `detached` would give the command there
+    expect(world.spawned.map((x) => x.detached)).toEqual([false, false]);
+    world.quit(by('slow')!, 7, null);
+    await pass(world, 1);
+    expect(await slow).toBe(7);
+    expect([world.signals, registry.read().tasks]).toEqual([[], []]);
+  });
+
+  it('gives another class to the whole tree, and to nobody who got a number of it meanwhile', async () => {
+    const { world, start, by, deps } = on();
+    const code = start('build', 'low');
+    await pass(world, 4);
+    const root = by('build')!;
+    const [child, gone] = [world.add({ ppid: root.pid }), world.add({ ppid: root.pid })];
+    await pass(world, 1);
+    const grandchild = world.add({ ppid: child.pid });
+    const stranger = world.add({ nice: 120 });
+    await pass(world, 10);
+    set({ task: 'build', priority: 'critical' }, deps);
+    // between the list and the change one of them ends, and a program of somebody else gets its number
+    let other: Sim | null = null;
+    await pass(world, 6, () => {
+      if (world.asked.length < 3 || other) return;
+      world.procs.delete(gone.pid);
+      other = world.add({ pid: gone.pid, nice: 120 });
+    });
+    expect(world.asked).toHaveLength(3);
+    expect(names(world, root, child, grandchild, stranger, other)).toEqual(['Normal', 'Normal', 'Normal', 'Idle', 'Idle']);
+    set({ task: 'build', priority: 'normal' }, deps);
+    await pass(world, 6);
+    expect(names(world, root, child, grandchild, stranger, other)).toEqual(['BelowNormal', 'BelowNormal', 'BelowNormal', 'Idle', 'Idle']);
+    world.quit(root, 0, null);
+    await pass(world, 1);
+    expect(await code).toBe(0);
+  });
+
+  it('leaves what a part of the command gave up, and takes back what it took', async () => {
+    const { world, start, by } = on();
+    const code = start('build', 'normal');
+    await pass(world, 4);
+    const root = by('build')!;
+    const [less, more] = [world.add({ ppid: root.pid, nice: 120 }), world.add({ ppid: root.pid, nice: 0 })];
+    await pass(world, 15);
+    expect(names(world, root, less, more)).toEqual(['BelowNormal', 'Idle', 'BelowNormal']);
+    world.quit(root, 0, null);
+    await pass(world, 1);
+    expect(await code).toBe(0);
+  });
+
+  it('leaves the program alone that gets the number of a command which ends while the list is made', async () => {
+    const { world, start, by, deps, registry } = on();
+    const code = start('build', 'low');
+    await pass(world, 4);
+    const { pid, end } = by('build')!;
+    // `power run` has not heard of the end yet
+    world.procs.delete(pid);
+    const other = world.add({ pid, wants: 1, end });
+    set({ task: 'build', priority: 'critical' }, deps);
+    await pass(world, 6);
+    set({ task: 'build', priority: 'normal' }, deps);
+    await pass(world, 6);
+    // two lists, and no change
+    expect([world.asked.length, ...names(world, other), registry.read().tasks[0]!.sessions]).toEqual([2, 'Normal', []]);
+    world.quit(other, 0, null);
+    await pass(world, 1);
+    expect(await code).toBe(0);
+  });
+
+  it('asks PowerShell for at most a hundredth of the time, and not at all for a short command', async () => {
+    const { world, start } = on();
+    world.commands.set('short.exe', { wants: 1, work: 5 });
+    world.commands.set('long.exe', { wants: 1, work: 3000 });
+    const short = start('short', 'normal');
+    await pass(world, 20);
+    expect([await short, world.asked.length]).toEqual([0, 0]);
+    world.seconds = 3;
+    const long = start('long', 'normal');
+    await pass(world, 3010);
+    expect(await long).toBe(0);
+    expect(world.asked.length).toBeGreaterThan(5);
+    world.asked.forEach((at, i) => i && expect(at - world.asked[i - 1]!).toBeGreaterThanOrEqual(300_000));
+  });
+
+  it('goes on without what PowerShell does not say', async () => {
+    const { world, start, registry, deps } = on();
+    world.commands.set('build.exe', { wants: 1, work: 500 });
+    let n = 0;
+    world.ask = () => (n++ % 2 ? Promise.reject(new Error('broken')) : Promise.resolve(null));
+    const code = start('build', 'low');
+    await pass(world, 100);
+    expect(n).toBeGreaterThan(1);
+    expect(registry.read().tasks[0]).toMatchObject({ state: 'running', gets: 0, sessions: [] });
+    // nobody knows what it takes, which is not nothing
+    const s = status({ rules: null }, deps);
+    await pass(world, 2);
+    expect((await s).tasks[0]).toMatchObject({ gets: null, misses: null, wants: null, used: null });
+    expect(format(await s)).toMatch(/ running +cores and memory not measured /);
+    await pass(world, 420);
+    expect(await code).toBe(0);
+  });
+
+  it('sends nothing to a command, which hears the console by itself, and passes on how it ended', async () => {
+    const { world, start, by } = on();
+    const code = start('build', 'high');
+    await pass(world, 3);
+    process.emit('SIGBREAK', 'SIGBREAK');
+    await pass(world, 5);
+    expect(by('build')).toBeDefined();
+    world.quit(by('build')!, 0xc000013a, null);
+    await pass(world, 1);
+    expect([await code, world.signals]).toEqual([3221225786, []]);
+  });
+
+  it('forgets a task whose `run` was ended, also when its number was given away, and no other', async () => {
+    const { world, start, registry, deps, by } = on();
+    const code = start('build', 'normal');
+    await pass(world, 3);
+    const t = registry.read().tasks[0]!;
+    registry.write({ ...t, id: '00000001', name: 'ended', holder: [4711, null] });
+    registry.write({ ...t, id: '00000002', name: 'given away', holder: [40, null], beat: Date.now() - TIMES.stale - 1 });
+    const s = status({ rules: null }, deps);
+    await pass(world, 2);
+    expect([(await s).tasks, registry.read().tasks].map((list) => list.map((x) => x.name))).toEqual([['build'], ['build']]);
+    // whoever slept is forgotten by the first one that looks, and writes its file again
+    registry.remove(t.id);
+    await pass(world, 3);
+    expect(registry.read().tasks.map((x) => x.name)).toEqual(['build']);
+    world.quit(by('build')!, 0, null);
+    await pass(world, 1);
+    expect(await code).toBe(0);
+  });
+
+  it('starts an exe as it is, and a batch file through cmd.exe with every argument whole', () => {
+    const files = ['C:\\tools\\npm.cmd', 'C:\\tools\\node.exe', 'C:\\tools\\both.exe', 'C:\\tools\\both.cmd', 'D:\\my tools\\x.bat', './here.cmd'];
+    const start = (...line: string[]) => windowsCommand(line, { Path: 'C:\\no;"D:\\my tools";C:\\tools\\' }, (file) => files.includes(file));
+    const batch = (...line: string[]) => {
+      const how = start(...line);
+      if (how.error !== undefined) return how.error;
+      expect(how.file).toMatch(/^[A-Z]:\\\w+\\System32\\cmd\.exe$/i);
+      expect([how.args.slice(0, -1), how.options]).toEqual([['/d', '/s', '/v:off', '/c'], { windowsVerbatimArguments: true }]);
+      return how.args.at(-1);
+    };
+    for (const line of [['node', 'a b', '"%x%"'], ['both'], ['C:\\other\\tool.exe', '%'], ['no-such-tool', '%']]) expect(start(...line)).toEqual({ file: line[0], args: line.slice(1) });
+    expect(batch('npm', 'run', 'check')).toBe(String.raw`""C:\tools\npm.cmd" run check"`);
+    expect(batch('x', '')).toBe(String.raw`""D:\my tools\x.bat" """`);
+    expect(batch('./here.cmd', 'x')).toBe(String.raw`"".\here.cmd" x"`);
+    expect(batch('missing.cmd')).toBe('ENOENT');
+    const odd = [
+      ...['a b', 'a&calc', 'a|b', '<x>', '^', '(x)', '!x!', 'a=b', 'a;b', 'a,b', "it's"].map((a) => [a, `"${a}"`]),
+      ...['żółć', '--x', 'C:/a/*.ts', '@x/y'].map((a) => [a, a]),
+      // before a quote every backslash counts twice
+      ['C:\\end\\', '"C:\\end\\\\"'],
+      ['C:\\a b\\\\', '"C:\\a b\\\\\\\\"'],
+    ];
+    for (const [given, passed] of odd) expect(batch('npm', given!, 'x'), given).toBe(`""C:\\tools\\npm.cmd" ${passed} x"`);
+    for (const bad of ['"', '%PATH%', '5 %', 'a\nb', 'a\r', 'a\0b']) expect(batch('npm', 'x', bad), JSON.stringify(bad)).toMatch(/^a batch file cannot get/);
+  });
+
+  it('changes a class only with a script that opens the process and compares its start first', () => {
+    const [a, b] = [
+      { pid: 900, start: 13442859980000 },
+      { pid: 901, start: 13442859970000 },
+    ];
+    const script = classScript([a, b], 19);
+    expect(script).toContain('$starts = @{ 900 = 13442859980000; 901 = 13442859970000 }');
+    expect(script).not.toMatch(/["`]/);
+    const [open, compare, change] = ['$p.Handle', '$p.StartTime', "$p.PriorityClass = 'Idle'"].map((x) => script.indexOf(x));
+    expect([open! > 0, compare! > open!, change! > compare!]).toEqual([true, true, true]);
+  });
+
+  it('tries again while another program has a file open, for a fifth of a second, and only there', () => {
+    const act = (fails: number, code: string) => {
+      let n = 0;
+      return () => {
+        if (n++ < fails) throw Object.assign(new Error('open'), { code });
+        return n;
+      };
+    };
+    expect(patiently(act(3, 'EPERM'), true)).toBe(4);
+    expect(() => patiently(act(99, 'EBUSY'), true)).toThrow('open');
+    expect(() => patiently(act(1, 'ENOENT'), true)).toThrow('open');
+    expect(() => patiently(act(1, 'EPERM'), false)).toThrow('open');
+  });
+
+  it('has its registry in the temporary folder of the account, and follows no link', () => {
+    const dir = path.join(folder(), 'registry');
+    const registry = openRegistry({ uid: -1, dir });
+    registry.wish('abcdef01', 'high');
+    expect([registry.wished('abcdef01'), registry.read()]).toEqual(['high', { tasks: [], ignored: [] }]);
+    // a junction, which every account may make there
+    fs.symlinkSync(dir, `${dir}-link`, 'junction');
+    fs.writeFileSync(`${dir}-file`, '');
+    for (const what of ['link', 'file']) expect(() => openRegistry({ uid: -1, dir: `${dir}-${what}` })).toThrow(/only this account can use/);
+  });
+
+  it('says that rules need Linux', async () => {
+    const { deps } = on();
+    await expect(manage({ rules: 'x', minutes: 1 }, deps)).rejects.toThrow(/only Linux/);
+    await expect(status({ rules: 'x' }, deps)).rejects.toThrow(/only Linux/);
   });
 });
 
@@ -677,7 +989,6 @@ describe('machine power: measuring and sharing', () => {
 });
 
 describe('machine power: the registry', () => {
-  const uid = process.getuid!();
   const blank = (o: Partial<Task> = {}): Task => ({
     ...{ v: 1, id: 'abcdef01', kind: 'run', name: 'build', priority: 'normal', as: null, state: 'running', holder: [50, 500], since: 1, beat: 1, started: 1, asked: null, used: 0, pausable: true },
     ...{ gets: 0, misses: 0, wants: 0, short: null, held: null, freed: null, calm: null, sessions: [[100, 1000]], groups: [], note: null },
@@ -688,7 +999,7 @@ describe('machine power: the registry', () => {
     return { dir, registry: openRegistry({ uid, dir }) };
   };
 
-  it('is a folder and files that only this account can read, each replaced in one step', () => {
+  elsewhere('is a folder and files that only this account can read, each replaced in one step', () => {
     const { dir, registry } = here();
     registry.write(blank());
     registry.write(blank({ used: 5 }));
@@ -702,7 +1013,7 @@ describe('machine power: the registry', () => {
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
-  it('refuses a folder that is a link, is open to others or belongs to another account', () => {
+  elsewhere('refuses a folder that is a link, is open to others or belongs to another account', () => {
     const base = folder();
     fs.mkdirSync(path.join(base, 'real'), { mode: 0o700 });
     fs.symlinkSync(path.join(base, 'real'), path.join(base, 'link'));
@@ -714,7 +1025,7 @@ describe('machine power: the registry', () => {
     expect(openRegistry({ uid, dir: path.join(base, 'real') }).read()).toEqual({ tasks: [], ignored: [] });
   });
 
-  it('ignores a broken or foreign file and names it, and follows no link', () => {
+  elsewhere('ignores a broken or foreign file and names it, and follows no link', () => {
     const { dir, registry } = here();
     registry.write(blank());
     const put = (name: string, text: string) => fs.writeFileSync(path.join(dir, name), text);
@@ -755,7 +1066,7 @@ describe('machine power: the registry', () => {
   const seenBy = (t: Task, list: Process[], times = TIMES) => {
     const { dir, registry } = here();
     registry.write(t);
-    const sent: [number, string][] = [];
+    const sent: [number, NodeJS.Signals | 0][] = [];
     const content = Object.fromEntries(list.map((p) => [`/proc/${p.pid}/stat`, `${p.pid} (x) ${p.state} ${p.ppid} ${p.pgid} ${p.sid} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${p.start} 0`]));
     const { tasks } = look(files({ kill: (pid, signal) => sent.push([pid, signal]) }, content), registry, 1e6, times);
     return { sent, tasks: tasks.length, left: fs.readdirSync(dir).length };
@@ -899,7 +1210,6 @@ describe('machine power: `power manage`', () => {
     await expect(manage({ rules: 'x', minutes: 1 }, { system: files({ platform: 'darwin' }), registry: openRegistry({ uid, dir: path.join(folder(), 'r') }) })).rejects.toThrow(/only Linux/);
   });
 });
-const uid = process.getuid!();
 /** The file of a rule, before its name, priority and sessions. */
 const EMPTY = {
   ...{ v: 1, id: '0000abcd', kind: 'rule', as: null, state: 'running', since: 1, beat: 1, started: 0, asked: null, used: 0, pausable: false, gets: 0, misses: 0, wants: 0 },
@@ -964,14 +1274,14 @@ describe('machine power: the command line', () => {
  * machine; the processes, the signals and the registry (in a folder of the test) are real. Whoever is waited for gets a
  * deadline, never a fixed pause.
  */
-describe.runIf(process.platform !== 'win32')('machine power: with real programs', () => {
+describe('machine power: with real programs', () => {
   const LIB = pathToFileURL(path.resolve('scripts/lib/machine-power.mjs')).href;
   const started: ChildProcess[] = [];
   let tmp = '';
   let env: NodeJS.ProcessEnv = {};
   beforeEach(() => {
     tmp = folder();
-    env = { ...process.env, TMPDIR: tmp };
+    env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
     delete env.FAE_POWER_WORKERS;
     delete env.VITEST_MAX_WORKERS;
   });
@@ -993,17 +1303,17 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
       const memory = { total: 16e9, available: fs.existsSync(process.env.TMPDIR + '/full') ? 1e9 : 9.9e9, swapUsed: 0, pressure: null };
       return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory, disk: null, programs: null };
     };
-    const times = { ...TIMES, tick: 50, stale: 60000, settle: 0, step: 0, calm: 100 };
+    const times = { ...TIMES, tick: 50, stale: 60000, settle: 0, step: 0, calm: 100, list: 500 };
     process.exit(await main(process.argv.slice(1), { read, times }));`;
   const power = (...args: string[]) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     started.push(child);
     let out = '';
     child.stdout!.on('data', (d) => (out += d));
     const code = new Promise<number | string>((done) => child.on('exit', (c, s) => done(c ?? s!)));
     return { child, code, out: () => out };
   };
-  const registry = () => openRegistry({ uid, dir: path.join(tmp, `fae-power-${uid}`) });
+  const registry = () => openRegistry({ uid, dir: path.join(tmp, uid < 0 ? 'fae-power' : `fae-power-${uid}`) });
   /** The states of a group's processes. One that waits for a stopped child in the kernel (vfork) is not T itself: it stands still too. */
   const states = (pgid: number) => processes(SYSTEM).flatMap((p) => (p.pgid === pgid && p.state !== 'Z' ? [p.state] : []));
   const stopped = (pgid: number) => states(pgid).includes('T') && states(pgid).every((s) => 'TDU'.includes(s));
@@ -1031,11 +1341,14 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
     expect([r.status, r.stdout, r.stderr]).toEqual([7, 'out\u0000\n', 'err']);
     const none = spawnSync(process.execPath, ['scripts/power.mjs', 'run', '--priority', 'critical', '--', path.join(tmp, 'no-such-tool')], { encoding: 'utf8', env });
     expect([none.status, none.stdout, none.stderr]).toEqual([127, '', 'power: cannot start "no-such-tool" (ENOENT)\n']);
+  });
+
+  elsewhere('tells a command that a signal ended by its number, as a shell does', () => {
     const killed = spawnSync(process.execPath, ['scripts/power.mjs', 'run', '--priority', 'critical', '--', 'sh', '-c', 'kill -KILL $$'], { encoding: 'utf8', env });
     expect(killed.status).toBe(137);
   });
 
-  it('starts the command in a session of its own with its share, and tells its state without a path or a command line', async () => {
+  elsewhere('starts the command in a session of its own with its share, and tells its state without a path or a command line', async () => {
     const run = power('run', '--priority', 'low', '--', process.execPath, '-e', 'setTimeout(() => {}, 90000)', 'secret-argument');
     const t = await until('the command', () =>
       registry()
@@ -1057,7 +1370,7 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
     expect(registry().read().tasks).toEqual([]);
   });
 
-  it('brings SIGTERM to a held command, which goes on, ends in its own way, and is asked once', async () => {
+  elsewhere('brings SIGTERM to a held command, which goes on, ends in its own way, and is asked once', async () => {
     const { run, pid } = await held();
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(5);
@@ -1065,7 +1378,7 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
     expect(states(pid)).toEqual([]);
   });
 
-  it('lets a held command go on when its holder is killed with SIGKILL, though no other power command runs', async () => {
+  elsewhere('lets a held command go on when its holder is killed with SIGKILL, though no other power command runs', async () => {
     const { run, pid } = await held();
     run.child.kill('SIGKILL');
     expect(await run.code).toBe('SIGKILL');
@@ -1083,7 +1396,7 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
     }
   });
 
-  it('lets a held command go on when there is room again', async () => {
+  elsewhere('lets a held command go on when there is room again', async () => {
     const { run, pid } = await held();
     fs.rmSync(path.join(tmp, 'full'));
     await until('the command to go on', () => states(pid).length && !states(pid).includes('T'));
@@ -1092,13 +1405,87 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
   });
 
   it('inside another `power run` starts its command at once: that one has waited already', async () => {
-    const inner = `import(${JSON.stringify(LIB)}).then((m) => m.main(['run', '--priority', 'low', '--memory', '9999', '--', 'sh', '-c', 'echo $FAE_POWER_WORKERS $VITEST_MAX_WORKERS; exit 4'])).then((c) => process.exit(c))`;
+    const inner = `import(${JSON.stringify(LIB)}).then((m) => m.main(['run', '--priority', 'low', '--memory', '9999', '--', process.execPath, '-e', 'console.log(process.env.FAE_POWER_WORKERS, process.env.VITEST_MAX_WORKERS); process.exit(4)'])).then((c) => process.exit(c))`;
     const run = power('run', '--priority', 'normal', '--', process.execPath, '-e', inner);
     expect(await run.code).toBe(4);
     expect(run.out()).toBe('2 2\n');
   });
 
-  it('costs less than one per cent of a core for each task', async () => {
+  /** A command with a child of its own; both end with 5 once the file `end` exists. It prints the numbers of both. */
+  const FAMILY = `const [fs, { spawn }] = [require('node:fs'), require('node:child_process')];
+    if (process.argv[1]) process.stdout.write(process.pid + ' ' + spawn(process.execPath, ['-e', process.argv[1]], { stdio: 'inherit' }).pid);
+    setInterval(() => fs.existsSync(process.env.TMPDIR + '/end') && process.exit(5), 50);
+    setTimeout(() => process.exit(6), 90000);`;
+  const family = async (priority: Priority) => {
+    const run = power('run', '--priority', priority, '--name', 'side', '--', process.execPath, '-e', FAMILY, FAMILY);
+    const [pid, child] = await until('the command', () => /^(\d+) (\d+)$/.exec(run.out())?.slice(1).map(Number));
+    return { run, pid: pid!, child: child! };
+  };
+
+  onWindows('passes on every exit code there is, and runs npm', { timeout: 120_000 }, () => {
+    const through = (...line: string[]) => spawnSync(process.execPath, ['scripts/power.mjs', 'run', '--priority', 'critical', '--', ...line], { encoding: 'utf8', env });
+    for (const code of [1, 259, -1, 3221225786]) {
+      const line = ['-e', `process.exit(${code})`];
+      expect(through(process.execPath, ...line).status, String(code)).toBe(spawnSync(process.execPath, line).status);
+    }
+    const npm = through('npm', '--version');
+    expect([npm.status, npm.stderr]).toEqual([0, '']);
+    expect(npm.stdout).toMatch(/^\d+\.\d+\.\d+\s*$/);
+  });
+
+  onWindows('passes every argument through a batch file, or refuses it', { timeout: 60_000 }, () => {
+    fs.writeFileSync(path.join(tmp, 'args.cjs'), 'console.log(JSON.stringify(process.argv.slice(2)))');
+    fs.writeFileSync(path.join(tmp, 'my args.cmd'), `@"${process.execPath}" "%~dp0args.cjs" %*\r\n@exit /b 9\r\n`);
+    const through = (...args: string[]) => spawnSync(process.execPath, ['scripts/power.mjs', 'run', '--priority', 'critical', '--', path.join(tmp, 'my args'), ...args], { encoding: 'utf8', env });
+    const odd = ['a b', '', 'a&echo x', 'a|b', '<x>', '^', '(x)', '!x!', 'a=b;c,d', "it's", 'żółć', 'C:\\end\\', 'C:\\a b\\\\', '--x=1'];
+    const r = through(...odd);
+    expect([r.status, JSON.parse(r.stdout)]).toEqual([9, odd]);
+    expect([through('%PATH%').status, through('"').status]).toEqual([126, 126]);
+  });
+
+  onWindows('gives a class to the command and to what it started, changes it for both, and for nobody else', { timeout: 180_000 }, async () => {
+    const stranger = spawn(process.execPath, ['-e', FAMILY], { env, stdio: 'ignore' });
+    started.push(stranger);
+    const { run, pid, child } = await family('low');
+    const classes = () => [pid, child, stranger.pid!].map((p) => os.getPriority(p));
+    expect(classes()).toEqual([19, 19, 0]);
+    const t = await until('the list of the processes', () =>
+      registry()
+        .read()
+        .tasks.find((x) => x.sessions.length > 1),
+    );
+    expect(t.sessions.map(([p]) => p)).toEqual(expect.arrayContaining([pid, child]));
+    expect(t.used).toBeGreaterThan(1e7);
+    const told = power('status', '--json');
+    expect(await told.code).toBe(0);
+    for (const word of ['spawn', os.homedir(), os.userInfo().username, process.cwd(), tmp]) expect(told.out() + JSON.stringify(t)).not.toContain(word);
+    expect(await power('set', 'side', 'critical').code).toBe(0);
+    await until('the full share', () => classes().join() === '0,0,0');
+    expect(await power('set', 'side', 'normal').code).toBe(0);
+    await until('the smaller share', () => classes().join() === '10,10,0');
+    fs.writeFileSync(path.join(tmp, 'end'), '');
+    expect(await run.code).toBe(5);
+    expect(registry().read().tasks).toEqual([]);
+  });
+
+  onWindows('forgets a `run` that was ended; the first process of its command ends with it', { timeout: 60_000 }, async () => {
+    const { run, pid } = await family('low');
+    run.child.kill('SIGKILL');
+    await run.code;
+    await until('the end of the command', () => {
+      try {
+        return !process.kill(pid, 0);
+      } catch {
+        return true;
+      }
+    });
+    expect(await power('set', 'side', 'low').code).toBe(2);
+    expect(registry().read().tasks).toEqual([]);
+    // what the command had started goes on: it ends by the file
+    fs.writeFileSync(path.join(tmp, 'end'), '');
+  });
+
+  elsewhere('costs less than one per cent of a core for each task', async () => {
     const run = power('run', '--priority', 'low', '--', process.execPath, '-e', 'setTimeout(() => {}, 90000)');
     const beats = new Set<number>();
     const beat = () => {

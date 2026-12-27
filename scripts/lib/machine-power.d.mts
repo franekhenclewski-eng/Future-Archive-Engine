@@ -1,6 +1,6 @@
 /** Types of scripts/lib/machine-power.mjs, for the TypeScript test that imports it (tests/machine-power.test.ts). */
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import type { Reading, System as LoadSystem } from './machine-load.mjs';
+import type { Reading, System as LoadSystem, WindowsProcess } from './machine-load.mjs';
 
 export type Priority = 'low' | 'normal' | 'high' | 'critical';
 /** milliseconds since 1970, or not at all */
@@ -46,6 +46,7 @@ export interface Task {
   note: string | null;
 }
 export interface Times {
+  list: number;
   tick: number;
   stale: number;
   settle: number;
@@ -81,10 +82,14 @@ export interface System extends LoadSystem {
   uid: number;
   list(dir: string): string[];
   write(path: string, text: string): void;
-  kill(pid: number, signal: NodeJS.Signals): unknown;
+  /** signal 0 only asks whether there is such a process */
+  kill(pid: number, signal: NodeJS.Signals | 0): unknown;
   getNice(pid: number): number;
   setNice(pid: number, nice: number): void;
   spawn(cmd: string, args: string[], options: SpawnOptions): ChildProcess;
+  exists(path: string): boolean;
+  /** what PowerShell answers to a script; null: nothing */
+  ask(script: string): Promise<string | null>;
 }
 export interface Rule {
   name: string;
@@ -118,10 +123,16 @@ export interface RunOptions {
   wait: number;
   command: string[];
 }
-export interface StatusTask extends Pick<Task, 'id' | 'name' | 'priority' | 'as' | 'state' | 'gets' | 'misses' | 'wants' | 'asked' | 'used' | 'pausable' | 'note'> {
+export interface StatusTask extends Pick<Task, 'id' | 'name' | 'priority' | 'as' | 'state' | 'asked' | 'pausable' | 'note'> {
   does: Row['does'];
   why: string;
   share: { nice: number; oom: number };
+  /** null on Windows, where nobody tells it */
+  misses: number | null;
+  /** null on Windows until the processes of the task have been listed */
+  gets: number | null;
+  wants: number | null;
+  used: number | null;
   sessions: number[];
   preview?: true;
 }
@@ -157,6 +168,13 @@ export function byAutogroup(system: System): boolean;
 export function give(system: System, procs: OwnProcess[], row: { nice: number; oom: number }, last: { nice: number; oom: number } | null, autogroup: boolean): string | null;
 export function parseLocks(text: string): { pid: number; waiters: number[] }[];
 export function groupsOf(list: Process[], procs: OwnProcess[]): Id[];
+export function classScript(procs: Pick<WindowsProcess, 'pid' | 'start'>[], nice: number): string;
+export function windowsCommand(
+  command: string[],
+  env: NodeJS.ProcessEnv,
+  exists: (path: string) => boolean,
+): { file: string; args: string[]; options?: SpawnOptions; error?: undefined } | { error: string };
+export function patiently<T>(act: () => T, windows: boolean): T;
 export function isTask(t: unknown): t is Task;
 export function openRegistry(o: { uid: number; dir?: string }): Registry;
 export function look(system: System, registry: Registry, now: number, times?: Times): { tasks: Task[]; ignored: string[]; list: Process[] };
