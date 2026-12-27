@@ -296,17 +296,17 @@ describe('machine power: `power run` in a simulated machine', () => {
     const { world, deps, by } = simulated();
     world.commands.set('lint', { wants: 4, work: 2000 });
     world.commands.set('walk', { wants: 4, work: 1500 });
-    // sixty programs that nobody manages: beside them even the least share of `lint` counts, and `walk` misses much
     const lint = run(command('lint', 'low', { pausable: true }), deps);
     await pass(world, 5);
+    // programs that nobody manages, so that `walk` misses much
     for (let i = 0; i < 3; i++) world.add({ wants: 1 });
     const walk = run(command('walk', 'critical'), deps);
-    // without autogroup in effect the kernel would give both the same: then only holding helps
     let [held, longest, runs, ran] = [0, 0, 0, 0];
     const lengths: number[] = [];
     await pass(world, 900, () => {
       const [a, b] = [by('lint'), by('walk')];
       if (!a || !b) return;
+      // as if the shares had no effect here: then only holding helps
       a.nice = 0;
       if (a.stopped) {
         held += 0.5;
@@ -717,7 +717,7 @@ describe('machine power: the registry', () => {
       { groups: [[0, 1]] },
       { groups: [[2.5, 1]] },
       { sessions: 'x' },
-      { name: '/home/someone' },
+      { name: '/home/user' },
       { name: 'a\u001b[2J' },
       { priority: 'top' },
       { beat: null },
@@ -899,7 +899,7 @@ describe('machine power: the command line', () => {
       'run --priority low --memory lots -- x',
     ];
     const more = [
-      'run --priority low --name /home/x -- x',
+      'run --priority low --name a/b -- x',
       'run --priority low --priority low -- x',
       'run --priority',
       'status --watch',
@@ -914,7 +914,7 @@ describe('machine power: the command line', () => {
 
   it('names a command by its file, never by its folder or its arguments', () => {
     const name = (cmd: string) => (parseArgs(['run', '--priority', 'low', '--', cmd, '--key=secret']) as { name: string }).name;
-    expect(['/home/someone/bin/tool', './run.sh', '-odd', '/x/$(id)', '***'].map(name)).toEqual(['tool', 'run.sh', 'odd', 'id', 'command']);
+    expect(['/home/user/bin/tool', './run.sh', '-odd', '/x/$(id)', '***'].map(name)).toEqual(['tool', 'run.sh', 'odd', 'id', 'command']);
   });
 
   it('prints the usage and ends with 2', () => {
@@ -1016,7 +1016,7 @@ describe.runIf(process.platform !== 'win32')('machine power: with real programs'
     expect(await told.code).toBe(0);
     const text = told.out() + fs.readFileSync(path.join(tmp, `fae-power-${uid}`, `${t.id}.json`), 'utf8');
     expect((JSON.parse(told.out()) as { tasks: unknown[] }).tasks).toEqual([expect.objectContaining({ name: 'node', priority: 'low', state: 'running', sessions: [pid] })]);
-    for (const word of ['secret', os.homedir(), os.userInfo().username, process.cwd(), tmp]) expect(text.replaceAll('root', '')).not.toContain(word === 'root' ? 'root@' : word);
+    for (const word of ['secret', os.homedir(), os.userInfo().username, process.cwd(), tmp]) expect(text).not.toContain(word);
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(143);
     expect(registry().read().tasks).toEqual([]);

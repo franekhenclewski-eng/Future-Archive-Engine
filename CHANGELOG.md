@@ -365,6 +365,20 @@ Changed and fixed besides:
 - The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
   CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there.
 
+### `npm run power`: the machine by priority
+
+- `npm run -s power -- run --priority critical|high|normal|low -- <command>` waits for the command's turn, gives it its share of
+  the processor while it runs and ends with its exit code. Less important tasks get what the more important ones leave;
+  those started with `--pausable` are held while a more important one misses processor or memory, for 5 minutes at most.
+  `status` says who gets what and why, `set` changes a priority ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Power by
+  priority"). No service, no dependency, no administrator rights; it never ends a program and never holds one that was not
+  started for it.
+- `manage --rules <file>` gives the same shares to programs that something else started, found by the folder they work in
+  (Linux).
+- Measured on 4 cores that other work kept busy, two programs that both want all four: 0.85 and 0.77 cores without it, 2.51
+  and 0.16 with it (`critical` and `low`). One `run` takes 0.4 % of a core.
+- Not tested on a Mac yet: `.github/workflows/load-macos.yml` now runs its tests with real programs on one.
+
 ### CI: the unit tests in two jobs
 
 - `static-and-unit` ran every test file and took 14 min 50 s of its 20 minutes with locomotion 2.0.0 (run 51474985164).

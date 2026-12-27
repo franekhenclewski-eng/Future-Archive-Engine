@@ -138,7 +138,8 @@ CI has no Blender: the tests that start it skip there.
 | `draft-film` | dispatch only: makes a draft film with scratch narration and uploads its QC report, not the film | none (film-level QC) | never; skipped is not a pass |
 
 `.github/workflows/load-macos.yml` is not part of CI and of its verdict: it runs `node scripts/load.mjs` on macOS when a
-push changes the monitor, or by hand (public repository only), and fails when a value is not measured there.
+push changes the monitor or `scripts/power.mjs`, or by hand (public repository only), and fails when a value is not
+measured there. Then it runs `tests/machine-power-system.test.ts`, whose real programs are started, held and stopped.
 
 **Two unit jobs.** Until 2026-12-27 `static-and-unit` ran every test file. With locomotion 2.0.0 that took 14 min 50 s
 of its 20 minutes (run 51474985164: 2199 s summed over the files, 820 s of tests on 3 workers), and the longest file
@@ -251,7 +252,8 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
-and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`): 300 files in all. All files: `npm test`.
+and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts` and
+`tests/machine-power-system.test.ts`): 302 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|

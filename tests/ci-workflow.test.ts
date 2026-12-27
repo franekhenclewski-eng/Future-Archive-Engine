@@ -541,7 +541,7 @@ describe('CI workflows (public repository rules)', () => {
         .trim()
         .split(/\n? *- /)
         .filter(Boolean),
-    ).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', mac]);
+    ).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', 'scripts/power.mjs', 'scripts/lib/machine-power.mjs', 'tests/machine-power-system.test.ts', mac]);
   });
 
   it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {

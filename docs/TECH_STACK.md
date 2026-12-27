@@ -139,11 +139,11 @@ action; it added two jobs and a step to this workflow, and a small second workfl
 - **`unit-heavy`** runs the heavy unit tests of `tests/tiers.json` beside `static-and-unit`, which ran every file
   before and used 15 of its 20 minutes ([TESTING.md](TESTING.md), "Two unit jobs"). It has the same actions, pins and
   dependency gate, and runs no new tool.
-- **`load-macos`** runs `scripts/load.mjs` on a real Mac for under a minute and fails when it cannot measure a value
-  there ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"). It installs nothing and has the same actions and
-  pins. macOS runners are free for a public repository only, so the job is skipped in a private one. It is a workflow of
+- **`load-macos`** runs `scripts/load.mjs` on a real Mac and fails when it cannot measure a value there
+  ([DEVELOPMENT.md](DEVELOPMENT.md), "Load of the machine"), then the tests of `scripts/power.mjs` with real programs. It has
+  the same actions, pins and dependency gate, and installs without install scripts. macOS runners are free for a public repository only, so the job is skipped in a private one. It is a workflow of
   its own (`.github/workflows/load-macos.yml`): when GitHub is short of macOS runners it cancels the job unstarted, and
-  as a job of `ci.yml` that made the whole CI run read as cancelled. It runs when a push changes the monitor, or by hand.
+  as a job of `ci.yml` that made the whole CI run read as cancelled. It runs when a push changes one of the two, or by hand.
 - **The Chromium-gated test files** run in `integration-render`, where Chromium is installed, in four vitest runs:
   `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and `shot-render-frames` in one run
   at two workers, then `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Every run is made,

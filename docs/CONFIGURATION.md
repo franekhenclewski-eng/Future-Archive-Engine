@@ -177,6 +177,9 @@ or a CI step, or a person sets them by hand for one diagnostic.
   (`report.footContact`) without importing the set or rendering (docs/engines/cycles.md).
 - `FAE_GEN_EXPERIMENT`: set by hand for a scratch body-generation experiment
   (docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md).
+- `FAE_POWER_WORKERS`: set by `npm run power -- run` for the command it starts (docs/DEVELOPMENT.md, "Power by priority"):
+  the parallel workers that its priority and the free memory allow. A `power run` inside that command sees by it that the
+  command has had its turn.
 - `FAE_REPOSITORY_PRIVATE`: set by the CI delivery job from the repository's visibility; the `github-artifact`
   transport reads it, and anything but `true` counts as public (ADR-041).
 
