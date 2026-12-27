@@ -944,18 +944,22 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
   onlyLinux(system);
   const autogroup = byAutogroup(system);
   const { own, step } = watch(system, parseRules(fs.readFileSync(o.rules, 'utf8')), times);
-  const alone = () => {
-    if (look(system, registry, Date.now(), times).tasks.some((t) => t.kind === 'rule' && !own.some((r) => r.me.id === t.id))) throw new Error('another "power manage" runs already');
-  };
-  alone();
+  const another = () => look(system, registry, Date.now(), times).tasks.some((t) => t.kind === 'rule' && !own.some((r) => r.me.id === t.id));
   let [stopped, wake] = [null, null];
   const signalled = new Promise((done) => (wake = done));
   const off = onSignals((signal) => wake((stopped = signal)));
   const end = Date.now() + o.minutes * 60_000;
   try {
-    // as in `run`, a claim that the others see and then one more look: of two that start together at most one goes on
-    for (const r of own) registry.write(r.me);
-    alone();
+    // As in `run`, a claim that the others see and then one more look. Who finds a claim before its own ends; of those that
+    // claimed at the same moment each takes its claim back and tries again after a while of its own. So one goes on, not two or none.
+    for (;;) {
+      if (another()) throw new Error('another "power manage" runs already');
+      for (const r of own) registry.write((r.me = { ...r.me, beat: Date.now() }));
+      if (!another()) break;
+      for (const r of own) registry.remove(r.me.id);
+      await Promise.race([new Promise((done) => setTimeout(done, 50 + Math.random() * 450)), signalled]);
+      if (stopped) return codeOf(stopped);
+    }
     for (let ms = 1; Date.now() < end; ms = Math.min(times.tick, Math.max(1, end - Date.now()))) {
       const reading = await Promise.race([read({ ms, programs: false }), signalled]);
       if (stopped) return codeOf(stopped);

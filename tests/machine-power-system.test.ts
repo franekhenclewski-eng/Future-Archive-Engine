@@ -1201,6 +1201,41 @@ describe('machine power: `power manage`', () => {
     expect([lane.nice, registry.read().tasks]).toEqual([0, []]);
   });
 
+  it('goes on in one of two that see each other, instead of ending in both', async () => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a', wants: 4 });
+    const start = (to: typeof registry) => manage({ rules: file, minutes: 1 }, { ...deps, registry: to }).catch((e: Error) => e.message);
+    // both have looked, then both write, then both look: the second one takes its claims back only when the first has seen them
+    let [second, met]: [Promise<number | string> | null, boolean] = [null, false];
+    const late: string[] = [];
+    const first = start({
+      ...registry,
+      write: (t: Task) => {
+        second ??= start({
+          ...registry,
+          write: (own: Task) => {
+            registry.write(own);
+            if (!met) registry.write(t);
+          },
+          remove: (id: string) => (met ? registry.remove(id) : void late.push(id)),
+        });
+        registry.write(t);
+      },
+      remove: (id: string) => {
+        met = true;
+        for (const x of [...late.splice(0), id]) registry.remove(x);
+      },
+    });
+    expect(met).toBe(true);
+    await pass(world, 5);
+    expect([lane.nice, registry.read().tasks.length]).toEqual([19, 2]);
+    await pass(world, 60);
+    expect([await first, await second].sort()).toEqual([0, 'another "power manage" runs already']);
+    expect([lane.nice, registry.read().tasks]).toEqual([0, []]);
+  });
+
   it('leaves a command of `power run` to that one, also in a folder of a rule', async () => {
     const { world, deps, registry } = simulated();
     const file = path.join(folder(), 'rules.json');
