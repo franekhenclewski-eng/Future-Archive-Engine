@@ -46,7 +46,7 @@ scripts/           setup.sh, setup-blender.sh, setup-mpfb.sh, fetch-makehuman.sh
 tests/             vitest: unit, architecture, docs, contracts; blender/ (Blender-side probes), fixtures/, helpers/
 poc/               look-dev labs and Blender-side tests, not production code (poc/README.md)
 .claude/skills/    one skill per production role (eight)
-.github/           CI (workflows/ci.yml), Dependabot, CODEOWNERS, pull request template
+.github/           CI (workflows/ci.yml, load-macos.yml), Dependabot, CODEOWNERS, pull request template
 docs/              this file and the rest of the documentation      output/  everything generated (git-ignored)
 ```
 

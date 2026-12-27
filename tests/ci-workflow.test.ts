@@ -529,6 +529,21 @@ describe('CI workflows (public repository rules)', () => {
     expect(unitTests(ci)).toEqual([]);
   });
 
+  it('ci.yml: no job needs a macOS runner (a shortage of them would cancel the whole run); load-macos.yml follows the files it is about', () => {
+    const runners = (w: (typeof workflows)[number]) => w.jobs.map((j) => j.entries.find((e) => e.key === 'runs-on')?.value ?? '');
+    expect(runners(ci).length).toBeGreaterThanOrEqual(4);
+    expect(runners(ci).filter((r) => !/^ubuntu-/.test(r))).toEqual([]);
+    const mac = `${DIR}/load-macos.yml`;
+    expect(runners(workflows.find((w) => w.file === mac)!)).toEqual(['macos-latest']);
+    const paths = readFileSync(mac, 'utf8').match(/\n    paths:\n((?: {6}- .+\n)+)/)![1]!;
+    expect(
+      paths
+        .trim()
+        .split(/\n? *- /)
+        .filter(Boolean),
+    ).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', mac]);
+  });
+
   it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {
     expect(auditGate(ci)).toEqual([]);
     expect(workflows.flatMap((w) => (w.file.endsWith('ci.yml') ? [] : auditGate(w).filter((p) => !p.includes('static-and-unit'))))).toEqual([]);
