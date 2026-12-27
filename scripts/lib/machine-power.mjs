@@ -953,7 +953,8 @@ export async function run(
     // first everybody who would have to let it go knows of it, then it is held
     registry.write(me);
     await new Promise((done) => guard.stdin.write(`${groups.map(([id]) => -id).join(' ')}\n`, done));
-    if (guard && !stopped && me.state === 'held') for (const [id] of groups) quiet(() => system.kill(-id, 'SIGSTOP'));
+    // unless a signal or the end of the guard let it go meanwhile
+    if (me.state === 'held') for (const [id] of groups) quiet(() => system.kill(-id, 'SIGSTOP'));
   };
 
   const off = onSignals((signal) => {

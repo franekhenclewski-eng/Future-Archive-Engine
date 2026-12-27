@@ -677,6 +677,36 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect(await code).toBe(137);
   });
 
+  it.each(['while it is held', 'while the guard hears of the hold'])('lets a task go on at once that a signal reaches %s, and does not hold it again', async (when) => {
+    const { world, deps, by } = simulated();
+    for (const name of ['lint', 'walk']) world.commands.set(name, { wants: 4 });
+    const { kill, spawn } = world;
+    // commands that hear every signal and take their time to end
+    world.kill = (pid, signal) => (['SIGSTOP', 'SIGCONT'].includes(signal as string) ? kill(pid, signal) : undefined);
+    let asked = 0;
+    const ask = () => asked++ || process.emit('SIGTERM', 'SIGTERM');
+    world.spawn = (cmd, args, options) => {
+      const child = spawn(cmd, args, options);
+      const stdin = child.stdin as unknown as { write: (line: string, done?: () => void) => void } | undefined;
+      const write = stdin?.write;
+      if (write && when.includes('guard')) stdin.write = (line, done) => write(line, () => (ask(), done?.()));
+      return child;
+    };
+    const all = [run(command('lint', 'low', { pausable: true }), deps)];
+    await pass(world, 5);
+    for (let i = 0; i < 3; i++) world.add({ wants: 1 });
+    all.push(run(command('walk', 'critical'), deps));
+    await pass(world, 60, () => {
+      if (by('walk')) by('lint')!.nice = 0;
+      if (by('lint')!.stopped) ask();
+      if (asked) expect(by('lint')!.stopped).toBe(false);
+    });
+    expect(asked).toBeGreaterThan(0);
+    for (const name of ['lint', 'walk']) kill(-by(name)!.pid, 'SIGKILL');
+    await pass(world, 3);
+    expect(await Promise.all(all)).toEqual([137, 137]);
+  });
+
   it('gives a task the share of a more important one that waits for its lock', async () => {
     const { world, deps, by } = simulated();
     world.commands.set('side', { wants: 1 });
@@ -1916,14 +1946,22 @@ describe('machine power: `power manage`', () => {
     expect([lanes.map((p) => p.nice), registry.read().tasks]).toEqual([lanes.map(() => 0), []]);
   });
 
-  it('keeps the file of a killed `manage` for the next power command while the system still refuses a share', async () => {
-    const { world, deps, registry } = simulated();
-    const lane = world.add({ cwd: '/work/co-a', nice: 19 });
-    registry.write({ ...JSON.parse(JSON.stringify(EMPTY)), name: 'lanes', priority: 'low', holder: [77, 1], sessions: [[lane.pid, lane.start]] } as Task);
+  it('leaves the file of `manage` to the next power command while the system still refuses a share', async () => {
+    const { world, deps, said, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    const lane = world.add({ cwd: '/work/co-a' });
+    const code = manage({ rules: file, minutes: 0.1 }, deps);
+    await pass(world, 3);
     const { write } = world;
     world.write = () => {
       throw Object.assign(new Error('later'), { code: 'EAGAIN' });
     };
+    await pass(world, 5);
+    const left = registry.read().tasks;
+    expect([await code, lane.nice, left.map((t) => t.name), said]).toEqual([0, 19, ['lanes'], [expect.stringMatching(/^"lanes" \(low\) keeps a smaller share: Linux changes one session/)]]); // prettier-ignore
+    // the same for one that was killed
+    registry.write({ ...left[0]!, holder: [77, 1] });
     look(world, registry, Date.now());
     expect([lane.nice, registry.read().tasks.length]).toEqual([19, 1]);
     world.write = write;
@@ -2036,14 +2074,17 @@ describe('machine power: with real programs', () => {
       if (Date.now() > end) throw new Error(`waited 60 s for: ${what}`);
     }
   };
-  /** `power` with quick looks and with a machine that has 9 GB of memory free, or 1 GB once the file `full` exists. */
+  /**
+   * `power` with quick looks and with a machine that has 9 GB of memory free, or 1 GB once the file `full` exists. A task counts
+   * as gone long after the deadline above only, or a held command would go on in time for that reason alone.
+   */
   const DRIVER = `const [{ main, TIMES }, fs] = [await import(${JSON.stringify(LIB)}), await import('node:fs')];
     const read = async ({ ms }) => {
       await new Promise((done) => setTimeout(done, ms));
       const memory = { total: 16e9, available: fs.existsSync(process.env.TMPDIR + '/full') ? 1e9 : 9.9e9, swapUsed: 0, pressure: null };
       return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory, disk: null, programs: null };
     };
-    const times = { ...TIMES, tick: 50, stale: 60000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
+    const times = { ...TIMES, tick: 50, stale: 600000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
     process.exit(await main(process.argv.slice(1), { read, times }));`;
   const power = (...args: string[]) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
@@ -2149,6 +2190,16 @@ describe('machine power: with real programs', () => {
     expect(run.out()).toBe('up\nasked\n');
   });
 
+  elsewhere('lets a held command go on when the guard is gone that would do so after the end of its holder', async () => {
+    const { run, pid } = await held();
+    // the other program that this `run` started
+    const guard = processes(SYSTEM).find((p) => p.ppid === run.child.pid && p.pgid === p.pid && p.pid !== pid)!;
+    process.kill(guard.pid, 'SIGKILL');
+    await goesOn(pid);
+    run.child.kill('SIGTERM');
+    expect(await run.code).toBe(5);
+  });
+
   elsewhere('lets a held command go on when its holder can no longer look: here its registry is gone', async () => {
     const { run, pid } = await held();
     const dir = path.join(tmp, `fae-power-${uid}`);
@@ -2186,9 +2237,11 @@ describe('machine power: with real programs', () => {
     const read = async ({ ms }) => {
       await new Promise((done) => setTimeout(done, ms));
       values().forEach((v, i) => (most[i] = Math.max(most[i], v)));
+      // it ends once all three gave way, or it said that they do not
+      if (said.length || most.every((v) => v === 19)) process.kill(process.pid, 'SIGTERM');
       return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory: { total: 16e9, available: 9e9, swapUsed: 0, pressure: null }, disk: null, programs: null };
     };
-    const code = await manage({ rules: dir + '/rules.json', minutes: 0.02 }, { system, read, times: { ...TIMES, tick: 110 }, registry: openRegistry({ uid, dir: dir + '/registry' }), say: (line) => said.push(line) });
+    const code = await manage({ rules: dir + '/rules.json', minutes: 1 }, { system, read, times: { ...TIMES, tick: 110 }, registry: openRegistry({ uid, dir: dir + '/registry' }), say: (line) => said.push(line) });
     console.log(JSON.stringify({ code, said, before, most, after: values() }));
     lanes.forEach((c) => c.kill('SIGKILL'));
     process.exit();`;
@@ -2196,7 +2249,7 @@ describe('machine power: with real programs', () => {
     fs.chmodSync(tmp, 0o777);
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', LANES, '--', ...(how ? [how] : [])], { encoding: 'utf8', env });
     const { code, said, before, most, after } = JSON.parse(r.stdout) as { code: number; said: string[]; before: number[]; most: number[]; after: number[] };
-    expect([code, r.stderr]).toEqual([0, '']);
+    expect([code, r.stderr]).toEqual([143, '']);
     after.forEach((v, i) => expect(v).toBeLessThanOrEqual(before[i]!));
     // either they gave way meanwhile, or it said that they do not
     if (said.length) expect([most, said]).toEqual([before, [expect.stringContaining('only nice values count here')]]);
