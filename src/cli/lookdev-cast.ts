@@ -3,7 +3,9 @@
  * acting/close-up shots (hands, visor, back view, device operation), renders stills and tiles them into
  * one contact sheet: output/_lookdev/cast/sheet.jpg
  *
- *   npx tsx src/cli/lookdev-cast.ts [preview|final]
+ *   npx tsx src/cli/lookdev-cast.ts [preview|final] [times, e.g. 1.6,2.4] [--as-production]
+ *
+ * It draws the newest figures that the library has, or stops; with --as-production those that a film draws today.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +16,11 @@ import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { renderStills } from '../engines/render/host/index.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { characters } from '../engines/character/index.js';
+import { lookdevModels } from '../pipeline/identity-models.js';
 
-const q = (process.argv[2] ?? 'preview') as QualityName;
+const asProduction = process.argv.includes('--as-production');
+const args = process.argv.slice(2).filter((a) => a !== '--as-production');
+const q = (args[0] ?? 'preview') as QualityName;
 const base = JSON.parse(fs.readFileSync(path.join(projectDir('archive-001-the-last-signal'), 'project.json'), 'utf8'));
 const ids = Object.keys(characters);
 const cast = ids.map((c) => ({ id: c, character: c, role: characters[c].name }));
@@ -89,15 +94,18 @@ const shots = [
   shot('S09', [{ cast: 'operator-hale', at: [0, 0, 1.0], holding: 'tablet', actions: [] }], { size: 'close', lens: 50, rig: stat([0.75, 1.35, 2.3], [0.15, 0.98, 1.3]) }),
 ];
 const spec = parseProductionSpec({ ...base, id: 'lookdev-cast', cast, shots, voice: { provider: 'silent', voice: 'x', rate: 1, treatment: 'none' } });
-const times = (process.argv[3] ?? '1.6').split(',').map(Number);
+const times = (args[1] ?? '1.6').split(',').map(Number);
 const out = path.join(paths.output, '_lookdev', 'cast');
+const log = new Logger('lookdev');
+const models = await lookdevModels(spec, log, { asProduction });
 fs.rmSync(out, { recursive: true, force: true });
 const files = await renderStills(
   spec,
   shots.flatMap((s) => times.map((t) => ({ shotId: s.id, time: t }))),
   QUALITY[q],
   out,
-  new Logger('lookdev'),
+  log,
+  models,
 );
 const inputs = files.flatMap((f) => ['-i', f]);
 const cols = Math.min(files.length, 5);

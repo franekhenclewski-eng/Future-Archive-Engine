@@ -31,7 +31,8 @@ node scripts/deps-report.mjs --check            # licences, lockfile sources/int
 npm run graphify -- check                       # the Graphify ledger: format, lifecycle states, relations, coverage lines, metrics block (offline)
 npm run graphify -- status                      # open Graphify claims, accepted risks, fixes not verified, what is recorded for HEAD
 npm run fae -- validate <id>                    # spec, story critique, series voice
-npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills
+npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills, newest figures (--as-production: those of a film today)
+FAE_CINEMATIC_IDENTITIES=1 npm run fae -- produce <testbed> --quality preview   # a test film with the newest figures
 npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved scripts allowed, labelled)
 ```
 
@@ -256,8 +257,8 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
-and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts` and
-`tests/machine-power-system.test.ts`): 303 files in all. All files: `npm test`.
+and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts`,
+`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`): 304 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|

@@ -57,7 +57,7 @@ not tested on one ([what each system gives](#load-and-power-on-linux-macos-and-w
 npm run -s load                      # one reading: verdict, processor, memory, disk, the busiest programs
 npm run -s load -- --watch 10        # a line every 10 seconds, until Ctrl+C
 npm run -s load -- --wait 60 && npm run check   # start when there is room; exit 3 when there is none within 60 minutes
-npm run -s load -- --watch 60 --json >> output/load.ndjson   # a log, one JSON object per line
+mkdir -p output && npm run -s load -- --watch 60 --json >> output/load.ndjson   # a log, one JSON object per line
 ```
 
 | Verdict | When | What to do |

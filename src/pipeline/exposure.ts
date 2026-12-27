@@ -3,6 +3,7 @@
  * samples) at draft or preview quality and judge them exactly as QC judges the finished film — lighting intent,
  * subject readability, insert clipping. Minutes instead of a full render, and no film is produced, so it runs
  * without script approval. The stills are kept for a human to look at (output/<id>/lookdev/exposure/).
+ * It judges the film to come, so it draws the figures that the film draws (threejs.cinematicIdentities), not the newest.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,9 +12,10 @@ import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { paths } from '../core/paths.js';
 import { ffmpegBin } from '../lib/media/ffmpeg.js';
-import type { Logger } from '../core/logger.js';
+import { Logger } from '../core/logger.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
+import { drawnCast, prepareIdentityModels, shotModels } from './identity-models.js';
 import { centreClipped, exposureVerdict, intentionalUniformWindows, lumaStats, pickSubject, subjectWindow, type ShotExposure, type SubjectStats } from '../engines/qc/index.js';
 
 const W = 108;
@@ -49,6 +51,7 @@ export interface ExposureReport {
 
 export async function exposurePreview(spec: ProductionSpec, opts: { shots?: string[]; quality?: QualityName; log?: Logger } = {}): Promise<ExposureReport> {
   const t0 = Date.now();
+  const { models } = await prepareIdentityModels(drawnCast(spec, opts.shots), opts.log ?? new Logger('exposure', { minLevel: 'warn' }));
   await ensureRuntimeBuilt(opts.log);
   const tl = buildTimeline(spec);
   const quality = QUALITY[opts.quality ?? 'draft'];
@@ -63,7 +66,7 @@ export async function exposurePreview(spec: ProductionSpec, opts: { shots?: stri
   try {
     for (const shot of spec.shots) {
       if (opts.shots && !opts.shots.includes(shot.id)) continue;
-      await session.load(buildPayload(spec, shot, quality));
+      await session.load(buildPayload(spec, shot, quality, shotModels(spec, shot.id, models)));
       const ts = tl.shots.find((s) => s.id === shot.id)!;
       // drop this shot's stills from an earlier run so the folder shows only what was judged now
       for (const f of fs.readdirSync(outDir)) if (f.startsWith(`${shot.id}_f`) && f.endsWith('.png')) fs.rmSync(path.join(outDir, f));

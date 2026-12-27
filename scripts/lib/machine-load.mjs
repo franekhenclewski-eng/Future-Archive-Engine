@@ -40,6 +40,17 @@ export function cpuShare(before, after) {
   return b.all > a.all ? Math.min(1, Math.max(0, 1 - (b.idle - a.idle) / (b.all - a.all))) : null;
 }
 
+/**
+ * The times of the whole processor from /proc/stat, in the shape of os.cpus(). The time in which it only waits for the disk
+ * is idle time here; os.cpus() leaves it out, so that a processor with nothing to do but wait would look busy.
+ */
+export function parseProcStat(text) {
+  const m = /^cpu +(\d+(?: \d+){4,})/m.exec(text);
+  if (!m) return null;
+  const [user, nice, sys, idle, disk, irq = 0, softirq = 0, steal = 0] = m[1].split(' ').map(Number);
+  return [{ times: { user, nice, sys, idle: idle + disk, irq: irq + softirq + steal } }];
+}
+
 /** /proc/meminfo in bytes: what programs can still get (MemAvailable), and the swap in use. */
 export function parseMeminfo(text) {
   const kb = (key) => {
@@ -73,6 +84,7 @@ export function containerRoom(file) {
       // no limit is "max" in v2 and a number near 2^63 in v1
       if (total !== null && used !== null && total < 2 ** 60) {
         const stat = read(at('memory.stat')) ?? '';
+        // both lists of the page cache, as the kernel itself counts them for MemAvailable
         const cache = ['inactive_file', 'active_file'].reduce((sum, k) => sum + Number(new RegExp(`^${v2 ? '' : 'total_'}${k} (\\d+)$`, 'm').exec(stat)?.[1] ?? 0), 0);
         const available = Math.min(total, Math.max(0, total - used + cache));
         if (least === null || available < least.available) least = { total, available };
@@ -338,15 +350,17 @@ const cpuSince = (before, after, pid) => {
 export async function readLoad({ dir = process.cwd(), ms = 1000, programs: list = true, system = SYSTEM } = {}) {
   const [linux, windows] = [system.platform === 'linux', system.platform === 'win32'];
   const each = linux && list;
-  const [cpus, programs, t0] = [os.cpus(), each ? cpuSeconds(system) : null, performance.now()];
+  const times = () => (linux ? quiet(() => parseProcStat(system.file('/proc/stat'))) : null) ?? os.cpus();
+  const [cpus, programs, t0] = [times(), each ? cpuSeconds(system) : null, performance.now()];
   await new Promise((done) => setTimeout(done, ms));
-  const [cpusAfter, programsAfter, seconds] = [os.cpus(), each ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
+  const [cpusAfter, programsAfter, seconds] = [times(), each ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
   const told = windows && list ? parseWindows(system.tool(POWERSHELL, powershell(windowsQuery(ms))) ?? '') : null;
   const ps = windows || !list ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
   const r = {
     at: new Date().toISOString(),
     platform: system.platform,
-    cores: os.availableParallelism(),
+    // those of the machine, as its load is, also where this process may use only some of them
+    cores: os.cpus().length || os.availableParallelism(),
     cpu: cpuShare(cpus, cpusAfter),
     load: windows ? null : os.loadavg().map((x) => round(x, 2)),
     ...(windows ? { queue: told?.queue ?? null } : {}),
@@ -413,7 +427,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') o.json = true;
     else if (argv[i] === '--watch' || argv[i] === '--wait') {
-      if (o.mode !== 'once') throw new Error('use --watch or --wait, not both');
+      if (o.mode !== 'once') throw new Error('use one of --watch and --wait, and only once');
       o.mode = argv[i].slice(2);
       const n = number(i, o.mode === 'watch' ? 'the seconds of --watch' : 'the minutes of --wait');
       if (n !== null) {

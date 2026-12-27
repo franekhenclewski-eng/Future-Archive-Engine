@@ -56,7 +56,7 @@ import { qualityArg } from './command.js';
 import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, cyclesAdapterFacts, cyclesReuseKey, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import { compareRegions, erode, litShadowMasks, matteMask, regionMetrics, type ImageLike } from '../engines/qc/index.js';
-import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
+import { shotModels, trialIdentityModels } from '../pipeline/identity-models.js';
 import { benchMeta } from '../pipeline/bench-meta.js';
 
 const argv = process.argv.slice(2);
@@ -126,7 +126,7 @@ async function main() {
   const device = chooseDevice((process.env.FAE_CYCLES_DEVICE as 'auto' | 'cpu' | 'gpu' | undefined) ?? cfg.cycles.device, await detectHardware(blender.path));
   const profile = profileFor(cfg, quality);
   const adapterFacts = cyclesAdapterFacts(blender.version);
-  const { models } = await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' });
+  const { models } = await trialIdentityModels(spec, log, { shots: shots.map((s) => s.id) });
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   const { width, height } = QUALITY[quality];

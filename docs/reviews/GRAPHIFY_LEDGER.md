@@ -139,7 +139,8 @@ parser both use.
   findings of pull request 19, numbered the same way; our comment on that pull request uses them. P23-n are the
   findings of pull request 23, numbered the same way; our replies in their threads use them. P24-n are the findings of
   pull request 24, numbered the same way; our comments on that pull request and our
-  replies in its threads use them.
+  replies in its threads use them. P25-n are the findings of pull request 25, numbered the same way; our replies in
+  their threads use them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -230,7 +231,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P25-5, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -273,6 +274,32 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 25
+
+The small package before pull request 24: the owner's standing rules, the load monitor, and look-dev commands that draw the
+newest figures or stop.
+
+### Review 1 of `c0a925e`
+
+Reviewed SHA `c0a925e71bad41be1d7a20f62f6d77398dcc7def`, requested in our comment 8128438157 on 2026-12-27 at 19:20 UTC; the
+check run ended at 19:27 UTC. Five inline threads (review 6523298226); summary review 6523290812; check run 161286758431
+("Graphify", success): 3/5, "Review before merging", high impact. Graphify reported 5 findings (3 P2 bugs, 2 P3 bugs). 11 of 11
+changed source files inspected; 9 files that are not source code were not reviewed. Tests were not run by Graphify, and it
+proved nothing formally about the changed functions. It also asked whether `grip` is meant to stop when an identity model is
+missing. It is: that is the rule on trial renders, and `--no-model` measures the procedural hand alone.
+
+Coverage: status completed; scope whole; changed 11; inspected 11; not inspected 0; non-source 9; complete yes; findings 5 (3 P2 bugs, 2 P3 bugs); re-checked unknown; not re-checked unknown; re-raised none; source check run 161286758431, summary review 6523290812.
+
+Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P25-1 | `scripts/load.mjs`:26, the handler of `EPIPE` | When the reader of `load --wait` goes away, the command ends with 0, which means that there is room, although none was found | STILL_OPEN State: VERIFIED at `3b5561a` (`tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" fails at `c0a925e`) | Reproduced: with the reader gone, a wait that finds no room ended with 0 instead of 3. A closed pipe now ends only one reading and `--watch`; `--wait` goes on to its own exit code. Fixed in `58e6102`. `tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" fails on the old code Later, at `3b5561a`: that test, run by `npm run graphify -- verify`, fails at `c0a925e` (the command ended with 0 there) and passes here | [r5068069104](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069104) | yes |
+| P25-2 | `src/pipeline/identity-models.ts`:84, `trialFigures` | A cast member that never had an identity model is reported as an old figure on every trial render | FALSE_POSITIVE | That report is the purpose: the owner's rule of 2026-12-27 (`CLAUDE.md`, "Trial renders draw the newest library") asks to name what was drawn in an older version, and why. The proposed change would leave the list empty for good, because a cinematic member without a model already stops the render. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068069118](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069118) | yes |
+| P25-3 | `scripts/lib/machine-load.mjs`:76, `containerRoom` | The active list of the page cache counts as free memory, which `MemAvailable` does not do, so a container looks roomier than it is | FALSE_POSITIVE | The kernel counts both lists for `MemAvailable`, less a small reserve. Measured on this machine on 2026-12-27 from `/proc/meminfo` and `/proc/zoneinfo`: `MemAvailable` 10 838 284 kB; the kernel's sum gives 10 922 336 kB with both lists and 7 453 864 kB with the inactive one alone. So the reading of a container follows the same rule as that of the machine. `tests/machine-load.test.ts` "has what its limit leaves, with the file cache that can go" pins it | [r5068069124](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069124) | yes |
+| P25-4 | `scripts/lib/machine-load.mjs`:416, `parseArgs` | `--watch` or `--wait` given twice is refused with "use --watch or --wait, not both" | STILL_OPEN State: VERIFIED at `3b5561a` (`tests/machine-load.test.ts` "knows its options and refuses the rest" fails at `c0a925e`) | Confirmed; the refusal is right, its words were not. It now reads "use one of --watch and --wait, and only once". Fixed in `58e6102`. `tests/machine-load.test.ts` "knows its options and refuses the rest" fails on the old code Later, at `3b5561a`: that test, run by `npm run graphify -- verify`, fails at `c0a925e` (the old words) and passes here | [r5068069130](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069130) | yes |
+| P25-5 | `tests/machine-load.test.ts`:209, the test of the PowerShell options | The test deletes `PSModulePath` afterwards instead of putting its value back | STILL_OPEN | Confirmed by reading; on Windows the variable is set. No test of that file reads it later, so no result was wrong. Fixed in `58e6102` with `vi.stubEnv` and `vi.unstubAllEnvs`, which put the old value back | [r5068069132](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069132) | yes |
 
 ## Pull request 24
 
@@ -1606,7 +1633,8 @@ list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tes
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 and P24-9 are
-false positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27).
+false positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27). Nor did one of
+pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2 and P25-3 are false positives (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

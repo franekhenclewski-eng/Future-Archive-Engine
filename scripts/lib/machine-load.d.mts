@@ -47,6 +47,7 @@ export const LIMITS: {
   disk: { usedShare: number; freeGb: number; overloadedFreeGb: number };
 };
 export function cpuShare(before: Pick<CpuInfo, 'times'>[], after: Pick<CpuInfo, 'times'>[]): number | null;
+export function parseProcStat(text: string): Pick<CpuInfo, 'times'>[] | null;
 export function parseMeminfo(text: string): { available: number | null; swapUsed: number | null };
 export function parsePressure(text: string): Pressure | null;
 export function parseVmStat(text: string, total: number): number | null;
