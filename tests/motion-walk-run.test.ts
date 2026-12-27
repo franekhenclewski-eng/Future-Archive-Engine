@@ -105,6 +105,12 @@ function kneeStep(b: Body, g: Go): number {
   return worst;
 }
 
+/** How far a point's step into sample f is from the mean of its steps before and after, mm. */
+const jump = (at: V3[], f: number): number => {
+  const step = (k: number) => sub(at[k], at[k - 1]);
+  return dist(step(f), scale(add(step(f - 1), step(f + 1)), 0.5)) * 1000;
+};
+
 /** Deepest point of either sole under the floor, mm. */
 const sink = (b: Body, g: Go): number => Math.max(0, ...g.world.flatMap((w) => SIDES.flatMap((s) => solePoints(b.skel, w, b.soles[s]).map((p) => -p[2] * 1000))));
 
@@ -377,11 +383,6 @@ describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the
       const b = body(id);
       const { gait, goal, start, jump: most } = cases[which];
       const g = go(b, gait, goal, start, FINE);
-      /** how far a point's step into sample f is from the mean of the steps before and after it, mm */
-      const jump = (at: V3[], f: number) => {
-        const step = (k: number) => sub(at[k], at[k - 1]);
-        return dist(step(f), scale(add(step(f - 1), step(f + 1)), 0.5)) * 1000;
-      };
       for (const s of SIDES) {
         const p = solePivots(b.soles[s]);
         for (const [name, point] of Object.entries({ heel: p.heel, ball: p.ball })) {
@@ -411,30 +412,41 @@ describe.each(BODIES)('within a stance (240 fps), %s', (id) => {
     const a = (degrees * Math.PI) / 180;
     return { x: metres * Math.sin(a), y: -metres * Math.cos(a), heading };
   };
+  const LONGEST = GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6;
   /** how far a point of a foot may jump within one sample, mm: while the foot stands, and as it lifts or lands */
   const JUMP = { walk: { stands: 1, moves: 1 }, run: { stands: 2.5, moves: 3 } };
   /** The runs are short: a heel rose for the ankle, came down up to 27 mm as the hips came up again and rose once more with
    * the schedule. Where the plan of the hips did not know the moment of a lift, the foot jumped up to 4.4 mm there. On the
    * longest steps of a walk the ankle reached its limit as the hips came down, and the heel left the floor at once; where they
-   * came down faster for the swinging foot the knee popped */
+   * came down faster for the swinging foot the knee popped. A foot of a walk that lands far across the other one tips with its
+   * leg and settled by up to 3.9 mm once the body was over it. In a run to one side or into a turn the heel of a foot that was
+   * already on its ball jumped 31 mm to its turned place as the landing was over, and the hips jumped wherever the pace changes
+   * (8 mm) and before a turn on the spot (16 mm) */
   const cases: Record<string, { gait: GaitKind; goal: Place; start?: Place }> = {
     'walk to the table': { gait: 'walk', goal: { x: 0.294, y: -1.001, heading: 0 }, start: { x: -0.6, y: 0.4, heading: 0 } },
     'diagonal walk': { gait: 'walk', goal: { x: 1.6, y: -1.9, heading: 0 } },
     'walk of 1.2 m at 20°, turning back': { gait: 'walk', goal: way(1.2, 20, -0.5) },
-    'walk of five of the longest steps': { gait: 'walk', goal: way(5 * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6, 0) },
+    'walk of five of the longest steps': { gait: 'walk', goal: way(5 * LONGEST, 0) },
+    'walk of one of the longest steps at 41°': { gait: 'walk', goal: way(LONGEST, 41) },
+    'walk of one of the longest steps at 41°, turning away from it': { gait: 'walk', goal: way(LONGEST, 41, -1) },
     'run of 2.1 m at 35°': { gait: 'run', goal: way(2.1, 35) },
     'run of 2.3 m, turning a little': { gait: 'run', goal: way(2.3, 0, -0.3) },
     'run of 2.5 m, turning': { gait: 'run', goal: way(2.5, 0, 0.6) },
     'run of 3.3 m': { gait: 'run', goal: way(3.3, 0) },
+    'run of 3.1 m at 30°': { gait: 'run', goal: way(3.1, 30) },
+    'run of 5.5 m at 20°': { gait: 'run', goal: way(5.5, 20) },
+    'run of 4 m at 20°, then a turn on the spot': { gait: 'run', goal: way(4, 20, Math.PI) },
   };
   it.each(Object.keys(cases))(
-    '%s: a heel that has left the floor stays up until the foot lifts, no point of a foot jumps, and no knee of a walk pops',
+    '%s: a heel that has left the floor stays up until the foot lifts, no point of a foot and no hip jumps, and no knee of a walk pops',
     (which) => {
       const b = body(id);
       const { gait, goal, start } = cases[which];
       const g = go(b, gait, goal, start ?? START, FINE);
       if (gait === 'walk') kneesTurnSteadily(b, g, FINE);
       for (const s of SIDES) {
+        const hip = g.world.map((w) => w[jointBone(b.skel, `thigh.${s}`)].t);
+        for (let f = 2; f + 1 < hip.length; f++) expect(jump(hip, f), `${s} hip at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(1);
         const p = solePivots(b.soles[s]),
           foot = jointBone(b.skel, `foot.${s}`);
         const [heel, ball] = [p.heel, p.ball].map((q) => g.world.map((w) => xApply(w[foot], q)));
@@ -450,10 +462,7 @@ describe.each(BODIES)('within a stance (240 fps), %s', (id) => {
           const planted = [f - 2, f - 1, f, f + 1].map((k) => g.frames[k].feet[s].phase !== null);
           const most = planted.every(Boolean) ? JUMP[gait].stands : planted[1] !== planted[2] ? JUMP[gait].moves : null;
           if (most === null) continue;
-          for (const [name, at] of Object.entries({ heel, ball })) {
-            const step = (k: number) => sub(at[k], at[k - 1]);
-            expect(dist(step(f), scale(add(step(f - 1), step(f + 1)), 0.5)) * 1000, `${s} ${name} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(most);
-          }
+          for (const [name, at] of Object.entries({ heel, ball })) expect(jump(at, f), `${s} ${name} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(most);
         }
       }
     },
@@ -473,7 +482,7 @@ describe('the height of the hips in the plan', () => {
     ]) {
       const z = Array.from({ length: 60 }, (_, f) => 0.9 + 0.01 * Math.sin(f / period));
       expect(Math.max(...steps(z).map(Math.abs)) <= fall / turn, `sin(f/${period})`).toBe(lower === 0);
-      hipHeights(plain(z), 60, { fall, rise: fall }, turn).forEach((v, f) => {
+      hipHeights(plain(z), 60, { fall, rise: fall }, turn, 1).forEach((v, f) => {
         expect(v, `sample ${f}`).toBeLessThanOrEqual(z[f] + 1e-12);
         expect(v, `sample ${f}`).toBeGreaterThanOrEqual(z[f] - lower - 1e-12);
       });
@@ -484,7 +493,7 @@ describe('the height of the hips in the plan', () => {
     // still, seven rises of a step each, still
     const z = Array.from({ length: 64 }, (_, f) => 0.9 + (f < 7 || f > 56 ? 0 : 0.03 * Math.sin((Math.PI * (f - 7)) / 7) ** 2));
     expect(Math.max(...steps(z).map(Math.abs))).toBeGreaterThan(0.012);
-    const h = hipHeights(plain(z), 64, { fall: 0.01, rise: 0.004 }, 7);
+    const h = hipHeights(plain(z), 64, { fall: 0.01, rise: 0.004 }, 7, 1);
     h.forEach((v, f) => expect(v).toBeLessThanOrEqual(z[f] + 1e-12));
     expect([h[0], h[63]]).toEqual([z[0], z[63]]);
     expect(Math.min(...steps(h))).toBeGreaterThanOrEqual(-0.01 - 1e-9);
@@ -492,8 +501,18 @@ describe('the height of the hips in the plan', () => {
     expect(Math.max(...steps(steps(h)))).toBeLessThanOrEqual(0.02 / 7 + 1e-9);
   });
 
+  it('a sharp crest is cut to the bend it may have, between the places where it already bends less, and nothing else is touched', () => {
+    const z = Array.from({ length: 41 }, (_, f) => 1 - 0.01 * Math.max(0, Math.abs(f - 20) - 0.5));
+    const h = hipHeights(plain(z), 41, { fall: 0.02, rise: 0.02 }, 1, 0.002);
+    h.forEach((v, f) => expect(v, `sample ${f}`).toBeLessThanOrEqual(z[f] + 1e-12));
+    expect(Math.min(...steps(steps(h)))).toBeGreaterThanOrEqual(-0.002 - 1e-9);
+    // it rises and falls at 0.01 a sample: the bend takes five samples on either side of the middle
+    for (const f of [0, 10, 14, 26, 30, 40]) expect(h[f], `sample ${f}`).toBeCloseTo(z[f], 12);
+    expect(h[20]).toBeCloseTo(z[15] + (0.002 * 5 ** 2) / 2, 12);
+  });
+
   it('after a landing the hips go on down to their lowest place', () => {
-    const h = hipHeights([...plain(Array.from({ length: 40 }, () => 1)), { at: 10, top: 0.97, lowest: 6, drop: 0.005 }], 40, { fall: 0.003, rise: 0.0015 }, 12);
+    const h = hipHeights([...plain(Array.from({ length: 40 }, () => 1)), { at: 10, top: 0.97, lowest: 6, drop: 0.005 }], 40, { fall: 0.003, rise: 0.0015 }, 12, 1);
     expect(h[10]).toBeCloseTo(0.97, 12);
     expect(h.indexOf(Math.min(...h))).toBe(16);
     expect(h[16]).toBeCloseTo(0.965, 12);
