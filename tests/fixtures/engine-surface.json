@@ -986,6 +986,7 @@
           "REST_MISMATCH_DEG",
           "ROLL_WINDOW",
           "ROTATION_EPSILON",
+          "RUN_FLAT_SOFTNESS",
           "RUN_FLIGHT_RISE",
           "RUN_HEEL_SOFTNESS",
           "RUN_LANDING_AHEAD",

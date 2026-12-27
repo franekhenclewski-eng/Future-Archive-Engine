@@ -81,12 +81,17 @@ export const RUN_FLIGHT_RISE = 0.35;
 export const RUN_STANCE_DORSIFLEXION = 20;
 /**
  * A run whose way leaves the body's heading by more than this (degrees) starts with a turn in place, as a walk does from
- * WALK_LEGS.turnFirst on: its standing foot is pushed off further, so the inner edge of its sole (e2e-03) is 5.0 mm in the
- * floor at 30°, and was 5.5 mm at 46°.
+ * WALK_LEGS.turnFirst on: its standing foot is pushed off further, so the inner edge of its sole (e2e-03) goes deeper into
+ * the floor the further off the way is. It is 4.3 mm in on a run straight ahead; from 23° on it was up to 5.1 mm, at 46° 5.7.
  */
-export const RUN_TURN_FIRST = 30;
+export const RUN_TURN_FIRST = 20;
 /** The heel of a runner begins to rise this much (degrees) before that, so that it does not leave the ground at once at full speed. */
 export const RUN_HEEL_SOFTNESS = 5;
+/**
+ * A runner's foot rolls over its flat position gently: within about this much (degrees) of flat it turns more slowly. The
+ * foot came flat and its heel rose within one sample, which stopped the tip of the toes at once (2.6 mm at 240 frames/s).
+ */
+export const RUN_FLAT_SOFTNESS = 1;
 
 /**
  * How much longer than ROLL_WINDOW the heel of a gait takes to rise to its toe-off pitch: the higher heel of this
@@ -908,7 +913,8 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
       const last = stance.pitch.length - 1,
         x = clamp(((t - stance.from) / (stance.to - stance.from)) * last, 0, last),
         i = Math.min(last - 1, Math.floor(x));
-      from = stance.pitch[i] + (stance.pitch[i + 1] - stance.pitch[i]) * (x - i);
+      const pitch = stance.pitch[i] + (stance.pitch[i + 1] - stance.pitch[i]) * (x - i);
+      from = pitch ** 3 / (pitch ** 2 + (RUN_FLAT_SOFTNESS * DEG) ** 2);
     }
     const rolled = roll(pose, s, planted, 0, from);
     const { foot, extra } = rolled;
@@ -988,9 +994,10 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
         const turn = step ? stancePivot(step) : feet[s].heelOff ? turnAt(feet[s].heelOff!, feet[s].heelOff!.pitch + extra * DEG) : 0;
         const flatToes = qMul(turn !== 0 ? qMul(qHeading(turn), flat.q) : flat.q, skel.restLocal[toesBone[s]].q);
         const w = worldTransforms(skel, pose);
-        // the foot of a walk goes on turning over its ball after the lift, which brings the toe joint down: the tip rises
-        // with the ball, or it would scrape along the floor (41–108 mm of it)
-        const risen = step && plan.gait.kind === 'walk' ? Math.max(0, apply(w[jointBone(skel, `foot.${s}`)], pivots[s].ball)[2] - floor) : 0;
+        // the tip rises with the ball. The foot of a walk goes on turning over its ball after the lift, which brings the toe
+        // joint down, and the tip would scrape along the floor (41–108 mm of it); the bent toes of a runner would push theirs
+        // over it until they are flat, and it jumped after the ball then (3.5 mm between two samples of 1/240 s)
+        const risen = step ? Math.max(0, apply(w[jointBone(skel, `foot.${s}`)], pivots[s].ball)[2] - floor) : 0;
         const onFloor = toesOnFloor(flatToes, w[toesBone[s]].t, soles[s].local[4], floor + risen);
         // in early swing the toes leave the ground: from flat back to the foot's own rest bend
         const q = step ? toesOnFloor(qSlerp(onFloor, w[toesBone[s]].q, smootherstep(u / release)), w[toesBone[s]].t, soles[s].local[4], floor) : onFloor;

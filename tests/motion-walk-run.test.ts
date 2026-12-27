@@ -421,7 +421,10 @@ describe.each(BODIES)('within a stance (240 fps), %s', (id) => {
    * came down faster for the swinging foot the knee popped. A foot of a walk that lands far across the other one tips with its
    * leg and settled by up to 3.9 mm once the body was over it. In a run to one side or into a turn the heel of a foot that was
    * already on its ball jumped 31 mm to its turned place as the landing was over, and the hips jumped wherever the pace changes
-   * (8 mm) and before a turn on the spot (16 mm) */
+   * (8 mm) and before a turn on the spot (16 mm). The tip of the toes, which no point of the foot itself follows, was held on
+   * the floor as a runner's foot lifted and jumped after it (3.3 mm on the run to the side), and it stopped at once where the
+   * foot came flat and its heel rose within one sample (2.6 mm at −44°). A run well off the heading put the inner edge of a
+   * sole 5.1 mm into the floor (e2e-03, 29°) */
   const cases: Record<string, { gait: GaitKind; goal: Place; start?: Place }> = {
     'walk to the table': { gait: 'walk', goal: { x: 0.294, y: -1.001, heading: 0 }, start: { x: -0.6, y: 0.4, heading: 0 } },
     'diagonal walk': { gait: 'walk', goal: { x: 1.6, y: -1.9, heading: 0 } },
@@ -434,22 +437,27 @@ describe.each(BODIES)('within a stance (240 fps), %s', (id) => {
     'run of 2.5 m, turning': { gait: 'run', goal: way(2.5, 0, 0.6) },
     'run of 3.3 m': { gait: 'run', goal: way(3.3, 0) },
     'run of 3.1 m at 30°': { gait: 'run', goal: way(3.1, 30) },
+    'run of 2.6 m at 29°, turning further': { gait: 'run', goal: way(2.6, 29, 1.2) },
+    'run of 6.2 m to the side, turning back': { gait: 'run', goal: way(6.2, 89, -0.6) },
+    'run of 3.4 m at −44°, turning round': { gait: 'run', goal: way(3.4, -44, 2.234) },
     'run of 5.5 m at 20°': { gait: 'run', goal: way(5.5, 20) },
     'run of 4 m at 20°, then a turn on the spot': { gait: 'run', goal: way(4, 20, Math.PI) },
   };
   it.each(Object.keys(cases))(
-    '%s: a heel that has left the floor stays up until the foot lifts, no point of a foot and no hip jumps, and no knee of a walk pops',
+    '%s: a heel that has left the floor stays up until the foot lifts, no point of a foot and no hip jumps, no sole goes 5 mm into the floor, and no knee of a walk pops',
     (which) => {
       const b = body(id);
       const { gait, goal, start } = cases[which];
       const g = go(b, gait, goal, start ?? START, FINE);
       if (gait === 'walk') kneesTurnSteadily(b, g, FINE);
+      expect(sink(b, g), 'sole in the floor').toBeLessThan(5);
       for (const s of SIDES) {
         const hip = g.world.map((w) => w[jointBone(b.skel, `thigh.${s}`)].t);
         for (let f = 2; f + 1 < hip.length; f++) expect(jump(hip, f), `${s} hip at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(1);
         const p = solePivots(b.soles[s]),
           foot = jointBone(b.skel, `foot.${s}`);
         const [heel, ball] = [p.heel, p.ball].map((q) => g.world.map((w) => xApply(w[foot], q)));
+        const tip = g.world.map((w) => solePoints(b.skel, w, b.soles[s])[4]);
         let highest = 0;
         for (let f = 1; f < g.frames.length; f++) {
           const { phase } = g.frames[f].feet[s];
@@ -460,14 +468,33 @@ describe.each(BODIES)('within a stance (240 fps), %s', (id) => {
           }
           if (f < 2 || f + 1 >= g.frames.length) continue;
           const planted = [f - 2, f - 1, f, f + 1].map((k) => g.frames[k].feet[s].phase !== null);
-          const most = planted.every(Boolean) ? JUMP[gait].stands : planted[1] !== planted[2] ? JUMP[gait].moves : null;
+          const most = planted.every(Boolean) ? JUMP[gait].stands : planted.some(Boolean) ? JUMP[gait].moves : null;
           if (most === null) continue;
-          for (const [name, at] of Object.entries({ heel, ball })) expect(jump(at, f), `${s} ${name} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(most);
+          for (const [name, at] of Object.entries({ heel, ball, tip })) expect(jump(at, f), `${s} ${name} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(most);
         }
       }
     },
     240_000,
   );
+});
+
+describe('a run whose planted leg is longer than a swinging one may be', () => {
+  // the ankle's limits hold the hips over a foot that comes down across the way, so its leg is up to 2.9 mm longer than the
+  // reach of a swinging leg. The swing had ended at that reach, and the foot jumped by the rest as it landed. Samples of
+  // 1/960 s tell a jump from a turn of the way: the one stays as it is, the other shrinks with the time
+  it.each([
+    ['e2e-01-standard', 1.5, 52, -0.2],
+    ['e2e-02-tall-heavy', 1.7, 41, 0.1],
+  ] as const)('%s, %d m at %d°: the foot does not jump as it lifts or lands', { timeout: 240_000 }, (id, metres, degrees, heading) => {
+    const b = body(id);
+    const a = (degrees * Math.PI) / 180;
+    const g = go(b, 'run', { x: metres * Math.sin(a), y: -metres * Math.cos(a), heading }, { x: 0, y: 0, heading: 0 }, 960);
+    for (const s of SIDES) {
+      const ankle = g.world.map((w) => w[jointBone(b.skel, `foot.${s}`)].t);
+      const down = g.frames.map((f) => f.feet[s].phase !== null);
+      for (let f = 2; f + 1 < ankle.length; f++) if (down[f - 1] !== down[f]) expect(jump(ankle, f), `${s} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 describe('the height of the hips in the plan', () => {
@@ -539,8 +566,9 @@ const RUNNERS = {
 } as const;
 
 describe.each(BODIES)('the run of %s', (id) => {
-  // 10 m has eight or more steps at full pace on every body; 4 m is mostly start and stop
-  it.each([10, 4])(
+  // 10 m has eight or more steps at full pace on every body; 4 m is mostly start and stop. Over 11 m the hips of e2e-03 move
+  // least: with RUN_FLIGHT_RISE at 0.22 they were 26.9 mm in a frame, below any runner's
+  it.each([10, 11, 4])(
     '%d m: cadence, flight, landing place and pelvis range inside those of 31 runners at 2.5 m/s, hips and knees not above any, on pivots that stay',
     (metres) => {
       const b = body(id);
@@ -551,7 +579,7 @@ describe.each(BODIES)('the run of %s', (id) => {
       expect(sink(b, g)).toBeLessThan(5);
       expect(hipStep(b, g), 'hip').toBeLessThanOrEqual(RUNNERS.hipStep[1]);
       // a run of 4 m is over before its hips move as far as at full pace
-      if (metres === 10) expect(hipStep(b, g), 'hip').toBeGreaterThanOrEqual(RUNNERS.hipStep[0]);
+      if (metres >= 10) expect(hipStep(b, g), 'hip').toBeGreaterThanOrEqual(RUNNERS.hipStep[0]);
       expect(kneeStep(b, g), 'knee').toBeLessThanOrEqual(RUNNERS.kneeStep);
       const cadence = 60 / g.plan.stepTime;
       expect(cadence).toBeGreaterThanOrEqual(RUNNERS.cadence[0]);
@@ -560,7 +588,7 @@ describe.each(BODIES)('the run of %s', (id) => {
       // steps at full pace, each from one landing to the next
       const { steps } = g.plan;
       const steady = steps.slice(1).filter((s, i) => s.pace === 1 && steps[i].pace === 1);
-      if (metres === 10) expect(steady.length).toBeGreaterThanOrEqual(6);
+      if (metres >= 10) expect(steady.length).toBeGreaterThanOrEqual(6);
       const hip = (f: number): V3 => {
         const [l, r] = SIDES.map((s) => g.world[f][jointBone(b.skel, `thigh.${s}`)].t);
         return [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, (l[2] + r[2]) / 2];
