@@ -31,7 +31,7 @@ jobs:
     # the point here, so it is not pinned. Only while the repository is public: there these runners are free.
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +53,64 @@ jobs:
               process.exit(1);
             }
           '
+      - name: The background can be taken and given back by the ordinary account of the runner, without sudo
+        run: |
+          trap wait EXIT
+          [ "$(id -u)" -ne 0 ]
+          node -e 'setInterval(() => {}, 50); setTimeout(() => {}, 60_000)' &
+          pid=$!
+          priority() { sleep 2; ps -o pri= -p "$pid" | tr -d ' '; }
+          before=$(priority)
+          taskpolicy -b -p "$pid"
+          behind=$(priority)
+          taskpolicy -B -p "$pid"
+          after=$(priority)
+          kill "$pid"
+          echo "priority $before, in the background $behind, taken out again $after"
+          [ "$before" -gt 4 ] && [ "$behind" -le 4 ] && [ "$after" -gt 4 ]
+      - name: Two tasks of different priority; the status shows the less important one in the background, and out of it again
+        run: |
+          cat > spin.cjs <<'EOF'
+          // as many threads as there are cores, for so many seconds
+          const { isMainThread, Worker } = require('node:worker_threads');
+          const end = Date.now() + Number(process.argv[2]) * 1000;
+          if (isMainThread) for (let i = 1; i < require('node:os').availableParallelism(); i++) new Worker(__filename, { argv: process.argv.slice(2) });
+          while (Date.now() < end);
+          EOF
+          # waits until the status and the system agree that the task `slow` is in the background (true) or not (false)
+          until_background() {
+            for i in $(seq 30); do
+              node scripts/power.mjs status --json > status.json
+              pid=$(node -p '((t) => t.share.background === '"$1"' && t.sessions[0])(JSON.parse(fs.readFileSync("status.json")).tasks.find((t) => t.name === "slow"))')
+              if [ "$pid" != false ]; then
+                pri=$(ps -o pri= -p "$pid" | tr -d ' ')
+                echo "slow: in the background $1, priority $pri"
+                if [ "$1" = true ]; then [ "$pri" -le 4 ] && return; else [ "$pri" -gt 4 ] && return; fi
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          trap wait EXIT
+          node scripts/power.mjs run --priority low --name slow --wait 2 -- node spin.cjs 150 &
+          sleep 10
+          node scripts/power.mjs status
+          until_background false
+          node scripts/power.mjs run --priority critical --name walk --wait 2 -- node spin.cjs 60 &
+          walk=$!
+          until_background true
+          node scripts/power.mjs status | tee status.txt
+          grep -E '^  low +slow .* in the background: "walk" \(critical\) ' status.txt
+          wait $walk
+          until_background false
+          node scripts/power.mjs status
+      - name: What one `power run` costs, with the tools of the system that it starts
+        run: |
+          cost() { { /usr/bin/time -p node scripts/power.mjs run --priority low --wait 2 -- sleep "$1" 2>&1; } | awk '/^(user|sys) / { s += $2 } END { print s }'; }
+          short=$(cost 1)
+          long=$(cost 61)
+          echo "processor time: $short s for a command of 1 s, $long s for one of 61 s"
+          awk -v a="$short" -v b="$long" 'BEGIN { share = (b - a) / 60 * 100; printf "%.2f %% of a core\n", share; exit !(share < 2) }'
       - name: Dependency licences, lockfile sources, integrity and install scripts
         # before `npm ci`, as in ci.yml
         run: node scripts/deps-report.mjs --check
