@@ -184,6 +184,7 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
   // G12 skin at and beyond the border of a garment (a wrist in a cuff, a hand on a hip): through an opening, not through the cloth
   const cross = Object.entries(s.after.items).map(([id, a]) => ({ id, a, b: s.before.items[id] }));
   const through = cross.filter((x) => x.a.skinCrossing.pairs || x.b.skinCrossing.pairs);
+  const under = cross.filter((x) => x.a.skinCrossing.covered || x.b.skinCrossing.covered);
   const inside = cross.filter((x) => x.a.contactInside.vertices);
   push(
     'G12',
@@ -191,6 +192,7 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
     cross.some((x) => x.a.skinCrossing.pairs) ? 'fail' : 'pass',
     [
       through.length ? through.map((x) => `${x.id} ${x.b.skinCrossing.pairs} → ${x.a.skinCrossing.pairs} crossing pairs`).join('; ') : 'no crossing',
+      ...(under.length ? [`covered skin, for information: ${under.map((x) => `${x.id} ${x.b.skinCrossing.covered} → ${x.a.skinCrossing.covered}`).join('; ')}`] : []),
       ...(inside.length ? [`inside an opening: ${inside.map((x) => `${x.id} ${x.a.contactInside.vertices} (${x.a.contactInside.maxMm} mm)`).join('; ')}`] : []),
     ].join(' | '),
     'no triangle of visible skin that the garment does not cover at all three corners crosses a triangle of it',

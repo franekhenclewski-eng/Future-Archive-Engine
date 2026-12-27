@@ -567,9 +567,21 @@ describe('skin through cloth', () => {
     const at = (through: boolean) => measurePose(cuff(through), 'pose').items.sleeve;
     // the drawn-back hand is on the inner side of the cuff's faces, which the older count takes for a contact
     expect(at(false).contactInside.vertices).toBeGreaterThan(0);
-    expect(at(false).skinCrossing).toEqual({ pairs: 0, regions: {}, which: [] });
+    expect(at(false).skinCrossing).toEqual({ pairs: 0, covered: 0, regions: {}, which: [] });
     expect(at(true).skinCrossing.pairs).toBeGreaterThan(0);
     expect(Object.keys(at(true).skinCrossing.regions)).toContain('wrist.L');
+  });
+
+  // Regression (second review of this step): skin covered at all three corners was in neither count, and no document said so
+  it('counts skin that the garment covers at all three corners beside it, and no check takes that for a defect', () => {
+    const d = spike();
+    const under = new Set(d.items.shirt.cover);
+    const all = crossingTriangles(new MeshBvh(toMesh(d.body.tris, d.body.positions.pose)), new MeshBvh(toMesh(d.items.shirt.tris, d.items.shirt.positions.pose)));
+    const covered = all.filter(([t]) => d.body.tris[t].every((v) => under.has(v)));
+    expect(covered.length).toBeGreaterThan(0);
+    const r = heights(d);
+    expect(r.before.items.shirt.skinCrossing).toMatchObject({ pairs: all.length - covered.length, covered: covered.length });
+    expect(garmentQc(r).find((q) => q.id === 'G12')).toMatchObject({ status: 'pass', measured: expect.stringContaining(`covered skin, for information: shirt ${covered.length} → `) });
   });
 
   it('names the pairs an independent triangle test finds', () => {

@@ -352,7 +352,7 @@ const compact = (c: GarmentRun['poses'][number]['result']['contact']['before']['
   ownCover: { vertices: c.ownCover.vertices, maxMm: c.ownCover.maxMm },
   layerPoke: Object.fromEntries(Object.entries(c.layerPoke).map(([k, v]) => [k, { vertices: v.vertices, covered: v.covered, maxMm: v.maxMm }])),
   contactInside: { vertices: c.contactInside.vertices, maxMm: c.contactInside.maxMm, p90Mm: c.contactInside.p90Mm, regions: c.contactInside.regions },
-  skinCrossing: { pairs: c.skinCrossing.pairs, regions: c.skinCrossing.regions },
+  skinCrossing: { pairs: c.skinCrossing.pairs, covered: c.skinCrossing.covered, regions: c.skinCrossing.regions },
 });
 
 async function garmentBench(): Promise<number> {

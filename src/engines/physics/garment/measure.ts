@@ -12,9 +12,10 @@
  * - `layerPoke` — an inner garment's vertices outside the garment over it by more than the tolerance;
  * - `skinCrossing` — visible skin that crosses the garment: pairs of a skin triangle and a cloth triangle that pass
  *   through each other. Every triangle of visible skin counts that is not covered at all three corners, so the skin
- *   under a hem is in it as well as the skin beyond (`openSkin`); a triangle covered at all three is C5's, vertex by
- *   vertex. Skin that goes through an opening of the garment (a hand out of a cuff) crosses nothing, so any pair is a
- *   defect;
+ *   under a hem is in it as well as the skin beyond (`openSkin`). Skin that goes through an opening of the garment (a
+ *   hand out of a cuff) crosses nothing, so any such pair is a defect. A triangle covered at all three corners is C5's,
+ *   vertex by vertex: skin that comes through by less than the poke tolerance, or a cloth edge that dips between the
+ *   vertices, passes there. Those pairs are counted beside the others (`covered`), for information;
  * - `contactInside` — visible skin this garment does not cover on the inner side of its nearest face, more than the
  *   tolerance and less than 4 cm from it, over the garment surface. Information, not a defect: skin behind an opening
  *   (the wrist in a cuff) has that sign too, however far it is from the cloth;
@@ -51,8 +52,11 @@ export interface ItemContact {
   ownCover: PokeResult;
   layerPoke: Record<string, { vertices: number; covered: number; maxMm: number; which: number[] }>;
   contactInside: PokeResult & { p90Mm: number };
-  /** `pairs` counts the crossings, `regions` them by the bone of the skin, `which` names them: [body triangle, garment triangle] */
-  skinCrossing: { pairs: number; regions: Record<string, number>; which: Array<[number, number]> };
+  /**
+   * `pairs` counts the crossings of open skin, `regions` them by the bone of the skin, `which` names them: [body triangle,
+   * garment triangle]; `covered` counts those of visible skin that the garment covers at all three corners (information)
+   */
+  skinCrossing: { pairs: number; covered: number; regions: Record<string, number>; which: Array<[number, number]> };
 }
 
 export interface PoseContact {
@@ -191,7 +195,9 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
     }
     depths.sort((a, b) => a - b);
     // visible skin through the garment
-    const cross = crossingTriangles(skin, bvh, openSkin(skin.mesh.tris, d.body.visible, cov));
+    const open = openSkin(skin.mesh.tris, d.body.visible, cov);
+    const seen = crossingTriangles(skin, bvh, openSkin(skin.mesh.tris, d.body.visible, []));
+    const cross = seen.filter(([t]) => open(t));
     out.items[id] = {
       covered: cov.length,
       pokeThrough: { vertices: poke.length, maxMm: mm(pokeMax), regions: regionsOf(d, poke), which: poke },
@@ -206,6 +212,7 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
       },
       skinCrossing: {
         pairs: cross.length,
+        covered: seen.length - cross.length,
         regions: regionsOf(
           d,
           cross.map(([t]) => d.body.tris[t][0]),
