@@ -1,4 +1,4 @@
-# The load monitor (`npm run load`, docs/DEVELOPMENT.md) on a real Mac.
+# The load monitor (`npm run load`) and the sharing by priority (`npm run power`), docs/DEVELOPMENT.md, on a real Mac.
 #
 # Not a job of ci.yml: GitHub can be short of macOS runners, and it then cancels the job unstarted after about 15 minutes
 # (2026-12-27: "The job was not acquired by Runner of type hosted"), which would make the whole CI run read as cancelled. It runs
@@ -12,6 +12,9 @@ on:
     paths:
       - scripts/load.mjs
       - scripts/lib/machine-load.mjs
+      - scripts/power.mjs
+      - scripts/lib/machine-power.mjs
+      - tests/machine-power-system.test.ts
       - .github/workflows/load-macos.yml
   workflow_dispatch:
 
@@ -28,7 +31,7 @@ jobs:
     # the point here, so it is not pinned. Only while the repository is public: there these runners are free.
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,3 +53,10 @@ jobs:
               process.exit(1);
             }
           '
+      - name: Dependency licences, lockfile sources, integrity and install scripts
+        # before `npm ci`, as in ci.yml
+        run: node scripts/deps-report.mjs --check
+      # vitest needs no install script, and the packages that have one are not used here
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Shares, exit codes, signals and holds with real programs
+        run: npx vitest run tests/machine-power-system.test.ts

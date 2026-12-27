@@ -50,7 +50,8 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
 ## Load of the machine
 
 `npm run -s load` reads how loaded the machine is and says whether a heavy job (a render, Blender, a full test run) can
-start. It needs nothing installed, not even `npm ci`, and works the same in a cloud session (Linux) and on a Mac.
+start. It needs nothing installed, not even `npm ci`, and works in a cloud session (Linux), on a Mac and on Windows
+([what each system gives](#load-and-power-on-linux-macos-and-windows)).
 
 ```bash
 npm run -s load                      # one reading: verdict, processor, memory, disk, the busiest programs
@@ -63,18 +64,92 @@ npm run -s load -- --watch 60 --json >> output/load.ndjson   # a log, one JSON o
 |---|---|---|
 | `room` | nothing below holds | a heavy job can start |
 | `busy` | processor 85 % in use, load from 1 per core, under 5 GB of memory free, memory pressure `warn`, disk over 95 % used with under 50 GB free, or processor, load or memory not measured | start no further heavy job |
-| `overloaded` | load from 3 per core, under 1.5 GB of memory free, memory pressure `critical`, or under 2 GB of disk free | let running work finish first |
+| `overloaded` | load from 3 per core (on Windows a full processor and 2 waiting threads per core), under 1.5 GB of memory free, memory pressure `critical`, or under 2 GB of disk free | let running work finish first |
 
 The limits are in one place, `LIMITS` in `scripts/lib/machine-load.mjs`. They are amounts, not shares: Blender takes 2 to
 4 GB on every machine, so an 8 GB Mac seldom has `room`. Free memory is what programs can still get: on Linux
 `MemAvailable`, or what the memory limit of the container leaves when that is less (a cloud session has such a limit, and
 a program that passes it is killed while the machine itself still has memory); on macOS all but what Activity Monitor
-calls "Memory Used", since macOS keeps almost no empty pages. A value the system does not give is printed as "not
-measured". A line of `--wait` ends with the reasons: a full disk does not go away by waiting.
+calls "Memory Used", since macOS keeps almost no empty pages; on Windows the free and the standby pages. A value the system
+does not give is printed as "not measured". A line of `--wait` ends with the reasons: a full disk does not go away by waiting.
 
 The tool only reads: it stops, starts and sends nothing. It prints the names of program files, never paths, arguments,
 accounts or the titles that programs give themselves. It does not measure the graphics processor or the temperature:
 macOS has no documented command that gives them without administrator rights.
+
+## Power by priority
+
+`npm run -s power` hands the machine out to tasks by their priority: the most important one gets what it can use, the
+others what it leaves. It measures with the load monitor above and needs nothing installed and no administrator rights. The
+text is about Linux; [the table below](#load-and-power-on-linux-macos-and-windows) says what macOS and Windows do otherwise.
+
+```bash
+npm run -s power -- run --priority critical --name film -- npm run fae -- produce <id> --quality final
+npm run -s power -- run --priority normal --memory 4 --wait 60 -- npm run check   # its turn, or exit 3 after 60 minutes
+npm run -s power -- run --priority low --pausable -- npm run test:heavy           # may be held while others need the machine
+npm run -s power -- status                   # who gets what, who waits, and why (--json for scripts)
+npm run -s power -- set film normal          # another priority, for a task that waits or runs
+npm run -s power -- manage --rules <file>    # the same shares for programs that something else started (Linux)
+```
+
+`run` waits until it is the command's turn, starts it, looks at it every 2 seconds and ends with its exit code; the output
+is the command's own. What it does with a task:
+
+| | |
+|---|---|
+| Share | nice 0, 7, 13 or 19 from `critical` to `low`: each step has about four times the share of the next, and an idle machine belongs to whoever wants it. On Linux with autogroup it sets the value of the session, because `nice` has no effect between two sessions there |
+| Turn | more important tasks start first. A command starts when the load monitor finds room, without what less important tasks take of the processor and without the memory that others asked for (`--memory`, in GB) and have not used yet. A `critical` one waits for memory and disk only |
+| Hold | when a more important task misses a quarter of the processor it wants for 10 seconds, or memory runs out, the least important `--pausable` task is stopped (SIGSTOP), one every 10 seconds. It goes on when there is room again, after 5 minutes at the latest, and then runs for 30 seconds at least |
+| Memory | what is less important is what Linux ends first when memory has run out (`oom_score_adj`). The tool itself never ends a program |
+| Workers | `FAE_POWER_WORKERS`, and `VITEST_MAX_WORKERS` unless you set it: all, three quarters, half or a quarter of the cores, and 1 GB of memory for each |
+
+- **`--pausable` is a promise** that nobody waits for the command while it stands still. Do not give it to a command that has
+  a lock. If the lock is taken outside, the order is `power run ... -- flock <file> <command>`, so that a command that waits
+  for its turn has no lock yet. While a more important task waits for a lock that a less important one has, that one gets
+  its share (Linux).
+- **A held command never stays behind.** When its `run` ends, even by SIGKILL, it goes on. Ctrl+C and SIGTERM reach it.
+- **There is no service.** Each `run` writes the state of its task to `fae-power-<uid>` (Windows: `fae-power`) in the
+  temporary folder of the system and reads the others there: names, numbers and process ids, never a command line or a
+  path. Commands with another `TMPDIR` (Windows: `TEMP`) do not see each other. The name is that of the program's file
+  unless you give `--name`.
+- **A task is only compared with tasks.** What runs without this tool keeps its full share, and is never touched.
+- **`npm run` works in this repository's folder.** Elsewhere, `node <repository>/scripts/power.mjs run ...` does the same.
+- **Where only nice values count** (macOS, some containers), a larger share again needs administrator rights: `set` to a
+  higher priority then changes the turn and the holds, not the share, and `status` says so.
+
+`manage` reads a JSON list of rules, kept outside git because it names folders of the machine. A folder means everything
+that works in it, a `*` at the end everything whose folder begins so; the first rule that fits counts. It only sets shares:
+it holds nothing, because the programs never agreed to it. When it ends, they get the full share back.
+`power status --rules <file>` shows what it would find, and changes nothing.
+
+```json
+[
+  { "name": "film", "priority": "critical", "folders": ["/work/repo"] },
+  { "name": "lanes", "priority": "low", "folders": ["/work/lane-*"] }
+]
+```
+
+## Load and power on Linux, macOS and Windows
+
+Both commands need only Node on all three. The rest of the engine (`scripts/setup.sh`, Blender, Chromium) is not made for
+Windows by this.
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Processor, free memory, disk, busiest programs | yes | yes | yes; one question to PowerShell for each reading |
+| What waits | load | load | `queue`: the threads that wait for a core at that moment |
+| Memory pressure | yes | yes | no: no documented value |
+| Share | nice 0, 7, 13, 19, or that of the session | nice 0, 7, 13, 19 | priority class: normal, below normal (`high` and `normal`) or idle. A higher class always goes first |
+| What a task gets and misses | yes | yes, but a program with many threads is not seen to miss any | what it gets: after 10 seconds, then every one to two minutes, since the list of processes takes PowerShell about a second. Not what it misses |
+| Hold (`--pausable`) | yes | yes | no: what Windows has for it is meant for debuggers. `status` says so; the class alone lets the more important task go first |
+| Turn, `--memory`, workers, `set`, exit code | yes | yes | yes |
+| Order when memory runs out | yes | no: no documented setting | no: no documented setting |
+| `manage`, `status --rules` | yes | no: it reads the folders of programs from `/proc` | no: Windows does not tell the folder of a program |
+| Ctrl+C | reaches the command | reaches the command | reaches the command. Ending `run` in the Task Manager also ends the command's first process, but not all that it started |
+| Tried on a real machine | cloud session, Ubuntu 24.04, 4 cores | not tested on a Mac: `.github/workflows/load-macos.yml` waits for a runner | not tested on Windows: `.github/workflows/load-windows.yml` runs with the next push |
+
+On Windows npm, npx and many other tools are batch files. `run` starts them through `cmd.exe` and hands over every argument
+as it is, but refuses one with a double quote, a `%` or a line break (exit 126): nothing protects these there.
 
 ## Branches and worktrees
 

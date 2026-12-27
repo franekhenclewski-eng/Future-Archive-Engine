@@ -1,8 +1,8 @@
 /**
  * How loaded this machine is: processor, memory, disk and the programs that use most of it, and one verdict (room, busy,
  * overloaded). Node only, no dependency, so it also runs before `npm ci`. Linux is read from /proc and the memory limit
- * of the container, macOS from vm_stat, sysctl and ps. A value the system does not give is null and printed as "not
- * measured", never as zero.
+ * of the container, macOS from vm_stat, sysctl and ps, Windows from Node and PowerShell. A value the system does not give
+ * is null and printed as "not measured", never as zero.
  *
  * A program goes by the name of its file, never by its command line, its title or its account: the output can be pasted
  * anywhere.
@@ -18,11 +18,14 @@ export const GB = 2 ** 30;
  * Where "busy" and "overloaded" begin. Load is the number of programs that run or wait, per core; it follows a new job
  * only after a minute or so, the processor in use follows it at once. Memory is an amount, not a share: a render worker
  * needs about 1 GB and Blender 2 to 4 GB on every machine. Disk: above 95 % used the repository's rule is to clean up,
- * unless a large disk still has plenty; below 2 GB a run fails for space.
+ * unless a large disk still has plenty; below 2 GB a run fails for space. The queue is what Windows has instead of a load:
+ * the threads that wait for a core. Those that run are not in it, so its limit is one lower. Two for each core is also where
+ * Microsoft's guides see a processor that is too small.
  */
 export const LIMITS = {
   cpu: { busy: 0.85 },
   loadPerCore: { busy: 1, overloaded: 3 },
+  queuePerCore: { overloaded: 2 },
   memoryFreeGb: { busy: 5, overloaded: 1.5 },
   disk: { usedShare: 0.95, freeGb: 50, overloadedFreeGb: 2 },
 };
@@ -124,6 +127,64 @@ export function parsePs(text) {
 }
 
 /**
+ * What PowerShell is asked on Windows, where no smaller tool gives these figures without marks of the user's language: every
+ * process twice, `ms` apart, and in between the queue of the processor and the paging file. `ms` 0: the processes once, and
+ * nothing else (scripts/lib/machine-power.mjs). PowerShell takes about a second to start, so one call does it all, and leaves
+ * itself out. Each look begins with its time; times are in 100 ns.
+ */
+export const windowsQuery = (ms) =>
+  [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    'function Look { [DateTime]::UtcNow.ToFileTimeUtc()',
+    "foreach ($p in Get-CimInstance -Query ('SELECT ProcessId, ParentProcessId, CreationDate, KernelModeTime, UserModeTime, WorkingSetSize, Priority, Name FROM Win32_Process WHERE ProcessId > 0 AND ProcessId <> ' + $PID)) {",
+    "'{0} {1} {2} {3} {4} {5} {6}' -f $p.ProcessId, $p.ParentProcessId, $p.CreationDate.ToFileTimeUtc(), ($p.KernelModeTime + $p.UserModeTime), $p.WorkingSetSize, $p.Priority, $p.Name } }",
+    '$out = @(Look)',
+    ...(ms
+      ? [
+          `Start-Sleep -Milliseconds ${ms}`,
+          "$out += 'queue {0}' -f (Get-CimInstance Win32_PerfRawData_PerfOS_System).ProcessorQueueLength",
+          '$os = Get-CimInstance Win32_OperatingSystem',
+          "$out += 'paging {0} {1}' -f $os.SizeStoredInPagingFiles, $os.FreeSpaceInPagingFiles",
+          '$out += Look',
+        ]
+      : []),
+    // as bytes: names of programs may hold any letter, and the console has a code page
+    '$bytes = [Text.Encoding]::UTF8.GetBytes($out -join [char]10)',
+    '[Console]::OpenStandardOutput().Write($bytes, 0, $bytes.Length)',
+  ].join('\n');
+
+/**
+ * The answer to `windowsQuery`. There are no sessions there: the tree of the processes takes their place, and each process
+ * leads its own. A parent that is younger than its child is none, but has the number of one that ended. `base` is the base
+ * priority: 8 normal, 6 below normal, 4 for what only gets the processor when nobody else wants it.
+ */
+export function parseWindows(text) {
+  const looks = [];
+  for (const line of text.split('\n')) {
+    if (/^\d+$/.test(line)) looks.push({ at: Number(line) / 1e7, processes: [] });
+    const m = /^((?:\d+ ){6})(.+)$/.exec(line);
+    if (!m) continue;
+    const [pid, ppid, start, cpu, memory, base] = m[1].split(' ').map(Number);
+    looks.at(-1)?.processes.push({ pid, ppid, pgid: pid, sid: pid, start, state: '', cpu: cpu / 1e7, memory, base, name: m[2] });
+  }
+  for (const { processes } of looks) {
+    const starts = new Map(processes.map((p) => [p.pid, p.start]));
+    // whole milliseconds: 100 ns since 1601 have more digits than a number holds
+    for (const p of processes) Object.assign(p, { ppid: starts.get(p.ppid) < p.start ? p.ppid : 0, start: Math.floor(p.start / 1e4) });
+  }
+  const paging = /^paging (\d+) (\d+)$/m.exec(text);
+  const queue = /^queue (\d+)$/m.exec(text);
+  return { looks, queue: queue && Number(queue[1]), swapUsed: paging && (Number(paging[1]) - Number(paging[2])) * 1024 };
+}
+
+/** The processes of the second of two looks, with the cores that each of them used in between; null when it is missing. */
+export function between([before, after]) {
+  if (!after) return null;
+  const was = new Map(before.processes.map((p) => [`${p.pid} ${p.start}`, p.cpu]));
+  return after.processes.map((p) => ({ ...p, cpu: Math.max(0, p.cpu - (was.get(`${p.pid} ${p.start}`) ?? 0)) / (after.at - before.at) }));
+}
+
+/**
  * The name of a program on Linux: that of its file (the target of /proc/<pid>/exe). `title`, what ps shows, can be
  * anything the program sets ("npm run build /home/…", "sshd: <account>"), so it only serves where the file cannot be read
  * (another account, the kernel), and up to its first space or colon.
@@ -167,10 +228,14 @@ export function verdict(r) {
     level = Math.max(level, l);
     reasons.push(why);
   };
-  const { cpu: C, loadPerCore: L, memoryFreeGb: M, disk: D } = LIMITS;
+  const { cpu: C, loadPerCore: L, queuePerCore: Q, memoryFreeGb: M, disk: D } = LIMITS;
   if (r.cpu === null) add(1, 'processor not measured');
   else if (r.cpu >= C.busy) add(1, `processor ${Math.round(r.cpu * 100)} % in use`);
-  if (r.load === null) add(1, 'load not measured');
+  if (r.queue !== undefined) {
+    // Windows. A single look can catch threads that wait for a moment beside idle cores: the queue counts when the processor is
+    // full. Not measured, it keeps nobody waiting, since there is no queue as long as the processor has room
+    if (r.queue !== null && r.cpu >= C.busy && r.queue / r.cores >= Q.overloaded) add(2, `${r.queue} threads wait for ${r.cores} cores`);
+  } else if (r.load === null) add(1, 'load not measured');
   else {
     const perCore = r.load[0] / r.cores;
     if (perCore >= L.busy) add(perCore >= L.overloaded ? 2 : 1, `load ${round(r.load[0])} on ${r.cores} cores`);
@@ -196,14 +261,29 @@ const quiet = (read) => {
     return null;
   }
 };
-/** Output of a system tool, or null when it is missing or fails. LC_ALL=C: numbers with a point in every language. */
+/** By their full paths: Windows looks for a program in the working folder too. */
+export const WINDOWS_TOOLS = path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+export const POWERSHELL = path.win32.join(WINDOWS_TOOLS, 'WindowsPowerShell\\v1.0\\powershell.exe');
+export const powershell = (script) => ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script];
+/**
+ * How a system tool is called. LC_ALL=C: numbers with a point in every language; TZ: times that every reader writes the same.
+ * PowerShell takes long to start, and without PSModulePath it finds its own modules also under a PowerShell 7, whose modules
+ * it cannot load.
+ */
+export const toolOptions = (cmd) => ({
+  encoding: 'utf8',
+  timeout: cmd === POWERSHELL ? 30_000 : 5000,
+  windowsHide: true,
+  env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PSMODULEPATH')), LC_ALL: 'C', TZ: 'UTC' },
+});
+/** Output of a system tool, or null when it is missing or fails. */
 const tool = (cmd, args) => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C' } });
+  const r = spawnSync(cmd, args, toolOptions(cmd));
   return r.status === 0 ? r.stdout : null;
 };
-const SYSTEM = { platform: process.platform, tool, file: (p) => fs.readFileSync(p, 'utf8'), link: (p) => fs.readlinkSync(p) };
+export const SYSTEM = { platform: process.platform, tool, file: (p) => fs.readFileSync(p, 'utf8'), link: (p) => fs.readlinkSync(p) };
 
-function memory({ platform, tool, file }) {
+function memory({ platform, tool, file }, told) {
   const total = os.totalmem();
   if (platform === 'linux') {
     const m = quiet(() => parseMeminfo(file('/proc/meminfo')));
@@ -228,7 +308,8 @@ function memory({ platform, tool, file }) {
       pressure: via(['-n', 'kern.memorystatus_vm_pressure_level'], parsePressureLevel),
     };
   }
-  return { total, available: os.freemem(), swapUsed: null, pressure: null };
+  // on Windows this is what can be used at once, without writing anything to the disk first
+  return { total, available: os.freemem(), swapUsed: told?.swapUsed ?? null, pressure: null };
 }
 
 function disk(dir) {
@@ -241,41 +322,37 @@ const cpuSeconds = ({ file }) => new Map((quiet(() => fs.readdirSync('/proc')) ?
 
 /**
  * One reading over `ms` milliseconds. On Linux the processor share of a program is measured in that time (`ps` gives the
- * average since the program started); macOS gives a recent average itself.
+ * average since the program started); macOS gives a recent average itself. On Windows PowerShell measures them in a second
+ * stretch of `ms`, so that its own start is not in the processor's figure. `programs: false` leaves them out (on Windows also
+ * the queue and the swap): the rest costs next to nothing, so that scripts/lib/machine-power.mjs can read it every other second.
  */
-export async function readLoad({ dir = process.cwd(), ms = 1000, system = SYSTEM } = {}) {
-  const linux = system.platform === 'linux';
-  const [cpus, programs, t0] = [os.cpus(), linux ? cpuSeconds(system) : null, performance.now()];
+export async function readLoad({ dir = process.cwd(), ms = 1000, programs: list = true, system = SYSTEM } = {}) {
+  const [linux, windows] = [system.platform === 'linux', system.platform === 'win32'];
+  const each = linux && list;
+  const [cpus, programs, t0] = [os.cpus(), each ? cpuSeconds(system) : null, performance.now()];
   await new Promise((done) => setTimeout(done, ms));
-  const [cpusAfter, programsAfter, seconds] = [os.cpus(), linux ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
-  const ps = system.platform === 'win32' ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
+  const [cpusAfter, programsAfter, seconds] = [os.cpus(), each ? cpuSeconds(system) : null, (performance.now() - t0) / 1000];
+  const told = windows && list ? parseWindows(system.tool(POWERSHELL, powershell(windowsQuery(ms))) ?? '') : null;
+  const ps = windows || !list ? null : system.tool(linux ? 'ps' : '/bin/ps', ['-Ao', 'pid=,pcpu=,rss=,ucomm=']);
   const spent = (pid) => Math.max(0, (programsAfter?.get(pid) ?? 0) - (programs?.get(pid) ?? programsAfter?.get(pid) ?? 0)) / seconds;
   const r = {
     at: new Date().toISOString(),
     platform: system.platform,
     cores: os.availableParallelism(),
     cpu: cpuShare(cpus, cpusAfter),
-    load: system.platform === 'win32' ? null : os.loadavg().map((x) => round(x, 2)),
-    memory: memory(system),
+    load: windows ? null : os.loadavg().map((x) => round(x, 2)),
+    ...(windows ? { queue: told?.queue ?? null } : {}),
+    memory: memory(system, told),
     disk: disk(dir),
-    programs:
-      ps === null
-        ? null
-        : topPrograms(
-            parsePs(ps).map((p) =>
-              linux
-                ? {
-                    ...p,
-                    name: programName(
-                      quiet(() => system.link(`/proc/${p.pid}/exe`)),
-                      p.name,
-                    ),
-                    cpu: spent(p.pid),
-                  }
-                : p,
-            ),
-          ),
+    programs: null,
   };
+  // on Linux the name of the file, and the time that /proc tells
+  const linuxProgram = (p) => {
+    const exe = quiet(() => system.link(`/proc/${p.pid}/exe`));
+    return { ...p, name: programName(exe, p.name), cpu: spent(p.pid) };
+  };
+  const found = ps === null ? between(told?.looks ?? []) : parsePs(ps).map((p) => (linux ? linuxProgram(p) : p));
+  if (found) r.programs = topPrograms(found);
   return { ...r, verdict: verdict(r) };
 }
 
@@ -285,12 +362,15 @@ const pct = (share) => (share === null ? NOT : `${Math.round(share * 100)} %`);
 const ADVICE = { room: 'a heavy job can start', busy: 'no further heavy job', overloaded: 'let running work finish first' };
 const headline = ({ level, reasons }) => `${level.toUpperCase()}: ${ADVICE[level]}${reasons.length ? ` (${reasons.join('; ')})` : ''}`;
 
+/** What waits for the processor: the load, or on Windows its queue. */
+const waits = (r, load) => (r.queue === undefined ? `load ${r.load ? load(r.load) : NOT}` : `queue ${r.queue ?? NOT}`);
+
 /** The reading for a person. */
 export function format(r) {
   const swap = r.memory.swapUsed === null ? `swap ${NOT}` : `swap ${gb(r.memory.swapUsed)}`;
   return [
     headline(r.verdict),
-    `  processor  ${pct(r.cpu)} of ${r.cores} cores; load ${r.load ? r.load.map((x) => round(x)).join(', ') + ' (1, 5, 15 min)' : NOT}`,
+    `  processor  ${pct(r.cpu)} of ${r.cores} cores; ${waits(r, (l) => l.map((x) => round(x)).join(', ') + ' (1, 5, 15 min)')}`,
     `  memory     ${gb(r.memory.available)} free of ${gb(r.memory.total)}; ${swap}; pressure ${r.memory.pressure ?? NOT}`,
     `  disk       ${r.disk ? `${gb(r.disk.free)} free, ${pct(r.disk.used / (r.disk.used + r.disk.free))} used` : NOT}`,
     ...(r.programs ?? []).map((p, i) => `  ${i ? '        ' : 'programs'}   ${p.name}${p.count > 1 ? ` x${p.count}` : ''}: ${round(p.cpu)} cores, ${gb(p.memory)}`),
@@ -305,7 +385,7 @@ export function formatLine(r) {
     r.at.slice(11, 19),
     r.verdict.level.padEnd(10),
     `cpu ${pct(r.cpu)}`,
-    `load ${r.load ? round(r.load[0]) : NOT}`,
+    waits(r, (l) => round(l[0])),
     `memory ${gb(r.memory.available)}${r.memory.available === null ? '' : ' free'}`,
     `disk ${gb(r.disk?.free ?? null)} free`,
     ...(top ? [`${top.name} ${round(top.cpu)} cores`] : []),

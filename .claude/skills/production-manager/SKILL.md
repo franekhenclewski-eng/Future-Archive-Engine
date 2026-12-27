@@ -98,7 +98,9 @@ npm run verify -- --quick                               # inner loop: environmen
 
 Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; every 30
 frames a shot's line gives `overall` (frames done of the run's total, the frames a resume keeps from an earlier run
-included) and the ETA (from the frames this run rendered).
+included) and the ETA (from the frames this run rendered). When other heavy work shares the machine, start the render with
+`npm run -s power -- run --priority critical --name film -- npm run fae -- produce <id> --quality final`, and the other
+work with a lower priority (docs/DEVELOPMENT.md, "Power by priority"): the film gets what it can use, the rest what it leaves.
 
 Before a long run, `fae preflight` shows what the run would refuse or warn about: the spec and policy, engine
 compatibility, ffmpeg, Chromium, the renderers and Blender, the characters (bodies, identities, the production contract

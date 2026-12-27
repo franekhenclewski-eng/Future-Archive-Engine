@@ -42,11 +42,12 @@ src/cli/           `fae` (main.ts, command.ts, commands/) and the tools (look-de
 assets/fonts/      bundled fonts + licence files     assets/cache/  downloaded models (git-ignored)
 scripts/           setup.sh, setup-blender.sh, setup-mpfb.sh, fetch-makehuman.sh, fetch-resources.sh,
                    fetch-delivery-artifact.sh, ci-packages.sh, verify.mjs, deps-report.mjs, audit-signatures.mjs,
-                   graphify.mjs, resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
+                   graphify.mjs, load.mjs (load of the machine), power.mjs (its power by priority),
+                   resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
 tests/             vitest: unit, architecture, docs, contracts; blender/ (Blender-side probes), fixtures/, helpers/
 poc/               look-dev labs and Blender-side tests, not production code (poc/README.md)
 .claude/skills/    one skill per production role (eight)
-.github/           CI (workflows/ci.yml, load-macos.yml), Dependabot, CODEOWNERS, pull request template
+.github/           CI (workflows/ci.yml, load-macos.yml, load-windows.yml), Dependabot, CODEOWNERS, pull request template
 docs/              this file and the rest of the documentation      output/  everything generated (git-ignored)
 ```
 

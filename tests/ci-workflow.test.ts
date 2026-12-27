@@ -529,19 +529,31 @@ describe('CI workflows (public repository rules)', () => {
     expect(unitTests(ci)).toEqual([]);
   });
 
-  it('ci.yml: no job needs a macOS runner (a shortage of them would cancel the whole run); load-macos.yml follows the files it is about', () => {
+  it('ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-macos.yml and load-windows.yml follow the files they are about', () => {
     const runners = (w: (typeof workflows)[number]) => w.jobs.map((j) => j.entries.find((e) => e.key === 'runs-on')?.value ?? '');
     expect(runners(ci).length).toBeGreaterThanOrEqual(4);
     expect(runners(ci).filter((r) => !/^ubuntu-/.test(r))).toEqual([]);
-    const mac = `${DIR}/load-macos.yml`;
-    expect(runners(workflows.find((w) => w.file === mac)!)).toEqual(['macos-latest']);
-    const paths = readFileSync(mac, 'utf8').match(/\n    paths:\n((?: {6}- .+\n)+)/)![1]!;
-    expect(
-      paths
-        .trim()
-        .split(/\n? *- /)
-        .filter(Boolean),
-    ).toEqual(['scripts/load.mjs', 'scripts/lib/machine-load.mjs', mac]);
+    for (const [name, runner] of [
+      ['load-macos', 'macos-latest'],
+      ['load-windows', 'windows-latest'],
+    ]) {
+      const file = `${DIR}/${name}.yml`;
+      const own = workflows.find((w) => w.file === file)!;
+      expect(runners(own), file).toEqual([runner]);
+      expect(own.jobs[0]!.entries.find((e) => e.key === 'if')?.value, file).toBe('${{ !github.event.repository.private }}');
+      const text = readFileSync(file, 'utf8');
+      const paths = text.match(/\n    paths:\n((?: {6}- .+\n)+)/)![1]!;
+      expect(paths.split(/ {6}- |\n/).filter(Boolean), file).toEqual([
+        'scripts/load.mjs',
+        'scripts/lib/machine-load.mjs',
+        'scripts/power.mjs',
+        'scripts/lib/machine-power.mjs',
+        'tests/machine-power-system.test.ts',
+        file,
+      ]);
+      // the dependency gate, then the packages, as in ci.yml
+      expect(text, file).toMatch(/\n {8}run: node scripts\/deps-report\.mjs --check\n[^]*\n {6}- run: npm ci --ignore-scripts /);
+    }
   });
 
   it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {
