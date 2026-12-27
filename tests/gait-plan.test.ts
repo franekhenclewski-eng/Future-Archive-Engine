@@ -429,6 +429,78 @@ describe('corners and turns', () => {
     }
   });
 
+  // regression: walks that turned as they set out or stood at a corner, and walks that ended slower than they began, were refused for the room and the
+  // time of the longer stop, with ends (and shots) that the usual steps meet
+  it('a slow walk is refused for no end, no shot and no change of speed that the usual steps can walk', () => {
+    interface Asked {
+      who: string;
+      speed: number;
+      path: V3[];
+      turned?: number;
+      start?: number;
+      end?: number;
+      shot?: number;
+      pace?: Array<{ from: number; speed: number; gait?: 'run' }>;
+    }
+    const planned = ({ who, speed, path, turned = 0, start = 0.3, end, shot, pace }: Asked, usual: boolean): CharacterPlan => {
+      const figure = characters[who];
+      const own = (v: number) => v / (figure.gait ?? 1);
+      const action = { clip: 'walk', start, speed: own(speed), path, ...(end === undefined ? {} : { end }), ...(pace ? { pace: pace.map((p) => ({ ...p, speed: own(p.speed) })) } : {}) };
+      const input = syntheticInput({ figure, rotationY: turned * DEG, initialHeading: turned * DEG, actions: [action] as SyntheticOpts['actions'], horizon: (shot ?? end ?? 12) + 6 });
+      const { slowStep, stopSteps } = PLAN_WALK;
+      try {
+        // (params.ts plainWalk, for every walk)
+        if (usual) Object.assign(PLAN_WALK, { slowStep: 0, stopSteps: 0 });
+        return planCharacter(shot === undefined ? input : { ...input, shotEnd: shot });
+      } finally {
+        Object.assign(PLAN_WALK, { slowStep, stopSteps });
+      }
+    };
+    const late = (plan: CharacterPlan, a: Asked) => {
+      const { tArrive } = plan.walks[plan.walks.length - 1];
+      return a.end !== undefined ? Math.abs(tArrive - a.end) : Math.max(0, tArrive - (a.shot ?? Infinity));
+    };
+    const faults = (plan: CharacterPlan) => plan.issues.filter((x) => ['pace-room', 'run-room', 'reach'].includes(x.code)).map((x) => x.code);
+
+    // the walks it was found on: each was refused
+    const found: Asked[] = [
+      { who: 'operator-hale', speed: 0.5, turned: 40, path: [[0, 0, 2]], end: 4.55 },
+      { who: 'kaito-reyes', speed: 0.666, turned: 49, path: [[0, 0, 2.105]], end: 4.32 },
+      { who: 'researcher-hb04', speed: 0.638, turned: -57.5, path: [[0, 0, 3.558]], end: 5.86 },
+      { who: 'security-sec02', speed: 0.567, path: [[0, 0, 2.069], [-1.928, 0, 0.692]], end: 10.38 },
+      { who: 'operator-hale', speed: 0.628, path: [[0, 0, 1.199], [1.041, 0, 0.982]], shot: 6.07 },
+      { who: 'researcher-hb04', speed: 0.8348 * (characters['researcher-hb04'].gait ?? 1), path: [[0, 0, 0.535], [0, 0, 0.981]], pace: [{ from: 0, speed: 0.538 * (characters['researcher-hb04'].gait ?? 1) }], end: 2.32 },
+      { who: 'security-sec02', speed: 1.1113 * (characters['security-sec02'].gait ?? 1), start: 0.17, path: [[0, 0, 0.982], [0, 0, 4.3], [0, 0, 6.456]], pace: [{ from: 0, speed: 2.9794 * (characters['security-sec02'].gait ?? 1), gait: 'run' }, { from: 1, speed: 0.5938 * (characters['security-sec02'].gait ?? 1) }] },
+      // (whose steps fit into its time with the usual ramps from some starts only)
+      ...[0.26, 0.28, 0.3, 0.32, 0.34, 0.36].map((start): Asked => ({ who: 'operator-ops11', speed: 1.138, start, path: [[0, 0, 0.59], [0, 0, 1.335]], pace: [{ from: 0, speed: 0.607 }], end: 2.49 })),
+    ]; // prettier-ignore
+    for (const a of found) {
+      const plan = planned(a, false);
+      expect([faults(plan), late(plan, a) < 1 / 30], JSON.stringify(a)).toEqual([[], true]);
+    }
+
+    // an `end` that no walk can meet asks for the earliest arrival there is: never later than with the usual steps
+    const rnd = prng(4303);
+    const u = (a: number, b: number) => a + (b - a) * rnd();
+    const people = Object.keys(characters);
+    const later = Array.from({ length: 36 }, (_, i): Asked => {
+      const who = people[Math.floor(rnd() * people.length)];
+      const speed = u(0.45, 0.8);
+      if (i % 3 === 0) return { who, speed, turned: u(30, 60) * (rnd() < 0.5 ? -1 : 1), path: [[0, 0, u(1.2, 3.5)]], end: 0.8 };
+      const [first, second, turn] = [u(0.8, 2.5), u(0.8, 2.5), i % 3 === 1 ? u(95, 170) * (rnd() < 0.5 ? -1 : 1) * DEG : 0];
+      const path: V3[] = [
+        [0, 0, first],
+        [second * Math.sin(turn), 0, first + second * Math.cos(turn)],
+      ];
+      return { who, speed: turn ? speed : u(0.9, 1.3), path, end: 0.8, ...(turn ? {} : { pace: [{ from: 0, speed }] }) };
+    }).flatMap((a) => {
+      const [plan, usual] = [planned(a, false), planned(a, true)];
+      const more = plan.walks[plan.walks.length - 1].tArrive - usual.walks[usual.walks.length - 1].tArrive;
+      return more <= 1e-3 && faults(plan).length <= faults(usual).length ? [] : [`${JSON.stringify(a)}: ${more.toFixed(3)} s later than with the usual steps, ${faults(plan)}`];
+    });
+    expect(later).toEqual([]);
+  });
+
   it('turning in place: pairs of turn steps of at most maxTurnInPlace, the planted foot never pivots', () => {
     const plan = synthetic(TURN_IN_PLACE);
     const turns = plan.stances.filter((s) => s.kind === 'turn');

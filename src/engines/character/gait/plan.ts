@@ -18,7 +18,7 @@ import { paceAt } from './run.js';
 import { sitsOf } from './sitting.js';
 import { facing, issueMovingTargets, leadHeels, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
-import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft } from './walks.js';
+import { cycleOf, headingOf, layWalks, pelvisInputs, rootOf, type Draft } from './walks.js';
 import {
   DRAWERS,
   LOCOMOTION_VERSION,
@@ -42,8 +42,8 @@ export function planCharacter(input: PlanInput): CharacterPlan {
   return planWith(input, true);
 }
 
-/** `repair` false: walks keep their first solution even when it breaks the reach or cadence rules (speedBand measures it). */
-function planWith(input: PlanInput, repair: boolean): CharacterPlan {
+/** The draft of a character before its first walk: it stands on its place, and turns to what it does there. */
+function begin(input: PlanInput): Draft {
   const { placement, body } = input;
   const b: Builder = {
     horizon: input.horizon,
@@ -84,7 +84,15 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
       (t) => rootOf(d, t),
     ),
   });
-  planWalks(d, repair);
+  return d;
+}
+
+/** `repair` false: walks keep their first solution even when it breaks the reach or cadence rules (speedBand measures it). */
+function planWith(input: PlanInput, repair: boolean): CharacterPlan {
+  const { placement, body } = input;
+  const h0 = input.initialHeading;
+  const d = layWalks(() => begin(input), repair);
+  const { b, origin } = d;
   issuePostures(b, input, d.planned);
   const headingAt = (t: number) => headingOf(d, t);
   const twist = hipTwist(b.stances, headingAt, 0, input.horizon);
