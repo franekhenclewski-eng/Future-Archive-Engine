@@ -128,10 +128,10 @@ export type Authored = ((t: number) => number) & { steps?: (t: number) => number
 
 /**
  * The facing layer over a base heading: each root-turning action turns the heading toward its target, by its weight
- * × smoothstep(0, turnTime, t − max(start, gate)), and back from the moment its weight begins to fall (for the hips over `backTime`). One that
- * would have to wait for the gate until it is all but over does not turn it at all: the body would swing round for an action that has ended. The side
- * it turns to is chosen when it begins and then kept, so the heading stays continuous while the heading under it turns too (the shorter side
- * would flip half way).
+ * × smoothstep(0, turnTime, t − max(start, gate)), and back from the moment its weight begins to fall (for the hips over `backTime`). An action
+ * that has waited for the gate for longer than it has left before that moment, and has less than ACTION_BLEND left, does not turn it at all: the
+ * body would swing round for an action that has ended. The side it turns to is chosen when it begins and then kept, so the heading stays
+ * continuous while the heading under it turns too (the shorter side would flip half way).
  */
 export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Authored {
   const layered = (time: (off: number) => number) => {
@@ -140,7 +140,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
       const under = heading;
       const from = Math.max(a.start, gate);
       const fall = (a.end ?? Infinity) - ACTION_BLEND;
-      if (gate > a.start && fall < from + ACTION_BLEND) continue;
+      if (from > a.start && fall - from < Math.min(ACTION_BLEND, from - a.start)) continue;
       const toward = (t: number): number | null => {
         const target = targetPosition(input, a.target, t);
         return target && headingTo(root(t), target);
