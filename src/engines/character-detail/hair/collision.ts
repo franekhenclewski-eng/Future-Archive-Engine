@@ -784,12 +784,11 @@ export function radialRadius(s: RadialSurface, dir: ArrayLike<number>, edge: 'fa
     tv = fv - v0;
   let acc = 0,
     w = 0;
-  for (const [du, dv, wt] of [
-    [0, 0, (1 - tu) * (1 - tv)],
-    [1, 0, tu * (1 - tv)],
-    [0, 1, (1 - tu) * tv],
-    [1, 1, tu * tv],
-  ] as const) {
+  // the four grid points around the direction, without a list of them (this is the innermost loop of the dynamics)
+  for (let k = 0; k < 4; k++) {
+    const du = k & 1,
+      dv = k >> 1;
+    const wt = (du ? tu : 1 - tu) * (dv ? tv : 1 - tv);
     const R = s.radius[(v0 + dv) * s.azimuths + ((u0 + du) % s.azimuths)];
     if (R > 0 && wt > 0) {
       acc += R * wt;
