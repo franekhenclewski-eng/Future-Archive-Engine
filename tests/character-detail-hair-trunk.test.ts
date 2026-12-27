@@ -28,7 +28,7 @@ import {
   type RadialSurface,
 } from '../src/engines/character-detail/hair/collision.js';
 import { groomPreset, growGroom, type Groom } from '../src/engines/character-detail/hair/groom.js';
-import { AIR_DRAG, GROOVE, HAIR_DYNAMICS_DEFAULTS, HairDynamics, lengthError, PULL_SPEED, REST, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
+import { AIR_DRAG, GROOVE, HAIR_DYNAMICS_DEFAULTS, HairDynamics, lengthError, PULL_SPEED, REST, strandDeviation, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
 import { sequenceBody, sequenceGroomColliders } from '../src/engines/character-detail/hair/pipeline.js';
 import { trunkSurface } from '../src/engines/character-detail/hair/torso.js';
 import { fixtureSkeleton } from './motion-fixture.js';
@@ -97,12 +97,13 @@ const moves = (d: HairDynamics): number[] =>
     return most;
   });
 const most = (m: readonly number[], from: number, to = m.length): number => Math.max(0, ...m.slice(from, to));
-/** neutral for a third of a second, to the pose in half a second, then still for `hold` seconds; and the frame it stands from */
-const nodTo = (fps: number, hold: number, yaw: number, pitch: number, roll = 0): { head: RigidFrame[]; stands: number } => ({
+/** neutral for a third of a second, to the pose in half a second, then still for `hold` seconds (`sway`: with 0.6° of yaw and
+ * 0.5° of pitch on top, times its value in each frame); and the frame it stands from */
+const nodTo = (fps: number, hold: number, yaw: number, pitch: number, roll = 0, sway: (f: number) => number = () => 0): { head: RigidFrame[]; stands: number } => ({
   head: Array.from({ length: Math.round((5 / 6 + hold) * fps) + 1 }, (_, f) => {
     const t = Math.min(1, Math.max(0, (f / fps - 1 / 3) / 0.5)),
       u = t * t * (3 - 2 * t);
-    return posed(yaw * u, pitch * u, roll * u);
+    return posed(yaw * u + 0.6 * sway(f), pitch * u + 0.5 * sway(f), roll * u);
   }),
   stands: Math.ceil((5 / 6) * fps - 1e-9),
 });
@@ -213,13 +214,69 @@ describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
           there = colliderToWorld(TRUNK, I);
         for (let i = 0; i < W.length; i += 3) deepest = Math.max(deepest, penetration(there, [W[i], W[i + 1], W[i + 2]]));
         measure('trunk-still', { name, turningMm: mm(most(m, 1, stands + 1)), afterMm: mm(most(m, stands + 1)), stillMm: mm(most(m, still)), deepestMm: mm(deepest) });
-        // the pull towards the rest shape and the weight of a lock each move it up to their own speed, no further
-        expect(most(m, stands + 1)).toBeLessThanOrEqual((PULL_SPEED.value + AIR_DRAG.fallSpeed) / fps);
+        // 2 m/s: a number of its own, not the sum of the two speeds it happens to be (tests/character-detail-dynamics.test.ts)
+        expect(most(m, stands + 1)).toBeLessThanOrEqual(2 / fps);
         expect(most(m, still)).toBe(0);
         expect(deepest).toBeLessThan(0.001);
       },
       TIMEOUT,
     );
+});
+
+describe('where the hold stops the hair (hair dynamics 1.8.0, REST.stands)', () => {
+  it(
+    'after a head turned 70° no strand is stopped on its way: each is within 20 mm of where the solve alone takes it in 4 s more',
+    () => {
+      const fps = 24;
+      const g = groomOf('long', 100);
+      const end = (hold: number, rest: 'hold' | 'creep'): Float64Array => {
+        const d = new HairDynamics({ ...sequence(`trunk-stop-${rest}`, g, nodTo(fps, hold, 70, 0).head, fps), params: { rest } });
+        return d.frame(d.frames - 1).local;
+      };
+      const off = strandDeviation(end(REST.stands + 0.5, 'hold'), end(REST.stands + 4.5, 'creep'), g.strands.points);
+      measure('trunk-stop', { maxMm: mm(off.max) });
+      expect(off.max).toBeLessThan(0.02);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('hair under a figure that is never quite still (hair dynamics 1.8.0, PACE)', () => {
+  it(
+    'after a turn of the head it comes to rest on a body that breathes, and no lock jumps later (34 mm in one frame, 2 to 4 s after the stop, when every breath started the two seconds of REST again)',
+    () => {
+      const fps = 24;
+      const wave = (f: number, period: number): number => Math.sin((2 * Math.PI * f) / fps / period);
+      // the head looks about by 0.6° and nods by 0.5°, the chest tips by 0.45° and rises by 2 mm, and the head with it
+      const { head, stands } = nodTo(fps, 4, 33, -34, 0, (f) => wave(f, 5.3));
+      const chest = head.map((_, f) => ({ ...posed(0, 0.45 * wave(f, 3.8)), origin: [0, 0, I.origin[2] + 0.002 * wave(f, 3.8)] as V3 }));
+      const breathing = { head: head.map((h, f) => ({ ...h, origin: chest[f].origin })), body: chest.map(body) };
+      const m = moves(new HairDynamics({ ...sequence('trunk-alive', groomOf('long', 60), head, fps), ...breathing }));
+      const late = most(m, stands + 1 + Math.round(REST.stands * fps));
+      measure('trunk-alive', { turningMm: mm(most(m, 1, stands + 1)), afterMm: mm(most(m, stands + 1)), lateMm: mm(late) });
+      expect(most(m, 1, stands + 1)).toBeGreaterThan(0.02);
+      expect(late).toBeLessThan(0.003);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a head that moves by 1° after a still time sets no lock going (a braid that the hold had stopped on its way jumped 59 mm in one frame when that ended the hold)',
+    () => {
+      const fps = 24;
+      const from = Math.round(3.5 * fps) + 2;
+      const { head, stands } = nodTo(fps, 4.5, -52, -31, 0, (f) => {
+        const t = Math.min(1, Math.max(0, (f - from) / (0.5 * fps)));
+        return 1.8 * t * t * (3 - 2 * t);
+      });
+      const m = moves(new HairDynamics(sequence('trunk-wake', groomOf('braid', 60), head, fps)));
+      measure('trunk-wake', { stillMm: mm(most(m, from - fps, from)), awakeMm: mm(most(m, from)) });
+      expect(from).toBeGreaterThan(stands + REST.stands * fps);
+      expect(most(m, from - Math.round(0.25 * fps), from)).toBeLessThan(0.0005);
+      expect(most(m, from)).toBeLessThan(0.005);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('hair keeps its length on the body (hair dynamics 1.8.0)', () => {
@@ -251,6 +308,26 @@ describe('hair keeps its length on the body (hair dynamics 1.8.0)', () => {
     'a strand that is being brought to rest between two contacts stops, and is not squeezed there (2.1 % and 1.2 % before)',
     () => {
       for (const item of [undefined, HOOD]) expect(longest('long', 150, -36, item)).toBeLessThanOrEqual(GROOVE.astray);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'with head frames whose axes are rounded to four decimals, as an exported head has them (0.06 % in 5 s, and 1.1 % on e2e-02, when every carry of a strand that the solve holds back stretched it a little)',
+    () => {
+      const fps = 24;
+      const round = (v: readonly number[]): V3 => v.map((x) => Math.round(x * 1e4) / 1e4) as V3;
+      const exported = Array.from({ length: 5 * fps }, (_, f) => posed(20, -37 + Math.sin((2 * Math.PI * f) / (4 * fps)))).map((F) => ({
+        origin: F.origin,
+        x: round(F.x),
+        y: round(F.y),
+        z: round(F.z),
+      }));
+      const g = groomOf('long', 60);
+      const d = new HairDynamics(sequence('rounded', g, exported, fps));
+      const off = Math.max(...exported.map((_, f) => lengthError(d.frame(f).positions, g.strands.segment, g.strands.points)));
+      measure('rounded-frames', { lengthErrorPct: Math.round(off * 1e5) / 1000 });
+      expect(off).toBeLessThan(1e-5);
     },
     TIMEOUT,
   );
@@ -312,7 +389,7 @@ describe('the hem of a hood (collision 1.6.0)', () => {
   });
 
   it(
-    'a head pitched back in the hood does not pull the hair along with the collar in one frame (309 mm with a collar that turned with the head)',
+    'a head pitched back in the hood does not pull the hair along with the collar in one frame (399 mm with a collar that turned with the head)',
     () => {
       const fps = 24;
       const { head, stands } = nodTo(fps, 0.25, 0, -40);
@@ -326,6 +403,63 @@ describe('the hem of a hood (collision 1.6.0)', () => {
     },
     TIMEOUT,
   );
+
+  it(
+    'a head that nods in the hood does not throw a ponytail over the hem and back (34.5 mm in one frame when hair that hardly moves was thrown by its contacts, SLOWED_SPEED)',
+    () => {
+      const fps = 24;
+      const head = Array.from({ length: 4 * fps }, (_, f) => posed(0, -25 + Math.sin((2 * Math.PI * f) / (2 * fps))));
+      const m = moves(new HairDynamics(sequence('hem-nod', groomOf('ponytail', 60), head, fps, worn(HOOD))));
+      measure('hem-nod', { maxMm: mm(most(m, 1)) });
+      expect(most(m, 1)).toBeLessThan(0.005);
+    },
+    TIMEOUT,
+  );
+
+  // an afro at the front hairline stands in front of the opening of the hood, farther out than its wall, until the wall has
+  // pressed the rest of the strand down
+  for (const { guides, before, limit } of [
+    { guides: 40, before: 14.4, limit: 0.014 },
+    { guides: 120, before: 22.8, limit: 0.014 },
+    { guides: 200, before: 23.9, limit: 0.014 },
+  ])
+    it(
+      `goes up over an afro (${guides} guides) without putting a tail in front of it through its front in one frame (${before} mm before), and the hair is inside when the donning ends`,
+      () => {
+        const fps = 24,
+          on = 4;
+        const g = groomOf('afro', guides);
+        const d = new HairDynamics(
+          sequence(
+            'hood-edge',
+            g,
+            Array.from({ length: on + 2 * HAIR_DYNAMICS_DEFAULTS.containFrames }, () => I),
+            fps,
+            { equipment: { events: [{ frame: on, id: 'hood', item: { id: 'hood', kind: 'hood', up: true } }], containers: { hood: HOOD } } },
+          ),
+        );
+        const m = moves(d);
+        let outside = 0,
+          length = 0;
+        for (let f = on; f < d.frames; f++) {
+          const { local, positions } = d.frame(f);
+          length = Math.max(length, lengthError(positions, g.strands.segment, g.strands.points));
+          if (f < on + HAIR_DYNAMICS_DEFAULTS.containFrames - 1) continue;
+          for (let i = 0; i < local.length; i += 3) if ((i / 3) % g.strands.points !== 0) outside = Math.max(outside, penetration(HOOD, [local[i], local[i + 1], local[i + 2]]));
+        }
+        measure('hood-edge', {
+          guides,
+          maxMm: mm(most(m, 1)),
+          afterMm: mm(most(m, on + HAIR_DYNAMICS_DEFAULTS.containFrames)),
+          outsideMm: mm(outside),
+          lengthErrorPct: Math.round(length * 1e5) / 1000,
+        });
+        expect(most(m, 1)).toBeLessThan(limit);
+        expect(outside).toBeLessThan(1e-9);
+        expect(length).toBeLessThan(0.005);
+      },
+      TIMEOUT,
+    );
 
   it('is part of the content key, and the parameters that go with the trunk are the defaults', () => {
     const { hem: _, ...rigid } = HOOD;

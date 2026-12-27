@@ -288,7 +288,7 @@
  * - Torso (BodyCollider; pipeline.ts sequenceBody, torso.ts trunkSurface). Up to 1.7.0 the hair of a moving head knew the
  *   shoulder capsules alone: long hair of a head turned 70° or pitched back lay in the chest and the back, and a lock that
  *   slipped off a capsule fell through the body. `body` takes radial surfaces as well: the measured upper body of the
- *   character, carried by the chest, and the foot of the neck beside it. A surface is a rigid frame between two frames of
+ *   character, carried by the chest, the upper arms (torso.ts armCapsules) and the foot of the neck beside it. A surface is a rigid frame between two frames of
  *   a sequence; a capsule's ends go on straight lines as before. A head pitched back 40° and more puts the roots of its
  *   nape into the foot of the neck (up to 22 mm, e2e-02 at 45°), where no point is both outside it and at its segment
  *   length from such a root: 125 % segment error (e2e-01, an afro in the hood). For the strand of such a root a capsule of
@@ -316,8 +316,16 @@
  *   of a substep relative to the head is scaled down, to nothing at REST.stands (2 s), where every strand is held. A strand
  *   that finds no way on at its lengths in that time stays where it was before the substep: with the place of the smallest
  *   error it was squeezed between its contacts, by up to 4.8 % of a segment (e2e-02 pitched −40°, 400 guides). It is a
- *   rule, not physics: a lock that would slip later than that does not. The pre-roll applies the same from its frame 60
- *   on; SettleReport.held is above 0 where the solve alone did not bring every strand to rest.
+ *   rule, not physics: a lock that would slip later than that does not, and one can stop in the middle of its fall (up to
+ *   432 mm from where the solve alone takes it, e2e-02 pitched −34° and turned 33°, 4 of 100 strands). The pre-roll applies the
+ *   same from its frame 60 on; SettleReport.held is above 0 where the solve alone did not bring every strand to rest.
+ * - Pace (PACE, SLOWED_SPEED). A figure is never quite still: it breathes and looks about, and its hair must neither jump under
+ *   that nor go on falling at full speed the moment a still head moves again. So the share of its own moves the hair makes is
+ *   not all or nothing: it is the largest that what drove the hair in the last REST.stands seconds gives it, by how fast that
+ *   changed, faded with its age as above. Hair that has less than its full pace is also not thrown by its contacts: what
+ *   they and its lengths move it relative to the head is limited in speed. With the clock alone, which any change beyond REST
+ *   started again, long hair under a breathing figure jumped for ever (15 to 36 mm in a frame, 2 to 12 s after the stop),
+ *   and a head that moved by 1° after a still time set locks going by up to 59 mm a frame; now both stay under 3 mm.
  * - Way out (`grooves` 'solve'; GROOVE, WAYS). The alternations of comment 4 restore a segment length inside one contact
  *   plane and apply the colliders again. Between two contacts (the hood's wall and the neck, the neck and a shoulder) each
  *   projection undoes the other, and the walk towards the point both allow, on the line where the two planes meet, is
@@ -344,12 +352,11 @@
  *   alone (comment 7, b). Now the drag balances a lock's weight at 1 m/s, the pull speeds a point up to 1 m/s at most, and
  *   0.8 of the correction goes back to the parent. Head turned 70° or tilted 35–40° on the neck in half a second, the
  *   shoulders still (e2e-01, e2e-02, e2e-03, long hair, 400 guides, 8 motions each), largest move a frame over the 24
- *   motions in frames 26–35 / 36–49 / 60–69 / 85–109: 231 / 209 / 108 / 21.7 → 36.9 / 36.3 / 35.6 / 0.1 mm (means 106 /
- *   95 / 22 / 1.7 → 19.7 / 17.8 / 7.4 / 0.1). In 120 random motions of the head (yaw to 69°, pitch to 45° and roll to 30°
- *   in half a second, six styles, half of them in the hood) the hair moves at most 53 mm a frame after the stop, and up
- *   to 47 mm later than 0.8 s after it. What is left is a single lock that lies on the shoulder, held by friction, and
- *   slips off it late. The limit is one of the pull, not of the point: a lock drawn over the shoulder along itself
- *   unrolls at its end faster, through its segment lengths. The drag, the damping and the limit act on the velocity
+ *   motions in frames 26–35 / 36–49 / 60–69 / 85–109 with 1.7.0: 231 / 209 / 108 / 21.7 mm (means 106 / 95 / 22 / 1.7);
+ *   what 1.8.0 does there and in 120 random motions is in docs/character-detail/VISUAL_VALIDATION.md (close-out).
+ *   What is left is a single lock that lies on the shoulder, held by friction, and slips off it late. The limit is one
+ *   of the pull, not of the point: a lock drawn over the shoulder along itself unrolls at its end faster, through its
+ *   segment lengths. The drag, the damping and the limit act on the velocity
  *   relative to the head, so a head carried along by a walking body feels no wind of its own. Tried and not used:
  *   pullSpeed 2 m/s (with the torso the late locks went back at 67 mm a frame), the pull limited to an acceleration of 1
  *   g (locks went back at 19 mm a frame in frames 80–109), `ftlVelocity` 0.6 and 0.4 (locks whip 30 to 50 mm a frame
@@ -358,11 +365,20 @@
  *   there: e2e-01, 100 guides, hood up at frame 10 and kept on, it moves 0.01 mm in frames 85–99 (1.7.0: 3.3 mm). What
  *   the correction hands back stays whole while the donning scales the velocity (HairDonning): a point at rest has it
  *   too, and scaled along it moved the rest of long hair in a hood by up to 0.13 mm a frame after the hood was up. The
- *   price is a larger single step of some afros while an item goes on (60 guides: e2e-01 13.2 → 15.5 mm, the test fixture
- *   13.0 → 14.5 mm); long hair takes smaller ones.
+ *   price is a larger single step of some afros while an item goes on (VISUAL_VALIDATION.md); long hair takes smaller
+ *   ones.
  * - Friction 0.4 (CONTACT_FRICTION; 0.3 before). At pullSpeed 1 m/s an afro pressed into a helmet did not come to rest by
  *   the solve alone with 0.3. Mean of the largest moves after the stop over 12 motions of long hair: 25.3, 22.9 and 23.5 mm
  *   a frame with 0.3, 0.4 and 0.5.
+ * - Hair at an open side while an item goes on (HairDonning, TAKE_IN). The wall of a hood ends at its face opening and at its
+ *   hem, and hair in front of them is free. The tail of an afro strand at the front hairline stayed there, farther out than
+ *   the wall, until the closing wall had pressed the strand so far down that a segment no longer reached the opening: then
+ *   it went on the wall, right through the front of the hood, in one substep, mostly of the last frames (35.0 mm in one
+ *   frame, e2e-03, 100 guides; 36.9 with 1.7.0). Now a point that stood in front of an opening goes back through it however
+ *   near the wall is, or as far towards it as its segment reaches, until the hair has its own dynamics again (2 containFrames
+ *   frames), and hair farther out than the wall comes to it within 4 frames: 14.4 mm. Every point is inside from the end
+ *   of frame on + containFrames − 1, as before. The way through the opening alone left 29.7 mm, the slower wall alone 32.5,
+ *   and slower walls that differ by more than a segment between neighbours pulled a folded strand 46 % off its length.
  * - Taking an item off (`release` 'eased'; HairRelease). 1.7.0 restarted the hair from the released item's contained
  *   rest in the frame it came off: every point that hung elsewhere jumped there (e2e-01, a hood worn 30 frames, 400
  *   guides: long hair 52.7 mm, an afro 36.2 mm in one frame). The hair now stays where it is, the wall moves out over
@@ -398,6 +414,7 @@ import { CheckpointedSimulation, digest, inputsDigest, type SequenceDefinition, 
 import {
   COLLISION_MARGIN,
   COLLISION_VERSION,
+  containerRadius,
   closestOnSegment,
   colliderKey,
   colliderToLocal,
@@ -411,7 +428,7 @@ import {
   radialAxes,
   radialSurfaceKey,
   surfaceNormal,
-  touches,
+  radialRadius,
   type EquipmentContainer,
   type HairCollider,
   type RadialSurface,
@@ -434,8 +451,8 @@ export type HairStart = 'settled' | 'groomed';
 /**
  * How a container that comes on during the sequence (a hood pulled up, a helmet put on) takes the hair in over
  * `containFrames` frames. 'eased' (1.4.0): the container starts as large as the hair outside it needs and shrinks to its
- * own size on a smoothstep (each frame from the hair's farthest point outside, so the wall never jumps), and the hair
- * moves quasi-statically meanwhile: at the end of every substep of those frames its velocity relative to the head is
+ * own size on a smoothstep (each frame from the hair's farthest point outside, so the wall never jumps; since 1.8.0 hair in
+ * front of the face opening or below the hem goes in through it, TAKE_IN), and the hair moves quasi-statically meanwhile: at the end of every substep of those frames its velocity relative to the head is
  * set to zero, so the projection gives it no velocity (a kinematic approximation of the hands guiding the hair, not a
  * simulation of them); over the next `containFrames` frames that velocity is let back in on a smoothstep (the fraction
  * kept after every substep goes from 0 to 1), so the hair takes up its own dynamics without a jolt (without it, long
@@ -547,7 +564,8 @@ export interface HairDynamicsParams {
   /** a strand none of whose points left a ball of REST.within (head frame) for REST.frames frames is held as it is, carried
    * by the head ('hold', 1.8.0, default) while what drives it stays what it was within REST.acceleration and REST.contact
    * and no wind blows and no item goes on or off, in the pre-roll of a settled start from frame REST.settle on; from
-   * REST.slows after what drives the hair last changed every strand is slowed down, and held from REST.stands on. 'creep'
+   * REST.slows after what drives the hair last changed every strand is slowed down, and held from REST.stands on; under a
+   * head or a body that moves only a little the hair keeps that share of its pace (PACE). 'creep'
    * (≤ 1.7.0) steps it on. The per-point solve holds a strand against a wall by corrections in every substep, and what is
    * left of them kept some strands going: an afro strand crept down a helmet's wall at 0.3 µm a frame until it slipped out
    * under its edge, 4 mm in one frame after 104 still ones, and a braid in a hood went round a cycle of 3 frames, up to
@@ -645,10 +663,21 @@ export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
  *
  * A strand that the solve does not bring to rest (two contacts that push it back and forth, a lock that hangs on a
  * shoulder) is brought there: `slows` seconds after what drives the hair last changed its moves relative to the head begin
- * to shrink, and `stands` seconds after it every strand is held. Estimates: of 100 strands of long
+ * to shrink, and `stands` seconds after it every strand is held, wherever it is then. Estimates: of 100 strands of long
  * hair 1 to 3 still move 1 mm a frame a second after the head has stopped (four of five neck motions; 19 after the fifth).
+ * (With `within`, `frames`, `acceleration` and `contact` it decides who is held; how fast the others go is PACE.)
  */
 export const REST = { within: 1e-3, frames: 15, settle: 60, acceleration: 0.1, contact: 0.25e-3, reach: 0.4, slows: 1, stands: 2 } as const;
+
+/**
+ * How far what drives the hair has to change within `over` seconds for the hair to go its own way at its full pace: the
+ * apparent gravity by `acceleration` (m/s²) or the body relative to the head by `contact` (m) (REST measures both). A smaller
+ * change gives it that share of its pace, so under a head that is never quite still (a figure that breathes and looks
+ * about) the hair follows about as fast as the head goes, and a lock that has not come to rest creeps on and does not jump. Estimates:
+ * 30° a second on a shoulder 0.4 m from the head joint are 0.2 m/s, and turn gravity by 1 m/s² in 0.2 s; a figure that stands
+ * and breathes reaches a tenth of it.
+ */
+export const PACE = { over: 0.2, acceleration: 1, contact: 0.04 } as const;
 
 /**
  * The rest pull of a point whose rest target is inside the body is left out in the measure the target is in it
@@ -676,6 +705,21 @@ const WAYS: readonly V3[] = [-1, 0, 1].flatMap((x) =>
 
 /** How far in front of a hood's face-opening plane a point leaves through the opening (m): just enough to be in it. */
 const RIM_STEP = 1e-9;
+
+/**
+ * Hair in front of an open side of an item that goes on ('eased', HairDonning), and so farther out than the closing wall by
+ * more than `tolerance` (m), comes to that wall within the share `edge` of the containFrames frames, slower the nearer it is.
+ * An estimate: 4 of 15 frames.
+ */
+const TAKE_IN = { edge: 4 / 15, tolerance: 1e-6 } as const;
+
+/**
+ * How fast (m/s, relative to the head) a contact or the length of a segment moves hair that has none of its own pace left
+ * (PACE); with a share s of it, 1 / (1 − s) times that. Where a segment meets a surface head-on, a push of δ out of it turns
+ * the segment through √(2 L δ): 13 mm for a push of 5 mm (e2e-02, under a head that breathes), at once in the frame a strand
+ * found its way out. An estimate: 2 mm a frame at 24 fps, and a body that breathes under a head moves 1 mm a frame.
+ */
+const SLOWED_SPEED = 0.05;
 
 /** How far inside a container's opening planes a point is taken to decide whether it leaves there or meets the wall (m). */
 const RIM_INSIDE = 1e-4;
@@ -803,6 +847,17 @@ export function frameFromQuat(q: Q4, origin: V3): RigidFrame {
     y: [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)],
     z: [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)],
   };
+}
+
+/**
+ * The frame with axes of length 1 at right angles: itself when they are, to 1e-9, else the rotation of its quaternion. The axes
+ * of an exported head are rounded to 1e-4, and with those as they are every carry of a point from one frame to the next
+ * stretched it a little: a strand that is held back from the solve (step 7 of the substep) grew by 0.1 % in 6 frames.
+ */
+function properFrame(f: RigidFrame): RigidFrame {
+  const dot = (u: V3, v: V3): number => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const off = Math.max(Math.abs(dot(f.x, f.x) - 1), Math.abs(dot(f.y, f.y) - 1), Math.abs(dot(f.z, f.z) - 1), Math.abs(dot(f.x, f.y)), Math.abs(dot(f.x, f.z)), Math.abs(dot(f.y, f.z)));
+  return off <= 1e-9 ? f : frameFromQuat(quatFromFrame(f), f.origin);
 }
 
 /** Frame between a and b (t = 0 … 1): origin linear, rotation normalised-lerp of the quaternions (shortest arc). */
@@ -1009,6 +1064,8 @@ export interface HairState {
   still: Uint8Array;
   /** the frame whose load (REST) the strands come to rest under; −1: the still pose of the settled start */
   under: number;
+  /** how far outside its container's wall the eased wall of an item that goes on stands (m); 0 when none does */
+  wall: number;
 }
 
 export interface HairFrameInputs {
@@ -1242,8 +1299,13 @@ function depthInBody(bounds: readonly Bound[], margin: number, x: number, y: num
   for (const b of bounds) {
     if (!near(b, x, y, z)) continue;
     const c = b.collider as BodyCollider;
-    if (c.kind === 'radial' && !touches(c, [x, y, z], margin)) continue;
-    depth = Math.max(depth, penetration(c, [x, y, z]) + margin);
+    if (c.kind === 'radial') {
+      // (its depth from one look at the surface; a direction without a surface has none)
+      const d: V3 = [x - c.center[0], y - c.center[1], z - c.center[2]];
+      const r = Math.hypot(d[0], d[1], d[2]);
+      const R = radialRadius(c, r < 1e-12 ? [0, 0, 1] : d);
+      if (R > 0) depth = Math.max(depth, R - r + margin);
+    } else depth = Math.max(depth, penetration(c, [x, y, z]) + margin);
   }
   return depth;
 }
@@ -1377,7 +1439,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // the definition's own copies of the per-frame inputs. The content key is made from them once (inputsHash, below),
   // and inputs(f) must depend on f only: read from the caller's arrays, a frame the caller changed afterwards was
   // simulated under the key of the unchanged one. structuredClone keeps every value, so the key is what it was.
-  const head = structuredClone(seq.head) as RigidFrame[];
+  const head = (structuredClone(seq.head) as RigidFrame[]).map(properFrame);
   const body = seq.body ? (structuredClone(seq.body) as BodyCollider[][]) : undefined;
   // virtual frame −1: the motion from frame 0 to 1 taken backwards (a still start gives frame 0 itself)
   const before = frames > 1 ? frameBefore(head[0], head[1]) : head[0];
@@ -1463,14 +1525,24 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     const here = body?.[f];
     if (!here || !restsOnBody(c, here)) return c;
     const on = here.find((b): b is RadialSurface => b.kind === 'radial' && b.id === c.hem!.on)!;
-    return hemOn(c, colliderToLocal(on, seq.head[f]), hemOver(c, seq.head[f], here));
+    return hemOn(c, colliderToLocal(on, head[f]), hemOver(c, head[f], here));
   };
 
   /**
    * The substeps of one frame on a copy of P and Q (pure). `settling`: a pre-roll frame (no wind, the pre-roll damping).
    * `held`: the strands at rest (1), which stay as they are.
    */
-  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array, held?: Uint8Array, slowed = 1): Pick<HairState, 'P' | 'Q'> => {
+  const advance = (
+    P: Float64Array,
+    Q: Float64Array,
+    frame: number,
+    inp: HairFrameInputs,
+    settling: boolean,
+    lastStart?: Float64Array,
+    held?: Uint8Array,
+    slowed = 1,
+    lastWall = 0,
+  ): Pick<HairState, 'P' | 'Q' | 'wall'> => {
     const damp = settling ? dPre : dSub;
     // per metre of a substep's move (|v| dt): g / fallSpeed². A strand at rest has no velocity, so the pre-roll needs none
     // (its rest stays 1.7.0's), except for the velocity ftlVelocity keeps at rest: the pre-roll's is (1 − dSub) / (1 − dPre)
@@ -1537,7 +1609,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           const out = penetration(c, local);
           if (out > 0 && out + p.margin > slackFrom) slackFrom = out + p.margin;
         }
+      // (hair farther out than the wall came in through an open side and is taken in on its own: takeIn)
+      if (easing && inp.equipment.sinceOn > 0) slackFrom = Math.min(slackFrom, lastWall);
     }
+    let wall = slackFrom;
     // body colliders at a fraction of the frame, between the previous and the current one
     const capsAt = (alpha: number): BodyCollider[] => inp.body.map((c, i) => betweenColliders(inp.prevBody[i] ?? c, c, alpha));
     // the frame's own pose (its head frame and body), where gravityInBody 'full' confirms a skip: a substep
@@ -1573,7 +1648,33 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         : letting
           ? Math.max(slackFrom, reach.get(eqp.offKey!)! * smoothstep((eqp.sinceOff + alpha) / p.containFrames))
           : 0;
-      const containMargin = p.margin - slack;
+      // … and for each point of the strand in hand: farther out where the point stood farther out than the wall at the start
+      // of the substep (hair in front of an open side; TAKE_IN)
+      const wallBefore = wall;
+      wall = easing || letting ? slack : 0;
+      const slackOf = new Float64Array(np).fill(slack);
+      // the open side the point stood in front of at the start of the substep: until hair in an item that has gone on has its
+      // own dynamics again (`calming`), it goes back through that side (project)
+      const front: ({ n: V3; offset: number } | null)[] = new Array(np).fill(null);
+      const takeIn = (base: number, segBase: number): void => {
+        if (!container || !(easing || (calming && eqp.activeKey))) return;
+        const share = 1 / Math.min(S * TAKE_IN.edge * p.containFrames, S * (p.containFrames - inp.equipment.sinceOn) - (sub - 1));
+        for (let k = 1; k < np; k++) {
+          const o = 3 * (base + k);
+          const l = worldToLocal(Q.subarray(o, o + 3), Fa);
+          slackOf[k] = slack;
+          front[k] = [opening, collar].find((side) => side && side.n[0] * l[0] + side.n[1] * l[1] + side.n[2] * l[2] > side.offset) ?? null;
+          if (!easing || insideBound(containerInner!, l[0], l[1], l[2])) continue;
+          const d: V3 = [l[0] - container.center[0], l[1] - container.center[1], l[2] - container.center[2]];
+          const R = containerRadius(container, d);
+          const out = R > 0 ? Math.hypot(d[0], d[1], d[2]) - R + p.margin : 0;
+          if (out > wallBefore + TAKE_IN.tolerance) slackOf[k] = Math.max(slack, out * (1 - share));
+        }
+        // the walls of two neighbours differ by no more than the segment between them (unless one is past an open side, where
+        // no wall holds it): a strand folded over itself would be pulled off its length
+        for (let k = 2; k < np; k++) if (!front[k - 1]) slackOf[k] = Math.max(slackOf[k], slackOf[k - 1] - segment[segBase + k - 1]);
+        for (let k = np - 2; k > 0; k--) if (!front[k + 1]) slackOf[k] = Math.max(slackOf[k], slackOf[k + 1] - segment[segBase + k]);
+      };
       // release 'eased': the hair goes back to the groom at the pace of the wall, whether another item is on or not: the
       // share of its way back a point goes in this substep (all of it over containFrames frames, on a smoothstep)
       const from = freeing ? smoothstep((eqp.sinceOff + (sub - 1) / S) / p.containFrames) : 0;
@@ -1620,6 +1721,26 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       };
 
       /**
+       * Where rimExit has no way out: point i in `local` as far towards the opening as its segment from point i − 1
+       * reaches inside the wall (straight at the plane, then to the wall and back to the segment length in turn).
+       */
+      const towardsRim = (i: number, plane: { n: V3; offset: number }, margin: number): void => {
+        const o = 3 * (i - 1);
+        const a = worldToLocal(P.subarray(o, o + 3), Fb);
+        const L = segment[Math.floor(i / np) * (np - 1) + (i % np) - 1];
+        for (let c = 0; c < 3; c++) local[c] = a[c] + L * plane.n[c];
+        for (let round = 0; projectInPlace(local, 0, container!, margin) && round < 3; round++) {
+          const dx = local[0] - a[0],
+            dy = local[1] - a[1],
+            dz = local[2] - a[2];
+          const f = L / Math.max(1e-12, Math.hypot(dx, dy, dz));
+          local[0] = a[0] + f * dx;
+          local[1] = a[1] + f * dy;
+          local[2] = a[2] + f * dz;
+        }
+      };
+
+      /**
        * Point i through the colliders: the container (head frame, ramped) first, the head-frame solids after it (where
        * the container does not enclose the body, cheeks and jaw stand out of a hood ellipsoid, the solids must win or
        * hair is pulled into the face), the body (world) last. Returns 0 when it did not move, 1 when a
@@ -1642,6 +1763,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           const bx = local[0],
             by = local[1],
             bz = local[2];
+          const containMargin = p.margin - slackOf[i % np];
           if (projectInPlace(local, 0, container, containMargin)) {
             moved = true;
             touched = container;
@@ -1669,7 +1791,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
               for (const plane of [opening, collar]) {
                 if (!plane) continue;
                 const exit = rimExit(i, bx, by, bz, plane);
-                if (exit >= 0 && exit < best) {
+                // hair that stood in front of the opening while an item goes on goes back through it, however near the
+                // wall is. Put on that wall instead, a tail in front of the hood went through it in one frame
+                const drawn = plane === front[i % np];
+                if (exit < 0 && drawn) towardsRim(i, plane, containMargin);
+                if (exit >= 0 && (exit < best || drawn)) {
                   best = exit;
                   exitPoint[0] = rimPoint[0];
                   exitPoint[1] = rimPoint[1];
@@ -1903,10 +2029,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           // where the point would be just inside the container
           const back = Math.max(0, beyond + RIM_INSIDE);
           const b: V3 = [l[0] - back * nx, l[1] - back * ny, l[2] - back * nz];
-          const wall = projectOut(b, container!, containMargin);
-          const toWall = Math.hypot(wall[0] - b[0], wall[1] - b[1], wall[2] - b[2]);
+          const q = projectOut(b, container!, p.margin - slackOf[i % np]);
+          const toWall = Math.hypot(q[0] - b[0], q[1] - b[1], q[2] - b[2]);
           const exit = rimExit(i, b[0], b[1], b[2], plane);
-          if (toWall > 0 && exit >= 0 && exit < toWall) return plane;
+          if (toWall > 0 && exit >= 0 && (exit < toWall || plane === front[i % np])) return plane;
         }
         return null;
       };
@@ -1918,7 +2044,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         const planes: { n: V3; offset: number }[] = [];
         const l = [...worldToLocal([P[o], P[o + 1], P[o + 2]], Fb)] as V3;
         const inHead: [HairCollider, number][] = localBounds.map((b) => [b.collider, p.margin]);
-        if (container && w > 0) inHead.push([container, containMargin]);
+        if (container && w > 0) inHead.push([container, p.margin - slackOf[i % np]]);
         for (const [c, margin] of inHead) {
           const way = c === container && w >= 1 ? openWay(i, l) : null;
           if (way) {
@@ -2183,6 +2309,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           P[o + 1] = y + vy + (rel * gy + (windOn ? wind.dir[1] * windK * u : 0)) * slowed * dt * dt;
           P[o + 2] = z + vz + (rel * gz - full * g + (windOn ? wind.dir[2] * windK * u : 0)) * slowed * dt * dt;
         }
+        takeIn(base, segBase);
         // 3. bending towards the rest shape carried by the head frame
         for (let k = 1; k < np; k++) {
           // 1.5.0: no pull towards a rest target inside the body (unreachable while the body is there; IN_BODY)
@@ -2290,6 +2417,27 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
             Q.set(before.P.subarray(3), 3 * base + 3);
             handed.fill(0, 3 * base, 3 * (base + np));
           }
+          // … and what the contacts and the lengths move is no faster than SLOWED_SPEED at the end of it, and the faster the
+          // more of its own pace the hair has: the strand goes the first part of the way, each segment turned that part of its
+          // way at its length, and the rest of it in the substeps that follow
+          let most = 0;
+          for (let i = 3; i < 3 * np; i += 3) {
+            const o = 3 * base + i;
+            most = Math.max(most, Math.hypot(P[o] - rigid[i], P[o + 1] - rigid[i + 1], P[o + 2] - rigid[i + 2]));
+          }
+          const part = most > 0 ? (SLOWED_SPEED * dt) / ((1 - slowed) * most) : 1;
+          if (part < 1) {
+            const goal = P.slice(3 * base, 3 * (base + np));
+            rigid.set(goal.subarray(0, 3));
+            for (let k = 1; k < np; k++) {
+              const i = 3 * k,
+                o = 3 * (base + k);
+              const L = segment[segBase + k - 1];
+              const d = [0, 1, 2].map((j) => rigid[i + j] - rigid[i - 3 + j] + part * (goal[i + j] - goal[i - 3 + j] - rigid[i + j] + rigid[i - 3 + j]));
+              const l = Math.hypot(d[0], d[1], d[2]);
+              for (let j = 0; j < 3; j++) P[o + j] = l > 1e-12 ? P[o - 3 + j] + (L / l) * d[j] : rigid[i + j];
+            }
+          }
         }
       }
       const keep = easing || letting ? 0 : calming ? smoothstep((since - p.containFrames + alpha) / p.containFrames) : 1;
@@ -2317,7 +2465,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       Fa = Fb;
       capsBefore = bodyNow;
     }
-    return { P, Q };
+    return { P, Q, wall };
   };
 
   /** One frame more at P (head frame, or a still head's world): the frames in a row each strand has stayed within
@@ -2424,7 +2572,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   const initial = (): HairState => {
     const r = settledOnce();
     const m = moving(r.local, before, head[0]);
-    const s: HairState = { ...m, anchor: Float64Array.from(r.local), still: r.still.map((q) => q * REST.frames), under: -1 };
+    const s: HairState = { ...m, anchor: Float64Array.from(r.local), still: r.still.map((q) => q * REST.frames), under: -1, wall: 0 };
     if (ftlSettle > 0) {
       const v = r.velocity;
       for (let i = 0; i < v.length; i += 3) {
@@ -2460,26 +2608,58 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     loads.set(f, l);
     return l;
   };
-  /** Whether what drives the hair in frame f is what it was in frame `under` (REST), with no wind and no item going on or off. */
-  const unchanged = (f: number, under: number, e: EquipmentFrame): boolean => {
-    if (wind || Math.min(e.activeKey ? e.sinceOn : Infinity, e.sinceOff) < 2 * p.containFrames) return false;
+  /** How much what drives the hair in frame f differs from what it was in frame g: the largest change of the apparent
+   * gravity (m/s²), and of the body relative to the head (m; without end where it is another body). */
+  const changeSince = (g: number, f: number): { acceleration: number; contact: number } => {
     const a = loadAt(f),
-      b = loadAt(under);
-    for (let i = 0; i < a.g.length; i += 3) if (Math.hypot(a.g[i] - b.g[i], a.g[i + 1] - b.g[i + 1], a.g[i + 2] - b.g[i + 2]) > REST.acceleration) return false;
-    const off = (u: V3, v: V3): boolean => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) > REST.contact;
+      b = loadAt(g);
+    let acceleration = 0,
+      contact = 0;
+    for (let i = 0; i < a.g.length; i += 3) acceleration = Math.max(acceleration, Math.hypot(a.g[i] - b.g[i], a.g[i + 1] - b.g[i + 1], a.g[i + 2] - b.g[i + 2]));
     // a surface: its centre, and the points REST.reach from there along its axes
     const ends = (c: BodyCollider): V3[] => {
       if (c.kind === 'capsule') return [c.a, c.b];
       const axes = Object.values(radialAxes(c)) as V3[];
       return [c.center, ...axes.map((v): V3 => [c.center[0] + REST.reach * v[0], c.center[1] + REST.reach * v[1], c.center[2] + REST.reach * v[2]])];
     };
-    return (
-      a.body.length === b.body.length &&
-      !a.body.some((c, i) => {
-        const [u, v] = [ends(c), ends(b.body[i])];
-        return (c.kind === 'capsule' && c.radius !== (b.body[i] as Capsule).radius) || u.some((q, k) => off(q, v[k]));
-      })
-    );
+    if (a.body.length !== b.body.length) return { acceleration, contact: Infinity };
+    a.body.forEach((c, i) => {
+      const d = b.body[i];
+      if (c.kind !== d.kind || (c.kind === 'capsule' && c.radius !== (d as Capsule).radius)) contact = Infinity;
+      else {
+        const v = ends(d);
+        ends(c).forEach((q, k) => (contact = Math.max(contact, Math.hypot(q[0] - v[k][0], q[1] - v[k][1], q[2] - v[k][2]))));
+      }
+    });
+    return { acceleration, contact };
+  };
+  /** Whether wind drives the hair in frame f, or an item that goes on or off. */
+  const stirred = (f: number): boolean => !!wind || Math.min(eq.frames[f].activeKey ? eq.frames[f].sinceOn : Infinity, eq.frames[f].sinceOff) < 2 * p.containFrames;
+  /** Whether what drives the hair in frame f is what it was in frame `under` (REST), with no wind and no item going on or off. */
+  const unchanged = (f: number, under: number): boolean => {
+    if (stirred(f)) return false;
+    const c = changeSince(under, f);
+    return c.acceleration <= REST.acceleration && c.contact <= REST.contact;
+  };
+  const drives = new Map<number, number>();
+  /** The pace that what drives the hair in frame f gives it (PACE). */
+  const driveAt = (f: number): number => {
+    let d = drives.get(f);
+    if (d !== undefined) return d;
+    d = stirred(f) ? 1 : 0;
+    for (let g = Math.max(-1, f - Math.round(PACE.over * fps)); g < f && d < 1; g++) {
+      const c = changeSince(g, f);
+      d = Math.min(1, Math.max(d, c.acceleration / PACE.acceleration, c.contact / PACE.contact));
+    }
+    drives.set(f, d);
+    return d;
+  };
+  /** The share of its own moves the hair makes in frame f (PACE): what the frames of the last REST.stands seconds gave it,
+   * each for REST.slows seconds and then less. */
+  const paceAt = (f: number): number => {
+    let pace = 0;
+    for (let g = f; g >= 0 && f - g < REST.stands * fps && pace < 1; g--) pace = Math.max(pace, driveAt(g) * slowedAt((f - g) / fps));
+    return pace;
   };
   const beforeThat = frames > 1 ? frameBefore(before, head[0]) : before;
   /** The head frame at the end of frame f, and one substep before that. */
@@ -2515,10 +2695,9 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       const next = advance(r.P, r.Q, frame, inp, false);
       return { ...next, anchor: worldToLocal(next.P, inp.head), still: new Uint8Array(count), under: frame };
     }
-    const quiet = p.rest === 'hold' && unchanged(frame, state.under, inp.equipment);
-    const calm = (frame - state.under) / fps;
-    const held = quiet ? atRest(state.still, calm) : undefined;
-    const next = advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false, undefined, held, quiet ? slowedAt(calm) : 1);
+    const quiet = p.rest === 'hold' && unchanged(frame, state.under);
+    const held = quiet ? atRest(state.still, (frame - state.under) / fps) : undefined;
+    const next = advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false, undefined, held, p.rest === 'hold' ? paceAt(frame) : 1, state.wall);
     if (held) carry(next.P, next.Q, frame, held);
     const local = worldToLocal(next.P, inp.head);
     if (!quiet) return { ...next, anchor: local, still: new Uint8Array(count), under: frame };
@@ -2566,8 +2745,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     initial,
     inputs,
     step,
-    clone: (s) => ({ P: Float64Array.from(s.P), Q: Float64Array.from(s.Q), anchor: Float64Array.from(s.anchor), still: Uint8Array.from(s.still), under: s.under }),
-    bytes: (s) => s.P.byteLength + s.Q.byteLength + s.anchor.byteLength + s.still.byteLength + 8,
+    clone: (s) => ({ P: Float64Array.from(s.P), Q: Float64Array.from(s.Q), anchor: Float64Array.from(s.anchor), still: Uint8Array.from(s.still), under: s.under, wall: s.wall }),
+    bytes: (s) => s.P.byteLength + s.Q.byteLength + s.anchor.byteLength + s.still.byteLength + 16,
     restLocal,
     containedRest: contained,
     containerAt,
@@ -2653,6 +2832,8 @@ export class HairDynamics {
       // the point count the key covers (params.spec), not the caller's groom: it may have changed since
       const np = d.params.spec.points;
       for (let i = 0; i < L.length; i += 3) if ((i / 3) % np !== 0) slack = Math.max(slack, penetration(c, [L[i], L[i + 1], L[i + 2]]));
+      // (a guide farther out than the wall is being taken in on its own: HairDonning)
+      slack = Math.min(slack, Math.max(0, this.simulation.evaluate(f).wall - p.margin));
     }
     if (!(slack > 0) && !p.collarExit) {
       out.push(c);

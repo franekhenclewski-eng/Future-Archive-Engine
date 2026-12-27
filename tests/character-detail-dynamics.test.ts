@@ -28,8 +28,6 @@ import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } f
 import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
 import { sequenceStrands } from '../src/engines/character-detail/hair/pipeline.js';
 import {
-  AIR_DRAG,
-  PULL_SPEED,
   HAIR_DYNAMICS_1_2_BEHAVIOUR,
   HAIR_DYNAMICS_1_3_BEHAVIOUR,
   HAIR_DYNAMICS_DEFAULTS,
@@ -700,9 +698,9 @@ describe('hair dynamics (§7 named tests)', () => {
     for (let f = 5; f < head.length; f++) d.frame(f);
     const ms = (performance.now() - t0) / (head.length - 5);
     const st = d.stats();
-    // positions, positions one substep earlier and the rest anchors, a rest count per strand and the frame whose load they
-    // rest under (1.8.0)
-    const perCheckpoint = 3 * 400 * 12 * 3 * 8 + 400 + 8;
+    // positions, positions one substep earlier and the rest anchors, a rest count per strand, the frame whose load they
+    // rest under, and where the closing wall of an item that goes on stands (1.8.0)
+    const perCheckpoint = 3 * 400 * 12 * 3 * 8 + 400 + 8 + 8;
     expect(st.checkpointBytes).toBe(st.checkpoints * perCheckpoint);
     expect(ms).toBeLessThan(250);
     measure('performance', {
@@ -1498,7 +1496,9 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
 
   // the one case of the round T matrix that only gravityInBody 'full' brought to rest moved 4.07 mm a frame on the solve of
   // 1.7.0, and what moved it was the head surface that ended at its lowest row (CF6): with collision 1.6.0 it rests on that
-  // same solve. What 'full' is needed for shows in the ponytail tests below
+  // same solve. So does the ponytail with 'relative' below, whose cause was the rest pull that ended at the surface. Both
+  // were controls that asserted motion up to 1.7.0 and were turned round when their causes were mended: no case here needs
+  // 'full' any more. It stays the default: gravity relative to the rest counts on the rest pull that is left out there
   it("long hair whose rest lies in a shoulder rests with 'push' and gravityInBody 'relative' too (shoulder radius 0.075, rolled −30°), now that the head surface goes on below its lowest row", () => {
     const g = groomOnNeck('long');
     const pushRelative = frameMotion(rolledLong(0.075, -30, { ...SOLVE_1_7, frictionDepth: 'push', gravityInBody: 'relative' }), g);
@@ -1772,7 +1772,7 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
       expect(HAIR_DYNAMICS_1_2_BEHAVIOUR[k]).toBe(v);
       expect(HAIR_DYNAMICS_DEFAULTS[k]).not.toBe(v);
       expect(key({ [k]: v }), k).not.toBe(defaults);
-      expect(() => key({ [k]: k === 'fallSpeed' || k === 'pullSpeed' ? 0 : 'other' } as unknown as Partial<HairDynamicsParams>), k).toThrow(new RegExp(`${k} must be`));
+      expect(() => key({ [k]: v === null ? 0 : 'other' } as unknown as Partial<HairDynamicsParams>), k).toThrow(new RegExp(`${k} must be`));
     }
     const d = new HairDynamics(sequence('rest-off', groomOf('short'), head, { params: CREEP }));
     expect(d.definition.settle().still.some((x) => x !== 0)).toBe(false);
@@ -1862,8 +1862,9 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
   });
 
   // what drives a lock is its rest pull, which speeds it up to PULL_SPEED at most, and its weight, which the drag of the air
-  // balances at AIR_DRAG.fallSpeed. The sum is no bound of the solver: a lock drawn over the shoulder along itself unrolls
-  // at its end, and the length correction moves that end
+  // balances at AIR_DRAG.fallSpeed, 1 m/s each. Their sum is no bound of the solver: a lock drawn over the shoulder along
+  // itself unrolls at its end, and the length correction moves that end. The test holds the number, 2 m/s, and not the
+  // constants, so that a change of them cannot move it
   for (const [name, axis, deg, guides] of [
     ['pitched −40°', [1, 0, 0], -40, 100],
     ['pitched −35°', [1, 0, 0], -35, 200],
@@ -1871,7 +1872,7 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     ['yawed 70°', [0, 0, 1], 70, 100],
   ] as [string, V3, number, number][])
     it(
-      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock moves faster than the rest pull and its weight may speed it up (PULL_SPEED, AIR_DRAG), and the hair comes to rest (without a limit it threw locks off the shoulders at 86–126 mm a frame)`,
+      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock moves 67 mm in a frame (2 m/s), and the hair comes to rest (without a limit of the rest pull locks were thrown off the shoulders at 86–126 mm a frame)`,
       () => {
         const N = 130;
         const head = Array.from({ length: N }, (_, f) => {
@@ -1887,8 +1888,7 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
           turnMm: mm(most(m, 10, 26)),
           after: { '26-49': mm(most(m, 26, 50)), '50-79': mm(most(m, 50, 80)), '80-109': mm(most(m, 80, 110)), '110-129': mm(most(m, 110)) },
         });
-        // 66.7 mm a frame (83.3 before, a quarter more than a rest pull of 2 m/s)
-        expect(most(m, 26)).toBeLessThanOrEqual((PULL_SPEED.value + AIR_DRAG.fallSpeed) / 30);
+        expect(most(m, 26)).toBeLessThanOrEqual(2 / 30);
         expect(most(m, 120)).toBeLessThan(0.0005);
       },
       TIMEOUT,
