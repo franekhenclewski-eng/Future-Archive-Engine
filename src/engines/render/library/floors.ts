@@ -337,7 +337,7 @@ export function actionIn(characters: readonly CharacterPlacement[], at: (ref: Ve
   });
 }
 
-/** Whether the entrance of a set stands open in a shot: someone comes through it. `action`: actionIn of the shot. */
+/** Whether the entrance of a set stands open in a shot: someone comes through it, or is within a metre of its inner side (it slides). `action`: actionIn of the shot. */
 export const entranceOpen = (envId: string, action: readonly Vec3[]): boolean => envId === 'control-center' && action.some(([x, , z]) => Math.abs(x - CONTROL_DOOR.x) < 1 && z > CONTROL_DOOR.z - 1);
 
 /**

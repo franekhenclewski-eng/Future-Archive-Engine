@@ -66,8 +66,8 @@ Details that follow from the code:
   (template, params, set version), the props, the lighting preset, the value of every track except `post.*` on
   frame 0, what the cast changes in the set, and the places the look's spot and directional lights aim at. The cast
   changes two things, both in the control room: a stool that someone stands in is pushed aside, and the entrance stands
-  open for someone who comes through it (`movedBy`, `src/engines/render/library/floors.ts`, the rule that the set is built
-  with). The exported set holds the light targets
+  open for someone who comes through it or is within a metre of its inner side (`movedBy`,
+  `src/engines/render/library/floors.ts`, the rule that the set is built with). The exported set holds the light targets
   (empty nodes at `subject + (0, aimHeight, 0)`, `resolveRig` in `src/core/look/lighting.ts`); their subject is the
   look's `subject`, else the first-listed cast member's place on frame 0, else the static camera's target on the
   floor, so the cast's order and place are set inputs of their own when the look has an aimed light. The look's light rig counts

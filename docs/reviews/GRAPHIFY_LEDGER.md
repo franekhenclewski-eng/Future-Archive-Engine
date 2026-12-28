@@ -208,26 +208,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 92; coverage complete 13, partial 51, unknown 28; status completed 73, unfinished 19 |
+| Reviews recorded | 93; coverage complete 13, partial 52, unknown 28; status completed 73, unfinished 20 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 290 = 274 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 253 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 201: 135 real defects, 60 false claims, 6 unconfirmed |
-| Decided claims that held | 135 of 195 (69 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 60 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 101, ACCEPTED_RISK 8, FALSE_POSITIVE 101 |
+| Findings as Graphify counted them | 293 = 277 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 256 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 204: 135 real defects, 63 false claims, 6 unconfirmed |
+| Decided claims that held | 135 of 198 (68 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 101, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 26 | 9 claims (11 rows) |
+| New in pull request 26 | 12 claims (14 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 94 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 25 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 60 claims (101 rows) |
+| False positives | 63 claims (104 rows) |
 | Repeat rows, not counted again | 52 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1419 of 6130 (23 %) in 66 reviews |
+| Files inspected, where a review gives both counts | 1449 of 6160 (24 %) in 67 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 141, test-missing 0, test-file 30, typecheck 6, probe 26, none 50 |
+| Evidence of rows | test 141, test-missing 0, test-file 30, typecheck 6, probe 26, none 53 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -280,6 +280,25 @@ with it.
 
 The first part of the close-out after the walk: clothes that bend with the trunk, the terminal of the laboratory behind its
 keyboard, one set for the shots of a scene, and checks before a render that say more.
+
+### Review 2 of `5dfa62d`
+
+Reviewed SHA `5dfa62ddeea1a8d7dda5b0f32b808671c347418f`, requested in our comment 8153805736 on 2026-12-28 at 14:39 UTC; the
+check run ended at 14:44 UTC. Three inline threads (review 6531985393); summary review 6530427206; check run 161802730058
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 3 findings (3 P2 bugs), one of them marked
+as older than this pull request. It says that the review stopped before it finished: the 30 source files changed since `b015340`
+were inspected, 26 files that are not source code were not reviewed, and 11 earlier findings (review 1) were not re-checked; all
+of those are answered. Tests were not run by Graphify, and it proved nothing formally about the changed functions (2 tried).
+
+Coverage: status unfinished; scope incremental since `b015340`; changed 30; inspected 30; not inspected 0; non-source 26; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked 11; re-raised none; source check run 161802730058, summary review 6530427206.
+
+Severity: P26-12 P2, P26-13 P2, P26-14 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P26-12 | `src/engines/render/library/floors.ts`:341, `entranceOpen` | The entrance of the control room stands open for a character who only stands inside, within a metre of it | FALSE_POSITIVE | On purpose, and as on main: this pull request moved the rule here from `src/engines/render/runtime/environments/control.ts` without a change. It is a sliding door. A character whose way begins at its inner side has just come in, and the proposed test would shut the leaves behind them on the cut (testbed-hybrid-control S02 begins 0.7 m inside and walks on). Two committed shots have anybody there, that one and 003 S01, and both walk in. The comment said only "comes through it"; it names the metre now | [r5075176691](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075176691) | yes |
+| P26-13 | `src/pipeline/reference-library.ts`:101, `shotConfigHash` | The hash of a reference shot changes when shots of a testbed are reordered, although the picture does not | FALSE_POSITIVE | The picture does change. The seed of the set comes from the index of the first shot of its scene (`setSeedOf`), not from its id. With S01 and S02 of testbed-temporal-reference exchanged, the set of S03 is drawn from seed 905002 instead of 905001, so its dressing and its materials are others. A hash of the id would call the old picture up to date | [r5075176729](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075176729) | yes |
+| P26-14 | `src/core/math.ts`:63, `shotSeed` | A film with 1000 shots or more shares shot seeds with the film of the next seed | FALSE_POSITIVE | The seed keeps apart the shots of one film, and there it is different for every index, however many there are. Nothing compares or shares the seeds of two films: a frame is cached under its own shot key. A film of the committed format is at most 45 s long and a shot at least 0.5 s. Older than this pull request, which only gave the formula a name | [r5075176741](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075176741) | yes |
 
 ### Review 1 of `b015340`
 
@@ -1956,7 +1975,7 @@ positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
 Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9 and P26-10 are fixed with regression tests, and P26-1, P26-4 to
-P26-6, P26-8 and P26-11 are false positives (2026-12-28).
+P26-6, P26-8 and P26-11 to P26-14 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
