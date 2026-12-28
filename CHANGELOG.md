@@ -224,8 +224,9 @@ Changed and fixed besides:
 
 - **The clothes of a procedural figure bend with its trunk.** The jacket was a stiff body on the waist, its skirt a stiff
   cylinder on the pelvis: a bent back opened a dark, ragged band between them. The cloth of the trunk is one surface from
-  its hem to the neck now, bound by one skinning rule. Zip, harness, lanyard, pockets, badges, tool and radio follow the
-  cloth they lie on instead of standing free in front of it or beside the neck.
+  its hem to the neck now, skinned to the joints by where it lies. Zip, harness, lanyard, pockets, badges, tool and radio
+  follow the cloth they lie on instead of standing free in front of it or beside the neck. In a walk the front thigh still
+  comes through the hem of a jacket or a coat for a few frames, by 14 to 25 mm (was 51 to 120 mm).
 - **The laboratory's terminal stands 22 cm further back, behind the keyboard of its console** (lab layout 1.1.0). The
   keyboard stood inside its housing, and so did the hands of whoever typed there.
 - **One set for a scene** (render engine 2.8.0). The dressing, the props, the materials and the open ground take the seed of

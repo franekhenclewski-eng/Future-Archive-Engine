@@ -1,8 +1,9 @@
 /**
  * Clothes that bend with the body (browser runtime). A piece of a procedural outfit is made in the rest pose of the rig
- * and bound to the joints by where it lies (linear blend skinning). Everything on the trunk is bound by the same rule, so
+ * and bound to the joints by where it lies (linear blend skinning). Above the hips there is one rule for all of it, so
  * what is worn under a jacket stays under it however the trunk bends, and a pocket or a band stays on the cloth it is
- * sewn to. A jacket of two stiff shells opened over the waist as soon as the trunk leaned.
+ * sewn to. Below them a closed suit goes with the pelvis (TRUNK), and a jacket or a coat hangs over the thighs (HANGING).
+ * A jacket of two stiff shells opened over the waist as soon as the trunk leaned.
  */
 import * as THREE from 'three';
 import type { JointName } from './clips.js';
@@ -37,7 +38,9 @@ export const HANGING: Rule = (x, y, z) => {
   if (!down) return TRUNK(x, y, z);
   const left = smooth(-0.04, 0.04, x);
   const front = smooth(-0.06, 0.06, z);
-  const [half, whole] = down < 0.5 ? [2 * down, 0] : [2 - 2 * down, 2 * down - 1];
+  // between the thighs nothing pushes the cloth: it goes half the way and sinks in, else its hem stands up over the lap
+  const whole = Math.max(0, 2 * down - 1) * smooth(0.01, 0.045, Math.abs(x));
+  const half = Math.min(1, 2 * down) - whole;
   const hold: Hold = [['pelvis', 1 - half - whole]];
   for (const [side, s] of [
     ['L', left],

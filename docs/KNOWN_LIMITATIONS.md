@@ -284,6 +284,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   13 mm in his sleeve. `tests/cast-clear-of-set.test.ts` names both; every other pair of characters keeps 10 cm.
 - An operator's stool that nobody sits on stands 65 cm further aside in a shot in which a character starts within 10 cm of its rim. A
   character that only walks through its place does not move it, and the validator warns about it.
+- **Trousers come through the hem of a jacket, a parka or a lab coat.** In a walk at 1.3 m/s the front thigh shows for some
+  frames as a dark patch at the hem, by 14 to 25 mm; a seated, kneeling or crouching thigh shows at the hip. The cloth of a
+  procedural figure follows its joints and does not know the leg under it (`src/engines/character/runtime/garment.ts`).
 - Nothing is drawn behind the entrance door of the biotech laboratory, where characters wait out of the picture; the floor table gives
   the height of the room there.
 - **The committed measurements follow the character builder by hand.** A change of an identity source, also by a merge,
