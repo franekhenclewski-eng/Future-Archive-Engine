@@ -85,7 +85,8 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
 
 ## Changelog
 
-- 2.8.0 — Stage III Part VI (global stage 4), close-out: sets. Contract unchanged.
+- 2.8.0 + contract 1.8.0 — Stage III Part VI (global stage 4), close-out: sets. Contract 1.8.0 adds `fixedPoint` (a point of the spec
+  before the shot runs) and `movedBy` (what the characters of a shot change in its set).
   - One set for a scene: `RuntimeShot.setSeed`, the seed of the first shot of the scene (`setSeedOf`, `src/core/scenes.ts`),
     draws the dressing of the set, the props, the materials and the open ground. The camera, the particles in the air and
     the noise of the passes keep `seed`. Before, a cut inside a scene turned the stools, changed the textures and moved

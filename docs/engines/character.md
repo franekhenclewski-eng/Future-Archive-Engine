@@ -93,6 +93,11 @@ character changes are not in it.
 
 ## Changelog
 
+- 3.1.0 — close-out of global stage 4 (Part VI). Contract unchanged. **The clothes of the procedural figure bend with its
+  trunk** (`runtime/garment.ts`): the cloth of the trunk is one surface from the hem to the neck, skinned to bones of its own that
+  follow the joints; zip, harness, lanyard, pockets, badges, tool and radio take their place from the cloth under them. Before, a
+  bent back opened a ragged band between a stiff jacket and its stiff skirt. The locomotion plan takes the slope of open
+  ground from the seed of the scene. Every Three.js picture with a procedural figure changes.
 - 3.0.0 + contract 2.0.0 — Stage III Part VI (global stage 4), P0 locomotion ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)).
   The versions 2.9.0 and 2.10.0 and the contracts 1.6.0 and 1.7.0 named steps of this work and were never released.
   **Breaking:** `measureFootContact` and its types, the joint measurement of contact models 1–3 (`foot-contact.ts`), are gone;

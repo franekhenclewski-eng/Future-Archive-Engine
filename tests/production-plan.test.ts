@@ -455,13 +455,16 @@ describe('camera facts', () => {
   it('an end point in the dunes is compared with the ground of its own scene (regression: it was outside the walkable area)', () => {
     const raw = read(TEMPORAL);
     const shot = { ...raw.shots[0], lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };
-    const ground = [0, 1].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
-    expect(Math.abs(ground[0] - ground[1])).toBeGreaterThan(0.02);
+    // two shots of one place, and one of another: S02 stands on the ground of S01, not on that of its own seed
+    const places = [0, 0, 2];
+    const [first, own, other] = [0, 1, 2].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
+    for (const y of [own, other]) expect(Math.abs(first - y)).toBeGreaterThan(0.02);
+    const ground = [first, first, other];
     const facts = (above: number) => {
-      raw.shots = [0, 1].map((i) => ({
+      raw.shots = places.map((place, i) => ({
         ...shot,
         id: `S0${i + 1}`,
-        environment: { template: 'station-exterior', params: { place: i } },
+        environment: { template: 'station-exterior', params: { place } },
         camera: { size: 'wide', lens: 28, rig: { type: 'static', position: [-4, ground[i] + above, 12], target: [0, 1, 0] } },
       }));
       return plan(raw).shots.map((s) => s.camera.value.belowFloor.value!);

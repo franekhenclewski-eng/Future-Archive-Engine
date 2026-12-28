@@ -43,12 +43,13 @@
 import type { ProductionSpec, ShotSpec } from '../core/schema.js';
 import { sampleTrack } from '../core/math.js';
 import { hashOf } from '../core/canonical.js';
+import { setSeedOf } from '../core/scenes.js';
 import { resolveLook, resolveRig } from '../core/look/index.js';
 import { buildTimeline } from '../core/timeline.js';
 import { castCharacter, identityHash, planShot, rootAt } from '../engines/character/index.js';
 import { cameraContinuity, type CameraContinuityResult, type CameraPose, type CheckResult } from '../engines/qc/index.js';
 import { buildPayload } from '../engines/render/host/index.js';
-import { QUALITY, resolveAnchor, type QualityProfile } from '../engines/render/index.js';
+import { QUALITY, fixedPoint, movedBy, resolveAnchor, type QualityProfile } from '../engines/render/index.js';
 import { glbContentHash } from '../lib/media/frames.js';
 import type { BackendShotRecord } from './backends.js';
 import type { ProductionPlan } from './production-plan.js';
@@ -143,7 +144,8 @@ export interface ShotFacts {
   /**
    * Content hash of what the spec gives the runtime to build the exported set from: the environment (template, params,
    * set version), the props, the lighting preset, the value of every set track (every track but `post.*`) on the frame
-   * the set is exported from (frame 0), and the look's light targets (lightTargets: where the light rig's spot and
+   * the set is exported from (frame 0), what the cast changes in the set (movedBy: a stool pushed aside, an entrance that
+   * stands open), and the look's light targets (lightTargets: where the light rig's spot and
    * directional lights aim, at the first-listed cast member unless the look names a subject). The runtime adds one
    * input of its own, the scene's seed (core/scenes.ts), so equal set inputs of one scene make one set.
    */
@@ -217,7 +219,7 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
       scene: p.scene.value,
       sequence: p.sequence.value,
       environment: { template: shot.environment.template, version: p.environment.value.version },
-      setInputs: setInputsKey(spec, shot, p.environment.value.version),
+      setInputs: setInputsKey(spec, index, p.environment.value.version),
       lighting: { preset: shot.lighting.preset, exposure: shot.lighting.exposure, intent: p.lighting.value.intent.value, rig: look?.lighting ?? null },
       look: { preset: look?.preset ?? null, atmosphere: look?.atmosphere ?? null, grade: look?.grade ?? null, falloff: look?.falloff ?? null, bloomClamp: look?.bloomClamp ?? null },
       cameraProfile: p.camera.value.profile.value,
@@ -263,7 +265,9 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
 }
 
 /** See ShotFacts.setInputs. */
-function setInputsKey(spec: ProductionSpec, shot: ShotSpec, version: string): string {
+function setInputsKey(spec: ProductionSpec, index: number, version: string): string {
+  const shot = spec.shots[index];
+  const env = shot.environment.template;
   const tracks = Object.fromEntries(
     Object.keys(shot.tracks)
       .filter(isSetTrack)
@@ -277,6 +281,8 @@ function setInputsKey(spec: ProductionSpec, shot: ShotSpec, version: string): st
       props: shot.props,
       lightingPreset: shot.lighting.preset,
       tracks,
+      // the furniture people have pushed aside and the entrance they come through (library/floors.ts)
+      moved: movedBy(env, shot.characters, fixedPoint(env, { props: shot.props, cast: shot.characters, seed: setSeedOf(spec, index) })),
       lightTargets: lightTargets(spec, shot),
     },
     16,

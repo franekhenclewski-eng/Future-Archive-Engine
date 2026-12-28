@@ -336,6 +336,8 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.10.1 — the targets on props outdoors and the foot metrics take the open ground of the scene (`setSeedOf`), as the exported set
+  does. Contract unchanged.
 - 0.10.0 — close-out of global stage 4 (Part VI). Contract still 1.2.0, not released yet, with two more names:
   `GRADE_SOURCES` and `gradeSourceHash`, the post stage of a graded shot, which is in the key of that shot now. Three.js
   frames do not change; every Cycles frame with a character does, through the belt.

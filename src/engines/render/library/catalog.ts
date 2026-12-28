@@ -617,6 +617,15 @@ export function resolveTarget(envId: string, ref: string, ctx: TargetContext): T
   throw new Error(`"${ref}" is not in this shot (no cast member, prop or ${envId} target of that name)`);
 }
 
+/** A point of the spec before the shot runs (a literal, an anchor or a target); null: only the running shot knows it. */
+export const fixedPoint =
+  (envId: string, ctx: TargetContext) =>
+  (ref: Vec3 | string): Vec3 | null => {
+    if (typeof ref !== 'string') return ref;
+    const target = resolveTarget(envId, ref, ctx);
+    return target.kind === 'static' ? target.position : null;
+  };
+
 /** The world position of a target point of prop `index`, wherever the prop itself is placed. */
 function propTarget(envId: string, ref: string, ctx: TargetContext, index: number, point: { local?: Vec3; world?: Vec3 }): TargetResolution {
   const prop = ctx.props[index];

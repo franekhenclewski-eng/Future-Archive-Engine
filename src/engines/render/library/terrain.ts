@@ -37,7 +37,7 @@ function stationGround(seed: number): Terrain {
   return { size, cells, heights };
 }
 
-/** The terrains asked for last: a film has one per shot, 131 kB each. */
+/** The terrains asked for last: a film has one per scene outdoors, 131 kB each. */
 const KEPT = 32;
 const kept = new Map<number, Terrain>();
 

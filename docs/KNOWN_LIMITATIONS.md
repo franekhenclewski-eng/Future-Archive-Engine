@@ -192,9 +192,12 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   within 1.5 mm into the ground and 2.5 mm over it, is refused (`steep`, `uneven-floor`). Up to 90 m from the station the
   dunes are at most 6 degrees steep; the ridges beyond them (12 to 23 degrees) are not walkable. The gait is that of a level
   floor: the body neither leans into the hill nor changes its speed or step length. No set has a ramp.
-- The ground of the station exterior is drawn from the shot's seed, so two shots have different dunes, and a character at
-  the same place stands at another height (at `ridge` up to 0.35 m between seeds). Its anchors keep the height 0, and the
-  story composer stages its characters on the pad.
+- The ground of the station exterior is drawn from the seed of the scene: the shots of one scene show the same dunes, two
+  scenes (other `params`) and two films do not, and a character at the same place stands at another height there (at `ridge`
+  up to 0.35 m between seeds). Its anchors keep the height 0, and the story composer stages its characters on the pad.
+- The stools of the control room follow the cast of the shot, not of the scene: where someone stands in the place of a stool,
+  it is 65 cm further along, and in a shot without them it is back at its desk. The continuity check lists it
+  ([CONTINUITY.md](production/CONTINUITY.md#the-set-across-a-cut)).
 - No action may turn the body toward a target that moves (the dish of the array exterior, the probe of the research platform); looking
   at it is allowed.
 - A tight corner slows a walk down around itself, to at most 30° of turn in a step. Between two short stretches there is no

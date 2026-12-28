@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import type { PropPlacement, ShotSpec, Track, Vec3 } from '../../../core/schema.js';
 import { sampleTrack } from '../../../core/math.js';
-import { environments, resolveAnchor, resolveTarget } from '../library/catalog.js';
-import { alongSlope, objectsIn, restingPlace, type SetObject } from '../library/floors.js';
+import { environments, fixedPoint, resolveAnchor } from '../library/catalog.js';
+import { actionIn, alongSlope, entranceOpen, objectsIn, restingPlace, type SetObject } from '../library/floors.js';
 import type { CharacterDef } from '../../character/characters.js';
 import type { CharacterPlan } from '../../character/gait/types.js';
 import { MaterialLibrary } from './materials.js';
@@ -170,30 +170,18 @@ export class BuildContext {
   }
 
   /** A point of the spec while the set is built, before the props and the characters; null: only the running shot knows it. */
-  private placeOf(ref: Vec3 | string): Vec3 | null {
-    if (typeof ref !== 'string' || !ref.startsWith('@')) return resolveAnchor(this.envId, ref);
-    const target = resolveTarget(this.envId, ref, { props: this.shot.props, cast: this.shot.characters, seed: this.payload.setSeed });
-    return target.kind === 'static' ? target.position : null;
+  private get placeOf(): (ref: Vec3 | string) => Vec3 | null {
+    return fixedPoint(this.envId, { props: this.shot.props, cast: this.shot.characters, seed: this.payload.setSeed });
   }
 
   /** What stands on the floor of the set in this shot (library/floors.ts objectsIn). */
   get objects(): SetObject[] {
-    return objectsIn(this.envId, this.shot.characters, (ref) => this.placeOf(ref));
+    return objectsIn(this.envId, this.shot.characters, this.placeOf);
   }
 
-  /** Where the characters of the shot stand and walk (m), a point every half metre; none in a shot without characters. */
-  get action(): THREE.Vector3[] {
-    return this.shot.characters.flatMap((c) => {
-      const path = [c.at, ...c.actions.flatMap((a) => (a.clip === 'walk' ? (a.path ?? []) : []))].flatMap((p) => {
-        const at = this.placeOf(p);
-        return at ? [new THREE.Vector3(...at)] : [];
-      });
-      return path.flatMap((p, i) => {
-        const from = path[Math.max(0, i - 1)];
-        const n = Math.max(1, Math.ceil(from.distanceTo(p) / 0.5));
-        return Array.from({ length: i ? n : 1 }, (_, k) => from.clone().lerp(p, (k + 1) / n));
-      });
-    });
+  /** Whether someone comes through the entrance of the set in this shot (library/floors.ts entranceOpen). */
+  get entranceOpen(): boolean {
+    return entranceOpen(this.envId, actionIn(this.shot.characters, this.placeOf));
   }
 
   /**
@@ -202,7 +190,7 @@ export class BuildContext {
    * against the others (absent: all alike; a lamp has no intensity yet while its set is built).
    */
   shadowCasters(lamps: readonly THREE.SpotLight[], n: number, power?: readonly number[]): THREE.SpotLight[] {
-    const points = this.action;
+    const points = actionIn(this.shot.characters, this.placeOf).map((p) => new THREE.Vector3(...p));
     if (!points.length) return lamps.slice(0, n);
     const lit = (l: THREE.SpotLight) => {
       const axis = l.target.position.clone().sub(l.position).normalize();

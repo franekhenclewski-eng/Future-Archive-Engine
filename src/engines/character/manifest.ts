@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'character',
   kind: 'engine',
   name: 'Character engine',
-  version: '3.0.0',
+  version: '3.1.0',
   contract: '2.0.0',
   purpose: 'Character definitions (anatomy, outfits, helmets), locomotion solver and the in-browser character rig and clips.',
   entry: 'src/engines/character/index.ts',

@@ -231,9 +231,12 @@ Changed and fixed besides:
 - **One set for a scene** (render engine 2.8.0). The dressing, the props, the materials and the open ground take the seed of
   the first shot of their scene, so a cut inside a scene no longer turns the chairs, changes the stains or moves the dunes.
   The camera, the particles and the sampling noise keep the seed of their shot. The later shots of a scene have new keys.
+  The continuity check counts what the cast changes in the control room (a stool pushed aside, the open entrance) as an
+  input of the set, so such a cut is listed and does not fail the film.
 - **Checks before a render say more.** The validator warns of a film whose picture changes with its renderer (Cycles shots
   without a graded look beside Three.js shots). The preflight and the first stage of a run name what `fae validate` names:
-  arm reach, seat heights and backends that fall back. The camera's floor fact looks at the way between two end points too.
+  arm reach, seat heights and backends that fall back, before the warnings about the story. The camera's floor fact looks at
+  the way between two end points too.
 - **The reference library knows the seed of the scene.** The hash of a reference scene has the shot that gives its set the
   seed, so a shot that joins or leaves the scene before it is reported as a change of the reference.
 

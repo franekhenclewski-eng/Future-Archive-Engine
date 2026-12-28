@@ -2,20 +2,34 @@
  * One set for a scene: the dressing, the props and the open ground of a set are drawn from the seed of the first shot of
  * the scene (src/core/scenes.ts), so a cut inside it shows the same place; the textures and the exported set are compared
  * in the runtime (tests/continuity-runtime.test.ts).
+ * Whoever asks for the ground of a shot has to ask for the ground that is drawn: the validator, the foot metrics of both
+ * renderers and the contract of a Cycles shot take the same seed.
  *
  * Regression: every shot drew its set from its own seed. Over the cut S01 to S02 of testbed-production-film the eighteen
  * stools of the control room turned by up to 29.5 degrees, and every dune of the station moved at a cut outdoors.
  */
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
+import { shotSeed } from '../src/core/math.js';
+import { paths } from '../src/core/paths.js';
 import { firstOfScene, setSeedOf } from '../src/core/scenes.js';
-import type { ProductionSpec, PropPlacement } from '../src/core/schema.js';
+import { parseProductionSpec, type ProductionSpec, type PropPlacement } from '../src/core/schema.js';
+import { buildTimeline } from '../src/core/timeline.js';
+import { planShot } from '../src/engines/character/index.js';
+import { measureKeptCyclesFeet, resolveCharacters } from '../src/engines/cycles/index.js';
+import { measureShotFeet } from '../src/engines/render/host/foot-contact.js';
 import { buildPayload } from '../src/engines/render/host/index.js';
-import { environments, QUALITY } from '../src/engines/render/index.js';
+import { environments, floorAt, QUALITY } from '../src/engines/render/index.js';
+import { furnitureIssues } from '../src/engines/story/furniture.js';
+import { groundIssues } from '../src/engines/story/ground.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { loadTestbed } from '../src/pipeline/reference-library.js';
 import { builtShot } from './helpers/drawn-sets.js';
+import { planSample } from './helpers/gait-fixtures.js';
 
 const film = (): ProductionSpec => loadTestbed('testbed-production-film');
 
@@ -79,4 +93,85 @@ describe('a set across a cut', () => {
     },
     120_000,
   );
+});
+
+describe('every reader of the ground asks for the ground of the scene', () => {
+  const OUT = 'station-exterior';
+  type V3 = [number, number, number];
+  /** Two shots of one scene outdoors, the operator at `at`, and in the second one looking at a prop that stands there. */
+  function outdoors(seed: number, at: V3 | 'ridge', props: PropPlacement[] = []): ProductionSpec {
+    const raw = structuredClone(loadTestbed('testbed-material-parity')) as ProductionSpec;
+    const shot = { ...raw.shots[1], environment: { template: OUT, params: {} }, lighting: { preset: 'night', exposure: 1 }, props };
+    shot.characters = [
+      { ...shot.characters[0], at, rotationY: 0, holding: 'none', actions: props.length ? [{ clip: 'look', start: 0.2, target: `@${props[0].id}` }] : [] },
+    ] as unknown as typeof shot.characters;
+    return parseProductionSpec({ ...raw, seed, shots: ['S01', 'S02'].map((id) => ({ ...structuredClone(shot), id })) });
+  }
+  /** the ground at (x, z) that the film draws in S02, and the one that the seed of S02 itself would give */
+  const heights = (seed: number, x: number, z: number) => [shotSeed(seed, 0), shotSeed(seed, 1)].map((s) => floorAt(OUT, x, z, s).y!);
+  /** the first film whose scene has higher ground there, by more than `by`, than the seed of its second shot would give */
+  const filmWhere = (x: number, z: number, by: number) =>
+    Array.from({ length: 200 }, (_, i) => i + 1).find((seed) => {
+      const [scene, own] = heights(seed, x, z);
+      return scene > 0.05 && scene - Math.max(0, own) > by && Math.hypot(...floorAt(OUT, x, z, shotSeed(seed, 0)).slope!) < 0.1;
+    })!;
+  const [X, Z] = [environments[OUT].anchors.ridge[0], environments[OUT].anchors.ridge[2]];
+
+  it('the validator: who stands on the ground of the scene does not float in its second shot', () => {
+    const seed = filmWhere(X, Z, 0.1);
+    expect(groundIssues(outdoors(seed, [X, heights(seed, X, Z)[0], Z]))).toEqual([]);
+  });
+
+  it('the validator: a foot in the flag pole is named in both shots', () => {
+    const [x, z] = [-1.6, 10]; // the first of the poles (library/floors.ts)
+    const seed = filmWhere(x, z, 0.12);
+    const said = furnitureIssues(outdoors(seed, [x + 0.1, 0, z])); // (the feet are 0.1 m beside the middle)
+    expect(said.map((i) => i.shot)).toEqual(['S01', 'S02']);
+    expect(said.every((i) => /a foot in the flag pole/.test(i.message))).toBe(true);
+  });
+
+  it('the contract of a Cycles shot: a target on a prop is where the prop stands in the picture', () => {
+    const seed = filmWhere(X, Z, 0.1);
+    const spec = outdoors(seed, 'ridge', [{ id: 'unit', asset: 'unit7', at: [X, 0, Z], rotationY: 0, scale: 1, params: {} } as unknown as PropPlacement]);
+    const targets = spec.shots.map((shot) => resolveCharacters(spec, shot, 2)[0].actions[0].target);
+    expect(targets[0]).toEqual([expect.closeTo(X, 4), expect.closeTo(heights(seed, X, Z)[0] + 1, 4), expect.closeTo(Z, 4)]);
+    expect(targets[1]).toEqual(targets[0]);
+  });
+
+  describe('the feet of the second shot, drawn as they are planned, stand on the ground', () => {
+    const seed = filmWhere(X, Z, 0.1);
+    const spec = outdoors(seed, 'ridge');
+    const { plans } = planShot(spec, 1);
+    const frames = buildTimeline(spec).shots[1].renderFrames;
+    const { fps } = spec.format;
+    const drawn = (list: number[], drawer: 'procedural' | 'identity') => Object.fromEntries(Object.entries(plans).map(([cast, plan]) => [cast, list.map((f) => planSample(plan, f / fps, f, drawer))]));
+    let out: string;
+    beforeAll(() => (out = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-scene-feet-'))));
+    afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
+
+    it('in the runtime', async () => {
+      const page = { reload: async () => undefined, feet: async (list: number[]) => drawn(list, 'procedural') };
+      const { report } = await measureShotFeet(page, buildPayload(spec, spec.shots[1], QUALITY.draft), frames);
+      expect([report.penetration.max, report.lift.max].map((mm) => mm < 1)).toEqual([true, true]);
+    });
+
+    it('in Cycles', () => {
+      fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify({ footContact: drawn(Array.from({ length: frames }, (_, f) => f), 'identity') })); // prettier-ignore
+      fs.writeFileSync(path.join(out, 'report.json.key'), 'k');
+      const got = measureKeptCyclesFeet({ spec, shot: spec.shots[1], frames, key: 'k', workDir: out, outputDir: out });
+      expect(got).toMatchObject({ summary: { pass: true } });
+    });
+  });
+
+  it('nobody takes the seed of a shot but the camera, the air and the noise', () => {
+    // the seed of the scene is made of it (core/scenes.ts), and each renderer hands it on once, beside that of the scene
+    const calls = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const file = path.join(dir, e.name);
+        if (e.isDirectory()) return calls(file);
+        if (!/\.ts$/.test(e.name)) return [];
+        return [...fs.readFileSync(file, 'utf8').matchAll(/\bshotSeed\((?!filmSeed)/g)].map(() => path.relative(paths.root, file).split(path.sep).join('/'));
+      });
+    expect(calls(path.join(paths.root, 'src')).sort()).toEqual(['src/core/scenes.ts', 'src/engines/cycles/bake.ts', 'src/engines/cycles/contract.ts', 'src/engines/render/host/render-shot.ts']);
+  });
 });

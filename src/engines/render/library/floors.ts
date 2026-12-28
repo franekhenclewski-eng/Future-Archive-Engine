@@ -297,6 +297,9 @@ export const FLOORS: Record<string, SetFloor> = {
   },
 };
 
+/** The entrance of the control room (control.ts): the middle of its door, in the south wall on the top tier (m). */
+export const CONTROL_DOOR = { x: 2, z: 6 };
+
 /** Someone whose middle is this close to the rim of a stool stands in it (m): the feet are under the body. */
 const STANCE = 0.1;
 
@@ -314,6 +317,37 @@ export function objectsIn(envId: string, characters: readonly CharacterPlacement
     const here = (p: Vec3 | null) => p !== null && Math.hypot(p[0] - x, p[2] - z) < r + STANCE;
     return stands.some(here) && !seats.some(here) ? { ...o, shape: { disc: [x + o.aside[0], z + o.aside[1], r] } } : o;
   });
+}
+
+/** Where the characters of a shot stand and walk (m), a point every half metre; none in a shot without characters. `at`: see objectsIn. */
+export function actionIn(characters: readonly CharacterPlacement[], at: (ref: Vec3 | string) => Vec3 | null): Vec3[] {
+  return characters.flatMap((c) => {
+    const path = [c.at, ...c.actions.flatMap((a) => (a.clip === 'walk' ? (a.path ?? []) : []))].flatMap((p) => {
+      const point = at(p);
+      return point ? [point] : [];
+    });
+    return path.flatMap((p, i) => {
+      const from = path[Math.max(0, i - 1)];
+      const n = Math.max(1, Math.ceil(Math.sqrt((p[0] - from[0]) ** 2 + (p[1] - from[1]) ** 2 + (p[2] - from[2]) ** 2) / 0.5));
+      return Array.from({ length: i ? n : 1 }, (_, k) => {
+        const f = (k + 1) / n;
+        return [0, 1, 2].map((a) => from[a] + (p[a] - from[a]) * f) as Vec3;
+      });
+    });
+  });
+}
+
+/** Whether the entrance of a set stands open in a shot: someone comes through it. `action`: actionIn of the shot. */
+export const entranceOpen = (envId: string, action: readonly Vec3[]): boolean => envId === 'control-center' && action.some(([x, , z]) => Math.abs(x - CONTROL_DOOR.x) < 1 && z > CONTROL_DOOR.z - 1);
+
+/**
+ * What the characters of a shot change in its set: the stools they have pushed aside and the entrance they come through (the
+ * lamps that cast shadows change with them too, `shadowCasters` of render/runtime/context.ts; the exported set does not hold
+ * that). An input of the set, as its params, props and controls are (src/pipeline/continuity.ts).
+ */
+export function movedBy(envId: string, characters: readonly CharacterPlacement[], at: (ref: Vec3 | string) => Vec3 | null): { aside: SetObject[]; entranceOpen: boolean } {
+  const still = FLOORS[envId]?.objects ?? [];
+  return { aside: objectsIn(envId, characters, at).filter((o, i) => o !== still[i]), entranceOpen: entranceOpen(envId, actionIn(characters, at)) };
 }
 
 /** The planner asks this for every point of every foot: plain reads and squares, no destructuring and no hypot. */
@@ -376,7 +410,7 @@ export function floorAt(envId: string, x: number, z: number, seed?: number): Flo
 /**
  * Where a prop placed at a point of set `envId` rests: on open ground its height counts from the drawn ground under it and it
  * lies along that ground's slope (rise per metre toward +x and +z). Unchanged and upright on a built floor, and without `seed`
- * (of the shot: the open ground has no height without it).
+ * (of the scene: the open ground has no height without it).
  */
 export function restingPlace(envId: string, at: Vec3, seed?: number): { at: Vec3; slope: [number, number] } {
   const { y, slope } = floorAt(envId, at[0], at[2], seed);

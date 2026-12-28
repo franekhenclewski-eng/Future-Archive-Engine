@@ -40,6 +40,8 @@ the validator's warning, every generated story, and the feet and legs of every c
 
 ## Changelog
 
+- 2.7.1 — close-out of global stage 4 (Part VI). Contract unchanged. The rules for the ground and for feet in the furniture ask
+  for the open ground of the scene (`setSeedOf`), which is the one that is drawn.
 - 2.7.0 + contract 1.2.0 — Stage III Part VI (global stage 4), P0 locomotion. New export `locomotionIssues`: the foot-contact
   tool asks it about one shot.
   - `locomotion.ts`: the validator plans every shot and reports what the plan cannot do as
