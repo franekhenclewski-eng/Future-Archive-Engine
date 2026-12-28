@@ -515,8 +515,8 @@ describe('torso collider from a body export', () => {
     expect(behind(15.25)).toBeCloseTo(0.055 / Math.sin((15.25 * Math.PI) / 180), 3);
   });
 
-  it('the trunk follows the body as far down as the band goes, and falls straight down from there (walls straight down from 40° under the chest left 30 mm of the small of the back outside)', () => {
-    const b = cylinderBody() as { objects: { GenBody: { positions: number[] } } };
+  it('the trunk follows the body as far down as the band goes, and falls straight down from its end (from 40° under the chest it left 30 mm of the small of the back outside, from the last row of the grid 29 mm of the hips)', () => {
+    const b = cylinderBody() as { objects: { GenBody: { positions: number[]; triangles: number[] } } };
     // from z 1.22 m down to the end of the band (1.1 m) the body widens from 0.15 to 0.18 m
     const P = b.objects.GenBody.positions;
     for (let i = 0; i < P.length; i += 3) {
@@ -532,12 +532,22 @@ describe('torso collider from a body export', () => {
       [0.15, 1.3],
       [0.165, 1.16],
       [0.17, 1.14],
-      // below the band: straight down from the last row of the grid that meets it (53° down)
-      [0.17, 1.0],
-      [0.17, 0.9],
+      // the end of the band and below it: straight down from its widest, last edge, not from the last row of the grid that meets
+      // it (53° down, 0.17 m)
+      [0.18, 1.105],
+      [0.18, 1.0],
+      [0.18, 0.9],
     ]) {
       expect(penetration(trunk, at(r - 0.005, z))).toBeGreaterThan(0);
       expect(penetration(trunk, at(r + 0.005, z))).toBeLessThanOrEqual(0);
+    }
+    // the band is cut through whole triangles, its lower edge is a saw: a direction that ends in a gap has the wall of those beside it
+    b.objects.GenBody.triangles = b.objects.GenBody.triangles.filter((_, i) => i >= 6 * 64 || Math.floor(i / 6) % 4 < 2);
+    const sawn = trunkSurface(torsoSurfaceFromBody(parseBodyExport(b), undefined, undefined, TORSO_RULES.trunkElMinDeg), shoulders);
+    for (let az = 0; az < 360; az += 5) {
+      const [x, y] = [Math.sin((az * Math.PI) / 180), Math.cos((az * Math.PI) / 180)];
+      expect(penetration(sawn, [0.175 * x, 0.175 * y, -0.6]), `${az}°`).toBeGreaterThan(0);
+      expect(penetration(sawn, [0.185 * x, 0.185 * y, -0.6]), `${az}°`).toBeLessThanOrEqual(0);
     }
     // the rows from 40° under the chest up are the ones of a trunk made from the torso as the groom has it
     const short = trunkSurface(torsoSurfaceFromBody(body), shoulders);

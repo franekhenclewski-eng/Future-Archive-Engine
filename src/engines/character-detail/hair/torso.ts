@@ -37,7 +37,8 @@ export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
  * 1.2.0: trunkSurface, the torso the dynamics collide with, and armCapsules, the upper arms beside it. torsoSurfaceFromBody
  * casts further down for the trunk (`elMinDeg`; its default is unchanged) and leaves equipment out that the band of an
  * exporter before 1.1.0 cut open: of a backpack that was its top alone, a sheet in the air behind the shoulders, and long hair
- * lay on it and fell off it (e2e-01-field: 146 mm in a frame).
+ * lay on it and fell off it (e2e-01-field: 146 mm in a frame). Below the body the trunk falls straight down from where the band
+ * ends (rowsWithBandEnd).
  */
 export const TORSO_VERSION = '1.2.0';
 
@@ -153,13 +154,47 @@ export function torsoSurfaceFromBody(
   mid[2] -= TORSO_RULES.drop;
   const step = (90 - TORSO_RULES.elMinDeg) / (TORSO_RULES.elevations - 1);
   const further = Math.floor((TORSO_RULES.elMinDeg - elMinDeg) / step + 1e-9);
-  return radialSurfaceFromMesh(toFrame(P, frame), T, frameToLocal(frame, mid), {
+  const rows = TORSO_RULES.elevations + further;
+  // 1.2.0, further down than the groom's surface: rays between the rows as well, to find the lower end of the body
+  const fine = further > 0 ? BAND_END_RAYS : 1;
+  const cast = radialSurfaceFromMesh(toFrame(P, frame), T, frameToLocal(frame, mid), {
     id: 'torso',
     azimuths: TORSO_RULES.azimuths,
-    elevations: TORSO_RULES.elevations + further,
+    elevations: (rows - 1) * fine + 1,
     elMinDeg: TORSO_RULES.elMinDeg - further * step,
     source: `${used.join(' + ')} of ${repoRelative(body.source)} (body export ${body.exporter}, rest pose), ray-cast from inside the upper chest${cutOpen.length ? `; without ${cutOpen.join(', ')}, cut open by the band` : ''}`,
   });
+  return fine === 1 ? cast : rowsWithBandEnd(cast, rows, fine);
+}
+
+/** Rays per row of the grid with which the end of the body band is looked for (torsoSurfaceFromBody below TORSO_RULES.elMinDeg): 0.4° */
+const BAND_END_RAYS = 8;
+
+/**
+ * Every `fine`-th row of a surface, and in the first row under the end of the data the wall that falls straight down from that
+ * end. The end is the lowest ray that still meets the body. The band is cut through whole triangles, so its edge is a saw (35 mm
+ * deep on the shirts), and the wall would have its grooves (19 mm on e2e-03): from the last ray that the directions beside it (two
+ * on each side, ending within one row) all meet, a direction goes as far outwards as the farthest of them. From the last whole
+ * row instead, the wall stood up to 29 mm inside the shirt over the hips of e2e-03: that row meets it at z 0.96 m, the band
+ * goes down to 0.90 m.
+ */
+function rowsWithBandEnd(s: RadialSurface, rows: number, fine: number): RadialSurface {
+  const { azimuths: A } = s;
+  const cos = (row: number): number => Math.cos(s.elMin + (row / (s.elevations - 1)) * (s.elMax - s.elMin));
+  const out = (row: number, a: number): number => s.radius[row * A + a] * cos(row);
+  const radius = new Float64Array(A * rows);
+  const top = (rows - TORSO_RULES.elevations) * fine;
+  const end = new Int32Array(A).fill(top);
+  for (let a = 0; a < A; a++) while (end[a] > 0 && s.radius[(end[a] - 1) * A + a] > 0) end[a]--;
+  for (let a = 0; a < A; a++) {
+    for (let e = 0; e < rows; e++) radius[e * A + a] = s.radius[e * fine * A + a];
+    if (!(s.radius[top * A + a] > 0)) continue;
+    const beside = [-2, -1, 0, 1, 2].map((d) => (a + d + A) % A).filter((b) => s.radius[top * A + b] > 0 && Math.abs(end[b] - end[a]) <= fine);
+    const all = Math.max(...beside.map((b) => end[b]));
+    const under = Math.ceil(end[a] / fine) - 1;
+    if (under >= 0) radius[under * A + a] = (out(all, a) + Math.max(...beside.map((b) => out(end[b], b) - out(all, b)))) / cos(under * fine);
+  }
+  return { ...s, elevations: rows, radius };
 }
 
 /**
