@@ -166,7 +166,11 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   `gait/standing.ts`): an action from its start until it lets go of the body, 0.4 s before its end; in a pause the next
   action, at once, when it begins within 0.4 s, or within 1.2 s and the body's own heading is not on the way to it;
   otherwise the way home, to its own heading. So in a pause of up to 1.2 s the body does not turn away from what comes
-  next and back again; in a longer one, or when it kneels, crouches or sits in between, it goes home. Two actions at
+  next and back again; in a longer one, or when it kneels, crouches or sits in between, it goes home. So it does when a
+  `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
+  nearer to the body's own heading. In a short pause the body therefore turns before the next action begins, up to 1.6 s
+  ahead of it and often all the way: a reaction to a cue, such as a `stare`, `turn` or `point` at something that happens,
+  needs a pause of more than 1.2 s before it. Two actions at
   one place, or in one direction (less than 0.5° apart), are one thing to the body: a figure that looks at a panel and
   presses it twice turns to it once, and one that presses it again a second later stays with it in between. The body
   stays with a target that it has reached for as long as the action counts, and what no longer counts never leads it
@@ -175,7 +179,8 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   that land by then (a target 120° to the side: 50° in 1.25 s, 69° in 2 s, 100° in 2.5 s, all of it in 3 s), or as far
   as the hips turn alone (a target 90° to the side: not at all in 0.3 s, 8° in 0.6 s, 17° in 0.8 s, 20° in 1 to 1.2 s).
   Fewer pairs are taken where more of them would leave the hips no time to lead and so turn the body less. The hips turn
-  back over 0.4 s up to 25° and over up to 1.1 s for 180°, the feet with turn steps. Facing a target that begins within
+  back over 0.4 s up to 25° and over up to 1.1 s for 180°, the feet with turn steps. (A sit that begins as an action to the
+  side ends finds them back from up to about 20°: they turn alone in the last 0.4 s of the action.) Facing a target that begins within
   0.5 s after the walk begins before the walk ends, so the closing step already turns. An action that begins during the
   walk waits with its turn until then. One that is over less than 0.2 s after the walk has come to rest does not turn the
   body at all if it had to wait for longer than it then has left before its last 0.4 s: it would be over before the body
@@ -792,8 +797,8 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   kneel, a crouch, a recoil or a startle), the change passes 40°/s in 1 (41°/s; a walk that starts 0.1 s after an action)
   and 35°/s in 5, each within 0.3 s of the end or the start of a walk. The heading of the closing steps follows the target
   until 0.18 s after the walk has come to rest: an action that lets go of the body right then, one of 0.8 to 0.9 s that
-  begins 0.1 to 0.3 s before it does, leaves the hips no time to slow down (over 40°/s in 2 of 1386 such scenes, at most 44°/s,
-  and 57°/s in one random scene). An action of 0.5 s lets go before the hips have turned far (at most 3° in these 192
+  begins 0.1 to 0.3 s before it does, leaves the hips no time to slow down when it does so 0.04 to 0.05 s after these steps
+  (over 40°/s in 12 of 300 random such scenes, at most 57°/s; a coarse grid of start times hardly ever meets it). An action of 0.5 s lets go before the hips have turned far (at most 3° in these 192
   looks). Let an action that turns the body last 1 s or more, and leave a walk after it the time of the return.
 - A walk that starts as an action ends finds the body still turned to it, and first turns from there. After a look of 4 s at 150°
   the body stands 150° round and its walk leaves 1.9 s late; the validator says so (`arrival-shift`). Since the body turns to an

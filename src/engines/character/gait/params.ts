@@ -561,6 +561,9 @@ export const SIT_LEAN = 0.4;
 /** Clips that turn the root toward their target when standing (the runtime's `facing()`): every clip with a target except these. */
 export const NON_TURNING_CLIPS: readonly string[] = ['look', 'look-around', 'walk', 'sit'];
 
+/** How far a head turns to either side at least, in both renderers (rad): gaze.ts and src/engines/cycles/blender/gaze.py. */
+export const HEAD_REACH = (70 * Math.PI) / 180;
+
 /** Time a root-turning action takes to face its target (s): `turn` 1.1, the others 0.8 (the runtime's `facing()`). */
 export function turnTimeOf(clip: string): number {
   return clip === 'turn' ? 1.1 : 0.8;

@@ -180,7 +180,7 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     const held = (a: Action) => isPosture(a) && (spans.some((s) => a.start < s.to && (a.end ?? Infinity) > s.from) || (!last && a.start < x && (a.end ?? Infinity) > x));
     const actions = input.placement.actions.filter((a) => !held(a));
     const all = actions.length === input.placement.actions.length ? input : { ...input, placement: { ...input.placement, actions } };
-    standActing(b, pieces, all, pos, t, x, last && open, demand);
+    standActing(b, pieces, all, pos, t, x, last && open, demand, !last);
     // (a step that an action began just before x still lands)
     t = Math.max(x, pieces[pieces.length - 1].t0, ...SIDES.map((side) => b.stances[b.last[side]].ff));
   };

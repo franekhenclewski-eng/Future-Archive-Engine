@@ -366,6 +366,40 @@ describe('looks in a row', () => {
     expect([2.6, 3.7].map((t) => Math.round(heading(kneels, t)))).toEqual([60, 30]);
   });
 
+  // regression: with the body kept at what comes next, a `look` in that pause, which only turns the head, stopped up to 50° short of its target
+  it('something to look at in a short pause that the head does not reach from there brings the body home', () => {
+    const to = (deg: number, far: number, y: number) => [far * Math.sin(deg * DEG), y, far * Math.cos(deg * DEG)];
+    const seen = (hand: number, look: number, then = hand, lasts = 1) => {
+      const actions = [
+        { clip: 'press', start: 1, end: 4, target: to(hand, 0.7, 1.15) },
+        { clip: 'look', start: 4, end: 4 + lasts, target: to(look, 2.5, 1.6) },
+        { clip: 'press', start: 5, end: 7, target: to(then, 0.7, 1.15) },
+      ];
+      const plan = synthetic({ height: 1.75, actions: actions as unknown as SyntheticOpts['actions'], horizon: 15 });
+      expect(plan.issues.filter((i) => i.code !== 'turn-slow')).toEqual([]);
+      // how far the face stays off the target, for a head that turns 70° to a side, and where the body is farthest from the thing that the hands do
+      const off = headings(plan, 4.3, 3.9 + lasts).map((h) => Math.max(0, Math.abs(short(h, look)) - 70));
+      return { off: Math.round(Math.min(...off)), away: Math.round(Math.max(...headings(plan, 3.6, 5).map((h) => Math.abs(short(h, hand))))) };
+    };
+    // (the body comes 50° nearer in the time that it has)
+    for (const [hand, look, then] of [
+      [90, -40, 90],
+      [90, -20, 90],
+      [60, -60, 60],
+      [-75, 30, -75],
+      [90, 0, 90],
+      [90, -30, 110],
+    ])
+      expect(seen(hand, look, then).off, `${hand}°, then a look at ${look}°, then ${then}°`).toBeLessThanOrEqual(10);
+    // what the head does reach, what the body would not come nearer to at home, and what is over at once, leave the body where it is
+    for (const [hand, look, lasts] of [
+      [90, 30, 1],
+      [90, 170, 1],
+      [90, -40, 0.4],
+    ])
+      expect(seen(hand, look, hand, lasts).away, `${hand}°, then a look at ${look}° for ${lasts} s`).toBe(0);
+  });
+
   // regression: right after a walk the hips alone made turns of almost 50° within half a second, at up to 170° a second, where something new began to
   // count before the feet could step
   it('hips that turn without a step do so no faster than 75° a second', () => {

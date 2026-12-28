@@ -41,7 +41,7 @@ import {
   slowerTimes,
   type HeadingPiece,
 } from './heading.js';
-import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, STEP_CLEARANCE, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
+import { ACTION_BLEND, HEAD_REACH, NON_TURNING_CLIPS, PLAN_WALK, STEP_CLEARANCE, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
 import { pointKey, type Action, type PlanInput, type ResolvedTarget, type RootTrack, type Side, type V3 } from './types.js';
 
@@ -179,9 +179,10 @@ interface Goal {
 /**
  * What counts for a standing body, from `gate` on: the action that runs, from its start until it lets go (the last one that began, where several
  * run); in a pause the next action, when it begins within ACTION_BLEND of the end of the one before, or within PAUSE of it and the way home does not
- * come first (`homeFirst`); else the way home. An action that lets go before the body could begin to turn to it does not count, nor one that has waited
- * for the gate for longer than it has left before that moment, when it has less than ACTION_BLEND left. In a pause during a kneel or a crouch the way
- * home counts: its hips come back between two things that the hands do, and the arms, which go with the hips, pass the raised thigh and the helmet.
+ * come first (`homeFirst`), nor something to look at meanwhile for which the body has to come home (`looksFromHome`); else the way home. An action that
+ * lets go before the body could begin to turn to it does not count, nor one that has waited for the gate for longer than it has left before that
+ * moment, when it has less than ACTION_BLEND left. In a pause during a kneel or a crouch the way home counts: its hips come back between two things
+ * that the hands do, and the arms, which go with the hips, pass the raised thigh and the helmet.
  */
 function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Goal[] {
   const turns: Goal[] = [];
@@ -201,6 +202,20 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
   }
   const home: Goal = { from: -Infinity, fall: Infinity, toward: base };
   const held = (t: number) => input.placement.actions.some((a) => FEET_HELD.includes(a.clip) && a.start <= t && t < (a.end ?? Infinity) - ACTION_BLEND);
+  /**
+   * Whether the head looks at something in the pause between two actions for longer than it takes to get there, which it does not reach from where
+   * the body faces for either of them, and to which its own heading is nearer.
+   */
+  const looksFromHome = (last: Goal, next: Goal): boolean =>
+    input.placement.actions.some((a) => {
+      const [from, until] = [Math.max(a.start, last.fall), Math.min(a.end ?? Infinity, next.from)];
+      if (a.clip !== 'look' || until - from <= ACTION_BLEND + GRID_DT / 2) return false;
+      const target = targetPosition(input, a.target, from);
+      if (!target) return false;
+      const off = (h: number) => Math.abs(wrap(headingTo(root(from), target) - h));
+      const least = Math.min(off(last.toward(last.fall)), off(next.toward(next.from)));
+      return least > HEAD_REACH && off(base(from)) < least;
+    });
   /** whether the way home from one action is the first part of the way to the next one (at most UNWIND past half a turn), or a posture comes between */
   const homeFirst = (last: Goal, next: Goal): boolean => {
     if (input.placement.actions.some((a) => POSTURES.includes(a.clip) && a.start < next.from && (a.end ?? Infinity) > last.fall)) return true;
@@ -217,7 +232,7 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const next = turns.find((x) => x.from > t);
     if (!last || !next || held(last.fall)) return home;
     const pause = next.from - last.fall - ACTION_BLEND - GRID_DT / 2;
-    return pause <= ACTION_BLEND || (pause <= PAUSE && !homeFirst(last, next)) ? next : home;
+    return pause <= ACTION_BLEND || (pause <= PAUSE && !homeFirst(last, next) && !looksFromHome(last, next)) ? next : home;
   };
   /** whether two actions are at one place, or at two in the same direction: to the body they are one thing */
   const same = (a: Action, c: Action, t: number): boolean => {
@@ -637,7 +652,10 @@ function smallTurn(pieces: readonly HeadingPiece[], ref: (t: number) => number, 
   return rest(times.find((tau) => within(rest(tau))) ?? FOLLOW_TIMES[FOLLOW_TIMES.length - 1]);
 }
 
-/** A hip turn that would start less than this before the next walk or hold, or after turn steps before their target lets go, is not started (s). */
+/**
+ * A hip turn that would start less than this before the next walk or hold, or after turn steps before their target lets go, is not started (s); the
+ * way home before a sit is (`stand`).
+ */
 const TOO_LATE = 0.5;
 /** Hips that make a turn alone which they cannot make in full do so for this long before the feet are asked again (s). */
 const LOOK = 1.5;
@@ -823,10 +841,10 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
 /**
  * Standing at `pos` over [t0, t1): the heading follows the authored one (`demand`) within the hip range and turns in
  * steps beyond it. The steps to something are made while it counts, or something after it that is on the same way (`stepsAhead`), and those that do
- * not fit are not begun. `t1` is the start of the next walk (its start turn takes over) or of a kneel or crouch (no foot steps from then on), or the
- * horizon with `open` true. Pushes the heading pieces.
+ * not fit are not begun. `t1` is the start of the next walk (its start turn takes over), of a kneel or crouch (no foot steps from then on) or of a
+ * sit (`seat`: nothing turns the body after that), or the horizon with `open` true. Pushes the heading pieces.
  */
-export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored): void {
+export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored, seat = false): void {
   lay(b, pieces, t0, t1, authored, (t, end, demand, anew) => {
     const here = headingAt(pieces, t);
     const rate = headingRate(pieces, t);
@@ -842,10 +860,12 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const next = demand.ahead?.[1]?.to(end);
     const rests = (fn: (t: number) => number) => (open && end === t1) || (Math.abs(carriedTo(fn, end) - yaw) <= range && restsSoon(fn, t, end, rate, next));
     // (nor may they set out on a turn that the next walk or hold cuts short, nor, once their steps are made, on what is left of it when that is soon
-    // over; hips that already turn may go on, but not faster than HIP_RATE)
+    // over; hips that already turn may go on, but not faster than HIP_RATE, and before a sit they may set out as well, since nothing cuts that turn
+    // short: it is over by then, or it is not made alone)
     const short = end - t < TOO_LATE && (end === t1 ? !open : !anew);
     const ref = followFrom(pieces, demand, t);
-    const late = short && fastest(ref, t, end) > (Math.abs(rate) < 2 * DEG ? SLOW_RATE : HIP_RATE);
+    const sits = seat && end === t1;
+    const late = short && fastest(ref, t, end) > (Math.abs(rate) < 2 * DEG && !sits ? SLOW_RATE : HIP_RATE);
     const exit = leaves(ref);
     const go = [...pieces, { t0: t, fn: ref }];
     // (they may take longer to come into the turn, to make it evenly; one that is too fast for them even so is for the feet)
@@ -854,7 +874,7 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     // without steps the hips make the same turn, as much smaller as they need to stay in their range and to be even
     const until = Math.min(end, t + LOOK);
     const smaller = () => {
-      const less = (most: number) => (fn: (t: number) => number) => smallTurn(pieces, fn, t, until, yaw, range, short ? 0 : most, until === end ? next : undefined);
+      const less = (most: number) => (fn: (t: number) => number) => smallTurn(pieces, fn, t, until, yaw, range, short && !sits ? 0 : most, until === end ? next : undefined);
       const evenly = ({ ref, fn, over }: { ref: Turn; fn: Turn; over: number }): Turn => {
         for (let most = 0.93; most > 0.1 && over > 1; most *= 0.93) {
           fn = less(most)(ref);

@@ -172,6 +172,7 @@ Status table. What matters when staging:
   the next one, by the shorter way round from where the body has come to, when it begins within 0.4 s, or within 1.2 s
   and the figure's own heading is not on the way there; else back home, over up to 1.1 s. So a figure that presses,
   waits for a second and presses again stays with the panel; let it wait for longer than 1.2 s if it should turn away.
+  In such a short pause it also turns to the next thing before that begins: a reaction to a cue needs a longer one.
   Give a walk that must start on time that much room. One that begins well before its walk ends and is over less than
   0.2 s after it does not turn the body: let it last longer. Several actions at one place are one thing to the body,
   and to things one after the other in about one direction it turns without a stop. A sit needs the

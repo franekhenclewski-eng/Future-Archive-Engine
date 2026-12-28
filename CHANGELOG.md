@@ -105,7 +105,9 @@ The plan:
   5°. Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way, also
   right after a walk (a second thing a few degrees beside the first began the turn again, and the figure came round up to
   1.2 s later). In a pause of up to 1.2 s between two actions the body no longer steps half way home and back: it stays with
-  the place, or goes on to the next one. The face looks at a second target behind the body over the other shoulder when the
+  the place, or goes on to the next one, unless something that the head does not reach from there is looked at meanwhile: then
+  it goes home, as before. A sit that begins as an action up to about 20° to the side ends finds the hips back, without a step
+  (they stayed askew for the rest of the shot). The face looks at a second target behind the body over the other shoulder when the
   body turns on through its back to it (it could look the other way for up to a second, 180° off). An action that is over as
   its walk ends no longer turns the body after its own end (up to 34°).
 - **An arm of the procedural Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or

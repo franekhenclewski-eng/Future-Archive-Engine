@@ -13,6 +13,7 @@
  */
 import { clamp, smoothstep } from '../../core/math.js';
 import { rootAt, type CharacterPlan } from './gait/index.js';
+import { HEAD_REACH } from './gait/params.js';
 
 const RAD = Math.PI / 180;
 
@@ -21,7 +22,7 @@ export const GAZE = {
   BESIDE: 90 * RAD,
   /** a face that is farther than this off its target looks away from it, for a head that turns REACH to a side (rad) */
   AWAY: 150 * RAD,
-  REACH: 70 * RAD,
+  REACH: HEAD_REACH,
   /** nearer than this to straight behind it is on neither side (rad) */
   STRAIGHT: 1 * RAD,
   /** on the far side the head comes round while the target goes from TURN_FROM to TURN_TO (rad from straight ahead) */

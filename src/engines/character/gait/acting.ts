@@ -351,9 +351,9 @@ export function issuePostures(b: Builder, input: PlanInput, walks: ReadonlyArray
 /**
  * Standing at `pos` over [t0, t1) as `stand` plans it, with the steps that the actions need (see the head of this file).
  * A kneel or crouch that begins before the character stands, or lasts into the next walk, is an `acting-walk` issue
- * (`issuePostures` finds the ones that no standing sees).
+ * (`issuePostures` finds the ones that no standing sees). `seat`: a sit begins at `t1`.
  */
-export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
+export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: Authored, seat = false): void {
   const go = (plan: (from: number, x: number) => void) => (x: number) => {
     if (x <= s.t) return;
     plan(s.t, x);
@@ -386,5 +386,5 @@ export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput
       });
     (h.kind === 'kneel' ? kneel : crouch)(s, h, Math.min(h.t1, t1));
   }
-  if (s.t < t1) stand(b, pieces, pos, s.t, t1, open, demand);
+  if (s.t < t1) stand(b, pieces, pos, s.t, t1, open, demand, seat);
 }

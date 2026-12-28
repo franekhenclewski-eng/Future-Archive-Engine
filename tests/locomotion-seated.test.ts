@@ -18,7 +18,7 @@ import { projectDir } from '../src/core/paths.js';
 import { prng } from '../src/core/math.js';
 import { FOOT_CONTACT_LIMITS, measureFootContact } from '../src/engines/character/contact-metrics.js';
 import { characters } from '../src/engines/character/characters.js';
-import { contactSchedule, footstepEvents, planCharacter, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { contactSchedule, footstepEvents, planCharacter, rootAt, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { HIP_ABOVE_SEAT, seatedLegs } from '../src/engines/character/posture.js';
 import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { shotLocomotion } from '../src/engines/render/host/render-shot.js';
@@ -317,7 +317,7 @@ describe('seated characters: the plan', () => {
     }
     expect(named).toBeGreaterThan(5);
     expect(refused(plan([...looks[0], sitAt(5)]))).toEqual([
-      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 50° off it: it has not turned back yet from what it faced before; start the sit at 5\.80s or later$/),
+      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 39° off it: it has not turned back yet from what it faced before; start the sit at 5\.80s or later$/),
     ]);
     // the times that docs/FOOT_CONTACT.md gives: how long after a look (its side, its length) the sit can begin
     for (const [deg, lasts, gap] of [
@@ -326,6 +326,28 @@ describe('seated characters: the plan', () => {
       [120, 3, 1.8],
     ])
       expect(refused(plan([{ clip: 'stare', start: 1, end: 1 + lasts, target: to(deg) }, sitAt(tenth(1 + lasts + gap))])), `${deg}° for ${lasts} s`).toEqual([]);
+  });
+
+  // regression: hips at rest set out on no way home that ends within half a second, not even before a sit, which no walk or hold takes over: a figure
+  // that had looked 13° to the side sat down askew, after two steps and 0.9 s late, and stayed so
+  it('a sit that begins as a look to the side ends: the hips turn back alone, and the character sits down at once', () => {
+    for (const clip of ['stare', 'press'])
+      for (const deg of [6, 10, 13, 18, 20, 25, -10, -18]) {
+        const at = (far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+        const actions = [
+          { clip, start: 1, end: 3, target: at(1.4, 1.4) },
+          { clip: 'sit', start: 3, target: [0, 0.47, -0.42] },
+        ];
+        const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 8, actions: actions as never });
+        const name = `${clip} at ${deg}°`;
+        expect(plan.issues, name).toEqual([]);
+        // (the hips turn 20° at most, and 1.4° of those are the room that they leave)
+        expect(Math.abs((rootAt(plan, 6).heading * 180) / Math.PI), name).toBeLessThan(Math.max(0, Math.abs(deg) - 20) + 1.5);
+        expect(
+          plan.stances.filter((x) => x.hs > 1),
+          name,
+        ).toHaveLength(Math.abs(deg) > 20 ? 2 : 0);
+      }
   });
 
   // the join of the seat (sitting.ts) and the feet that answer an action (acting.ts): neither lane tested both in one shot
