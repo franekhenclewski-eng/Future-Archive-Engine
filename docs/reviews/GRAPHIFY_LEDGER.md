@@ -207,31 +207,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 79; coverage complete 12, partial 39, unknown 28; status completed 61, unfinished 18 |
+| Reviews recorded | 80; coverage complete 12, partial 40, unknown 28; status completed 62, unfinished 18 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 270 = 254 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 233 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 183: 124 real defects, 53 false claims, 6 unconfirmed |
-| Decided claims that held | 124 of 177 (70 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 26, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 53 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 30, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 92 |
+| Findings as Graphify counted them | 271 = 255 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 234 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 184: 125 real defects, 53 false claims, 6 unconfirmed |
+| Decided claims that held | 125 of 178 (70 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 27, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 53 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 31, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 92 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
 | New in pull request 25 | 5 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 15 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| Fixed, not verified | 16 claims, and 11 cleanup claims with no test that fails before the cleanup |
 | False positives | 53 claims (92 rows) |
 | Repeat rows, not counted again | 50 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 8 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1308 of 6019 (22 %) in 53 reviews |
+| Files inspected, where a review gives both counts | 1312 of 6023 (22 %) in 54 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 37 |
+| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 38 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P25-5, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P25-5, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -335,6 +335,24 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 10 of `f380953`
+
+Reviewed SHA `f380953840a2b98ffd850256f7b9b0377ea70a58`, requested in our comment 8136571290 on 2026-12-28 at 02:20 UTC; the
+check run ended at 02:27 UTC. No inline thread: the finding is in the summary only (summary review 6521981317, rewritten for
+this commit; its `commit_id` still names `a388754`); check run 161447165922 ("Graphify", success): 4/5, "Review before merging",
+high impact. Graphify reported 1 finding (1 P2 bug). It looked for new problems only in what was pushed since `85597b5`: 4 of 4
+changed files inspected, two of them with a diff too long to show in full (`scripts/lib/machine-power.mjs`,
+`tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not reviewed again, and 104 files that are not
+source code were not reviewed. Tests were not run by Graphify.
+
+Coverage: status completed; scope incremental since `85597b5`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161447165922, summary review 6521981317.
+
+Severity: P24-13 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-13 | `scripts/lib/machine-power.mjs`:336, `readsOf` | A program with a signalfd for SIGCHLD that it never reads counts as one that has not read of the hold yet, so the time in which a held command is told to go on never ends, and what somebody stops in that command does not stay stopped | STILL_OPEN | True, for the whole command and as long as the program does not read. Seen with the real `script` whose output nobody reads: 40 s after a hold a shell in it, stopped by hand, went on within 8 s. Fixed in `b086833`, in `again` in `run`: each program has its own time, and only the one that has read of the hold and those that started it get half a minute more, once. The same trial then leaves the shell stopped, and `script` in `script` still ends with its command. Regression test: tests/machine-power-system.test.ts, `leaves what somebody stops long after a hold as it is, though a program never reads of the hold: also that program, half a minute after it stood still`, red on `f380953` | summary only | n/a |
 
 ### Review 9 of `85597b5`
 
@@ -1734,7 +1752,7 @@ list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tes
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
 positives. Nor did one of pull request 24: P24-1, P24-2 and P24-8 to P24-12 are
-false positives, and P24-3 to P24-7 are fixed with regression tests (2026-12-27). Nor did one of
+false positives, and P24-3 to P24-7 and P24-13 are fixed with regression tests (2026-12-28). Nor did one of
 pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
