@@ -31,7 +31,7 @@
  */
 import { characterSystem } from '../../character/index.js';
 import { HAIR_STYLES, type DetailCheck, type GroomSpec, type HairRepresentation, type HairStyle, type LodLevel, type RigidFrame, type V3 } from '../contracts.js';
-import { COLLISION_MARGIN, frameToLocal, frameToWorld, penetration, projectInPlace, surfaceNormal, touches, violates, type HairCollider } from './collision.js';
+import { COLLISION_MARGIN, frameToLocal, frameToWorld, penetration, projectInPlace, surfaceNormal, touches, type HairCollider } from './collision.js';
 import { childStrands, HAIR_LAYER, resample, STYLE_PRESETS, stream, type ChildBinding, type Groom } from './groom.js';
 import { directionRaster } from './measures.js';
 import type { ScalpMesh } from './scalp.js';
