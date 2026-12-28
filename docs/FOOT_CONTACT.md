@@ -340,7 +340,7 @@ take a turn step then. A turn to its target that would be too fast for the hips 
 as far as they reach. Before a kneel or crouch the feet do what they can: a body that is still on its way to something else sets off for
 the new target as the other action lets go of it, and takes no steps toward a look that is over before they are made. Between two things
 that the hands do during the kneel the hips come back, so the arms pass the raised thigh and the helmet. The feet carry one of these at a time: a kneel or crouch cannot overlap a walk, a sit or another
-kneel or crouch, a recoil cannot begin during a kneel, and a kneel lasts at least 0.8 s (0.4 s until the foot has
+kneel or crouch (one that ends before the closing foot is down, up to 0.18 s after the arrival, would not be drawn at all and is refused), a recoil cannot begin during a kneel, and a kneel lasts at least 0.8 s (0.4 s until the foot has
 stepped back and the knee is down, 0.4 s up again), longer when the foot is still on another step.
 
 **Sitting.** Every `sit` of a shot is planned (`gait/sitting.ts`). Seated, both feet stand flat where the seated legs of
