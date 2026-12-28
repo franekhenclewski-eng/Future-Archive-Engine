@@ -424,16 +424,20 @@ item comes off; those describe 1.7.0 and earlier.
   The one case of round T that only `gravityInBody: 'full'` brought to rest (long hair, rolled −30°, shoulder radius
   0.075, 'push') was this jump: it moved 4.07 mm a frame and rests with collision 1.6.0 on 1.7.0's solver.
 - **Children beside their guide (representations 1.5.1, `resolveStrandCollisions`).** Decision: a child whose guide is
-  outside the solids leaves them by the shorter of two ways, the projection or the way out along the normal of the
-  surface its guide lies on, no higher than the guide (`besideGuide`), the second only where the hood or helmet holds
-  it. The projection runs along the ray from the centre of a surface. Along the upright wall of a trunk that ray runs
-  almost in the surface, so a child 2 to 12 mm under it was thrown up to 95 mm along it and came back in one frame:
-  83.9 mm where no guide moved more than 46.7 (the dressed e2e-01-field, head turn, 100 guides; now 49.4 mm, no child
-  farther than 23 mm from its guide). At rest it changes the long hair too: the child farthest from its guide goes
-  from 41, 57 and 61 mm to 13, 14 and 11 mm on the three heads, 3 to 6 % of the points of the strands move, no point
-  is inside a solid; the other six styles change in at most 1.1 % of their points, by at most 11.6 mm. A projection of
-  no more than `COLLISION_MARGIN` stays as it was. Tried and not taken: the normal at the place where the child stands
-  (69 mm), always towards the guide (53 mm, and the clump falls together on it).
+  outside the solids goes to the place beside its guide where that is nearer than its projection: along the normal of the
+  surface the guide lies on, no higher than the guide (`besideGuide`). The projection runs along the ray from the centre
+  of a surface. Along the upright wall of a trunk that ray runs almost in the surface, so a child 2 to 12 mm under it was
+  thrown up to 95 mm along it and came back in one frame: 83.9 mm where no guide moved more than 46.7 (the dressed
+  e2e-01-field, head turn, 100 guides; now 48.5 mm, no child farther than 24 mm from its guide). At rest
+  it changes the long hair too: the child farthest from its guide goes from 41, 57 and 61 mm to 14, 23 and 18 mm on
+  the three heads, 3 to 6 % of the points of the strands move, no point is inside a solid; the other six
+  styles change in at most 1.1 % of their points, by at most 11.6 mm.
+  The two ways are mixed by a share that is continuous: all the way beside the guide from half the length of the
+  projection on, nothing where they are equally long or the projection is no longer than `COLLISION_MARGIN`. The first
+  version (`f8364d0`) took the shorter one at once, and a child with two ways of nearly the same length jumped: 0.1 mm of
+  the guides moved children on e2e-01 by 3.6 mm (1.5.0: 0.2; now 1.3, and 0.3 for 0.01 mm of the guides), and after a hood had come down they
+  shimmered by up to 8.7 mm a frame over guides that moved 0.3. Tried and not taken: the normal at the place where the
+  child stands (69 mm), always towards the guide (53 mm, and the clump falls together on it).
 - **Presets.** `HAIR_DYNAMICS_1_2_BEHAVIOUR` and `HAIR_DYNAMICS_1_3_BEHAVIOUR` give the same results as before bit for bit on
   the same collision version (14 sequences). Collision 1.6.0 is not a parameter, so a
   preset gives other positions than on 1.5.1 where a one-frame jolt puts points into a head below its lowest grid row.
