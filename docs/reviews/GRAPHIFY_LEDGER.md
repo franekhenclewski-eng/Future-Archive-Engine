@@ -207,26 +207,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 87; coverage complete 12, partial 47, unknown 28; status completed 68, unfinished 19 |
+| Reviews recorded | 88; coverage complete 12, partial 48, unknown 28; status completed 69, unfinished 19 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 276 = 260 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 239 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 189: 129 real defects, 54 false claims, 6 unconfirmed |
-| Decided claims that held | 129 of 183 (70 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 31, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 54 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 35, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 93 |
+| Findings as Graphify counted them | 277 = 261 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 240 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 190: 129 real defects, 55 false claims, 6 unconfirmed |
+| Decided claims that held | 129 of 184 (70 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 31, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 55 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 35, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 94 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
 | New in pull request 25 | 5 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 20 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 54 claims (93 rows) |
+| False positives | 55 claims (94 rows) |
 | Repeat rows, not counted again | 50 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 8 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 10 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1351 of 6062 (22 %) in 61 reviews |
+| Files inspected, where a review gives both counts | 1353 of 6064 (22 %) in 62 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 43 |
+| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 44 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -336,6 +336,23 @@ Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprint
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
 
+### Review 18 of `92477eb`
+
+Reviewed SHA `92477eb21018f6cba3bf12b7911a86b6a3bf542f`, requested in our comment 8144279926 on 2026-12-28 at 08:28 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161601083390 ("Graphify",
+success): 3/5, "Review before merging", high impact. Graphify reported 1 finding (P24-19, without a rank, asked as a question about
+the intent), without an inline comment. It looked for new problems only in what was pushed since `bdde3be`, the twelfth repair of
+the turns: 2 of 2 changed files inspected; 304 changed files unchanged since then were not reviewed again, and 104 files that are
+not source code were not reviewed. Tests were not run by Graphify. It ended at 08:38 UTC.
+
+Coverage: status completed; scope incremental since `bdde3be`; changed 2; inspected 2; not inspected 0; non-source 104; complete no; findings 1 (1 unranked bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161601083390, summary review 6521981317.
+
+Severity: P24-19 unknown.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-19 | `src/engines/character/gait/standing.ts`:253, `goalsOf` (`beforeSit`) | Asked as a question: a sit that is refused can leave the character facing what it did last, in the pause before the sit, instead of turning home | FALSE_POSITIVE; SIMILAR to P24-18 | True for the plan, and meant so; no film shows it. Whether there is room for a sit is known only once the way to it is planned, so the plan first does what the author asked for, and the message of the refusal describes that stand ("stands 2.00 m from the seat with its back 0° off it"). Such a sit (`sit-room`) is an error of the validator (`src/engines/story/locomotion.ts`), and `validateStage` (`src/pipeline/stages/prepare.ts`) stops the run before anything is drawn. Run at `92477eb` with a sit 2 m from its seat, 3 s after the work: `sit-room`, and the heading stays at 60° until the sit; without the sit it goes home. P24-18 was about a sit without a seat, which is never planned at all | summary only | n/a |
+
 ### Review 17 of `bdde3be`
 
 Reviewed SHA `bdde3bed6c7906160a21d418d1aba55c0ce31359`, requested in our comment 8143395555 on 2026-12-28 at 07:51 UTC.
@@ -363,7 +380,7 @@ Severity: P24-18 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P24-18 | `src/engines/character/gait/standing.ts`:191 and 237, `goalsOf` | A sit without a seat, which is refused and not planned, still changes what the body turns to: the turn to an action beside it is lost, or the body goes home in the pause | STILL_OPEN | True for the plan, also at a third place that the finding does not name (`homeFirst`, a posture between two actions), without an effect on a film: such a sit (without a target, or with one that moves) is an error of the validator (`sit-room`, `moving-target`), so the shot is refused before it is drawn. Fixed in `4dc0226`: `goalsOf` leaves such a sit out at the one place where it reads the actions. Regression test: tests/locomotion-seated.test.ts, `a sit without a seat, which is refused, leaves the turns to other actions as they are`, red at `5d76df5` | summary only | n/a |
+| P24-18 | `src/engines/character/gait/standing.ts`:191 and 237, `goalsOf` | A sit without a seat, which is refused and not planned, still changes what the body turns to: the turn to an action beside it is lost, or the body goes home in the pause | STILL_OPEN Later: FIXED_LATER in `4dc0226`; SIMILAR to P24-19 | True for the plan, also at a third place that the finding does not name (`homeFirst`, a posture between two actions), without an effect on a film: such a sit (without a target, or with one that moves) is an error of the validator (`sit-room`, `moving-target`), so the shot is refused before it is drawn. Fixed in `4dc0226`: `goalsOf` leaves such a sit out at the one place where it reads the actions. Regression test: tests/locomotion-seated.test.ts, `a sit without a seat, which is refused, leaves the turns to other actions as they are`, red at `5d76df5` | summary only | n/a |
 
 ### Review 15 of `4edc694`
 
