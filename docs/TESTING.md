@@ -259,13 +259,14 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
 and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts`,
-`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`, and the physics row with
-`tests/physics-garment-projection.test.ts` and `tests/physics-garment-diagnostics.test.ts`). All files: `npm test`.
+`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`, the physics row with
+`tests/physics-garment-projection.test.ts` and `tests/physics-garment-diagnostics.test.ts`, and the deformation row with
+`tests/deformation-track.test.ts` and `tests/path-envelope.test.ts`). All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
 | Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 11 |
-| Deformation (skinning, correctives, contact, rig export) | `npx vitest run deformation` | 11 |
+| Deformation (skinning, correctives, contact, rig export, tracks) | `npx vitest run deformation path-envelope` | 13 |
 | Motion (rig, locomotion, blending, QC, reference scenario); the filter also matches `locomotion-*` | `npx vitest run motion` | 17 |
 | Locomotion plan and foot contact (gait, steps, runs, dunes, metrics, the QC check, the measured foot, the floor, the furniture and the shadows of the sets) | `npx vitest run gait locomotion foot-contact contact-metrics floor- ground.test measured-foot identity-sole identity-knee character-purity character-takeover cast-clear sole-rule boot-shaft set-shadows open-ground` | 36 |
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |

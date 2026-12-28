@@ -236,6 +236,7 @@ What the map shows *(measured: map, `stageDependencies`)*:
 |---|---|---|
 | spec schema, style tokens, timeline, framing, math | `src/core/schema.ts`, `src/core/style.ts`, `src/core/timeline.ts`, `src/core/framing.ts`, `src/core/math.ts` | every stage |
 | blend in time of per-frame solver results | `src/core/key-blend.ts` (`blendKeys`, `keySupport`, `keyTrack`) | the garment fit of a motion (`src/engines/physics/garment/fit.ts`) |
+| corrections that change only within a budget over time | `src/core/path-envelope.ts` (`pathEnvelope`) | the default of the deformation engine on a track (`src/engines/deformation/temporal-blend.ts`) |
 | how much moves near a point in one step, seen from the point, and how what is near it turns | `src/core/near-motion.ts` (`nearMotion`) | the garment fit of a motion (`src/engines/physics/garment/fit.ts`) |
 | paths, configuration and the environment-variable registry | `src/core/paths.ts`, `src/core/config.ts` (`ENV_VARS`) | every stage; `tests/env-registry.test.ts` holds the code's `FAE_*` reads to the registry |
 | engine contract and activation | `src/core/engine.ts`, `src/core/run-mode.ts`; the registry `src/pipeline/engines.ts` (`ENGINES`, `activationReport`, `fae engines`) | every engine (ADR-048) |
@@ -331,6 +332,8 @@ Stage III Part VI's changes to the architecture, by decision record. "Added in" 
 | ADR-048 | one engine activation mechanism for every engine | X7 (merge `b7bfbb7`) | `a88d140` |
 | ADR-049 | one canonical hashing module in core | X8 (merge `6b1130f`) | `fca459f` |
 | ADR-050 | locomotion 2.0.0: one contact-space plan for every renderer, the foot-contact check, the production pin | P0 locomotion | `ca1e573` |
+| ADR-051 | the deformation engine's default skin correction: hip, shoulder, thumb and contacts, never the head (validation only) | close-out (merge `b707510`) | `c1f386e` |
+| ADR-052 | on a track the skin correction changes only within a budget of the skin's motion (validation only) | close-out (merge `b707510`) | `facad86` |
 
 Changes without a decision record of their own: generator reuse keyed by its sources (X9, W12); the shot-to-shot
 continuity check (X12); the character plan from production data, validation mode (X13); the stage reviews and the
@@ -356,9 +359,9 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
   check skipped (W29, `bd2e375`). The stop stages listed twice (W18) were fixed by the Part VI
   clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
   W30, and the environment registry (W8), FIXED since 2026-12-20, after the WP11 merge (`2392be8`).
-- **Open findings that are defects, not architecture** (CF1–CF16), among them the H1 temporal instability of the
-  default deformation stack (CF1), isolated from production. C5's garment checks (CF2) are fixed in the garment engine
-  since physics engine 0.3.0; no production uses it.
+- **Open findings that are defects, not architecture** (CF1–CF16). Two of them are fixed since, in engines that no
+  production uses: the H1 temporal instability of the default deformation stack (CF1) in deformation engine 0.7.0, on
+  the three tracks of its rule, and C5's garment checks (CF2) in the garment engine of physics engine 0.3.0.
 
 ## Known risks and unresolved dependencies
 
@@ -368,8 +371,10 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
   of a protected production, was taken on 2026-12-22 as recommended (ADR-040).
 - **Public repository:** a film in the `delivery` job's Actions artifact is BLOCKED (public repository) until the
   owner decides; only the manifest and the QC report are uploaded (ADR-041).
-- **H1:** the default corrective stack fails the temporal criterion on real animation (CF1); the deformation engine
-  stays validation only, and so does everything that would draw its output.
+- **H1:** the default corrective stack passes the temporal criterion on the three tracks of its rule since deformation
+  engine 0.7.0 (CF1), which says nothing about other motions: on the one other motion measured one clause misses by
+  0.006 %, the tracks of motion engine 0.4.0 are not measured, and contact between two frames is not solved. The
+  deformation engine stays validation only, and so does everything that would draw its output.
 - **No GPU and four shared CPUs:** a final-quality Cycles film is hours; equivalence evidence is taken at draft quality
   and carried to the other tiers by the bundle hash and the shot keys (CROSS_STAGE_ACCEPTANCE.md, E2 and E3).
 - **CI has no Blender:** generation, Cycles and the Blender validation run locally only; CI runs their pure parts.

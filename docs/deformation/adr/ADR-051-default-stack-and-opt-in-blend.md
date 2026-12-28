@@ -91,7 +91,7 @@ For the head: a hard cut of the weights at the head part (leaves a step in the n
   the raised shoulder. Elbow, wrist, fingers, knee and the hip volume lost to contact are not corrected.
 - C5 in the Part II gate is 89 of 91 as before, with the same two failures. The one at e2e-02 `sit` reads 2.42 % instead of
   2.31 %: two vertices whose side of the cloth is decided by rounding, not by the skin
-  ([PART2_INTEGRATION.md](../PART2_INTEGRATION.md)).
+  ([PART2_INTEGRATION.md](../PART2_INTEGRATION.md)). Garment fit 1.1.0 passes all 91.
 - Three C10 checks still fail on three synthetic bench bodies, by one edge and two polygons
   ([CORRECTIVES.md](../CORRECTIVES.md), "The default stack of engine 0.6.0").
 

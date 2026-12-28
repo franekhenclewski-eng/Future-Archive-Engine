@@ -428,9 +428,23 @@ turns on a micrometre); with garment fit 1.1.0 no C5 check fails on the correcte
 0.7.0: 91 of 91, at most 1.38 %, limit 2 %);
 `skin-contact` takes 0.54–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
 outside the measured range are reported NOT VERIFIED ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md) §5); foot
-anchoring re-run, bit-identical. Still open: joint correction in the default stack (`joint-volume` is opt-in because it
-breaks three C10 checks in `overhead`), the hip volume lost to contact flattening, cross-machine determinism beyond
-the CI evidence in TEMPORAL.md §8.4.
+anchoring re-run, bit-identical. Still open: the elbow, wrist, fingers and knee have no volume correction, the hip
+volume lost to contact flattening, cross-machine determinism beyond the CI evidence in TEMPORAL.md §8.4 and the pin of
+the default stack in `tests/deformation-temporal.test.ts`.
+
+**Part VI update (engine 0.7.0).** The default stack also corrects the shoulder and the thumb and never moves the head
+([deformation/CORRECTIVES.md](deformation/CORRECTIVES.md), "The default stack of engine 0.6.0" and "Engine 0.7.0").
+C10: 381 of 384 in Blender and in the mirror on sixteen bodies, 72 of 72 on the three e2e bodies, no check lost; 81 of
+the 192 counts of folds and pairs equal their limit (25 with 0.6.0), so the margin there is small. **H1 passes for the
+default on the three tracks of its rule** (the cup scenario on e2e-01, e2e-02 and e2e-03): on a track the correction
+changes only within a budget of the motion of the skin near each vertex, at most 8 mm from frame to frame (12.96,
+25.85 and 17.48 mm before), with no more contact pairs, depth or folds
+([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §12). Large steps are smaller, hardly fewer (§12.9), contact
+between two frames is not solved (§12.6), and on one motion outside the rule, on one body, the mean contact depth is
+0.006 % above the stack of 0.5.0 while every other clause holds (§12.10). The three tracks are those of the motion
+engine up to 0.3.0; engine 0.4.0 walks differently and makes other tracks, on which H1 is not measured yet. With
+garment fit 1.1.0 the Part II gate passes on the corrected body: C5 91 of 91 on five dressed exports. Where the
+paragraphs around this one speak of the default stack they mean the one of their time.
 
 **Part III record:**
 
@@ -449,10 +463,12 @@ thresholds are unchanged). Documentation: [deformation/README.md](deformation/RE
   update, above).
 - **The generator's own C10 verdict is unchanged.** C10 passes 24 of 24 on the three e2e bodies only when Blender
   measures the engine's positions; no production path uses those positions until renderer integration (Part VI).
-- **Joints not corrected.** The raised shoulder still loses 35–43 % of its patch volume under DQS; joint correction
-  acts only at the hip and lower spine ([deformation/SKINNING_BENCHMARK.md](deformation/SKINNING_BENCHMARK.md)).
-  Two mirror C10 checks still fail on bench bodies (bench-02 `walk` edgeMin, bench-06 `reach` folded), both failing
-  before ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md)).
+- **Joints corrected in part.** The raised shoulder loses 13.7–24.5 % of its patch volume with the default stack of
+  engine 0.7.0 (27.9–42.6 % with that of 0.5.0); elbow, wrist, fingers and knee have no volume correction
+  ([deformation/CORRECTIVES.md](deformation/CORRECTIVES.md)). Three of 384 C10 checks still fail, in Blender and in
+  the mirror, by one edge and two polygons on synthetic bench bodies (bench-02 `walk` edgeMin, bench-05 and bench-06
+  `reach` folded); all three failed before. They are accepted as named exceptions: no film and no test bed uses these
+  bodies, and a body made for a film is measured by C10 before it is used.
 - **Finger contacts remain.** `skin-contact` never reports `resolved`: finger-on-finger pairs remain in every pose.
 - **Cost.** `skin-contact` takes 2.1–7.3 s per pose on 13,380 vertices on 4 vCPU (single thread); not real-time
   ([deformation/PERFORMANCE.md](deformation/PERFORMANCE.md)).
@@ -567,8 +583,9 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   shallower, but it is not closed; side lookDown is still narrow; the dark line along the lifted lid in front lookUp
   (the lash proxy's roots) is not fixed; e2e-03 keeps a narrow eye aperture and was not rebuilt with 1.2.0–1.4.0. No
   human verdict on the close-ups.
-- **H1.** The engine reads no corrected body positions, so its output does not depend on the corrective stack; H1
-  itself stays FAIL for the default deformation stack (Deformation engine section).
+- **H1.** The engine reads no corrected body positions, so its output does not depend on the corrective stack. H1
+  itself passes for the default deformation stack since engine 0.7.0, on the three tracks of its rule (Deformation
+  engine section).
 
 ## Motion engine (Stage III Part IV, validation only)
 
@@ -589,31 +606,30 @@ The motion engine is validation only and disabled by default; no production stag
   arc). Only the reference spec was run on e2e-02 and e2e-03. e2e-03 keeps 6 QC warnings after recovery, all in the
   walk to the table (the gait's foot.L creep, drift 17.8 and 20.1 mm); e2e-02 builds take 23–33 s because of the
   knee-bend search ([motion/README.md](motion/README.md)).
-- **Deformation on motion is not stable.** Deforming every frame of the reference track with the default correctives
-  gives up to 25.9 mm of correction change per frame and changes far larger than the skin's motion at 1/16 and
-  1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 is not solved for animation
-  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Part V measured the cause (the default contact corrective
-  is continuous there but its iterated pair search amplifies the skin's motion) and added the experimental
-  `skin-contact` 3.0.0, continuous but far less effective (C10 mirror 337 of 384; §9). Round A wrote an H1 criterion and measured experimental
-  stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the closest fails one step at the hip crease
-  but leaves more intersections than the default ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A
-  bounded Round C attempt (§10.11) passed the criterion with a smoothed partner normal but left more
-  intersections than the default and added C10 folds; Round F committed it as the EXPERIMENTAL, opt-in
-  `skin-contact` 4.1.0 (never the default; `--correctives tension-relax@3.0.0,skin-contact@4.1.0`), which passes H1 and
-  stays less effective than the default. A bounded Round F attempt found no stack that passes H1 and is as effective as
-  the default: a larger mobile clearance beats the default on two tracks but fails H1 and effectiveness on e2e-01
-  (groin and elbow crease; §10.12). H1 stays FAIL for every default stack.
-- **The default contact corrective can move the head.** `skin-contact` 2.0.0 (the default) has no head rule: it
-  moves the vertices of every new intersecting pair whatever their body part. A forearm pressed 5 mm into the head
-  moves head vertices by 7.7 mm on a test fixture; on the C10 poses it happens on one of 96 (bench-05 `reach`, 1.85 mm
-  at the base of the neck); on the motion tracks 0 mm. `skin-contact` 3.0.0 and 4.x never move the head (tested on a
-  forearm-into-head fixture), nor does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned, tested on a
-  connected neck fixture with each half of the pin deleted in turn; bit-identical to 2.0.0 on 95 of 96 C10 poses, and
-  on the one pose where 2.0.0 moves the head non-head vertices also differ, by up to 1.9247 mm; not the default: making
-  it the default is an owner decision). `tension-relax` moves only the vertices of its `bones` option (hip and lower
-  spine by default), so it moves no head vertex unless a caller adds head bones; no test covers that. Part V's
-  appearance work reads no corrected positions,
-  so it is not affected ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
+- **Deformation on motion was not stable (until engine 0.7.0).** Deforming every frame of the reference track with the
+  default correctives of Part IV gave up to 25.9 mm of correction change per frame and changes far larger than the
+  skin's motion at 1/16 and 1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 was not solved
+  for animation ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Part V measured the cause (the default
+  contact corrective is continuous there but its iterated pair search amplifies the skin's motion) and added the
+  experimental `skin-contact` 3.0.0, continuous but far less effective (C10 mirror 337 of 384; §9). Round A wrote an
+  H1 criterion and measured experimental stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the
+  closest fails one step at the hip crease but leaves more intersections than the default
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A bounded Round C attempt (§10.11) passed the criterion
+  with a smoothed partner normal but left more intersections than the default and added C10 folds; Round F committed
+  it as the EXPERIMENTAL, opt-in `skin-contact` 4.1.0 (never the default;
+  `--correctives tension-relax@3.0.0,skin-contact@4.1.0`), which passes H1 and stays less effective than the default. A
+  bounded Round F attempt found no stack that passes H1 and is as effective as the default: a larger mobile clearance
+  beats the default on two tracks but fails H1 and effectiveness on e2e-01 (groin and elbow crease; §10.12). H1 stayed
+  FAIL for every default stack up to engine 0.6.0.
+  **Solved for the default in Part VI (engine 0.7.0)** on the three tracks of its rule: a path envelope keeps the
+  change of the correction inside a budget of the motion of the skin near each vertex, and H1 passes there
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §12; what it does not cover: Part VI update of the section
+  "Deformation engine"). Solved for every pose on its own (`--temporal per-pose`) it is as unstable as described above.
+- **No stage of the default skin correction moves the head** (since engine 0.6.0: `skin-contact` 2.1.0 pins it,
+  `joint-volume` 1.1.0 fades out before it, `tension-relax` has no head bone in its list; 0 mm on all 96 C10 poses and
+  on every frame of the three motion tracks). The price: where a limb is pressed into the head only the limb gives
+  way, so more pairs stay there than when both sides could move. `skin-contact` 1.0.0 and 2.0.0, still selectable,
+  have no head rule ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
   track are renderer integration (Part VI).
 - **Determinism.** Bit-identical on one machine; across machines see

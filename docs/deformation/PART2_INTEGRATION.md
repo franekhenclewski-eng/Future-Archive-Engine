@@ -272,7 +272,11 @@ definition was not changed. The failing e2e-02 `sit` value is above the limit wi
 Run again because the thumb stage changed ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)): the same 91 values as
 with engine 0.6.0, one by one, so **89 of 91** with the same two failures, and what is said above holds. G07 and G13 pass in 35 of 35
 poses. Only the hands are corrected differently: in `present` by up to 7.0 to 12.0 mm instead of 7.3 to 12.1 mm, in the other poses by at
-most 0.5 mm instead of 1.9 to 3.1 mm. Record: `docs/deformation/benchmarks/part2-gate-part6b.json`.
+most 0.5 mm instead of 1.9 to 3.1 mm. Record:
+`docs/deformation/benchmarks/part2-gate-part6b.json`, made with garment fit 1.0.0.
+
+With garment fit 1.1.0 the gate passes: C5 91 of 91, and no garment check fails in any of the 35 poses (record
+`docs/deformation/benchmarks/part2-gate-part6-fit11.json`; "Fixed since, in the garment engine", above).
 
 ### Foot anchoring re-run (I5)
 

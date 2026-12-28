@@ -52,8 +52,8 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
 
 | # | item | reproduced at head | class | production reach (flag) | gate |
 | --- | --- | --- | --- | --- | --- |
-| 1 | H1, default corrective stack | yes, bit for bit (4 probed steps FAIL; S4n1 PASS; full e2e-01 track identical) | `STILL_OPEN`, isolated | none (`PRODUCTION_STAGES_USE_DEFORMATION`) | deformation |
-| 1a | H2 / H3 | yes (same jumps and worst steps; temporal 12 of 12 repeatable, equal to the reference) | H2 PARTIAL as Part V; H3 PASS | none (same flag) | deformation |
+| 1 | H1, default corrective stack | yes, bit for bit (4 probed steps FAIL; S4n1 PASS; full e2e-01 track identical); engine 0.7.0: PASS on the three tracks of its rule ([deformation/TEMPORAL.md](../deformation/TEMPORAL.md) §12) | fixed in deformation engine 0.7.0 (on the three tracks of its rule), isolated | none (`PRODUCTION_STAGES_USE_DEFORMATION`) | deformation |
+| 1a | H2 / H3 | yes (same jumps and worst steps; temporal 12 of 12 repeatable, equal to the reference); engine 0.7.0: nothing is solved between frames of a track, so the micrometre jumps cannot occur there | H2 PARTIAL as Part V; H3 PASS | none (same flag) | deformation |
 | 2 | C5 garment intersection | yes, bit for bit (90 of 91; e2e-02 `sit` 2.07 → 2.42 %) | fixed in the garment engine (fit 1.1.0): no check fails on the exported or the corrected body | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment |
 | 3 | C10 Blender validation | not measured here (package X4) | see X4 | see X4 | see X4 |
 | 4 | braid and afro not at rest | yes (braid at 400 guides in the hood: 77.4 µm, 968.3 µm, 30.6 µm a frame; afro in the e2e-01 hood: 3.06 mm at 100 guides, 3.66 mm at 400); new: the afro in the e2e-01 helmet (4.02 mm in one frame) | `STILL_OPEN` | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character detail |
@@ -94,13 +94,23 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
   e2e-03-senior-petite:25 [--correctives tension-relax@3.0.0,skin-contact@4.1.0]`; `npm run deformation -- track
   e2e-01-standard --output-pairs --write <file>`. Timings: default H1 149 s (load 4.45 → 1.60), S4n1 178 s (load 2.26 →
   1.35); track 213 s, 417.5 ms a frame (load 1.39 → 1.86; Part V's 1178.5 ms a frame was at load 7–20).
-- **Classification.** `STILL_OPEN` (FAIL stays FAIL, pre-registered rule). "Addressed" in the brief's sense only as
-  *isolated*: the deformation engine is not loaded by any production (`PRODUCTION_STAGES_USE_DEFORMATION = false`; the
-  import-boundary tests in § "Gates"), and row 13 measures what a Cycles shot draws instead (Blender armature
-  skinning, no corrective): there H1 does not apply because no corrective runs.
+- **Part VI close-out (engine 0.7.0).** H1 passes for the default on the three tracks of its rule. On a track the
+  correction changes from frame to frame by at most 0.8 of the largest motion of the skin near the vertex and at most
+  8 mm: 12.96, 25.85 and 17.48 mm become 8.00 mm, with no more contact pairs, depth or folds, by the rule committed
+  before the runs ([deformation/TEMPORAL.md](../deformation/TEMPORAL.md) §12,
+  [ADR-052](../deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md)). The numbers above are those of
+  the stacks of their time. All of them, and the three tracks, are of the motion engine up to 0.3.0; engine 0.4.0
+  makes other tracks, on which H1 is not measured yet.
+- **Classification.** `STILL_OPEN` when X10 measured it (FAIL stays FAIL, pre-registered rule); `FIXED_LATER` in
+  engine 0.7.0, on the three tracks of its rule. "Addressed" in the brief's sense only as *isolated*: the deformation
+  engine is not loaded by any production (`PRODUCTION_STAGES_USE_DEFORMATION = false`; the import-boundary tests in
+  § "Gates"), and row 13 measures what a Cycles shot draws instead (Blender armature skinning, no corrective): there H1
+  does not apply because no corrective runs.
 - **Production reach.** None.
 - **Gate.** The deformation gate (§ "Gates"): a stack that passes H1 on the tracks *and* is as effective as the
-  default, C10 72 of 72, then the owner's approval to change the default and a stage that consumes it.
+  default, C10 72 of 72, then the owner's approval and a stage that consumes it (the default was changed in engines
+  0.6.0 and 0.7.0 as engineering work of the close-out, on the owner's instruction of 2026-12-22 that no item stays
+  open; H1, on the three tracks of its rule, and C10 hold on it).
 
 ## 1a. H2 (explained jumps) and H3 (determinism)
 
@@ -114,7 +124,9 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
   change/motion 0.442); 150 s, load 1.79 → 2.55. The H1 runs repeat the committed verdicts bit for bit, and every hair
   sequence of row 4 replays, reverses and jumps to random frames with 0 mismatching frames.
 - **Classification.** H2 as Part V (explained, PARTIAL: only the measured worst steps); H3 PASS on this machine.
-  Neither is a production claim: both describe the validation-only deformation and hair engines.
+  Neither is a production claim: both describe the validation-only deformation and hair engines. Engine 0.7.0 keeps
+  `tension-relax` 2.0.0; poses solved one by one still have these jumps (at most 7.7 µm), a track made with the default
+  has none, because nothing is solved between its frames.
 - **Production reach.** None (same flags as row 1).
 - **Gate.** The deformation gate.
 
@@ -584,7 +596,7 @@ changed by X10.
 
 | engine | flag (all `false`) | tests that hold the isolation | what would open it |
 | --- | --- | --- | --- |
-| deformation (correctives; H1, H2, H3, C5 corrected skin) | `PRODUCTION_STAGES_USE_DEFORMATION`, `src/engines/deformation/modes.ts` | `tests/deformation-engine.test.ts` ('is disabled by default and refuses production use', 'no production code reaches the deformation engine …'); `tests/character-detail-boundary.test.ts` ('uses no deforming function of the deformation engine (H1 safe boundary)') | H1 PASS on the real tracks for the stack to be made default, C10 at 72 of 72 in Blender, the C5 gate not worse than the uncorrected skin, a production stage that consumes it, and the owner's approval of the default change |
+| deformation (correctives; H1, H2, H3, C5 corrected skin) | `PRODUCTION_STAGES_USE_DEFORMATION`, `src/engines/deformation/modes.ts` | `tests/deformation-engine.test.ts` ('is disabled by default and refuses production use', 'no production code reaches the deformation engine …'); `tests/character-detail-boundary.test.ts` ('uses no deforming function of the deformation engine (H1 safe boundary)') | H1 PASS on the real tracks for the default stack (reached with engine 0.7.0 on the three tracks of its rule), C10 at 72 of 72 in Blender on the three e2e bodies (reached), the C5 gate not worse than the uncorrected skin (reached: 91 of 91 with garment fit 1.1.0), a production stage that consumes it, and the owner's approval |
 | garment physics (C5) | `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`, `src/engines/physics/garment/modes.ts` | `tests/physics-garment-pipeline.test.ts` ('refuses production use …', 'no production code reaches the garment engine') | C5 at 91 of 91 on the dressed exports (reached with garment fit 1.1.0), a consuming stage, owner approval |
 | character detail (hair, hood, elMin, torso groom, containers) | `PRODUCTION_STAGES_USE_CHARACTER_DETAIL`, `src/engines/character-detail/modes.ts` | `tests/character-detail-boundary.test.ts` ('is opt-in: optional, disabled by default, refused in protected productions and in production', 'is not reached from the render runtime or the Cycles engine') | the hair at rest on every style and item in complete sequences (row 4), a hood that is a garment (row 5), human visual acceptance of animated renders (row 6), a renderer integration, owner approval |
 | generated appearance in renderers (`items[].covers`) | `PRODUCTION_RENDERERS_DRAW_APPEARANCE`, `src/engines/character/look-approval.ts` | `tests/look-approval.test.ts` ('an approved look is still refused while the production renderers do not draw it …') | the renderer integration and per-look approval (D7/D8) |

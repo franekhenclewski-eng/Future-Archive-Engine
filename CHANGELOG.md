@@ -535,6 +535,42 @@ Changed and fixed besides:
   something no longer counts as failed: the next one goes on with the files it has, for up to ten minutes in all. Packages that
   ffmpeg only recommends stay out, about 40 of the 94 MB. The step has 13 minutes, `static-and-unit` 30.
 
+### Deformation engine 0.7.0: the skin correction no longer jumps between frames (H1)
+
+- **On a track the correction changes only within a budget of the skin's own motion**
+  ([ADR-052](docs/deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md)): from one frame to the next by
+  at most 0.8 of the largest motion of the skin within 50 mm of the vertex (0.25 mm where that is less) and at most
+  8 mm, and not at all while a pose is held. The largest change falls from 12.96, 25.85 and 17.48 mm to 8.00 mm on the
+  three e2e bodies, with no more contact pairs, contact depth or folded faces than the default of 0.5.0. **H1 passes
+  on the three tracks of its rule**, which was committed before the runs (docs/deformation/TEMPORAL.md §12).
+  `config.temporal` is `path-envelope` by default; `per-pose` stays selectable. The blend `key-blend`, which had
+  missed the rule, is removed again; no released version had it.
+- Large steps are smaller, hardly fewer (§12.9), and contact between two frames is not solved (§12.6). On one other
+  motion, outside the rule, one clause misses: the mean contact depth is 0.006 % above the default of 0.5.0 (§12.10).
+- The thumb stage of the default stack works on stretched skin only, which takes the additional pairs out of the held
+  grip of e2e-02 (264 → 255 a frame; 257 with the default of 0.5.0). C10 stays at 381 of 384 in Blender and in the
+  mirror on sixteen bodies and 72 of 72 on the e2e bodies, with less margin: 81 of 192 counts equal their limit, 25
+  before.
+- New: `src/core/path-envelope.ts`, `src/engines/deformation/near-motion.ts`. The engine is validation only: no film,
+  approval or production cache key changes.
+
+### Deformation engine 0.6.0: a new default skin correction; a blend over time that missed its rule
+
+- **New default stack** ([ADR-051](docs/deformation/adr/ADR-051-default-stack-and-opt-in-blend.md)): `tension-relax`
+  2.0.0 at the hip and now the shoulder, `tension-relax` 2.0.0 at the thumb, `joint-volume` 1.1.0 at the shoulder,
+  `skin-contact` 2.1.0. The engine is validation only: no film, approval or production cache key changes.
+- C10 on sixteen bodies: 381 of 384 in Blender (378 before) and in the mirror (379), no check lost; the three e2e
+  bodies 72 of 72 (71 before: one finger pair of e2e-03 `P0`). The raised shoulder loses 13.7 to 24.5 % of its volume
+  instead of 27.9 to 42.6 %. No stage moves the head (before: 1.85 mm in one of 96 poses).
+- C5 in the Part II gate: 89 of 91 as before with garment fit 1.0.0, 91 of 91 with fit 1.1.0.
+- **H1 stays FAIL in 0.6.0** (solved in 0.7.0). A blend of the corrections over time lowered the largest change per
+  frame by about a third on the three tracks, but no candidate met the rule committed before the runs
+  (docs/deformation/TEMPORAL.md §11). It was removed in 0.7.0; its kernel `src/core/key-blend.ts` stays, because the
+  garment fit on a motion uses it.
+- New: `trackDeformer`, `contactDepth`, `joint-volume` 1.1.0 (weights fade to zero at the head), and a pin of the
+  default stack's bits that CI repeats on another machine. The default of 0.5.0:
+  `--correctives tension-relax@2.0.0,skin-contact@2.0.0`.
+
 ### Deformation engine 0.5.0: skinning 2.0.0
 
 - **The skinning functions of the deformation engine are written again from the published method**, independent of any

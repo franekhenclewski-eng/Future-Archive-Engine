@@ -810,6 +810,8 @@ a step aside at the place, or a free arm held in front of the body (1.2.0). Trac
   scenario uses it, and it has no change between walk and run. Production's run gait is separate.
 - **The walk on the ragdoll carries no weight on its feet.** The legs are driven ([above](#the-walk-on-the-ragdoll)).
 - **The gait ignores body volume.** Step width comes from the skeleton, not from thigh girth: on the generated
-  bodies the inner thighs pass through each other while walking (the deformation engine corrects up to 17–38 mm
-  there, and not smoothly, TEMPORAL §8.9).
+  bodies the inner thighs pass through each other while walking (17–38 mm in the walk of engine 0.3.0). The deformation
+  engine's contact corrective takes the overlap up; since its version 0.7.0 it does so without a jump (at most 8 mm from
+  frame to frame, [TEMPORAL.md](../deformation/TEMPORAL.md) §12.7). By an estimate from lengths, not a measurement,
+  clearing it by step width alone would move each foot about 80 mm outwards.
 - **No real-time and no GPU claim.** Every number above was measured on CPU in this container.
