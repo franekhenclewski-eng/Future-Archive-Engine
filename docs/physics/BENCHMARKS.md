@@ -283,16 +283,27 @@ g9, one run of each version on the busy machine.
 | --- | --- | --- | --- | --- |
 | from the frame before, unlimited raise | 1843 / 236 / 25 / 9 | 23 | 38.66 mm | 2.3 s |
 | from the frame before, nearest skin in the armpits | 181 / 28 / 14 / 6 | 14 | 38.65 mm | 3.0 s |
-| every counted defect corrected | 170 / 17 / 2 / 1 | 5 | 20.44 mm | 3.0 s |
+| every counted defect corrected | 170 / 17 / 2 / 1 | 5 | 20.44 mm | 1.7 s |
+| now | 77 / 9 / 3 / 2 | 5 | 22.69 mm | 1.1 s |
 
   The first 61 frames of the cup track of the motion engine, in which the figure walks (session measurement; 5560
-  particles, 60 steps each). No export of Blender is needed for it: the export of e2e-02 was posed with its own weights
-  by dual quaternions, which gives the exported poses back to 0.009 mm on the body and to at most 3.03 mm on the outer
-  suit. Skin moves by up to 167 mm a frame here. The table was measured before the last step left alone what the checks
-  allow. No check fails in any frame of the three. What stays are single particles of the crotch: the thighs that pass
-  each other take them into the body, and they have to come out in that frame. Three more stretches of the track, frames
-  61–104, 270–329 and 420–465: no check fails, and the largest steps are 11.20 (one particle, one frame), 4.17 and 4.39
-  mm. Its other 255 frames were not measured.
+  particles, 60 steps each; the CPU times of the first two rows are from an earlier session). No export of Blender is
+  needed for it: the export of e2e-02 was posed with its own weights by dual quaternions, which gives the exported poses
+  back to 0.009 mm on the body and to at most 3.03 mm on the outer suit. Skin moves by up to 167 mm a frame here. No
+  check fails in any frame of the four. What stays are single particles of the crotch: the thighs that pass each other
+  take them into the body, and they have to come out in that frame; one and the same particle takes the largest step in
+  the last two rows. Particles went there and back by more than 2 mm 449 times in the third row, 226 times now. 205 of
+  the 226 fall in the 35 frames in which a C5 share is 1.2 % or more, 5 in the 23 frames in which it is under 1.1 %.
+
+| whole cup track, now | frames | largest step | there and back over 2 mm (largest) | largest share of a C5 check, limit 2 % |
+| --- | --- | --- | --- | --- |
+| e2e-01 | 446 | 4.30 mm | 10 (3.83 mm) | 0 % |
+| e2e-02 | 466 | 22.69 mm in the walk, 4.46 mm after it | 250 (13.31 mm) | 1.95 % |
+| e2e-03 | 434 | 4.55 mm | 3 (4.01 mm) | 1.69 % |
+
+  Session measurement, posed the same way; e2e-02 in three runs that overlap by ten frames. No check fails in any frame.
+  The first run of e2e-02 failed G02 in frames 253 to 259: one height fit, that of frame 256, was a round from settled
+  when its 48 rounds ran out ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)).
 - **Not measured separately.** Self-collision has no case of its own: it is part of the fit (gap bounds between sheets
   over two facing body parts, and the last step of the fit in folds). The JSON has a contact count (`contacts`) and no
   separate collision count.

@@ -117,7 +117,7 @@ this solve:
   limit at all lets G03 pass then, and up to 45 particles moved by more than 12 mm in the frame, the furthest by 42.36
   mm. Hence only what is too deep comes out: over the 61 frames of that walk 28 particle steps are longer than 8 mm,
   against 236 with the raise without a limit, and no check fails. The furthest single particle still moved by 38.65 mm
-  in the frame in which the thighs pass (20.44 mm with point 2 as it is now);
+  in the frame in which the thighs pass (22.69 mm with the fit as it is now);
 - 8 mm at once where a check fails within 4 mm: steps of 8.30 mm in g8 and 10.57 mm in g7, against 6.80 and 7.99 mm when
   the width grows by a millimetre at a time;
 - the nearest skin of its own as the frame of every particle: in an armpit that is the trunk in one frame and the arm in

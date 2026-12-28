@@ -589,15 +589,16 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
   to be gone and the limit spreads it over frames, so a slide of 4 mm a frame can still be seen; a smaller step needs
   cloth that has a momentum of its own, a dynamic solve ([garment.json](benchmarks/garment.json); how far the values
   depend on the last bits of the poses: [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four,
-  without a margin on the two layers (see "How C5 is measured"); nor does one in the other blends measured. On a walk of
-  the motion engine (e2e-02, 61 frames, session measurement before the last change) none does either, but where the
-  thighs pass each other single particles of the crotch come out of the skin by up to 20.44 mm in one frame. This is an
-  experimental metric with no threshold.
+  without a margin on the two layers (see "How C5 is measured"); nor does one in the other blends measured. On the cup
+  track of the motion engine none does either (three figures, 1346 frames, session measurement), but where the thighs of
+  e2e-02 pass each other in the walk, single particles of the crotch come out of the skin by up to 22.69 mm in one
+  frame. This is an experimental metric with no threshold.
 - **A particle can go there and back.** `stepM` has no direction. `back` of the same file counts two steps in a row
   against each other, both over 2 mm: 0, 21, 8 and 9 in all particles and frames of g6 to g9. It was 0, 24, 40 and 110
   while the last step still corrected, in frames of a motion, what the checks allow. What is left is cloth that has to
   give way in one frame and may come back in the next: over the finger in the hem of g7, and between the two layers. The
-  largest there is 4.18 mm each way; with the joints turned one is 6.99 mm (e2e-03 `sit` → `overhead`, 13 frames).
+  largest there is 4.18 mm each way; with the joints turned one is 6.99 mm (e2e-03 `sit` → `overhead`, 13 frames). The
+  walk of e2e-02 has 226 in 61 frames, 449 before, the largest 13.31 mm; the rest of that track 24 in 405 frames.
 - **Cloth in a crease of crumpled skin.** Where the vertices of poses are mixed in a straight line, the skin of a bent
   hip folds into itself. On e2e-01 (`sit` with a fifth of `reach` → with a fifth of `present` → with two fifths of
   `walk`, eased, 12 frames a leg) the nearest skin that faces one particle of the suit is that of the other side of the
@@ -637,7 +638,7 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 | --- | --- | --- |
 | Fitted garments in a Three.js, Blender or Cycles render | NOT VERIFIED; no renderer consumes the result | Part VI (writing a posed correction back into a skinned mesh needs the inverse of its skinning) |
 | Production use (`production-opt-in`) | refused by design | Part VI |
-| A motion of the motion engine | 211 of the 466 frames of the cup track measured on e2e-02, a walk of 61 frames among them, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). NOT VERIFIED on another character or track; the committed motions are blends of two or three reference poses | a motion exported with its dressed skin |
+| A motion of the motion engine | the cup track of e2e-01, e2e-02 and e2e-03, 1346 frames with a walk, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). NOT VERIFIED on another track, and not part of a committed record: those motions are blends of two or three reference poses | a motion exported with its dressed skin |
 | General cloth self-collision | DEFERRED | a dynamic garment solve; not scheduled in a Part |
 | Running, kneeling, bending forward, torso rotation | NOT VERIFIED: no such pose in the exports | new poses from the character engine |
 | Separate render mesh on a real character | NOT VERIFIED: the dressed path uses one mesh; the render binding is tested on synthetic meshes only | — |
