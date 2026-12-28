@@ -208,31 +208,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 94; coverage complete 13, partial 53, unknown 28; status completed 73, unfinished 21 |
+| Reviews recorded | 95; coverage complete 13, partial 54, unknown 28; status completed 73, unfinished 22 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 296 = 280 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 259 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 206: 137 real defects, 63 false claims, 6 unconfirmed |
-| Decided claims that held | 137 of 200 (69 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 37, VERIFIED 103, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
+| Findings as Graphify counted them | 297 = 281 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 260 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 207: 138 real defects, 63 false claims, 6 unconfirmed |
+| Decided claims that held | 138 of 201 (69 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 33, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 38, VERIFIED 103, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 26 | 14 claims (17 rows) |
+| New in pull request 26 | 15 claims (18 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 96 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 27 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| Fixed, not verified | 22 claims, and 11 cleanup claims with no test that fails before the cleanup |
 | False positives | 63 claims (104 rows) |
 | Repeat rows, not counted again | 53 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 11, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1457 of 6168 (24 %) in 68 reviews |
+| Files inspected, where a review gives both counts | 1463 of 6174 (24 %) in 69 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 143, test-missing 0, test-file 30, typecheck 6, probe 26, none 54 |
+| Evidence of rows | test 144, test-missing 0, test-file 30, typecheck 6, probe 26, none 54 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P26-18, P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -280,6 +280,24 @@ with it.
 
 The first part of the close-out after the walk: clothes that bend with the trunk, the terminal of the laboratory behind its
 keyboard, one set for the shots of a scene, and checks before a render that say more.
+
+### Review 4 of `7c27ed1`
+
+Reviewed SHA `7c27ed103f4d14ec00f492b51bba5f003d951de0`, requested in our comment 8154779429 on 2026-12-28 at 15:14 UTC; the
+check run ended at 15:18 UTC. One inline thread (review 6532412445); summary review 6530427206; check run 161824021015
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 1 finding (1 P2 bug). It says that the review
+stopped before it finished: the 6 source files changed since `876f86a` were inspected, 26 files that are not source code were not
+reviewed, and 4 earlier findings were not re-checked; all of those are answered. It names no place for the "code outside this pull
+request that may need the same change". Tests were not run by Graphify, and it proved nothing formally about the changed
+functions (2 tried).
+
+Coverage: status unfinished; scope incremental since `876f86a`; changed 6; inspected 6; not inspected 0; non-source 26; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 4; re-raised none; source check run 161824021015, summary review 6530427206.
+
+Severity: P26-18 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+| --- | --- | --- | --- | --- | --- | --- |
+| P26-18 | `src/pipeline/production-plan.ts`:508, `cameraPlan` | The deepest place on a long camera way can be labelled "0 % of the way", which reads as its start | STILL_OPEN | Reproduced: a crane shot of 18.9 m that starts at the foot of the receiver platform's side, 5 cm above the floor, passes under the platform's top at the first place looked at, 5 cm on, and the plan named that place "0 % of the way". The place, its height and its floor were right. Fixed in `b697ecd`: the label stays between 1 and 99 %, at the other end too ("100 % of the way"). `tests/production-plan.test.ts` "a camera that passes below a raised floor between two clear end points is named (regression: end points only)" asks for both and fails on the old code | [r5075510297](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075510297) | yes |
 
 ### Review 3 of `876f86a`
 
@@ -1994,7 +2012,7 @@ this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
-Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9, P26-10, P26-15 and P26-16 are fixed with regression tests, P26-17 is the same
+Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9, P26-10, P26-15, P26-16 and P26-18 are fixed with regression tests, P26-17 is the same
 as P26-16, and P26-1, P26-4 to P26-6, P26-8 and P26-11 to P26-14 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
