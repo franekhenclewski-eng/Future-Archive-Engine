@@ -237,7 +237,8 @@ Changed and fixed besides:
 - **Checks before a render say more.** The validator warns of a film whose picture changes with its renderer (Cycles shots
   without a graded look beside Three.js shots). The preflight and the first stage of a run name what `fae validate` names:
   arm reach, seat heights and backends that fall back, before the warnings about the story. The camera's floor fact looks at
-  the way between two end points too.
+  the way between two end points too, judged by the heights that the plan names (a camera a hundredth of a millimetre under
+  the floor was reported as below it, at no place).
 - **The reference library knows the seed of the scene.** The hash of a reference scene has the shot that gives its set the
   seed, so a shot that joins or leaves the scene before it is reported as a change of the reference.
 - Engine versions: character 3.1.0, render 2.8.0 (contract 1.8.0), cycles 0.10.1, story 2.7.1.

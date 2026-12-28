@@ -479,6 +479,26 @@ describe('camera facts', () => {
       });
   });
 
+  it('a camera less than a tenth of a millimetre under a floor: the verdict is that of the heights the plan names (regression: "below the floor", and no place)', () => {
+    const raw = read(TEMPORAL);
+    const floorOf = (rig: Raw) => {
+      raw.shots[0].camera = { size: 'medium', lens: 35, rig };
+      return plan(raw).shots[0].camera.value.belowFloor.value!;
+    };
+    const still = (y: number) => floorOf({ type: 'static', position: [0, y, 1], target: [0, 1, 0] });
+    // the way over the receiver platform (0.12 m high) from beside it
+    const dolly = (y: number) => floorOf({ type: 'dolly', from: { position: [-2, y, -2.6], target: [0, 1, 0] }, to: { position: [2, y, -2.6], target: [0, 1, 0] } });
+    for (const [facts, below] of [
+      [still(-0.00001), 0],
+      [still(-0.0002), 1],
+      [dolly(0.11999), 0],
+      [dolly(0.1198), 1],
+    ] as const) {
+      expect(facts.points.filter((p) => p.point[1] < p.floor)).toHaveLength(below);
+      expect(facts.below).toBe(below > 0);
+    }
+  });
+
   it("an end point on a prop's fixed target is tested where the prop stands", () => {
     const raw = read(TEMPORAL);
     raw.shots[0].props = [{ id: 'unit', asset: 'unit7', at: [0, 0.12, -2.6] }];

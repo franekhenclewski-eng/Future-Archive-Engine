@@ -483,14 +483,16 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
   else {
     const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
     const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
+    // judged by the heights that the plan hands out: a reader who compares them finds the same places
+    const under = (y: number, floor: number) => r4(floor) - r4(y);
     let depth = 0; // of the deepest place so far under its floor
     for (const { at, point: p } of ends.points) {
       const f = floorAt(shot.environment.template, p[0], p[2], seed);
       // outside the walkable area there is no floor to compare with: the point is named, not judged
       if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
       else {
-        points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: p[1] < f.range[0] });
-        depth = Math.max(depth, f.range[0] - p[1]);
+        points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: under(p[1], f.y) > 0 });
+        depth = Math.max(depth, under(p[1], f.y));
       }
     }
     // the way between them: its deepest place is named when it is deeper than both ends
@@ -501,8 +503,8 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       const p = ends.path!.along(i / steps);
       const f = floorAt(shot.environment.template, p[0], p[2], seed);
       if (f.range === null || f.y === null) outside++;
-      else if (f.range[0] - p[1] > depth) {
-        depth = f.range[0] - p[1];
+      else if (under(p[1], f.y) > depth) {
+        depth = under(p[1], f.y);
         deepest = { at: `${Math.round((i / steps) * 100)} % of the way`, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: true };
       }
     }
