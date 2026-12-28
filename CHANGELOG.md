@@ -496,7 +496,7 @@ key changes.
   the real planted foot, on a leg as long as the planted one (at most 0.8 mm in a walk and 2.6 mm in a run; the tip of
   the toes 2.8 mm), and a plan is the same at any frame rate.
 - **Fixed: the walk went on soft knees.** The knee was bent 20–30° as a foot landed and 42–49° on the planted leg as
-  the other foot landed, and pushed off at 53–66°; now at most 14.9°, 18.7° and 46.1°, inside the range of 42 recorded
+  the other foot landed, and pushed off at 53–66°; now at most 15.1°, 18.7° and 46.1°, inside the range of 42 recorded
   walkers (Fukuchi, Fukuchi and Duarte 2018: 15.8°, 19.6°, 51.0°) in straight, diagonal, curved and turning walks on
   all three bodies. A body stands with its knees 8° bent instead of 16–18°; the hips of a walk are as high as such a
   leg lets them be, never faster than 0.35 m/s down and 0.25 m/s up, and lowest and highest when the walkers' are; the

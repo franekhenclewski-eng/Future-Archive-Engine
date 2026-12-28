@@ -134,7 +134,8 @@ made stays as it was.
   - **The way back** goes over the edge at the same height, and the way down gets a larger share of the recovery
     (`recoverRaisedAt`).
   - **Recorded** as `carryRaiseMm` in the `carry-walk` measures and as a note of the track.
-- **The carried cup is measured against the surface** (`cupClearanceMm` of `carry-walk`): the stage fails when the cup enters it.
+- **The carried cup is measured against the surface it goes to** (`cupClearanceMm` of `carry-walk`): the stage fails when the cup
+  enters it. The table it was taken from is not measured in that stage.
   - **The cup decides.** In the grips of the three bodies every finger stays 9 to 30 mm above the cup's base, so a surface
     that the cup clears is clear of the hand too. A hand that does enter a surface fails the stage (next item).
 - **The whole body is measured against both surfaces on every stage** (`bodyIntoSurfaceMm`, at most 1 mm; a stage that fails names

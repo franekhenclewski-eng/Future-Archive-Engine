@@ -579,7 +579,7 @@ The motion engine is validation only and disabled by default; no production stag
   ankle limit are stricter than the captured motion. A comparison is not a calibration, so all but two thresholds stay
   provisional (`MOTION_QC_PROVISIONAL`; [motion/README.md](motion/README.md#thresholds-against-motion-capture)).
 - **The walk lies inside the range of people, not in its middle.** Its knees, its feet and the path of its hips stay
-  within the range of the 42 walkers (the knee at most 14.9° as a foot lands and 18.7° on the planted leg as the other
+  within the range of the 42 walkers (the knee at most 15.1° as a foot lands and 18.7° on the planted leg as the other
   foot lands; walkers at most 15.8° and 19.6°, half of them under 0.6° and 8.1°), so the knees are softer than most
   people's ([motion/README.md](motion/README.md#locomotion)). A walk may end with one foot up to 8° off the goal's
   heading, a turn that is not worth two more steps; a walk of three or more steps that comes in at less than 41° ends
@@ -608,6 +608,12 @@ The motion engine is validation only and disabled by default; no production stag
   the legs and the trunk lines between their joints. With the skin on it nothing is more than 1 mm in a surface on the
   nine runs and at a counter of 1.1 m, but in the grip the skin is not pressed in: the ball of the thumb is 8 to 16 mm
   and the fingers up to 6 mm inside the cup while their capsules touch it.
+- **Two things the cup scenario does not notice by itself.** `carry-walk` measures the carried cup against the place it goes
+  to, not against the table it was taken from: with a table of 0.9 m or higher under e2e-03 the cup went 16 to 52 mm
+  through its edge, and the stages said `done` or named the hand alone. Each of those runs failed as a whole, in
+  `approach` or `lift`; none is known that passes with the cup in a table. And the way back of the emptied hand is judged at
+  the frames of the scenario: at 30 a second it went 4 and 6 mm through the cup between two frames in two layouts with
+  another counter, which the same scenario at 240 a second refuses. The nine runs above do not have it.
 - **Deformation on motion was not stable (until engine 0.7.0).** Deforming every frame of the reference track with the
   default correctives of Part IV gave up to 25.9 mm of correction change per frame and changes far larger than the
   skin's motion at 1/16 and 1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 was not solved

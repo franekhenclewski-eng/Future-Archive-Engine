@@ -218,7 +218,8 @@ measured on its first six walks; those of now on all fifteen.
 Between the frames (240 samples a second) a knee turns at most 14.7° and a hip rises or falls at most 11.0 mm in any 1/30 s.
 Another 180 walks of 0.2 to 4.2 m, up to 60° off the body's heading and to goals turned by up to 180°, stay inside the same bounds
 (knee at a landing at most 14.5°, at the other foot's 18.0°, hips 10.6 mm, a knee in any 1/30 s 14.7°, sole 4.6 mm). The largest
-landing knee found lies outside both sets: 14.9° on e2e-03, on walks of a single 0.35 m step off the heading.
+landing knee found lies outside both sets: 15.1° on e2e-03, on a walk of a single 0.35 m step to a goal turned by 120° or more
+(the walkers' largest, and the bound of the test, is 15.8°).
 
 **Between two samples of 1/240 s** the test holds six walks on each body (to the table, diagonal, 1.2 m at 20° turning back,
 five of the longest steps, and one of the longest steps at 41°, also turning away from it): a heel that has left the floor does
@@ -610,7 +611,8 @@ lower than the tops it takes it to.
 - **reference and left.** The cup went 8.8 and 10.0 mm into the edge of the 0.90 m counter at the end of the walk. No stage
   measured the cup against the surface while it was carried, so all 16 stages passed.
 - **Now.** The cup comes up 33 mm (reference, left) and 83 mm (moved) and passes the edge with 30 mm or more to spare, the
-  wrist stays within 0.1° in the carry walk, and `carry-walk` fails when the cup enters the surface (`cupClearanceMm`).
+  wrist stays within 0.1° in the carry walk, and `carry-walk` fails when the cup enters the surface it is taken to
+  (`cupClearanceMm`; the table it was taken from is not measured there, see [KNOWN_LIMITATIONS](../KNOWN_LIMITATIONS.md)).
 
 **A counter of 1.1 m, and one beside the table (1.2.0).** The reference spec with another counter, run on the rig
 fixtures:
