@@ -342,8 +342,8 @@ item comes off; those describe 1.7.0 and earlier.
   it was (it was squeezed by up to 4.8 % of a segment otherwise). That is a rule and not physics, chosen over another
   change of the solver because each of those moved the cycle to another case. It stops a strand where it is, also in the
   middle of its fall: over six motions of the head on the e2e exports with 100 strands each, against the solve alone 4 s
-  later, 2 of 100 strands were stopped up to 361 mm short of where they were going (e2e-02 pitched −34° and turned 33°),
-  one 93 mm, three up to 49 mm, and in three of the motions none more than 10 mm.
+  later, 2 of 100 strands were stopped up to 398 mm short of where they were going (e2e-02 pitched −34° and turned 33°),
+  one 94 mm, three up to 49 mm, and in three of the motions none more than 10 mm.
 - **Pace (`PACE`, `SLOWED_SPEED`).** Decision: the share of its own moves that hair makes is not all or nothing. With the
   clock of `REST` alone every change beyond its tolerance began the two seconds again at the full pace. A figure that
   breathes and looks about never stays within that tolerance, so the hair on its shoulders never came to rest (a lock
@@ -365,7 +365,7 @@ item comes off; those describe 1.7.0 and earlier.
   that would go farther goes that part of the way, turned about the point before it, so that its segment keeps its
   length, and is led out of what it meets there only where a place at its length is found; where none is, it stands in
   that body for the frames the way takes. Led out, it can go a little beyond the bound: 46 mm in a frame in one of 30
-  hard cases, where it would stand 2.6 mm deep otherwise. There is no bound while an item goes off and in the
+  hard cases, where it would stand 2.6 mm deep otherwise, and 49 mm in the worst of 120 random ones. There is no bound while an item goes off and in the
   pre-roll, nor in the 1.2 and 1.3 presets. Tried and not taken: always out of the body, then the length gives (4.4 %
   in the hood that leaves no room).
 - **Grooves (`grooves: 'solve'`).** Decision: a point that touches two colliders and is left off its segment length goes
@@ -400,7 +400,7 @@ item comes off; those describe 1.7.0 and earlier.
 - **Hem (collision 1.6.0, `EquipmentContainer.hem`, `hemOn`).** Decision: a hood built on a torso keeps its hem on it. The
   wall turns with the head, the open bottom stays where the body is, raised to the highest place where the turned wall
   meets it. Its open bottom turned with the head before, and a head pitched back 40° swept it through the back: long hair
-  moved 378 to 391 mm in a frame (24 fps, three heads); now 41 to 46 mm. It is still a rigid container, not cloth.
+  moved 378 to 391 mm in a frame (24 fps, three heads); now 41 to 45 mm. It is still a rigid container, not cloth.
 - **Hair at the edge of a hood that goes on (`donning: 'eased'`, `TAKE_IN`).** Decision: hair that stood in front of an
   opening goes back through that opening, however near the closing wall is, until the hair has its own dynamics again;
   and hair farther out than the wall comes to it within 4 frames. The wall ends at the face opening and at the hem, so

@@ -295,7 +295,7 @@
  *   the body reaches no farther than the root (upToRoot).
  * - Hem of a hood (collision.ts hemHeight, hemOn). A hood that lies on such a body keeps its hem there when the head
  *   turns. Its open bottom turned with the head before: a head pitched back 40° swept it through the back and pulled long
- *   hair 378 to 391 mm in a frame on the three e2e heads (24 fps; 41 to 46 mm now).
+ *   hair 378 to 391 mm in a frame on the three e2e heads (24 fps; 41 to 45 mm now).
  * - A quiet head (IN_BODY). `bendingInBody` 'skip' (1.5.0) dropped the pull towards a rest target the moment that was in
  *   the body, and hair that lies on the body has its targets just there: a head that nods by 1° in 4 s switched the pull
  *   on and off, and 81 of 100 tips moved more than 1 mm a frame (at most 4.6; 1.7.0: 1.2). The pull now goes over 20 mm
@@ -317,7 +317,7 @@
  *   that finds no way on at its lengths in that time stays where it was before the substep: with the place of the smallest
  *   error it was squeezed between its contacts, by up to 4.8 % of a segment (e2e-02 pitched −40°, 400 guides). It is a
  *   rule, not physics: a lock that would slip later than that does not, and one can stop in the middle of its fall (up to
- *   361 mm from where the solve alone takes it, e2e-02 pitched −34° and turned 33°, 2 of 100 strands). The pre-roll applies the
+ *   398 mm from where the solve alone takes it, e2e-02 pitched −34° and turned 33°, 2 of 100 strands). The pre-roll applies the
  *   same from its frame 60 on; SettleReport.held is above 0 where the solve alone did not bring every strand to rest.
  * - Pace (PACE, SLOWED_SPEED). A figure is never quite still: it breathes and looks about, and its hair must neither jump under
  *   that nor go on falling at full speed the moment a still head moves again. So the share of its own moves the hair makes is

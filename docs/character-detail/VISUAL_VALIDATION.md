@@ -1096,7 +1096,7 @@ body exports, mm:
 | e2e-02 braid, turned −48°, pitched −31° and rolled −23°, 60 frames a second | 32.8 → 23.4 | 25.1 → 16.7 | 25.9 → 13.3 |
 
 The bound is 1 m/s relative to the head: 41.7 mm a frame at 24 frames a second, 33.3 at 30, 16.7 at 60. While the head
-turns, the body moves in the frame of the head too and takes along what lies on it (66.7 mm, 1.6 m/s, is the largest).
+turns, the body moves in the frame of the head too and takes along what lies on it (66.7 mm, 1.6 m/s, is the largest of the 30).
 After the stop one of the 30 goes beyond the bound, a braid on e2e-03 by 46.0 mm at 24 frames a second: a point that
 would stand in a body is led out of it. The late slips off a shoulder go at the speed of a fall, and a lock that goes
 over from one side of a hood to the other now takes some frames for it. No segment is more than 0.49 % off its length,
@@ -1106,12 +1106,15 @@ and no guide ends inside a body. `tests/character-detail-hair-trunk.test.ts` hol
 
 **After a motion of the head with the shoulders still.** 120 random cases (the three e2e heads, 100 guides, 24, 30 or 60
 frames a second, half of them in the hood; 87 of long hair, 13 braid, 7 afro, 6 ponytail, 5 bob, 2 short): the head goes in
-half a second to a yaw of up to 69°, a pitch of up to 45° and a roll of up to 30° together, and stands. Measured at
-e49b7e3, before the bound above; not run again as a whole (the 30 hardest of the table above were).
+half a second to a yaw of up to 69°, a pitch of up to 45° and a roll of up to 30° together, and stands. All of them were run
+with e49b7e3 and again with the bound above.
 
-Largest move a frame after the head has stopped: 53 mm (a braid in the hood on e2e-03, 24 frames a second), 49 mm for long
-hair; the mean of the 120 maxima is 17 mm. Late single locks are what is left: later than 0.8 s after the stop one still
-moves up to 47 mm in a frame, and more than 10 mm in 41 of the 120 cases. Every case is at rest 2.04 s after the stop at the
+Largest move a frame after the head has stopped: 48.9 mm (a braid in the hood on e2e-03, 24 frames a second; 53.3 at
+e49b7e3), 43.7 mm for long hair (49.2); the mean of the 120 maxima is 16.3 mm (17.0). These two and one case at 60 frames a
+second (16.9 mm) are the only ones beyond the bound, 28 were at e49b7e3. While the head moves the largest is 81.0 mm, as
+before: the shoulders sweep past a head that turns 54° and pitches 40° in half a second. Late single locks are what is left:
+later than 0.8 s after the stop one still moves up to 41.7 mm in a frame (47.3), and more than 10 mm in 42 of the 120 cases
+(41). Every case is at rest 2.04 s after the stop at the
 latest (below 0.05 mm in a thirtieth of a second), 1.4 s on average: the solve alone brings most of them there, the rule of
 `REST` the others. No segment is more than 0.49 % off its length. What went beyond 41.7 mm there is bounded now: long hair in
 the hood on e2e-01, pitched −34° and turned −52°, went 57 mm after the stop and goes 41.7 (58 while the head turns, as
@@ -1150,8 +1153,8 @@ closes, so neither is a wall there (ADR-032).
 
 **The hold stops hair where it is, not where it would end.** `REST` is a rule for a picture and not physics: two seconds
 after the last motion every strand stands. Compared with the solve alone 4 s later, in six of these motions (100 guides),
-2 of 100 strands of e2e-02 pitched −34° and turned 33° were stopped up to 361 mm short of where they were going, 3 strands
-of e2e-02 pitched −39° up to 49 mm, one of e2e-03 pitched −31° and turned −52° 93 mm; in the other three motions none was
+2 of 100 strands of e2e-02 pitched −34° and turned 33° were stopped up to 398 mm short of where they were going, 3 strands
+of e2e-02 pitched −39° up to 49 mm, one of e2e-03 pitched −31° and turned −52° 94 mm; in the other three motions none was
 more than 10 mm short.
 
 The motions of the close-out's first table, 24 of them (long hair, 400 guides, 30 frames a second, 15 frames of motion from
