@@ -1197,11 +1197,8 @@ the head skin up to 38.5 mm outside).
 | fixture, 100 guides, 1.7.0 (9 turns) → 1.8.0 | 2.83 → 0.000 | 2.66 → 0.000 | 80.2 → 0.098 |
 | fixture grown without the shoulders, 100 guides | 67.4 → 0.046 | 22.0 → 0.042 | 128.5 → 0.49 |
 | e2e-01, 100 guides | 0.72 → 0.098 | 34.8 → 0.001 | |
-| fixture grown without the shoulders, 400 guides, 1.8.0 (7 turns) | 0.083 | 0.067 | 0.50 |
-| e2e-01, 400 guides (7 turns) | 0.001 | 0.006 | |
-
-The rows with 400 guides were measured at 24d1d6f, before the last changes of 1.8.0 (`PACE`, `SLOWED_SPEED`, `TAKE_IN`,
-the bound of `fallSpeed`), and not again; the rows with 100 guides are of the final 1.8.0.
+| fixture grown without the shoulders, 400 guides, 1.8.0 (7 turns) | 0.085 | 0.093 | 0.50 |
+| e2e-01, 400 guides, 1.8.0 (7 turns) | 0.000 | 0.011 | |
 
 The error of 1.7.0 came from a point between two contact planes and is gone. After such a jolt the hair needs its time
 to fall back: at the end of the sequence, 0.97 s after the jolt, single locks still slip by up to 33 mm in a frame (52
