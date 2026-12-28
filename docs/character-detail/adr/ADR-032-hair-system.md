@@ -448,7 +448,7 @@ item comes off; those describe 1.7.0 and earlier.
   under ±1° at most 2.0 mm a frame over three heads and four poses (1.7.0 up to 111 mm, 1.8.0 before `PACE` 24 mm).
   Tried before that and not taken: a bias towards the side a point is on, leaving under the hem only from where a point
   had already passed it, a wall that widens below the hem. Hair on the body slides under a nod as well where the head is
-  turned or pitched back, without a jump: at most 1.7 mm a frame (1.7.0 40 mm). A single lock can still slip off the
+  turned or pitched back, without a jump: at most 1.5 mm a frame (1.7.0 40 mm). A single lock can still slip off the
   shoulder late, within two seconds after the stop, at the speed of a fall (41.6 mm in a frame at 24 frames a second), and
   under a small nod a lock can still go over from one side of a hood to the other, in some frames instead of one. The
   hold is a rule: a strand can be stopped in the middle of its fall (above). An afro on the nape and the collar of a head

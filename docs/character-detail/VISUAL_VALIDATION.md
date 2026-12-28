@@ -1042,39 +1042,38 @@ again:
 
 The locks that jumped by up to 31 mm in one frame, seconds after the head had stopped, are gone; what is left is a slow
 slide. A head that has stood still and then moves by 1° in half a second sets nothing going either: over eight cases
-(three styles, three heads) the largest move is 2.9 mm a frame, 38 before.
+(three styles, three heads) the largest move is 2.9 mm a frame, 38 before. These two were measured at e49b7e3 and not
+again with the bound below; `tests/character-detail-hair-trunk.test.ts` holds both on the fixture.
 
 **A head that never stands still** (a nod; largest move a frame in the head frame over the last period, mm):
 
 | | ±1° in 4 s, upright | ±1° in 2 s, pitched −25° | ±1° in 3 s, turned 40° | ±1.5° in 2.5 s, pitched 15° and turned −30° |
 | --- | --- | --- | --- | --- |
-| long | 1.8 (1) → 0.4 (0) | 19 (17) → 1.7 (12) | 40 (20) → 0.8 (0) | 11 (29) → 0.6 (0) |
-| long in the hood | 13 (4) → 0.4 (0) | 111 (28) → 1.9 (13) | 40 (20) → 0.8 (0) | 11 (29) → 0.6 (0) |
-| braid | 15 (40) → 0.3 (0) | 24 (28) → 1.6 (1) | 32 (39) → 0.6 (0) | 0.1 (0) → 0.1 (0) |
+| long | 1.8 (1) → 0.4 (0) | 19 (17) → 1.2 (2) | 40 (20) → 0.8 (0) | 11 (29) → 0.6 (0) |
+| long in the hood | 13 (4) → 0.4 (0) | 111 (28) → 1.9 (3) | 40 (20) → 0.8 (0) | 11 (29) → 0.6 (0) |
+| braid | 15 (40) → 0.3 (0) | 24 (28) → 1.5 (1) | 32 (39) → 0.6 (0) | 0.1 (0) → 0.1 (0) |
 | braid in the hood | 15 (40) → 0.6 (0) | 25 (24) → 2.0 (0) | 20 (39) → 0.6 (0) | 0.3 (0) → 0.3 (0) |
 | ponytail | 0.0 (0) → 0.3 (0) | 18 (32) → 1.4 (1) | 7.0 (9) → 0.5 (0) | 0.0 (0) → 0.0 (0) |
-| ponytail in the hood | 0.7 (0) → 0.3 (0) | 4.8 (6) → 1.9 (20) | 22 (33) → 0.8 (0) | 5.0 (2) → 0.1 (0) |
+| ponytail in the hood | 0.7 (0) → 0.3 (0) | 4.8 (6) → 2.0 (20) | 22 (33) → 0.9 (0) | 5.0 (2) → 0.2 (0) |
 
 Long hair, a braid and a ponytail with 100 guides, the head nodding for seven seconds without a stop. Each cell holds 1.7.0 → 1.8.0:
 the largest over the three e2e heads and, in brackets, the largest number of the 100 strands whose tip moves more than
-1 mm in a frame. Measured at e49b7e3, before the bound of the next paragraph, which these slow moves do not reach; 16 of
-the 18 cases pitched −25°, the column with the largest values, were run again with it: at most 1.5 mm without the hood and
-2.0 mm in it.
+1 mm in a frame.
 
 - *Without the hood* the mean of the largest moves over the 36 cases falls from 10.9 to 0.5 mm and the largest from 40.3
-  to 1.7, and none of the cases that got worse moves 1 mm. What is left is a slow slide: a nod of 1° gives the hair a
+  to 1.5, and none of the cases that got worse moves 1 mm. What is left is a slow slide: a nod of 1° gives the hair a
   part of its pace only (`PACE`).
-- *In the hood* the mean falls from 12.9 to 0.6 mm and the largest from 111 to 2.0, and none of the cases that got worse
-  moves 1 mm. At 24d1d6f a ponytail on e2e-03, the head pitched back 25°, still slipped under the hem and back, by 24 mm
-  in the last period and by 33 mm in one before; from a settled start in that pose it now moves at most 2.5 mm in any
-  frame of eight seconds. The hem lies on the body and the wall turns with the head, so the hair slides past the hem all
+- *In the hood* the mean falls from 12.9 to 0.7 mm and the largest from 111 to 2.0; of the cases that got worse
+  one moves more than 1 mm (a ponytail on e2e-02 pitched −25°, 1.8 → 2.0). At 24d1d6f a ponytail on e2e-03, the head pitched back 25°, still slipped under the hem and back, by 24 mm
+  in the last period and by 33 mm in one before; from a settled start in that pose it moved at most 2.5 mm in any
+  frame of eight seconds at e49b7e3. The hem lies on the body and the wall turns with the head, so the hair slides past the hem all
   the same.
 - *An afro in the helmet* (e2e-01-helmet head, upright): no strand moves more than 0.01 mm a frame under ±1° in 4 and in
   3 s in the last period and more than 0.7 mm in any frame; at 24d1d6f single strands slipped by 3.2 and 3.5 mm (1.7.0:
   2.8 and 1.6).
 
 The head goes into each pose in half a second before it nods, and in the two seconds after that single locks still slip, as
-after any motion (next paragraph): in these 72 cases by up to 37 mm in a frame.
+after any motion (next paragraph): in these 72 cases by up to 30 mm in a frame.
 
 **No strand goes faster than hair falls** (`fallSpeed` as the last step of a strand). Up to e49b7e3 a point that the
 contacts had left more than 0.5 % off its length was put back at the full pace, so a lock could go a long way in one frame,
