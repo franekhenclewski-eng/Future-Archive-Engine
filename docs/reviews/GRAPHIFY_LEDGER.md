@@ -207,7 +207,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 82; coverage complete 12, partial 42, unknown 28; status completed 64, unfinished 18 |
+| Reviews recorded | 83; coverage complete 12, partial 43, unknown 28; status completed 65, unfinished 18 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 272 = 256 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 235 (5 of them hold 26 findings whose text is lost) |
@@ -224,7 +224,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Repeat rows, not counted again | 50 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 8 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1325 of 6036 (22 %) in 56 reviews |
+| Files inspected, where a review gives both counts | 1329 of 6040 (22 %) in 57 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
 | Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 39 |
 
@@ -335,6 +335,17 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 13 of `5695b14`
+
+Reviewed SHA `5695b142928c81edcab047dc4ca68c04b2d85c67`, requested in our comment 8140038592 on 2026-12-28 at 05:16 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161516353376 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`444ce66`, the sixth repair of `npm run power`: 4 of 4 changed files inspected, two of them with a diff too long to show in full
+(`scripts/lib/machine-power.mjs`, `tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not
+reviewed again, and 104 files that are not source code were not reviewed. Tests were not run by Graphify. It ended at 05:23 UTC.
+
+Coverage: status completed; scope incremental since `444ce66`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 0; re-raised none; source check run 161516353376, summary review 6521981317.
 
 ### Review 12 of `444ce66`
 
