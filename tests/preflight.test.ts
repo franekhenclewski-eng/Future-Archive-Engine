@@ -258,6 +258,13 @@ describe('the spec', () => {
     expect(row.detail).toMatch(/^valid, with \d+ warning\(s\) \(npm run fae -- validate testbed-seated-posture\): /);
     const seat = 'S01 operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65';
     expect((row.data as { warnings: string[] }).warnings).toContain(seat);
+    // it writes out five of them: what the picture will show comes before what the story validator says
+    const beats = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'] as const;
+    const wordy = clone(low);
+    wordy.shots = beats.map((beat, k) => ({ ...clone(low.shots[0]), id: `S0${k + 1}`, beat }));
+    for (const shot of wordy.shots.slice(1)) shot.characters[0].actions = [];
+    expect(specIssues(wordy).filter((i) => !/ sit target height /.test(i.message)).length).toBeGreaterThan(5);
+    expect((await valid(wordy)).detail).toContain(seat);
     // beside an error it is the same list (regression: a number there)
     const both = clone(low);
     both.look = { preset: 'no-such-look@1.0.0' };

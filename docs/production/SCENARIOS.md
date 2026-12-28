@@ -166,7 +166,8 @@ output root, so each directory marks the other's versions "not present" (handove
 
 - **Preflight** (`FAE_CYCLES=1 npm run fae -- preflight testbed-hybrid-control --quality draft --json`, 0.05 min): not
   blocking; 0 errors, 1 warning (`policy.script`). The S03 reach warning (press target 0.79 m from the shoulder,
-  reach about 0.74 m) appears only inside `spec.valid`; the preflight has no separate reach, seat or ground row.
+  reach about 0.74 m) was not in it: at that run only `fae validate` named it. Since the close-out `spec.valid` names it
+  too; the preflight has no row of its own for reach, seat or ground.
 - **Produce** (`FAE_CYCLES=1 npm run fae -- produce testbed-hybrid-control --quality draft --audio none`): run
   `2026-12-20T18-35-01-153Z`, **29.0 min**, load 3.38 → 8.80, succeeded, catalogue v0001. Film sha256
   `28a0198a5467ef44138ddd5fae2ea3d3b816e3e41c6570fa703e31952e3a6f10`, 8.000 s, silent. Render stage 1674 s,

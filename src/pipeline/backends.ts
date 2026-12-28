@@ -76,7 +76,8 @@ function graded(spec: ProductionSpec, shot: ProductionSpec['shots'][number]): bo
  * A film of both renderers whose Cycles shots have no graded look: without one, Cycles develops a shot with AgX and no
  * grade, and Three.js with ACES Filmic and the grade of the series (docs/LIGHTING.md), so the picture changes at the
  * cut although nothing in the scene does. Nothing: every shot of the film is drawn by one renderer, or the Cycles shots
- * name a look with a grade, which both renderers draw from the same curves.
+ * name a look with a grade, which both renderers draw from the same curves. The spec does not say whether Cycles is on
+ * (backendIssues), so the message names it as the condition: with Cycles off, Three.js draws the whole film.
  */
 function viewMixIssues(spec: ProductionSpec, registry: readonly RenderBackend[], defaultBackend: string): Array<{ severity: 'warning'; shot: string; message: string }> {
   const cycles = registry.find((b) => b.name === 'cycles');
@@ -89,7 +90,7 @@ function viewMixIssues(spec: ProductionSpec, registry: readonly RenderBackend[],
     {
       severity: 'warning',
       shot: plain[0].id,
-      message: `Cycles draws ${ids(plain)} without a graded look (AgX, no grade), Three.js draws ${ids(others)}: the picture changes at the cut. Give them a look with a grade, or draw the film with one renderer`,
+      message: `with Cycles on, it draws ${ids(plain)} without a graded look (AgX, no grade) and Three.js draws ${ids(others)}: the picture changes at the cut. Give the Cycles shots a look with a grade, or draw the film with one renderer`,
     },
   ];
 }

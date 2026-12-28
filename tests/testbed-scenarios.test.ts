@@ -11,17 +11,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec, type ShotSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
-import { validateSpec } from '../src/engines/story/index.js';
-import { backendIssues } from '../src/pipeline/backends.js';
-import { reachIssues } from '../src/pipeline/staging.js';
+import { specIssues } from '../src/pipeline/spec-issues.js';
 import { resolveLook } from '../src/core/look/index.js';
 
 const FILM = 'testbed-production-film';
 const MATRIX = 'testbed-lighting-matrix';
 const load = (id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'testbeds', id, 'project.json'), 'utf8')));
-/** What `fae validate` reports (src/cli/main.ts): the story validator, the backend plan and the reach check. */
-const issuesOf = (spec: ProductionSpec) => [...validateSpec(spec), ...backendIssues(spec), ...reachIssues(spec)];
-
 /** Warning kinds a testbed is expected to carry (testbeds/README.md: no series id, no end card, experimental looks). */
 const KINDS: Array<[kind: string, pattern: RegExp]> = [
   ['id-pattern', /^project id "testbed-[a-z-]+" does not follow the series pattern/],
@@ -38,7 +33,7 @@ const kindOf = (message: string) => KINDS.find(([, p]) => p.test(message))?.[0] 
 /** Warning kinds with their counts, sorted. */
 function warningKinds(spec: ProductionSpec): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const i of issuesOf(spec).filter((x) => x.severity === 'warning')) out[kindOf(i.message)] = (out[kindOf(i.message)] ?? 0) + 1;
+  for (const i of specIssues(spec).filter((x) => x.severity === 'warning')) out[kindOf(i.message)] = (out[kindOf(i.message)] ?? 0) + 1;
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -46,7 +41,7 @@ describe('scenario testbed: testbed-production-film', () => {
   const spec = load(FILM);
 
   it('parses and validates with zero errors', () => {
-    expect(issuesOf(spec).filter((i) => i.severity === 'error')).toEqual([]);
+    expect(specIssues(spec).filter((i) => i.severity === 'error')).toEqual([]);
   });
 
   it('carries exactly the expected warning kinds (no staging, reach, framing-grammar or narration warning)', () => {
@@ -123,7 +118,7 @@ describe('scenario testbed: testbed-lighting-matrix', () => {
   const spec = load(MATRIX);
 
   it('parses and validates with zero errors and only the warnings a matrix carries', () => {
-    expect(issuesOf(spec).filter((i) => i.severity === 'error')).toEqual([]);
+    expect(specIssues(spec).filter((i) => i.severity === 'error')).toEqual([]);
     // four identical shots: one size and three "jump cuts" are the point of the matrix; no narration, so no payoff
     expect(warningKinds(spec)).toEqual({
       'experimental-look': 4,
