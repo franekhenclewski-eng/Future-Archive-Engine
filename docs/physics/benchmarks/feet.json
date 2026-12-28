@@ -18,6 +18,7 @@
   "cases": [
     {
       "id": "e2e-01-standard",
+      "engine": "0.3.0",
       "source": "pose-holding ragdoll of the generated body, 4 s",
       "intervals": [
         {
@@ -82,7 +83,7 @@
           ],
           "fingerprint": "2119cb98f1f087a91cda0b01",
           "stateHash": "f11f810c7a49cc291f7277cd",
-          "wallMs": 6785
+          "wallMs": 1869
         },
         {
           "label": "anchored",
@@ -134,12 +135,13 @@
           ],
           "fingerprint": "92bac8b9df2332e319303692",
           "stateHash": "070b2a567349494f0d7ecd31",
-          "wallMs": 5384
+          "wallMs": 1322
         }
       ]
     },
     {
       "id": "e2e-01-standard-walk",
+      "engine": "0.3.0",
       "source": "3 steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated",
       "intervals": [
         {
@@ -217,9 +219,9 @@
               "meanConfidence": 0.8044825291181396
             }
           ],
-          "fingerprint": "9274d77b577a6968bfd60217",
+          "fingerprint": "3832c99aad41209eca147868",
           "stateHash": "32a703d0dfdbc48f3464c0ca",
-          "wallMs": 1127,
+          "wallMs": 649,
           "checks": [
             {
               "id": "F01",
@@ -295,9 +297,9 @@
               "meanConfidence": 0.8110998336106546
             }
           ],
-          "fingerprint": "19b4164f8fb7d1e58a1ba9b9",
+          "fingerprint": "6f27151aad74434a55d69656",
           "stateHash": "bc8a79927450c211c96eaa9b",
-          "wallMs": 837,
+          "wallMs": 817,
           "checks": [
             {
               "id": "F01",
@@ -327,6 +329,7 @@
     },
     {
       "id": "e2e-01-standard-field",
+      "engine": "0.3.0",
       "source": "pose-holding ragdoll of the generated body, 4 s",
       "intervals": [
         {
@@ -391,7 +394,7 @@
           ],
           "fingerprint": "d35faf04c6415462b88c2a80",
           "stateHash": "f11f810c7a49cc291f7277cd",
-          "wallMs": 2982
+          "wallMs": 634
         },
         {
           "label": "anchored",
@@ -443,12 +446,13 @@
           ],
           "fingerprint": "eeb262c239988784069d54f2",
           "stateHash": "070b2a567349494f0d7ecd31",
-          "wallMs": 3374
+          "wallMs": 621
         }
       ]
     },
     {
       "id": "e2e-02-tall-heavy",
+      "engine": "0.3.0",
       "source": "pose-holding ragdoll of the generated body, 4 s",
       "intervals": [
         {
@@ -513,7 +517,7 @@
           ],
           "fingerprint": "c09ca374a7450c50ce84b808",
           "stateHash": "cdb430125678ed47e411e744",
-          "wallMs": 2851
+          "wallMs": 579
         },
         {
           "label": "anchored",
@@ -565,12 +569,13 @@
           ],
           "fingerprint": "152c62cc715550461016de44",
           "stateHash": "2581f3e918c6e56f63b3d645",
-          "wallMs": 3540
+          "wallMs": 640
         }
       ]
     },
     {
       "id": "e2e-02-tall-heavy-walk",
+      "engine": "0.3.0",
       "source": "3 steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated",
       "intervals": [
         {
@@ -648,9 +653,9 @@
               "meanConfidence": 0.8048212560386523
             }
           ],
-          "fingerprint": "f2bfff720ba1cae98b1185b7",
+          "fingerprint": "c006909c0ba5ae0b1f12ec1f",
           "stateHash": "c27f634a2f9af6e0fd9f35f1",
-          "wallMs": 1005,
+          "wallMs": 508,
           "checks": [
             {
               "id": "F01",
@@ -726,9 +731,9 @@
               "meanConfidence": 0.8092528180354323
             }
           ],
-          "fingerprint": "6c01a511a36635a82f2936c2",
+          "fingerprint": "aee7a86b5d535bf92b39d74e",
           "stateHash": "85a70fdae06edb94352ede6c",
-          "wallMs": 956,
+          "wallMs": 494,
           "checks": [
             {
               "id": "F01",
@@ -758,6 +763,7 @@
     },
     {
       "id": "e2e-03-senior-petite",
+      "engine": "0.3.0",
       "source": "pose-holding ragdoll of the generated body, 4 s",
       "intervals": [
         {
@@ -822,7 +828,7 @@
           ],
           "fingerprint": "5f1db55762f757613f8b013d",
           "stateHash": "1d2d1588c3c51ec4113113ed",
-          "wallMs": 3475
+          "wallMs": 577
         },
         {
           "label": "anchored",
@@ -874,12 +880,13 @@
           ],
           "fingerprint": "80d0a761cffeffc1153dbac8",
           "stateHash": "7d686bdefbca5501e5cdbccd",
-          "wallMs": 3181
+          "wallMs": 445
         }
       ]
     },
     {
       "id": "e2e-03-senior-petite-walk",
+      "engine": "0.3.0",
       "source": "4 steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated",
       "intervals": [
         {
@@ -962,9 +969,9 @@
               "meanConfidence": 0.8034644412191578
             }
           ],
-          "fingerprint": "a2d82e19638b81c60477dd8b",
+          "fingerprint": "3e82f1eac0570a7d20e75dfa",
           "stateHash": "07a84ab33cc57231abf701ec",
-          "wallMs": 856,
+          "wallMs": 557,
           "checks": [
             {
               "id": "F01",
@@ -1040,9 +1047,9 @@
               "meanConfidence": 0.8121146589259789
             }
           ],
-          "fingerprint": "171780a09e874667df7c568b",
+          "fingerprint": "ff5901cf96462fa42cae1bfe",
           "stateHash": "1049ba2fce6d2e79f1b0d8ed",
-          "wallMs": 1306,
+          "wallMs": 553,
           "checks": [
             {
               "id": "F01",
@@ -1072,6 +1079,7 @@
     },
     {
       "id": "loaded-feet-0.9kg-under-32kg",
+      "engine": "0.3.0",
       "source": "two box feet, each rigidly under a load of its own, 2 s",
       "intervals": [
         {
@@ -1136,7 +1144,7 @@
           ],
           "fingerprint": "874c208c5f0af232779d5e00",
           "stateHash": "b360348ab68040b2be9ab883",
-          "wallMs": 546
+          "wallMs": 41
         },
         {
           "label": "anchored",
@@ -1188,12 +1196,13 @@
           ],
           "fingerprint": "815bd37fe6c88165a34d5ac8",
           "stateHash": "af24035f9f4d1fef34872833",
-          "wallMs": 235
+          "wallMs": 40
         }
       ]
     },
     {
       "id": "loaded-feet-8kg-under-32kg",
+      "engine": "0.3.0",
       "source": "two box feet, each rigidly under a load of its own, 2 s",
       "intervals": [
         {
@@ -1256,7 +1265,7 @@
           ],
           "fingerprint": "7d9e9fd29807b59fe674d6a9",
           "stateHash": "07aeb597c8a6d93022474df1",
-          "wallMs": 211
+          "wallMs": 39
         },
         {
           "label": "anchored",
@@ -1308,12 +1317,13 @@
           ],
           "fingerprint": "600b60148212c5373bf67d52",
           "stateHash": "1be77333052d3fb33d0623a3",
-          "wallMs": 354
+          "wallMs": 67
         }
       ]
     },
     {
       "id": "foot-step",
+      "engine": "0.3.0",
       "source": "left foot lifted, carried 0.3 m forward and set down by a kinematic leg, 2.6 s",
       "intervals": [
         {
@@ -1407,7 +1417,7 @@
           ],
           "fingerprint": "f35db1fd8487417114e19690",
           "stateHash": "4b8976622686d41ea65e4c2d",
-          "wallMs": 241
+          "wallMs": 64
         },
         {
           "label": "anchored",
@@ -1461,12 +1471,13 @@
           ],
           "fingerprint": "a387bb36649613393a856d33",
           "stateHash": "6619612eab2aef5e95c50537",
-          "wallMs": 436
+          "wallMs": 71
         }
       ]
     },
     {
       "id": "foot-step-never-released",
+      "engine": "0.3.0",
       "source": "left foot lifted, carried 0.3 m forward and set down by a kinematic leg, 2.6 s",
       "intervals": [
         {
@@ -1555,7 +1566,7 @@
           ],
           "fingerprint": "bc3065f6e4eba89fda580c31",
           "stateHash": "4b8976622686d41ea65e4c2d",
-          "wallMs": 367
+          "wallMs": 58
         },
         {
           "label": "anchored",
@@ -1611,7 +1622,7 @@
           ],
           "fingerprint": "0cc3ebead144395be98126d9",
           "stateHash": "da8412ba4aff1a3fa83de326",
-          "wallMs": 463
+          "wallMs": 30
         }
       ]
     }

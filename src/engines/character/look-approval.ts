@@ -23,6 +23,7 @@ import { featureFlag } from '../../core/engine.js';
 import { hash16 } from '../../core/generation/artifact.js';
 import { paths } from '../../core/paths.js';
 import type { ProductionSpec } from '../../core/schema.js';
+import { readCharacterSpec, readJsonFile } from './cast.js';
 import * as cs from './system/index.js';
 import { APPEARANCE_VERSION, appearanceIssues, type AppearanceSpec } from './system/appearance.js';
 import { manifest } from './manifest.js';
@@ -66,7 +67,7 @@ export function loadLookApprovals(root = paths.root): LookApprovals {
 
 /** Read an appearance file (the appearance block of an e2e run, on its own). */
 export function readAppearanceFile(file: string, root = paths.root): AppearanceSpec {
-  const raw = JSON.parse(fs.readFileSync(path.resolve(root, file), 'utf8')) as AppearanceSpec & { appearance?: AppearanceSpec };
+  const raw = readJsonFile(path.resolve(root, file)) as AppearanceSpec & { appearance?: AppearanceSpec };
   return raw.appearance ?? raw;
 }
 
@@ -120,7 +121,7 @@ export function castAppearanceIssues(spec: ProductionSpec, protectedIds: readonl
         out.push(`${at}: ${issues.join('; ')}`);
         continue;
       }
-      key = lookApprovalKey(JSON.parse(fs.readFileSync(path.resolve(root, m.body), 'utf8')), appearance);
+      key = lookApprovalKey(readCharacterSpec(path.resolve(root, m.body)), appearance);
     } catch (e) {
       out.push(`${at}: ${(e as Error).message.split('\n')[0]}`);
       continue;

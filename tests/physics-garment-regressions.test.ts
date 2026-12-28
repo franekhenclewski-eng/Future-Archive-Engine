@@ -245,13 +245,19 @@ describe('committed foot anchoring results (four generated bodies)', () => {
     schema: string;
     engine: string;
     thresholds: { restingPenetrationM: number; footSlideM: number };
-    cases: Array<{ id: string; runs: Array<{ label: string; anchors: number; P02: { status: string; measured: string }; P10: { status: string; measured: string }; failed: string[] }> }>;
+    cases: Array<{
+      id: string;
+      engine: string;
+      runs: Array<{ label: string; anchors: number; P02: { status: string; measured: string }; P10: { status: string; measured: string }; failed: string[] }>;
+    }>;
   };
   const of = (id: string, label: string) => feet.cases.find((c) => c.id === id)!.runs.find((r) => r.label === label)!;
 
   it('were measured with this engine version and the Part I thresholds', () => {
     expect(feet.schema).toBe('fae.physics.foot-anchoring/1');
     expect(feet.engine).toBe(manifest.version);
+    // every case, not the header alone: a merge once left three walks of the engine before (regression)
+    expect(feet.cases.filter((c) => c.engine !== manifest.version).map((c) => c.id)).toEqual([]);
     expect(feet.thresholds).toEqual({ restingPenetrationM: QC_THRESHOLDS.restingPenetration, footSlideM: QC_THRESHOLDS.footSlide });
   });
 

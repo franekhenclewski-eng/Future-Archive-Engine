@@ -288,8 +288,9 @@ npm run physics -- feet output/_characters/e2e-01-standard/221b1c90684ef97d outp
 ```
 
 All 16 runs (8 cases of two runs each: the four character exports of three bodies, e2e-01 twice as
-standard and field, and the four synthetic cases the command adds, loaded feet and a step) have the state hash and fingerprint of `docs/physics/benchmarks/feet.json`; only the wall-clock times
-differ. This is expected: the foot anchoring builds its proxies from the skeleton and the body's girths, not from skin
+standard and field, and the four synthetic cases the command adds, loaded feet and a step) had the state hash and
+fingerprint of `docs/physics/benchmarks/feet.json` as it was then (physics engine 0.2.0); only the wall-clock times
+differed. The state hashes are still equal with engine 0.3.0, whose version is part of its fingerprints. This is expected: the foot anchoring builds its proxies from the skeleton and the body's girths, not from skin
 positions, so no skin corrective can reach it, and the correction on the feet is 0.00 mm in every gate pose anyway. The
 motion engine's planted-foot checks (foot slide, drift, penetration) are separate and documented in
 [../motion/README.md](../motion/README.md).

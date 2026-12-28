@@ -17,12 +17,22 @@ import * as cs from './system/index.js';
 /** Where a generated body is written (output/_characters/<id>/<requestHash>/, as `character generate` does). */
 export const generatedBodyDir = (id: string, requestHash: string) => path.join(paths.output, '_characters', id, requestHash);
 
+/** The JSON of a file. The parser quotes the text around a fault, line breaks included: its message is made one line, as below. */
+export function readJsonFile(file: string): unknown {
+  const text = fs.readFileSync(file, 'utf8');
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error(`not valid JSON: ${(e as Error).message.replace(/\s+/g, ' ')}`, { cause: e });
+  }
+}
+
 /**
  * The character spec in a file. What is wrong with one is said in a single line, path and reason: a reader of these messages
  * (`fae validate`, the preflight, the production plan) prints the first line only, and the schema's own message is a page of JSON.
  */
-function readCharacterSpec(file: string): cs.CharacterSpec {
-  const r = cs.CharacterSpec.safeParse(JSON.parse(fs.readFileSync(file, 'utf8')));
+export function readCharacterSpec(file: string): cs.CharacterSpec {
+  const r = cs.CharacterSpec.safeParse(readJsonFile(file));
   if (r.success) return r.data;
   throw new Error(`not a valid character spec: ${r.error.issues.map((i) => `${i.path.join('.') || 'the file'}: ${i.message}`).join('; ')}`, { cause: r.error });
 }

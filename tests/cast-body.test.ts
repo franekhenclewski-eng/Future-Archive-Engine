@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { projectDir } from '../src/core/paths.js';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
-import { castBodyIssues, castCharacter, characters, generatedBodyRef, identityHash } from '../src/engines/character/index.js';
+import { castAppearanceIssues, castBodyIssues, castCharacter, characters, generatedBodyRef, identityHash } from '../src/engines/character/index.js';
 import { identityAssetName, staleIdentityAssets } from '../src/engines/cycles/index.js';
 import { resolveCharacters } from '../src/engines/cycles/contract.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
@@ -19,6 +19,7 @@ import { loadArchive001 } from './helpers.js';
 
 const load = (id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(id), 'project.json'), 'utf8')));
 const OPERATOR_BODY = 'config/characters/testbed/testbed-operator-athletic.json';
+const APPEARANCE = 'config/characters/e2e/runs/e2e-01.json';
 
 describe('cast body: the drawn character', () => {
   it('is the library definition without a body, and a generated variant with one', () => {
@@ -83,6 +84,17 @@ describe('cast body: validation', () => {
       expect(castBodyIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body: file }] }, [])).toEqual([expect.stringMatching(said)]);
       // the check of the backends prints the exception itself (spec-issues.ts)
       expect(() => generatedBodyRef(file)).toThrow(said);
+      // the look approval reads the same file, for a cast member who has an appearance too
+      const dressed = (body: string, appearance: string) => castAppearanceIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body, appearance }] }, []);
+      expect(dressed(file, APPEARANCE)).toEqual([expect.stringMatching(said)]);
+
+      // a file that is no JSON: the parser's message quotes the lines around the fault
+      const noJson = path.join(dir, 'no.json');
+      fs.writeFileSync(noJson, JSON.stringify(good, null, 2).replace(/"height": [^\n]*/, '"height": tall,'));
+      const parser = /not valid JSON: Unexpected token [^\n]*is not valid JSON$/;
+      expect(castBodyIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body: noJson }] }, [])).toEqual([expect.stringMatching(parser)]);
+      expect(dressed(noJson, APPEARANCE)).toEqual([expect.stringMatching(parser)]);
+      expect(dressed(OPERATOR_BODY, noJson)).toEqual([expect.stringMatching(parser)]);
     } finally {
       fs.rmSync(dir, { recursive: true });
     }

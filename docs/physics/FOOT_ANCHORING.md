@@ -178,7 +178,7 @@ The Part I pose-holding ragdoll (experimental), 4 s, both feet standing for the 
 [benchmarks/feet.json](benchmarks/feet.json), `cases[<body>].runs[original|anchored]`; drift rate from
 `feet[].driftRateMS` of the worse foot. Thresholds unchanged: P02 resting ≤ 5 mm (peak ≤ 20 mm warns), P10 ≤ 10 mm.
 
-| body | run | anchors | P02 resting (peak) | P10 | drift rate | failed P checks | wall time |
+| body | run | anchors | P02 resting (peak) | P10 | drift rate | failed P checks | wall time (engine 0.2.0, idle machine) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | e2e-01-standard | original | 0 | **fail 5.16 mm** (7.48 mm) | pass 8.7 mm | 2.32 mm/s | P02 | 575 ms |
 | e2e-01-standard | anchored | 4 | pass 0.16 mm (3 mm) | pass 1 mm | 0.00 mm/s | none | 419 ms |

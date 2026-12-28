@@ -548,7 +548,8 @@ async function feet(): Promise<number> {
       engine: manifest.version,
       environment: await environment(),
       thresholds: { restingPenetrationM: QC_THRESHOLDS.restingPenetration, footSlideM: QC_THRESHOLDS.footSlide },
-      cases: out,
+      // each case names its engine: a merge of two records keeps one header and the cases of both
+      cases: out.map(({ id, ...c }) => ({ id, engine: manifest.version, ...c })),
     });
   return failed ? 1 : 0;
 }

@@ -98,7 +98,8 @@ holds no TypeScript loader.
 The cases are defined in `src/cli/physics.ts` (`garment-bench`) and measured by `runBenchCase()`
 (`src/engines/physics/garment/bench.ts`). Every case runs in validation mode with repeat on (two solves per pose) in a
 new empty directory, then a second time to measure the result cache. The file was measured again after the frames of
-the armpits changed; feet.json and results.json were not, because nothing they measure changed.
+the armpits changed; results.json was not, because nothing it measures changed. feet.json was measured again with the
+walks of motion engine 0.4.0: every simulated state is the same.
 
 | case | what | characters | garments | worn parts | poses | particles (mean) | contacts (mean) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
