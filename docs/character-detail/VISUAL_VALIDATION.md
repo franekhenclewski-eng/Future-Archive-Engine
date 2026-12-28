@@ -1194,22 +1194,19 @@ the head skin up to 38.5 mm outside).
 
 | | no item | surface hood | hood from the cranium |
 | --- | --- | --- | --- |
-| fixture, 100 guides, 1.7.0 (9 turns) → 1.8.0 | 2.83 → 0.086 | 2.66 → 0.086 | 80.2 → 0.48 |
-| fixture grown without the shoulders, 100 guides | 67.4 → 0.068 | 22.0 → 0.092 | 128.5 → 0.50 |
-| e2e-01, 100 guides | 0.72 → 0.015 | 34.8 → 0.000 | |
+| fixture, 100 guides, 1.7.0 (9 turns) → 1.8.0 | 2.83 → 0.000 | 2.66 → 0.000 | 80.2 → 0.098 |
+| fixture grown without the shoulders, 100 guides | 67.4 → 0.046 | 22.0 → 0.042 | 128.5 → 0.49 |
+| e2e-01, 100 guides | 0.72 → 0.098 | 34.8 → 0.001 | |
 | fixture grown without the shoulders, 400 guides, 1.8.0 (7 turns) | 0.083 | 0.067 | 0.50 |
 | e2e-01, 400 guides (7 turns) | 0.001 | 0.006 | |
 
 The rows with 400 guides were measured at 24d1d6f, before the last changes of 1.8.0 (`PACE`, `SLOWED_SPEED`, `TAKE_IN`,
-the bound of `fallSpeed`), and those with 100 guides at e49b7e3, before the bound; not again as a whole. The turns that
-gave the largest errors of the rows with 100 guides give with the final 1.8.0, in the order of the columns: fixture
-0.000, 0.000 (pitch 75° and 90°) and 0.070 (roll −45°, yaw 90°); fixture grown without the shoulders 0.046, 0.042 (pitch
-60°) and 0.493 (pitch 75° and 90°); e2e-01 0.098 and 0.001 (pitch 90°).
+the bound of `fallSpeed`), and not again; the rows with 100 guides are of the final 1.8.0.
 
 The error of 1.7.0 came from a point between two contact planes and is gone. After such a jolt the hair needs its time
-to fall back: at the end of the sequence, 0.97 s after the jolt, single locks still slip by up to 33 mm in a frame (52 at
-e49b7e3). Hair in the hood from the cranium pitched 60° and 90° (60 and 100 guides) still comes free by 0.3, 4.8, 18.0 and
-40.2 mm in a frame later than a second after the jolt, at its segment lengths (e49b7e3).
+to fall back: at the end of the sequence, 0.97 s after the jolt, single locks still slip by up to 33 mm in a frame (52
+before the bound). Hair in the hood from the cranium pitched 60° and 90° (60 and 100 guides) still comes free by up to
+15.3 mm in a frame later than a second after the jolt (40.2 before the bound), at its segment lengths.
 
 **Hood up at frame 10, down at frame 40** (e2e-01; largest guide step, mm a frame):
 

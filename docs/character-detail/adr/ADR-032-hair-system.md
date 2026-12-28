@@ -455,15 +455,16 @@ item comes off; those describe 1.7.0 and earlier.
   pitched back by 23° and more moves there in short steps until it is held (up to 5.7 mm a frame with a still head, 0.2
   mm later under a breathing figure).
   Hair can stand between the collar of a garment and the neck, in either of them. The foot of the neck is one round
-  capsule, which the real neck is wider than at its base (e2e-02: skin up to 15.6 mm outside it), and the collar stands in
-  the neck hole that the trunk closes, so neither of the two is a wall there. The groom puts hair up to 9.5 mm deep into
-  the shirt of e2e-02 (10 of 100 strands) and 4.6 mm into the skin; a motion of the head takes it farther: turned 44°,
-  pitched −33° and rolled 17° up to 28.5 mm into the shirt (55 of 100 strands more than 5 mm, 47 at the end) and 16.1 mm into the skin
-  of the neck (41, and 34 at the end). It needs the collar as a surface of its own and a neck that is
-  measured where it meets the shoulders.
-  Hair wedged without room (a hood made from the cranium that presses into the head, pitched 60° to 90° with the body in
-  one frame) still comes free by up to 40 mm in a frame, at its segment lengths (0.5 %). Hair pressed against a wall is
-  at rest because it is held, not because the solver settles it. The look items of the rounds above are unchanged.
+  capsule, which the real neck is wider than at its base (e2e-02: skin up to 15.6 mm outside it), and the collar
+  stands in the neck hole that the trunk closes, so neither of the two is a wall there. The groom puts hair up to 9.5
+  mm deep into the shirt of e2e-02 (10 of 100 strands) and 4.6 mm into the skin; a motion of the head takes it
+  farther: turned 44°, pitched −33° and rolled 17° up to 28.5 mm into the shirt (55 of 100 strands more than 5 mm, 47
+  at the end) and 16.1 mm into the skin of the neck (41, and 34 at the end). It needs the collar as a surface of its
+  own and a neck that is measured where it meets the shoulders.
+  Hair wedged without room (a hood made from the cranium that presses into the head, pitched 60° to 90° with the body
+  in one frame) still comes free by up to 15 mm in a frame later than a second after that, at its segment lengths (0.5
+  %). Hair pressed against a wall is at rest because it is held, not because the solver settles it. The look items of
+  the rounds above are unchanged.
 
 ## Review
 
