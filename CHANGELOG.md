@@ -239,6 +239,7 @@ Changed and fixed besides:
   arm reach, seat heights and backends that fall back, before the warnings about the story; `fae validate` also names a
   check that a faulty spec stopped. The camera's floor fact looks at the way between two end points too, judged by the
   heights that the plan names (a camera a hundredth of a millimetre under the floor was reported as below it, at no place).
+  What is wrong with a cast member's character file is said in one line, path and reason, and not as a page of JSON.
 - **The reference library knows the seed of the scene.** The hash of a reference scene has the shot that gives its set the
   seed, so a shot that joins or leaves the scene before it is reported as a change of the reference.
 - Engine versions: character 3.1.0, render 2.8.0 (contract 1.8.0), cycles 0.10.1, story 2.7.1.

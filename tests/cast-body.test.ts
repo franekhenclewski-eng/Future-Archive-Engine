@@ -71,6 +71,22 @@ describe('cast body: validation', () => {
     expect(castBodyIssues(swap('ilse-maren', OPERATOR_BODY), [])[0]).toMatch(/no cinematic build/);
     expect(castBodyIssues(swap('operator-ops11', OPERATOR_BODY), [])).toEqual([]);
   });
+
+  it('says in one line what is wrong with a character file (regression: the first line of a page of JSON)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cast-body-'));
+    try {
+      const file = path.join(dir, 'bad.json');
+      const good = JSON.parse(fs.readFileSync(OPERATOR_BODY, 'utf8'));
+      fs.writeFileSync(file, JSON.stringify({ ...good, colour: 'red', body: { ...good.body, height: 'tall' } }));
+      const said = /not a valid character spec: body\.height: [^\n]*; the file: [^\n]*"?colour"?[^\n]*$/;
+      const base = load('testbed-material-parity');
+      expect(castBodyIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body: file }] }, [])).toEqual([expect.stringMatching(said)]);
+      // the check of the backends prints the exception itself (spec-issues.ts)
+      expect(() => generatedBodyRef(file)).toThrow(said);
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
 });
 
 describe('cast body: contract, cache keys and identity assets', () => {
