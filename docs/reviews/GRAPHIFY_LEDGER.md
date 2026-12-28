@@ -214,13 +214,13 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Rows | 260 (5 of them hold 26 findings whose text is lost) |
 | Distinct claims | 207: 138 real defects, 63 false claims, 6 unconfirmed |
 | Decided claims that held | 138 of 201 (69 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 33, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 38, VERIFIED 103, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 97, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 37, VERIFIED 104, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
 | New in pull request 26 | 15 claims (18 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 96 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 27 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 22 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| Verified fixes | 97 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 28 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
 | False positives | 63 claims (104 rows) |
 | Repeat rows, not counted again | 53 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 11, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
@@ -232,7 +232,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P26-18, P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -297,7 +297,7 @@ Severity: P26-18 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 | --- | --- | --- | --- | --- | --- | --- |
-| P26-18 | `src/pipeline/production-plan.ts`:508, `cameraPlan` | The deepest place on a long camera way can be labelled "0 % of the way", which reads as its start | STILL_OPEN | Reproduced: a crane shot of 18.9 m that starts at the foot of the receiver platform's side, 5 cm above the floor, passes under the platform's top at the first place looked at, 5 cm on, and the plan named that place "0 % of the way". The place, its height and its floor were right. Fixed in `b697ecd`: the label stays between 1 and 99 %, at the other end too ("100 % of the way"). `tests/production-plan.test.ts` "a camera that passes below a raised floor between two clear end points is named (regression: end points only)" asks for both and fails on the old code | [r5075510297](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075510297) | yes |
+| P26-18 | `src/pipeline/production-plan.ts`:508, `cameraPlan` | The deepest place on a long camera way can be labelled "0 % of the way", which reads as its start | STILL_OPEN State: VERIFIED at `67639fe` (`tests/production-plan.test.ts` "a camera that passes below a raised floor between two clear end points is named (regression: end points only)" fails at `7c27ed1`) | Reproduced: a crane shot of 18.9 m that starts at the foot of the receiver platform's side, 5 cm above the floor, passes under the platform's top at the first place looked at, 5 cm on, and the plan named that place "0 % of the way". The place, its height and its floor were right. Fixed in `b697ecd`: the label stays between 1 and 99 %, at the other end too ("100 % of the way"). `tests/production-plan.test.ts` "a camera that passes below a raised floor between two clear end points is named (regression: end points only)" asks for both and fails on the old code | [r5075510297](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075510297) | yes |
 
 ### Review 3 of `876f86a`
 
