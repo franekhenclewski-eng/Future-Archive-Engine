@@ -69,6 +69,19 @@ function family(seed: number, n: number, count: (rnd: () => number) => number, o
   });
 }
 
+/** the scenes in which the turning rate of the hips changes by 32°/s or more from one frame at 30 fps to the next */
+function uneven(scenes: readonly Scene[]): string[] {
+  const frame = Math.round(1 / 30 / GRID_DT);
+  return scenes.flatMap((s) => {
+    const plan = planOf(s);
+    const h = Array.from({ length: Math.floor((after(s) - 3) / GRID_DT) }, (_, k) => heading(plan, k * GRID_DT));
+    const rate = h.slice(1).map((x, k) => (x - h[k]) / GRID_DT);
+    const change = rate.slice(frame).map((r, k) => Math.abs(r - rate[k]));
+    const most = Math.max(...change);
+    return most < 32 ? [] : [`${name(s)}: the rate changes by ${most.toFixed(1)}°/s in a frame at ${(change.indexOf(most) * GRID_DT).toFixed(2)} s`];
+  });
+}
+
 describe('looks in a row', () => {
   it('the body ends facing what is still looked at at the end of the shot', () => {
     const scenes: Scene[] = [
@@ -256,16 +269,18 @@ describe('looks in a row', () => {
         return { seen: [[Math.round(deg), round(start), round(end)] as Look, [Math.round(deg + more), round(next), round(next + 1.4 + rnd())] as Look], walk: [round(speed), round(length)] };
       }),
     ];
-    const frame = Math.round(1 / 30 / GRID_DT);
-    const uneven = scenes.flatMap((s) => {
-      const plan = planOf(s);
-      const h = Array.from({ length: Math.floor((after(s) - 3) / GRID_DT) }, (_, k) => heading(plan, k * GRID_DT));
-      const rate = h.slice(1).map((x, k) => (x - h[k]) / GRID_DT);
-      const change = rate.slice(frame).map((r, k) => Math.abs(r - rate[k]));
-      const most = Math.max(...change);
-      return most < 32 ? [] : [`${name(s)}: the rate changes by ${most.toFixed(1)}°/s in a frame at ${(change.indexOf(most) * GRID_DT).toFixed(2)} s`];
-    });
-    expect(uneven).toEqual([]);
+    expect(uneven(scenes)).toEqual([]);
+  });
+
+  // regression: the way home had the same time whether the hips still turned toward the look or not, and 41 to 50°/s of their rate went in a frame
+  it('a look that lets go as its walk ends: hips that still turn toward it turn back as evenly', () => {
+    const scenes: Scene[] = [
+      { seen: looks('30@1.55-2.75'), walk: [1.3, 1.5] },
+      { seen: looks('30@1.9-2.9'), walk: [1, 1.5] },
+      { seen: looks('30@2.71-3.71'), walk: [1.3, 3] },
+      { seen: looks('60@3.4-4.4'), walk: [1, 3] },
+    ];
+    expect(uneven(scenes)).toEqual([]);
   });
 
   // regression: a turn to a look was planned to its end although the next one was already there, and what the body was asked for after that was

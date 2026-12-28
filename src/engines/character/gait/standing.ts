@@ -249,7 +249,8 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
       const to = (x: number) => g.toward(x) + more;
       way = { heading: (x) => under(x) + clamp(to(x) - under(x), -most, most) * share(x), whole: to, home };
     } else {
-      const time = backTime(off - home);
+      // (hips that still turn the other way need the time in which they lose that rate as well)
+      const time = backTime(off - home) + (rate * (off - home) > 0 ? fadeTime(rate) : 0);
       const to = (x: number) => base(x) + home;
       way = { heading: (x) => to(x) + (under(x) - to(x)) * (1 - smoothstep(0, time, x - t)), whole: to, home };
     }
