@@ -396,7 +396,8 @@ on another step.
   sit, however shortly, and goes on through it (one without an end does); without one, another action that goes on through
   the sit and began more than 1.2 s before it; else its own heading. What begins later is what its hands take up as it sits
   down. A `turn` counts before any other action: a character that has one running and still faces something more than 28°
-  beside it as the sit begins is refused. A sit that is written for before its walk comes to rest begins as the closing feet
+  beside it as the sit begins is refused. A `turn` to the place that a look has just had goes on when the look is over, as
+  if there were no look. A sit that is written for before its walk comes to rest begins as the closing feet
   are flat, 0.18 s after that, and is judged then, by what was asked of the character until then. The message names the action
   at fault, and the first later start of the sit at which the character has come round to that same heading.
 - When time is short, sitting down and getting up take 0.6 s each. Faster than that the hips would fall: 0.33 m in the

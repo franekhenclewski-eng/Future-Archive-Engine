@@ -700,6 +700,32 @@ describe('seated characters: the plan', () => {
     expect(off(first.heading, 90)).toBeLessThan(28.5);
   });
 
+  // regression: a `turn` to the place that a look has just had is one thing with it for the body, and took over the end of the look with that: over by the
+  // sit, it did not say which way the figure sits, and the press after it had the sit refused
+  it('a `turn` to the place that a look has just had goes on when the look is over', () => {
+    const DEG = Math.PI / 180;
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    for (const deg of [60, 90]) {
+      const target: V3 = [2 * Math.sin(deg * DEG), 1.4, 2 * Math.cos(deg * DEG)];
+      const press = { clip: 'press', start: 4.4, end: 8, target: [0.4, 1.1, -0.57] };
+      const sit = (seat: V3, ...before: object[]) => {
+        const plan = synthetic({ figure: characters['operator-ops11'], horizon: 11.5, actions: [...before, { clip: 'sit', start: 5, target: seat }] as never });
+        return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: rootAt(plan, 7).heading / DEG };
+      };
+      const both = [
+        { clip: 'stare', start: 1, end: 3.4, target },
+        { clip: 'turn', start: 3, target },
+      ];
+      const alone = sit([0, 0.47, 0], { clip: 'turn', start: 1, target }, press);
+      const over = sit([0, 0.47, 0], ...both, press);
+      expect(over.why).toBeUndefined();
+      expect(off(over.heading, deg)).toBeLessThan(28.5);
+      expect(off(over.heading, alone.heading)).toBeLessThan(0.5);
+      // in front of a seat it is the `turn` that is named
+      expect(sit([0, 0.47, -0.42], ...both).why).toMatch(/`turn` at 3s goes on through the sit and turns it away/);
+    }
+  });
+
   // regression: a sit that is written for before its walk comes to rest was judged at that time, at which the body could face nothing yet: a `turn` that
   // waited for the end of the walk was not known, and no start was named, or a figure that had turned as asked was refused
   it('a sit that is written for before the walk ends is judged as the figure stands, by what was asked of it until then', () => {

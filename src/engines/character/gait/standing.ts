@@ -232,7 +232,7 @@ function goalsOf(
   gate: number,
   stands: number,
   root: (t: number) => V3,
-): { goals: Goal[]; way: (sit: number) => { at: number; way: number; by?: Action } | undefined } {
+): { goals: Goal[]; way: (sit: number) => { at: number; way: number; by?: Action; now?: Action } | undefined } {
   /** when a sit can begin, and where the character stands then */
   const sitAt = (sit: Action): number => Math.max(sit.start, stands);
   const standAt = (sit: Action) => root(sitAt(sit));
@@ -370,7 +370,8 @@ function goalsOf(
     goals,
     way: (start) => {
       const sit = sits.find((x) => x.start === start);
-      return sit && { at: sitAt(sit), ...wayOf(sit) };
+      // (two things at one place are one goal; the one that counts is the one that runs)
+      return sit && { at: sitAt(sit), now: counts(sitAt(sit) - GRID_DT / 2).a, ...wayOf(sit) };
     },
   };
 }
@@ -568,7 +569,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     const { at, ...found } = its;
     const now = goalAt(at - GRID_DT / 2);
     const last = goals.slice(0, now).filter((g) => g.a);
-    return { ...found, to: goals[now].toward(at), now: goals[now].a, last: last.at(-1)?.a };
+    return { ...found, to: goals[now].toward(at), last: last.at(-1)?.a };
   };
   return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, way });
 }
