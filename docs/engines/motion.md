@@ -80,11 +80,11 @@ gait from the side).
 `tests/motion-rig.test.ts` (rig identity, mapping, hierarchy, proportions, anatomy, IK), `tests/motion-blend.test.ts`
 (crossfades, masks, layers, retargeting), `tests/motion-locomotion.test.ts` (knee pops, foot schedule continuity,
 planted feet, determinism), `tests/motion-walk-run.test.ts` (the walk and the run on three bodies against recorded
-walkers and runners), `tests/motion-qc.test.ts` (every QC check and recovery), `tests/motion-qc-contact-agreement.test.ts` (foot slide,
-drift and depth equal the formulas motion QC had before it called the shared primitives), `tests/motion-primitives.test.ts`
-(the foundation primitives' paths and checks), `tests/motion-scenario.test.ts`
-(the reference interaction and its variants end to end, contact kinds, determinism), `tests/motion-grasp-bodies.test.ts`
-(the interaction and its variants on e2e-02 and e2e-03, other counters and stands).
+walkers and runners), `tests/motion-qc.test.ts` (every QC check and recovery),
+`tests/motion-qc-contact-agreement.test.ts` (foot slide, drift and depth equal the formulas motion QC had before it
+called the shared primitives), `tests/motion-primitives.test.ts` (the foundation primitives' paths and checks),
+`tests/motion-scenario.test.ts` (the reference interaction and its variants end to end, contact kinds, determinism),
+`tests/motion-grasp-bodies.test.ts` (the interaction and its variants on e2e-02 and e2e-03, other counters and stands).
 
 ## Changelog
 

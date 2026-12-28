@@ -229,8 +229,9 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
   (`tests/cycles-abort-blender.test.ts`, `tests/cycles-acting-blender.test.ts`, `tests/character-production-blender.test.ts`,
   `tests/cycles-locomotion-blender.test.ts` and the whole of `tests/character-sequence-blender.test.ts`), and three need
   Chromium (`tests/continuity-runtime.test.ts`, about 34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and
-  `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes, which runs locally only, not in CI). `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI
-  but stay in the quick tier: they cover the encode and lock code of the pipeline.
+  `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes, which runs locally only, not in CI). `tests/encode.test.ts` and
+  `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they cover the encode and lock code
+  of the pipeline.
   `tests/camera-rigs.test.ts` (Chromium, about 27 s locally) stays too. Five Part VI files that run in CI's unit job
   stay under the 10 s line there, so they stay: in CI run 50664056366 `tests/catalogue.test.ts` took 9.8 s,
   `tests/compose-master.test.ts` 5.1 s, `tests/transports.test.ts` 8.3 s, `tests/deliver-version.test.ts` 6.4 s and

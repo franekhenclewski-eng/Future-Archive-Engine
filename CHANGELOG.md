@@ -538,8 +538,8 @@ key changes.
   Fukuchi and Duarte 2017): cadence, flight, landing place, pelvis range and hip change inside theirs, the knees not
   above any of them. Its hips and knees change in a frame as theirs do; the hips of two bodies used to change less
   than the calmest runner's.
-- **Fixed: the heel of a running body came down in the middle of its stance** by 13 to 27 mm and rose once more. It stays up
-  now (0.01 mm at most).
+- **Fixed: the heel of a running body came down in the middle of its stance** by 13 to 27 mm and rose once more. It
+  stays up now (0.01 mm at most).
 - **Fixed: jumps between two samples of a run** at 240 a second, in runs to one side, over a change of pace and before
   a turn on the spot. The planted heel turned to the way of the next step all at once as the landing roll ended (up to
   31 mm), and the hips jumped by 4 to 14 mm between two stances. Now at most 2.1 mm and 0.6 mm; the hips turn over a

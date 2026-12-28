@@ -2457,7 +2457,7 @@
       "decision": "evaluate-only",
       "status": "REQUIRES FURTHER EVALUATION",
       "productionEligible": "conditional",
-      "limitations": "Healthy adults, 24 young and 18 older, walking straight ahead; only the overground trials at the pace they chose were read.",
+      "limitations": "Healthy adults, 24 young and 18 older, walking straight ahead, barefoot, at 0.36 to 2.23 m/s: no turns, starts or stops.",
       "risks": "Attribution wherever numbers of it are used; keep the files out of git.",
       "alternatives": ["100STYLE (CC BY 4.0)", "CMU mocap"],
       "futureIntegration": "Numbers only, no file: the bounds of tests/motion-walk-run.test.ts (docs/motion/README.md) and the straight walk of the locomotion plan (src/engines/character/gait/params.ts, tests/helpers/recorded-walkers.ts, docs/FOOT_CONTACT.md), Stage III Part VI (global stage 4). No further integration is planned.",
