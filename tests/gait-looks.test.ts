@@ -217,6 +217,59 @@ describe('looks in a row', () => {
     expect(bad).toEqual([]);
   });
 
+  // regression: two actions at one place, or nearly, were two turns: the steps to each had to end with it, and the body stood still half way round to
+  // what it looked at all the time (at 3.4 s 59° round to a look at 100°, not 86°), or never came nearer than 61° to what it worked at for 4 s
+  it('things one after the other in about one direction: the body comes round to them as to one that lasts as long', () => {
+    type Seen = { clip: string; start: number; end: number; target: [number, number, number] };
+    const to = (deg: number, far: number): [number, number, number] => [round(far * Math.sin(deg * DEG)), 1.1, round(far * Math.cos(deg * DEG))];
+    const look = (clip: string, start: number, end: number, target: Seen['target']): Seen => ({ clip, start: round(start), end: round(end), target });
+    const stare = look('stare', 1, 7, [0.689, 1.1, -0.122]);
+    const rnd = prng(4120);
+    const scenes: Seen[][] = [
+      [stare, look('press', 1.6, 2.4, stare.target)],
+      [look('examine', 1, 5.12, to(-130, 0.75)), look('reach', 1.4, 2.54, to(-130, 0.75)), look('point', 3.35, 4.49, to(-130, 0.75))],
+      ...Array.from({ length: 36 }, (_, i): Seen[] => {
+        // at one place, or up to 8 or 20° apart; in a row, or short ones while a long one lasts
+        const apart = [0, 8, 20][i % 3];
+        const way = pick(rnd, [-1, 1]) * (40 + 120 * rnd());
+        const far = 0.6 + rnd();
+        const one = (start: number, end: number) => look(pick(rnd, ['press', 'type', 'reach', 'examine', 'point', 'stare']), start, end, to(way + apart * (rnd() - 0.5), far));
+        let at = 0.5 + rnd();
+        const seen = i % 2 ? [one(at, at + 4 + 2 * rnd())] : [];
+        for (let k = 2; k > 0; k--) {
+          if (i % 2) at += 0.3 + rnd();
+          const end = at + 0.6 + 1.6 * rnd();
+          seen.push(one(at, end));
+          at = i % 2 ? end : end + pick(rnd, [-0.3, 0, 0, 0.2, 0.35]);
+        }
+        return seen;
+      }),
+    ];
+    const plan = (seen: Seen[], horizon: number) => synthetic({ height: 1.75, actions: seen as unknown as SyntheticOpts['actions'], horizon });
+    const bad = scenes.flatMap((seen) => {
+      const end = Math.max(...seen.map((x) => x.end));
+      const deg = seen.map((x) => Math.atan2(x.target[0], x.target[2]) / DEG).map((x, _, all) => all[0] + short(all[0], x));
+      const farthest = deg.reduce((most, x) => (Math.abs(x) > Math.abs(most) ? x : most));
+      const [row, one] = [plan(seen, end + 5), plan([{ ...seen[0], end, target: seen[deg.indexOf(farthest)].target }], end + 5)];
+      const apart = Math.max(...deg) - Math.min(...deg);
+      let [behind, when] = [0, 0];
+      for (let t = seen[0].start; t < end - 0.4; t += 1 / 30) {
+        // what counts now: the last one that began and has not let go, else the next one
+        const runs = seen.filter((x) => x.start <= t && t < x.end - 0.4).sort((x, y) => x.start - y.start);
+        const now = runs[runs.length - 1] ?? seen.filter((x) => x.start > t)[0];
+        const more = Math.abs(short(heading(row, t), deg[seen.indexOf(now)])) - Math.abs(short(heading(one, t), farthest));
+        if (more > behind) [behind, when] = [more, t];
+      }
+      // (things that are apart are on the way at other times, and a turn that goes on may be 10° less far round when one of them is over)
+      return behind <= (apart < 0.5 ? 1 : apart + 10)
+        ? []
+        : [`${JSON.stringify(seen.map((x) => [x.clip, x.start, x.end]))} at ${deg.map(Math.round).join('/')}°: ${behind.toFixed(0)}° behind one look at ${when.toFixed(1)} s`];
+    });
+    expect(bad).toEqual([]);
+    const h = plan(scenes[0], 12);
+    expect([2.2, 2.8, 3.4, 4].map((t) => Math.round(heading(h, t)))).toEqual([40, 63, 86, 100]);
+  });
+
   // regression: the heading jumped by up to 16° as the last of three looks let go of it, where the one before it was over within half a second
   it('the heading of looks in a row never jumps, however short they are and however soon one follows the other', () => {
     const rnd = prng(4109);

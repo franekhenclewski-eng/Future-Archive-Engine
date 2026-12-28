@@ -3,17 +3,19 @@
  *
  * Root-turning actions are every clip with a target except look, look-around, walk and sit; `turn` takes 1.1 s, the
  * others 0.8 s. The body turns to one thing at a time (`goalsOf`): to the action that runs until that lets go of it, 0.4 s before
- * its end; in a gap of up to 0.4 s to the next action; else home, to its own heading. The authored heading goes toward an action by
- * weight·smoothstep(0, turnTime, u), where u starts no earlier than the last 0.6 s of the preceding walk, and home over 0.4 to
- * 1.1 s (`backTime`). Every turn goes the shorter way from where the body really is: the plan asks again (`Authored.from`) as often
- * as it has laid a piece of the heading, because hips and feet do not always get as far as they were asked to (`facing`).
+ * its end; in a gap of up to 0.4 s to the next action; else home, to its own heading. Actions at one place are one thing.
+ * The authored heading goes toward an action by weight·smoothstep(0, turnTime, u), where u starts no earlier than the last
+ * 0.6 s of the preceding walk, and home over 0.4 to 1.1 s (`backTime`). Every turn goes the shorter way from where the body
+ * really is: the plan asks again (`Authored.from`) as often as it has laid a piece of the heading, because hips and feet do
+ * not always get as far as they were asked to (`facing`).
  *
  * The root follows it as long as the hips can take the difference to the planted feet: at most standTwistMax
  * from their mean yaw and hipTwistMax from either foot. Feet never pivot. A turn beyond that is stepped: pairs of turn steps
  * (reason `turn-step`) with equal shares of the turn, at most maxTurnInPlace each and as many as keep every planted leg
  * within hipTwistMax, and the heading turns at an even rate with the steps, later than authored. An action that ends before
- * they could make its whole turn is turned to as far as the pairs take it for which it has the time (`planTurn`). A turn that
- * lags its authored heading by more than SLOW_TURN is reported (`turn-slow`).
+ * they could make its whole turn is turned to as far as the pairs take it for which it has the time (`planTurn`), or the steps go
+ * on to what counts after it, when that is on the same way (`stepsAhead`). A turn that lags its authored heading by more than
+ * SLOW_TURN is reported (`turn-slow`).
  */
 import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
@@ -147,6 +149,9 @@ const rateAtEnd = (time: number, turn: number, rate = 0): number => Math.min(rat
 /** Whether a turn that has the rate `rate` at `from` comes to rest as soon as it should when it is given up at `until`. */
 const restsSoon = (fn: (t: number) => number, from: number, until: number, rate: number): boolean => Math.abs(carriedTo(fn, until) - fn(until)) <= carryOf(rateAtEnd(until - from, REST_TURN, rate));
 
+/** Two targets are in one direction when they are less than this apart (rad): the body does not turn from one to the other. */
+const ONE_WAY = 0.5 * DEG;
+
 /** What counts for a body from `from` until the next one does: the target of an action, or (without one) its own heading, the way home. */
 interface Goal {
   from: number;
@@ -187,10 +192,18 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const last = Math.max(-Infinity, ...turns.filter((x) => x.fall <= t).map((x) => x.fall));
     return (!held(last) && turns.find((x) => x.from > t && x.from <= last + 2 * ACTION_BLEND + GRID_DT / 2)) || home;
   };
+  /** whether two actions are at one place, or at two in the same direction: to the body they are one thing */
+  const same = (a: Action, c: Action, t: number): boolean => {
+    if (a === c || pointKey(a.target) === pointKey(c.target)) return true;
+    const fixed = [a, c].every((x) => input.targets[pointKey(x.target)]?.kind === 'static');
+    return fixed && Math.abs(wrap(headingTo(root(t), targetPosition(input, a.target, t)!) - headingTo(root(t), targetPosition(input, c.target, t)!))) < ONE_WAY;
+  };
   const goals = [home];
   for (const t of turns.flatMap((x) => [x.from, x.fall]).sort((p, q) => p - q)) {
-    const g = t < Infinity ? counts(t) : home;
-    if (t < Infinity && g.a !== goals[goals.length - 1].a) goals.push({ ...g, from: t });
+    if (t === Infinity) break;
+    const g = counts(t);
+    const last = goals[goals.length - 1];
+    if (g.a && last.a ? !same(g.a, last.a, t) : g.a !== last.a) goals.push({ ...g, from: t });
   }
   return goals;
 }
@@ -205,11 +218,17 @@ const fadeInto =
     return hold + (then(t) - hold) * smoother(u);
   };
 
+/** The whole turn to one thing (the heading at time t), and until when it counts. */
+interface Ahead {
+  to: (t: number) => number;
+  until: number;
+}
+
 /**
- * An authored heading, as the hips follow it. `steps`: the whole turn to what counts from the time on that it is asked for, for turn steps;
- * `until`: until when that counts. `from`: the same heading from the time t on, for a body that is at `h` by then. (A plain function counts all the time.)
+ * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `ahead`: that, and what counts after it, for turn steps.
+ * `from`: the same heading from the time t on, for a body that is at `h` by then. (A plain function counts all the time.)
  */
-export type Authored = ((t: number) => number) & { steps?: (t: number) => number; until?: number; from?: (t: number, h: number) => Authored };
+export type Authored = ((t: number) => number) & { ahead?: readonly Ahead[]; until?: number; from?: (t: number, h: number) => Authored };
 
 /** The way of a body to one goal: its heading, the whole turn, and the whole turns that its own heading has got more than the authored one. */
 interface Way {
@@ -244,7 +263,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
       const start = Math.min(g.a.start, g.from);
       const time = turnTimeOf(g.a.clip);
       const share = (x: number) => actionWeight({ start }, x) * smoothstep(0, time, x - g.from);
-      const until = goals[k + 1]?.from ?? Infinity;
+      const until = untilOf(k);
       const most = rateAtEnd(until - g.from, SHORT_REST) / Math.max(1e-9, (share(until) - share(until - RATE_DT)) / RATE_DT);
       const to = (x: number) => g.toward(x) + more;
       way = { heading: (x) => under(x) + clamp(to(x) - under(x), -most, most) * share(x), whole: to, home };
@@ -258,6 +277,18 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     const { heading } = way;
     const fade = fadeInto((x) => heading(x) - base(x), off, rate, t, fadeTime(rate));
     return { ...way, heading: (x) => base(x) + fade(x) };
+  };
+
+  const untilOf = (k: number) => goals[k + 1]?.from ?? Infinity;
+
+  /** Goal k, to which the whole turn is `whole`, and those after it, each the shorter way from the one before. */
+  const aheadOf = (k: number, whole: (t: number) => number): Ahead[] => {
+    const ahead: Ahead[] = [{ to: whole, until: untilOf(k) }];
+    for (const g of goals.slice(k + 1)) {
+      const more = unwrapNear(g.toward(g.from), ahead[ahead.length - 1].to(g.from)) - g.toward(g.from);
+      ahead.push({ to: (t) => g.toward(t) + more, until: untilOf(k + ahead.length) });
+    }
+    return ahead;
   };
 
   /** From goal k on, to which the body is on `first`; it follows what is asked for until `from` says otherwise. */
@@ -275,8 +306,8 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
       return ways[n - k];
     };
     return Object.assign((t: number) => wayAt(t).heading(t), {
-      steps: first.whole,
-      until: goals[k + 1]?.from ?? Infinity,
+      ahead: aheadOf(k, first.whole),
+      until: untilOf(k),
       from: (t: number, at: number) => {
         const n = Math.max(k, goalAt(t));
         const way = wayAt(t);
@@ -408,7 +439,15 @@ function steppedTwist(b: Builder, t0: number, ts: number, n: number, yaw: number
  * `room` seconds, those that do take the body as far as they can. Null when no step is needed, or none fits. `open`: the heading goes on turning at
  * the end (the walk that follows takes the rest of the turn).
  */
-function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, target: (t: number) => number, room: number, open = false): SteppedTurn | null {
+function planTurn(
+  b: Builder,
+  pieces: readonly HeadingPiece[],
+  ts: number,
+  target: (t: number) => number | null,
+  room: number,
+  open = false,
+  fits = (_fn: (t: number) => number, _end: number) => true,
+): SteppedTurn | null {
   const h0 = headingAt(pieces, ts);
   const r0 = headingRate(pieces, ts);
   const yaw = meanFootYaw(b, h0);
@@ -416,17 +455,21 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
   const now = footYaws(b, h0);
   // (a heading that is already at the limit and still turning cannot stop at once)
   const limit = Math.max(HIP_TWIST_PLAN, Math.max(Math.abs(h0 - now.L), Math.abs(h0 - now.R)) + Math.abs(r0) * FOLLOW_TIMES[FOLLOW_TIMES.length - 1] * CARRY + 1e-9);
-  const build = (n: number, to: number): SteppedTurn | null => {
+  /** n pairs to what is asked for at their end, or to `part` of that */
+  const build = (n: number, part?: number): SteppedTurn | null => {
     for (const times of [slowerTimes(r0), FOLLOW_TIMES])
       for (const { wait, lead } of TURN_TIMINGS) {
         const T = (lead + n) * P;
-        if (T > room + 1e-9) continue;
+        const goal = T <= room + 1e-9 ? target(ts + T) : null;
+        if (goal === null) continue;
+        const to = part === undefined ? goal : yaw + (goal - yaw) * part;
+        if (Math.abs(to - yaw) > n * PAIR_TURN + 1e-9) continue;
         const w = wait * P;
         const steps = ts + lead * P;
         for (const tau of times) {
           const turn = open ? openTurn : evenTurn;
           const fn = (t: number) => h0 + (to - h0) * turn(t - ts - w, T - w) + r0 * tau * release((t - ts) / tau);
-          if (steppedTwist(b, ts, steps, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, steps, end: ts + T, fn };
+          if (fits(fn, ts + T) && steppedTwist(b, ts, steps, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, steps, end: ts + T, fn };
         }
       }
     return null;
@@ -435,18 +478,19 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
   let n = 1;
   for (let tries = 0; n <= top && tries <= MORE_PAIRS; n++) {
     const to = target(ts + n * P);
-    if (Math.abs(to - yaw) <= hipRange(b, yaw)) return null;
+    if (to === null || Math.abs(to - yaw) <= hipRange(b, yaw)) return null;
     if (Math.abs(to - yaw) > n * PAIR_TURN + 1e-9) continue;
-    const turn = build(n, to);
+    const turn = build(n);
     if (turn) return turn;
     tries++;
   }
   // not enough time for the whole turn: as far as the pairs take it
   n = Math.min(n, top);
   if (open || n < 1) return null;
-  const want = target(ts + n * P) - yaw;
-  for (let part = Math.min(1, (n * PAIR_TURN) / Math.abs(want)); part > 0.05; part *= 0.9) {
-    const turn = build(n, yaw + want * part);
+  const goal = target(ts + n * P);
+  if (goal === null) return null;
+  for (let part = Math.min(1, (n * PAIR_TURN) / Math.abs(goal - yaw)); part > 0.05; part *= 0.9) {
+    const turn = build(n, part);
     if (turn) return turn;
   }
   return null;
@@ -505,6 +549,58 @@ const LOOK = 1.5;
 const REST = 0.17;
 /** Lag behind the authored heading (rad) beyond which a turn is reported as slow. */
 const SLOW_TURN = (PLAN_WALK.standTwistMax + 15) * DEG;
+
+/**
+ * Where steps from `ts` on, at the heading `h`, that are down at t take the body: to what counts then (of `ahead`, one after the other). The body turns
+ * evenly, so they go only as far as it does not pass anything that counts before while that still does. Null: something before is on the other way.
+ */
+function turnAhead(ahead: readonly Ahead[], ts: number, h: number): (t: number) => number | null {
+  return (t) => {
+    const n = ahead.findIndex((x) => t < x.until);
+    const last = n < 0 ? ahead.length - 1 : n;
+    let to = ahead[last].to(t);
+    const side = Math.sign(to - h);
+    for (const { to: way, until } of ahead.slice(0, last)) {
+      const left = (way(until) - h) * side;
+      if (left <= 0) return null;
+      const share = evenTurn(until - ts, t - ts);
+      if ((to - h) * side * share > left) to = h + (side * left) / share;
+    }
+    return to;
+  };
+}
+
+/** Whether everything of `ahead` that begins to count before `end` is on the shorter way from where the heading `fn` is by then. */
+const shorterWay = (ahead: readonly Ahead[], fn: (t: number) => number, end: number): boolean =>
+  ahead.every((x, k) => k === 0 || ahead[k - 1].until >= end || Math.abs(x.to(ahead[k - 1].until) - fn(ahead[k - 1].until)) <= Math.PI);
+
+/** A body that goes on to what counts next without a stop may be this much less far round to what counts now when that ceases to count (rad). */
+const GO_ON = 10 * DEG;
+
+/**
+ * Turn steps from `ts` on toward what counts now, until `end` (the first of `ahead`): down while it counts, or while something after it does, when that is
+ * on the same way and the body is by then (nearly) as far round to it. So a body that looks at one thing after the other the same way does not wait for
+ * the next one to begin. `stop`: no steps from then on.
+ */
+function stepsAhead(b: Builder, pieces: readonly HeadingPiece[], ts: number, ahead: readonly Ahead[], end: number, stop: number): SteppedTurn | null {
+  const h = headingAt(pieces, ts);
+  const yaw = meanFootYaw(b, h);
+  const goal = ahead[0].to(end);
+  // how far the body is from it by then: the hips go on where the steps are down, or none are made, in time
+  const left = (turn: SteppedTurn | null) => {
+    if (turn && turn.end + ACTION_BLEND > end) return Math.abs(goal - turn.fn(Math.min(end, turn.end)));
+    return Math.max(0, Math.abs(goal - (turn ? turn.to : yaw)) - PLAN_WALK.standTwistMax * DEG);
+  };
+  let best: SteppedTurn | null = null;
+  for (let n = 1; n <= ahead.length; n++) {
+    const some = ahead.slice(0, n);
+    const room = Math.min(stop, some[n - 1].until + REST) - ts;
+    const turn = planTurn(b, pieces, ts, turnAhead(some, ts, h), room, false, (fn, x) => shorterWay(some, fn, x));
+    if (n === 1 || (turn && left(turn) <= left(best) + GO_ON)) best = turn;
+    if (some[n - 1].until >= Math.min(stop, ts + MAX_PAIRS * pairDuration(b))) break;
+  }
+  return best;
+}
 
 /** From where the heading is at `from` into the one that is asked for: always between the two, and `slow` times as long as the hips need to lose their rate. */
 function followFrom(pieces: readonly HeadingPiece[], demand: (t: number) => number, from: number, slow = 1): (t: number) => number {
@@ -613,8 +709,9 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
 
 /**
  * Standing at `pos` over [t0, t1): the heading follows the authored one (`demand`) within the hip range and turns in
- * steps beyond it. The steps to something are made while it counts, and those that do not fit are not begun. `t1` is the start of the next walk (its
- * start turn takes over) or of a kneel or crouch (no foot steps from then on), or the horizon with `open` true. Pushes the heading pieces.
+ * steps beyond it. The steps to something are made while it counts, or something after it that is on the same way (`stepsAhead`), and those that do
+ * not fit are not begun. `t1` is the start of the next walk (its start turn takes over) or of a kneel or crouch (no foot steps from then on), or the
+ * horizon with `open` true. Pushes the heading pieces.
  */
 export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored): void {
   lay(b, pieces, t0, t1, authored, (t, end, demand, anew) => {
@@ -636,7 +733,12 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const ref = followFrom(pieces, demand, t);
     const late = short && fastest(ref, t, end) > (Math.abs(rate) < 2 * DEG ? SLOW_RATE : HIP_RATE);
     const exit = leaves(ref);
-    if (exit === Infinity && !late && rests(ref)) {
+    const go = [...pieces, { t0: t, fn: ref }];
+    const steps = (from: number) => stepsAhead(b, go, from, demand.ahead ?? [{ to: demand, until: Infinity }], end, open ? Infinity : t1);
+    const alone = exit === Infinity && !late && rests(ref);
+    // (steps that land after the hips have made their turn to this are not to it alone: they do not wait for what counts next)
+    const early = alone && demand.ahead && demand.ahead.length > 1 ? steps(t) : null;
+    if (alone && !(early && early.end > end)) {
       // the hips make this turn alone: they may take longer to come into it
       const even = followEvenly(pieces, demand, t, end);
       pieces.push({ t0: t, fn: leaves(even) === Infinity && rests(even) ? even : ref });
@@ -653,18 +755,17 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
       };
       ts = Math.min(setsOut(ref), setsOut(demand));
     }
-    const go = [...pieces, { t0: t, fn: ref }];
-    const turn = planTurn(b, go, ts, demand.steps ?? demand, Math.min(open ? Infinity : t1, (demand.until ?? Infinity) + REST) - ts);
+    const turn = early ?? steps(ts);
     if (turn) {
       if (ts > t) pieces.push({ t0: t, fn: ref });
       return stepTurn(b, pieces, pos, ts, turn);
     }
     // no steps: the hips make the same turn, as much smaller as they need to stay in their range and to be even
     const until = Math.min(end, t + LOOK);
-    const alone = (most: number) => (fn: (t: number) => number) => smallTurn(pieces, fn, t, until, yaw, range, short ? 0 : most);
-    const slower = followEvenly(pieces, demand, t, until, alone(1));
-    let fn = alone(1)(slower);
-    for (let most = 0.85; most > 0.1 && uneven(fn, t, until - EVEN_DT) > EVEN_RATE; most *= 0.85) fn = alone(most)(slower);
+    const less = (most: number) => (fn: (t: number) => number) => smallTurn(pieces, fn, t, until, yaw, range, short ? 0 : most);
+    const slower = followEvenly(pieces, demand, t, until, less(1));
+    let fn = less(1)(slower);
+    for (let most = 0.85; most > 0.1 && uneven(fn, t, until - EVEN_DT) > EVEN_RATE; most *= 0.85) fn = less(most)(slower);
     pieces.push({ t0: t, fn });
     return until;
   });
