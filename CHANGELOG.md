@@ -83,8 +83,9 @@ The plan:
   the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
   after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at
   0.6 m/s and 36° at 0.4, after 0.96 s up to 98 and 86°. Hips that still turn fast as a turn in place takes over come to rest evenly,
-  and hips that make the rest of a turn alone take up to two and a half times as long to catch up with it: over 1442 turns of 15 to 180°
-  to an action without an end, after a walk, their rate jumped by up to 87°/s in one frame, now by 31°/s at most.
+  and hips that make the rest of a turn alone take up to 1.5 s to catch up with it, and turn at about 75°/s at most (it was up to 176°/s where
+  something new began to count right after a walk): over 1442 turns of 15 to 180° to an action without an end, after a walk, their
+  rate jumped by up to 87°/s in one frame, now by 31°/s at most.
 - **Turning back is even too.** The hips gave the turn of an action that ends back within 0.4 s, however far it was; now a turn of more
   than 25° takes longer, up to 1.1 s. After a walk, their rate jumped by up to 95°/s in one frame with actions of 1.2 to 4 s, now by up
   to 41°/s (more: docs/FOOT_CONTACT.md, "Known limits"). An action that ends before its turn steps could was often not turned to
@@ -101,10 +102,12 @@ The plan:
   kneel or a crouch right after a look faces its target as far as the hips turn (it stopped up to 11° short of that). The
   body stays with a target until the action lets go of it (it could turn back up to a second early, by more than 20° in 27
   of 700 single looks), and turns to one thing at a time: what is over does not lead it on, it comes to rest within about
-  5°. Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way. The
-  face looks at a second target behind the body over the other shoulder when the body turns on through its back to
-  it (it could look the other way for up to a second, 180° off). An action that is over as its walk ends no longer turns the
-  body after its own end (up to 34°).
+  5°. Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way, also
+  right after a walk (a second thing a few degrees beside the first began the turn again, and the figure came round up to
+  1.2 s later). In a pause of up to 1.2 s between two actions the body no longer steps half way home and back: it stays with
+  the place, or goes on to the next one. The face looks at a second target behind the body over the other shoulder when the
+  body turns on through its back to it (it could look the other way for up to a second, 180° off). An action that is over as
+  its walk ends no longer turns the body after its own end (up to 34°).
 - **An arm of the procedural Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or
   typing towards a target all around the body) a wrist went more than 200 mm in 1/30 s, up to 1.02 m; now none does. No committed
   shot changes. The shared identity model and Cycles do not have this rule yet ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)).

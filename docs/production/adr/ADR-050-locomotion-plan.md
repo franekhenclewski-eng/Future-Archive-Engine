@@ -224,8 +224,10 @@ The causes are structural:
   sides behind the figure, then left the body with its back to the second one, or spun it by nearly a whole turn. Now the
   plan asks again as often as it has laid a piece of the heading (`Authored.from` in `gait/standing.ts`), and every turn
   goes the shorter way from there. What it asks for is one thing at a time (`goalsOf`; 2026-12-28): the action that runs
-  until it lets go of the body, in a gap of at most 0.4 s the next one, else the way home. Actions at one place are one
-  thing. Steps to a target are made only when they land while it counts, or while something after it does that is on the same
+  until it lets go of the body, in a pause of at most 0.4 s the next one, else the way home. In a pause of up to 1.2 s the
+  next one counts too, unless home is the first part of the way to it: half way home and back again is a turn that nobody
+  makes (50 to 70° there and back, with 4 to 8 steps, between two presses of one button). Actions at one place are one
+  thing, and a turn that is on its way goes on where the next thing lies further on the same way. Steps to a target are made only when they land while it counts, or while something after it does that is on the same
   way round (`stepsAhead`), and what no longer counts does not lead the body on: it comes to rest within about 5°.
   Before that, all actions together shaped one heading: a body that was late still went for a first look that was over, up
   to a whole turn round, and one that was to turn on for the next look passed the first one before that let go. That rule
