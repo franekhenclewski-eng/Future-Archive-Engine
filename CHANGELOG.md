@@ -411,7 +411,7 @@ Changed and fixed besides:
 - `npm run -s power -- run --priority critical|high|normal|low -- <command>` waits for the command's turn, gives it its share of
   the processor while it runs and ends with its exit code. Less important tasks get what the more important ones leave;
   those started with `--pausable` are held while a more important one misses processor or memory, for 5 minutes at most. A
-  shell with job control in the command does not see its jobs stopped, and `script` goes on with its command.
+  shell with job control in the command does not see its jobs stopped; `script` and what runs in it is not held.
   `status` says who gets what and why, `set` changes a priority ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Power by
   priority"). No service, no dependency, no administrator rights; it never ends a program and never holds one that was not
   started for it.

@@ -56,6 +56,23 @@ const quiet = (f) => {
   }
 };
 
+/**
+ * Prints a line on 1 (what was asked for) or 2 (messages), without process.stdout and process.stderr: when Node opens them on a pipe,
+ * that pipe refuses what does not fit from then on, for everybody who writes into it, and a command beside this one would lose output.
+ * Node on Windows leaves a pipe as it is, and only it writes every letter to the console there.
+ */
+function print(fd, line) {
+  if (process.platform === 'win32') return void (fd === 1 ? console.log(line) : console.error(line));
+  for (let left = Buffer.from(`${line}\n`); left.length;)
+    try {
+      left = left.subarray(fs.writeSync(fd, left));
+    } catch (e) {
+      // somebody else opened it so, as npm does, and it is full; any other error: nobody reads it
+      if (e.code !== 'EAGAIN') return;
+      pause(10);
+    }
+}
+
 const rest = (ms) => new Promise((done) => setTimeout(done, ms));
 /** The same for all of this program. */
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -78,6 +95,8 @@ export function feel(task, { ran, waited }, cores, now) {
   return { gets, misses, wants, short };
 }
 
+/** The memory that has to stay free: with less the load monitor calls a machine overloaded. */
+const RESERVE = LIMITS.memoryFreeGb.overloaded * GB;
 /** What a started task asked for and has not used yet. */
 const claim = (t) => (t.state === 'waiting' ? 0 : Math.max(0, (t.asked ?? 0) - t.used));
 /** The free memory that nobody has asked for: the claims of tasks beside `x` are spoken for. */
@@ -85,7 +104,7 @@ const unspoken = (available, tasks, x) => (available === null ? null : tasks.red
 
 /** The parallel workers a new command is told to use: 1 GB of memory for each, as LIMITS counts a render worker. */
 export function workersFor({ priority, cores, free, asked }) {
-  const memory = asked ?? (free === null ? Infinity : free - LIMITS.memoryFreeGb.overloaded * GB);
+  const memory = asked ?? (free === null ? Infinity : free - RESERVE);
   return Math.max(1, Math.min(Math.ceil(cores * GIVES[priority].cores), Math.floor(memory / GB)));
 }
 
@@ -112,6 +131,9 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
   const judge = (part) => verdict({ cores, cpu: 0, load: [0, 0, 0], memory: { total: 0, available: Infinity, swapUsed: null, pressure: null }, disk: null, ...part });
   const { available } = reading.memory;
   const memory = judge({ memory: reading.memory }).level;
+  // a system can say itself that memory is short, however much is free
+  const pressed = reading.memory.pressure === 'critical' ? 'memory pressure: critical' : null;
+  const little = pressed ?? `${gb(available)} of memory is left`;
   const misses = (t) => `"${t.name}" (${t.priority}) misses ${round(t.misses)} cores`;
   /** Whether nobody can see yet what a task takes, of the processor and of the memory. */
   const fresh = (t) => t.state === 'starting' || (t.state === 'running' && within(t.started, times.settle));
@@ -126,8 +148,12 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
     const left = judge({ memory: { ...reading.memory, available: free === null ? null : free - (x.asked ?? 0) } }).level;
     const there = free === null ? 'the memory is not measured' : `${gb(Math.max(0, free))} of memory is free`;
     if (left === 'overloaded') {
+      if (pressed) return ['memory', pressed];
       const most = all.filter((t) => t !== x).reduce((a, t) => (a && claim(a) >= claim(t) ? a : t), null);
-      return ['memory', `${x.asked === null ? '' : `asks for ${gb(x.asked)}, `}${there}${most && claim(most) ? ` beside what "${most.name}" (${most.priority}) asked for` : ''}`];
+      return [
+        'memory',
+        `${x.asked === null ? '' : `asks for ${gb(x.asked)}, `}${there}${most && claim(most) ? ` beside what "${most.name}" (${most.priority}) asked for` : ''}, and ${gb(RESERVE)} have to stay free`,
+      ];
     }
     if (left === 'busy' && x.asked === null) {
       // all but the last reserve may be used, but not by two equals of which nobody knows what they will need: on a small computer,
@@ -162,7 +188,7 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
   /** Why a running task would have to be held now, or null. A task that takes next to nothing gives nothing by being held. */
   const takes = (x) => {
     if (!x.pausable || x.kind !== 'run' || !up.includes(x)) return null;
-    if (memory === 'overloaded' && beside(x)) return `${available === null ? 'memory' : gb(available)} of memory is left`;
+    if (memory === 'overloaded' && beside(x)) return little;
     const hungry = above(x).find((t) => t.short !== null && !within(t.short, times.hungry));
     return hungry && x.gets >= 0.1 ? misses(hungry) : null;
   };
@@ -214,11 +240,12 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
       return rank(x) === CRITICAL || x.calm !== null ? get('start', 'there is room', x.calm ?? now) : get('wait', 'there is room, one more look', now, 'room');
     }
     if (x.state === 'held') {
-      // its time is up, or that of one that is no more important: that one must not run while this one stands
-      if (held.some((t) => rank(t) <= rank(x) && !within(t.held, times.hold))) return get('run', 'it was held for the longest time there is');
-      const tight = beside(x) && (reading.memory.pressure === 'critical' || (available !== null && available < 2 * LIMITS.memoryFreeGb.overloaded * GB));
+      // its time is up, or that of one that is no more important: that one must not run while this one stands. Not one whose `run` was
+      // stopped: it is held until that goes on, and would let all others go at every look
+      if (held.some((t) => (t === x || live.includes(t)) && rank(t) <= rank(x) && !within(t.held, times.hold))) return get('run', 'it was held for the longest time there is');
+      const tight = beside(x) && (pressed || (available !== null && available < 2 * RESERVE));
       if (!above(x).length && !tight) return get('run', 'nothing more important runs');
-      const why = tight ? `${available === null ? 'memory' : gb(available)} of memory is left` : kept(x, idle);
+      const why = tight ? little : kept(x, idle);
       if (why) return get('hold', why);
       const calm = x.calm ?? now;
       return !within(calm, times.calm) && freeNext === x ? get('run', 'there is room again') : get('hold', 'there is room, it goes on in a moment', calm);
@@ -330,8 +357,8 @@ const CHILD = 1 << ((os.constants.signals.SIGCHLD ?? 17) - 1);
 const hasChild = (text, key) => (Number.parseInt(new RegExp(`^${key}:\\s+\\w{8}(\\w{8})$`, 'm').exec(text)?.[1] ?? '0', 16) & CHILD) !== 0;
 
 /**
- * Whether a program reads from a descriptor (signalfd) what becomes of those it started, as `script` does. That is all it ever learns
- * of them, and while one note waits to be read, the next is lost. `text`: its status.
+ * Whether a program reads from a descriptor (signalfd) what becomes of those it started, as `script` does. It hears that one of them was
+ * stopped, however late, and stops itself then, when nobody knows of the hold any more. `text`: its status.
  */
 function readsOf(system, pid, text = statusOf(system, pid)) {
   // few block the signal, and the rest is dear
@@ -342,8 +369,7 @@ function readsOf(system, pid, text = statusOf(system, pid)) {
 
 /**
  * Adds the memory of each process and whether it runs under this account (`mine`; null: it has ended meanwhile), on Linux also whether
- * a note about a program that it started waits to be read by it (`unheard`, `readsOf`). The same signal waits for an instant for every
- * shell that starts short programs, and tells nothing about it.
+ * it would hear of a hold (`reads`, `readsOf`).
  */
 function details(system, family) {
   return family.map((p) => {
@@ -353,7 +379,7 @@ function details(system, family) {
     // without the pages of files, which many processes share and which the system drops when it needs them
     const kb = (key) => Number(new RegExp(`^${key}:\\s+(\\d+) kB$`, 'm').exec(text)?.[1] ?? 0);
     if (!uids) return { ...p, mine: null, memory: 0 };
-    return { ...p, mine: uids.every((u) => Number(u) === system.uid), memory: (kb('RssAnon') + kb('RssShmem')) * 1024, unheard: hasChild(text, 'ShdPnd') && readsOf(system, p.pid, text) };
+    return { ...p, mine: uids.every((u) => Number(u) === system.uid), memory: (kb('RssAnon') + kb('RssShmem')) * 1024, reads: readsOf(system, p.pid, text) };
   });
 }
 
@@ -549,19 +575,14 @@ const same = (list, groups) =>
     const first = list.find((p) => p.pid === id);
     return !first || first.start === start;
   });
-/** The processes of these groups. */
-const inside = (list, groups) => {
-  const ids = new Set(same(list, groups).map(([id]) => id));
-  return list.filter((p) => ids.has(p.pgid));
-};
 
 /**
  * The process groups of a task that may be held, from the top down: every process of the group belongs to the task and to this
- * account. What the command itself has stopped has to stay so: such a group is not named, and one in which only some processes
- * stand still is left alone. So is all that is below a group that goes on: who started it would see it stand still.
+ * account, and none would hear of a hold (`readsOf`). What the command itself has stopped has to stay so: such a group is not named,
+ * and one in which only some processes stand still is left alone. So is all that is below a group that goes on: who started it would see it stand still.
  */
 export function groupsOf(list, procs) {
-  const mine = new Map(procs.map((p) => [p.pid, p.mine !== false]));
+  const mine = new Map(procs.map((p) => [p.pid, p.mine !== false && !p.reads]));
   const starts = new Map(list.map((p) => [p.pid, p.start]));
   const group = new Map(procs.map((p) => [p.pid, p.pgid]));
   const members = Map.groupBy(list, (p) => p.pgid);
@@ -578,37 +599,30 @@ export function groupsOf(list, procs) {
 
 /**
  * Stops these groups from the top down: nobody is asked before the one that started it stands still. A shell with job control, and
- * everybody who waits for a child in the same way, would otherwise hear that it was stopped, and go on without it. Only one that
- * reads of it (`readsOf`) comes after those it started: `script` stops itself then. Stopped before them it would have the note still
- * to read when it goes on, and would miss that its command has ended meanwhile; so it is only when it is too busy to read. A program needs
+ * everybody who waits for a child in the same way, would otherwise hear that it was stopped, and go on without it. A program needs
  * the processor to stop, and one of a small share waits long for it on a full machine: `hurry` gets those that were asked and still
- * move. Resolves with whether all of them stand still: not in time (`ms`), or not any more when `held` says that somebody has let
- * them go.
+ * move. Resolves with whether all of them stand still: not in time (`ms`), not when one of them hears of a hold (`readsOf`) that has
+ * only begun, and not any more when `held` says that somebody has let them go.
  */
 async function standStill(system, groups, ms, held, hurry) {
-  const [asked, readers] = [new Set(), new Map()];
-  const reads = (p) => {
-    if (!readers.has(keyOf(p))) readers.set(keyOf(p), readsOf(system, p.pid));
-    return readers.get(keyOf(p));
-  };
-  const from = performance.now();
+  const asked = new Set();
   let nap = 5;
-  for (; held() && performance.now() <= from + ms; await rest(nap)) {
+  for (const end = performance.now() + ms; held() && performance.now() <= end; await rest(nap)) {
     const list = processes(system);
     if (!list.length) return false;
     const ids = same(list, groups).map(([id]) => id);
+    // a shell gives a program that it has just started a group of its own: one that got there while it was asked is in none of these
+    for (const p of list) if (asked.has(keyOf(p)) && !ids.includes(p.pgid)) quiet(() => system.kill(p.pid, 'SIGCONT'));
     // one that waits inside the kernel (D, on macOS U) stops before it does anything else
     const moving = list.filter((p) => ids.includes(p.pgid) && !'TtZX'.includes(p.state) && !('DU'.includes(p.state) && asked.has(keyOf(p))));
-    const [up, parents] = [new Map(moving.map((p) => [p.pid, p])), new Set(moving.map((p) => p.ppid))];
-    /** Whether somebody above it still moves who should not see it stand still. */
-    const seen = (p) => up.has(p.ppid) && (!reads(up.get(p.ppid)) || seen(up.get(p.ppid)));
-    const unread = new Set(performance.now() < from + ms / 2 ? moving.filter((p) => reads(p) && hasChild(statusOf(system, p.pid), 'ShdPnd')) : []);
-    const late = moving.filter((p) => asked.has(keyOf(p)) || unread.has(p));
+    const up = new Set(moving.map((p) => p.pid));
+    const late = moving.filter((p) => asked.has(keyOf(p)));
     if (late.length) hurry(late);
     // the list costs a millisecond or more
     nap = Math.min(2 * nap, 100);
     for (const p of moving) {
-      if (asked.has(keyOf(p)) || seen(p) || unread.has(p) || (reads(p) && parents.has(p.pid) && performance.now() < from + ms / 2)) continue;
+      if (up.has(p.ppid) || asked.has(keyOf(p))) continue;
+      if (readsOf(system, p.pid)) return false;
       asked.add(keyOf(p));
       nap = 5;
       quiet(() => system.kill(p.pid, 'SIGSTOP'));
@@ -626,21 +640,11 @@ function goOn(system, list, groups) {
   for (const [id] of same(list, groups).toReversed()) quiet(() => system.kill(-id, 'SIGCONT'));
 }
 
-/** What kill() and the shell call these groups, in the order in which they go on. */
-const signalled = (groups) => groups.map(([id]) => -id).toReversed();
 /**
- * Lets held groups go on when the program that holds them lets go or is gone, whatever ended that one, SIGKILL included: the pipe
- * between them closes then. Every line it gets replaces the groups. It does so more than once, for half a minute: `script` stops itself
- * when what it started was stopped, and one that was too busy to hear of that before the hold does so only now. Groups that are gone are
- * left out from then on.
+ * Lets held groups go on when the program that holds them is gone, whatever ended that one, SIGKILL included: the pipe between them
+ * closes then. Every line it gets replaces the groups; an empty one takes them away.
  */
-const GUARD = 'g=$*; while read -r l; do g=$l; done; for s in 1 2 4 8 15 0; do n=; for p in $g; do kill -CONT "$p" && n="$n $p"; done; g=$n; [ "$g" ] || exit; sleep $s; done';
-/** Starts it. Without a pipe it begins at once. */
-function guardOf(system, groups, stdin = 'ignore') {
-  const child = system.spawn('/bin/sh', ['-c', GUARD, 'sh', ...signalled(groups).map(String)], { detached: true, stdio: [stdin, 'ignore', 'ignore'], cwd: '/', env: { PATH: '/usr/bin:/bin' } });
-  child.on('error', () => {}).unref();
-  return child;
-}
+const GUARD = 'g=; while read -r l; do g=$l; done; for p in $g; do kill -CONT "$p"; done';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // macOS: the background in place of shares. A nice value that was raised comes down again only for root, but every account may
@@ -899,7 +903,7 @@ export function openRegistry({ uid, dir = path.join(os.tmpdir(), uid < 0 ? 'fae-
     const fd = patiently(() => fs.openSync(at(file), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK), windows);
     try {
       const f = fs.fstatSync(fd);
-      if (!f.isFile() || (!windows && f.uid !== uid) || f.size > 1e6) throw new Error('foreign');
+      if (!f.isFile() || (!windows && f.uid !== uid)) throw new Error('foreign');
       return fs.readFileSync(fd, 'utf8');
     } finally {
       fs.closeSync(fd);
@@ -968,12 +972,9 @@ export function look(system, registry, now, times = TIMES) {
       const here = alive(t.holder);
       if (!here || (t.held !== null && t.groups.length && Math.abs(now - t.held) > times.hold + times.slice)) goOn(system, list, t.groups);
       if (here) return true;
-      const own = details(system, inside(list, t.groups));
-      // it may have to go on more than once (GUARD), and the guard of its `run` can be gone too
-      if (own.some((p) => p.state === 'T')) quiet(() => guardOf(system, same(list, t.groups)));
       const back = t.kind === 'rule' ? giveBack(system, registry, t, [GIVES[t.as ?? t.priority]]) !== LATER : !(t.back > 0) || outOfBackground(system, t);
       // its file stays for the next command that looks as long as something of it is left to do
-      if (back && !own.some((p) => p.unheard)) registry.remove(t.id);
+      if (back) registry.remove(t.id);
       return false;
     }),
   };
@@ -1035,7 +1036,7 @@ const WORKERS_ENV = 'FAE_POWER_WORKERS';
 function start(system, [cmd, ...args], options, started = () => {}) {
   return new Promise((done) => {
     const cannot = (why) => {
-      console.error(`power: cannot start "${path.basename(cmd)}" (${why})`);
+      print(2, `power: cannot start "${path.basename(cmd)}" (${why})`);
       done(why === 'ENOENT' ? 127 : 126);
     };
     const how = system.platform === 'win32' ? windowsCommand([cmd, ...args], options.env, system.exists) : { file: cmd, args };
@@ -1068,16 +1069,20 @@ function onSignals(act) {
  */
 export async function run(
   o,
-  { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = (r) => readLoad({ ...r, system }), env = process.env, say = (line) => console.error(`power: ${line}`) } = {},
+  { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = (r) => readLoad({ ...r, system }), env = process.env, say = (line) => print(2, `power: ${line}`) } = {},
 ) {
   // there every signal that a program can hear comes from the console, which the command shares, and a signal sent ends a program
   const [windows, mac] = [system.platform === 'win32', system.platform === 'darwin'];
   // inside another task: that one waited, and its share is this one's
   if (env[WORKERS_ENV]) {
     let child;
-    // Ctrl+C reaches the whole group of processes, and so this command, by itself
-    const off = onSignals((signal) => signal !== 'SIGINT' && !windows && quiet(() => child?.kill(signal)));
-    return start(system, o.command, { env }, (c) => (child = c)).finally(off);
+    // a session of its own here too: a signal to the group of this program would reach the command, and then once more from here
+    const off = onSignals((signal) => !windows && quiet(() => system.kill(-child.pid, signal)));
+    return start(system, o.command, { detached: !windows, env }, (c) => {
+      child = c;
+      // on Linux with autogroup a new session begins with the full share
+      quiet(() => system.write(`/proc/${c.pid}/autogroup`, / nice (-?\d+)/.exec(system.file('/proc/self/autogroup'))[1]));
+    }).finally(off);
   }
 
   const asked = o.memory === null ? null : o.memory * GB;
@@ -1088,44 +1093,20 @@ export async function run(
   // whoever starts this in the background wants the command there too
   let me = newTask({ name: o.name, priority: o.priority, asked, pausable, note, back: mac && self?.pri <= BEHIND ? 0 : null }, system, self?.start ?? null, now);
   const background = backgroundOf(system, registry.write);
-  let [child, tree, guard, tail, stopped] = [null, null, null, null, null];
+  let [child, tree, guard, stopped] = [null, null, null, null];
   let wake;
   const interrupted = new Promise((done) => (wake = done));
 
-  /** Until when each program of the last hold can stop itself because of it (`until`), and those that have not read of it yet (`unheard`). */
-  let owed = { until: new Map(), unheard: new Set() };
   const letGo = (list = processes(system)) => {
     if (me.state !== 'held') return;
     goOn(system, list, me.groups);
-    // one with the groups as its arguments: what goes through a pipe gets there only after this has returned, and Ctrl+Z stops this program before
-    tail = quiet(() => guardOf(system, same(list, me.groups)));
     guard?.stdin.write('\n');
-    const until = performance.now() + times.slice;
-    const all = inside(list, me.groups).map(keyOf);
-    owed = { until: new Map(all.map((key) => [key, until])), unheard: new Set(all) };
     me = { ...me, state: 'running', held: null, freed: Date.now(), calm: null, groups: [] };
   };
-  /**
-   * As the guard does, but for as long as it takes: one that waits for whoever reads its output reads of the hold when that is over,
-   * stops itself, and whoever started it may do the same then. What it has to read after that is about something else. Nobody else
-   * stops because of it, however long it does not read.
-   */
-  const again = (procs) => {
-    const at = performance.now();
-    const by = new Map(procs.map((p) => [p.pid, p]));
-    const due = procs.filter((p) => owed.unheard.has(keyOf(p)));
-    // one that stands still has read of it too, and may hear of something else by now
-    const waits = due.filter((p) => p.unheard && p.state !== 'T');
-    for (const p of due) if (!waits.includes(p)) for (let q = p; q; q = by.get(q.ppid)) if (owed.until.has(keyOf(q))) owed.until.set(keyOf(q), at + times.slice);
-    owed.unheard = new Set(waits.map(keyOf));
-    for (const p of procs) if (p.state === 'T' && at < owed.until.get(keyOf(p))) quiet(() => system.kill(p.pid, 'SIGCONT'));
-  };
   const hold = async (groups, hurry) => {
-    // the one of the last hold may not be done yet
-    tail?.kill('SIGKILL');
-    tail = null;
     if (!guard) {
-      guard = guardOf(system, [], 'pipe');
+      guard = system.spawn('/bin/sh', ['-c', GUARD], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], cwd: '/', env: {} });
+      guard.unref();
       const lost = () => {
         guard = null;
         letGo();
@@ -1136,7 +1117,8 @@ export async function run(
     me = { ...me, state: 'held', held: me.held ?? Date.now(), gets: 0, misses: 0, short: null, groups };
     // first everybody who would have to let it go knows of it, then it is held
     registry.write(me);
-    await new Promise((done) => guard.stdin.write(`${signalled(groups).join(' ')}\n`, done));
+    const ids = groups.map(([id]) => -id).toReversed();
+    await new Promise((done) => guard.stdin.write(`${ids.join(' ')}\n`, done));
     // a signal or the end of the guard can let it go meanwhile
     if (!(await standStill(system, groups, times.still, () => me.state === 'held', hurry))) letGo();
   };
@@ -1175,7 +1157,8 @@ export async function run(
     for (let ms = o.priority === 'critical' ? 50 : Math.min(1000, times.tick); ; ms = pace()) {
       reading = await Promise.race([read({ ms, programs: false }), interrupted]);
       if (stopped) return codeOf(stopped);
-      if (asked > reading.memory.total) throw new Error(`${o.memory} GB of memory never fit: there are ${gb(reading.memory.total)} in all`);
+      if (asked !== null && asked + RESERVE > reading.memory.total)
+        throw new Error(`${o.memory} GB of memory never fit: there are ${gb(reading.memory.total)} in all, and ${gb(RESERVE)} have to stay free`);
       const plan = () => {
         now = Date.now();
         me = { ...me, beat: now, priority: registry.wished(me.id) ?? me.priority };
@@ -1225,19 +1208,14 @@ export async function run(
       me.used = procs.reduce((sum, p) => sum + p.memory, 0);
       me.as = lentBy(system, list, procs, me, tasks);
       me.note = null;
-      if (me.state === 'running') again(procs);
       // what is held, and what would be: also a group that began since, or that somebody let go, since a held task is held as a whole
       const can = pausable ? groupsOf(list, procs) : [];
       const held = same(list, me.groups).filter(([id]) => list.some((p) => p.pgid === id));
       const groups = [...held, ...can.filter(([id]) => !held.some(([h]) => h === id))];
       me.pausable = !stopped && groups.length > 0;
       const part = pausable && procs.some((p) => p.mine !== null && !'TZX'.includes(p.state) && !groups.some(([id]) => id === p.pgid));
-      const cannot =
-        pausable && stopped
-          ? 'not held any more after a signal'
-          : part
-            ? `can${groups.length ? ' be held only in part' : 'not be held'}: some of it belongs to another account or stands still already`
-            : null;
+      const why = procs.some((p) => p.reads) ? 'a program in it, as `script` does, stops itself when it hears of a hold' : 'some of it belongs to another account or stands still already';
+      const cannot = pausable && stopped ? 'not held any more after a signal' : part ? `can${groups.length ? ' be held only in part' : 'not be held'}: ${why}` : null;
       // at the first look it has just begun
       if (seen) {
         const m = measure(system, procs, seen, (performance.now() - before) / 1000, reading);
@@ -1375,7 +1353,7 @@ const onlyLinux = ({ platform }) => {
 };
 
 /** Keeps the shares of the programs that the rules name, until `minutes` are over or a signal comes; then it gives them back. */
-export async function manage(o, { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = readLoad, say = (line) => console.error(`power: ${line}`) } = {}) {
+export async function manage(o, { system = SYSTEM, times = TIMES, registry = openRegistry(system), read = readLoad, say = (line) => print(2, `power: ${line}`) } = {}) {
   onlyLinux(system);
   const { own, step } = watch(system, parseRules(fs.readFileSync(o.rules, 'utf8')), times);
   const another = () => look(system, registry, Date.now(), times).tasks.some((t) => t.kind === 'rule' && !own.some((r) => r.me.id === t.id));
@@ -1574,21 +1552,21 @@ export async function main(argv, deps = {}) {
   try {
     o = parseArgs(argv);
   } catch (e) {
-    console.error(`${e.message}.\n${USAGE}`);
+    print(2, `${e.message}.\n${USAGE}`);
     return 2;
   }
   try {
     if (o.mode === 'run') return await run(o, deps);
     if (o.mode === 'manage') return await manage(o, deps);
-    if (o.mode === 'set') console.log(set(o, deps));
+    if (o.mode === 'set') print(1, set(o, deps));
     else {
       const s = await status(o, deps);
-      console.log(o.json ? JSON.stringify(s) : format(s));
+      print(1, o.json ? JSON.stringify(s) : format(s));
     }
     return 0;
   } catch (e) {
     // without the path that a message of the file system carries
-    console.error(`power: ${e.syscall ? `${e.syscall} failed (${e.code})` : e.message}`);
+    print(2, `power: ${e.syscall ? `${e.syscall} failed (${e.code})` : e.message}`);
     return 2;
   }
 }
