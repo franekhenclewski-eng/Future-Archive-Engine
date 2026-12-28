@@ -57,19 +57,34 @@ describe('scripts/ci-packages.sh', () => {
   });
 
   it('an attempt that is stopped while it still downloads does not count: the next one goes on', () => {
-    const slow = install(['--limit=1', 'ffmpeg'], 5, 'fail', 5);
-    expect(slow).toMatchObject({ code: 0, calls: [...Array<string>(6).fill('update -q'), DOWNLOAD, INSTALL] });
+    // (four attempts are cut off at their limit, one more than may bring nothing)
+    const slow = install(['--limit=1', 'ffmpeg'], 4, 'hang', 4);
+    expect(slow).toMatchObject({ code: 0, calls: [...Array<string>(5).fill('update -q'), DOWNLOAD, INSTALL] });
     expect(slow.out).not.toContain('::warning::');
-    expect(slow.out).toContain('it goes on (1 kB more)');
-    const stuck = install(['--limit=1', 'ffmpeg'], 9, 'fail', 2);
-    expect(stuck).toMatchObject({ code: 1, calls: Array<string>(5).fill('update -q') });
+    expect(slow.out).toContain('not finished within 1 s, but it goes on (1 kB more)');
+    // it gives up three attempts after the last one that brought something, whether they are cut off or fail
+    for (const how of ['hang', 'fail'] as const) {
+      const stuck = install(['--limit=1', 'ffmpeg'], 9, how, 2);
+      expect(stuck, how).toMatchObject({ code: 1, calls: Array<string>(5).fill('update -q') });
+    }
+  });
+
+  it('a mirror that stays slow is given up at the end of the whole time, also in the middle of an attempt', () => {
+    const r = install(['--limit=20', '--most=2', 'ffmpeg'], 9, 'hang', 9);
+    expect(r).toMatchObject({ code: 1, calls: ['update -q'] });
+    expect(r.out).toMatch(/::error::the packages could not be downloaded in [23] s: ffmpeg/);
+    // two whole attempts of 2 s, and what the 5 s leave for a third
+    const cut = install(['--limit=2', '--most=5', 'ffmpeg'], 9, 'hang', 9);
+    expect(cut.code).toBe(1);
+    expect(Number(/downloaded in (\d+) s/.exec(cut.out)?.[1])).toBeLessThanOrEqual(6);
   });
 
   it('refuses a call without a package and an argument that is not a package name', () => {
-    for (const args of [[], ['--limit=5'], ['--allow-unauthenticated'], ['ffmpeg; id'], ['--limit=0', 'ffmpeg']]) expect(install(args), args.join(' ')).toMatchObject({ code: 2, calls: [] });
+    for (const args of [[], ['--limit=5'], ['--limit=5', '--most=9'], ['--most=0', 'ffmpeg'], ['--allow-unauthenticated'], ['ffmpeg; id'], ['--limit=0', 'ffmpeg']])
+      expect(install(args), args.join(' ')).toMatchObject({ code: 2, calls: [] });
   });
 
-  it('every attempt fits into the limit of the step, and no workflow installs a system package in another way', () => {
+  it('all attempts together fit into the limit of the step, and no workflow installs a system package in another way', () => {
     const dir = path.join(paths.root, '.github', 'workflows');
     let steps = 0;
     for (const file of fs.readdirSync(dir)) {
@@ -78,8 +93,8 @@ describe('scripts/ci-packages.sh', () => {
       const uses = text.match(/run: scripts\/ci-packages\.sh/g)?.length ?? 0;
       const limited = [...text.matchAll(/timeout-minutes: (\d+)\n\s+run: scripts\/ci-packages\.sh ffmpeg\n/g)];
       expect(limited.length, file).toBe(uses);
-      const [limit, most] = ['limit', 'most'].map((name) => Number(new RegExp(`^${name}=(\\d+)$`, 'm').exec(fs.readFileSync(script, 'utf8'))?.[1]));
-      for (const m of limited) expect(Number(m[1]) * 60, file).toBeGreaterThan(Math.max(3 * (limit + 5), most + limit + 5) + 30);
+      const most = Number(/^most=(\d+)$/m.exec(fs.readFileSync(script, 'utf8'))?.[1]);
+      for (const m of limited) expect(Number(m[1]) * 60, file).toBeGreaterThan(most + 5 + 30);
       steps += uses;
     }
     expect(steps).toBeGreaterThan(0);
