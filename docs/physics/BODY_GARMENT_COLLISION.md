@@ -284,8 +284,8 @@ for: the frames before it are placed on the way, so the last frame of a motion a
 **The result depends on the frame rate.** `capM`, the wider steps and `motionSpacing` count frames, not seconds. The
 same movement in twice as many frames gives the cloth twice the way per second, a blend over half the time and other
 states on the way, so a preview at another frame rate does not show the cloth of the film. e2e-03 `sit` → `reach`,
-eased, in 13 frames and in 25, compared at the 13 instants they share: 0.054 mm apart in the mean, but 1.90 to 6.96 mm
-in the furthest particle of each instant, and 3 to 35 of the 2197 particles by more than 1 mm; no check fails in either
+eased, in 13 frames and in 25, compared at the 13 instants they share: 0.042 mm apart in the mean, but 1.59 to 5.96 mm
+in the furthest particle of each instant, and 1 to 21 of the 2197 particles by more than 1 mm; no check fails in either
 (session measurement). Give a motion the frame rate it will be rendered at.
 
 Tests: `tests/physics-garment-pipeline.test.ts`, describe 'the frames of a motion';

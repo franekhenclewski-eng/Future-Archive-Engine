@@ -95,7 +95,7 @@ called the shared primitives), `tests/motion-primitives.test.ts` (the foundation
     foot really stands, so a landing foot does not jump (up to 18 mm in one sample at 240 samples a second, now 0.8 mm) or
     slap down. The foot lands 15° toes up and lifts with the heel 45° up (production 14° and 22°), and the toe tip clears
     the floor by 7 to 12 mm through the middle of a swing. The legs stand and walk on knees 8° bent (16–18° standing
-    before) and the hips are as high as they allow: the knee is at most 14.9° bent as a foot lands and 18.7° on the
+    before) and the hips are as high as they allow: the knee is at most 15.1° bent as a foot lands and 18.7° on the
     planted leg as the other foot lands, inside the range of 42 recorded walkers, and at most 46.1° at push-off instead of
     53–66°. Every walk track changes. A footstep plan changes for a walk at an angle: no step is longer than the longest
     of the gait or crosses the other foot by more than 0.16 of the leg, a way of more than 41° off the body's heading

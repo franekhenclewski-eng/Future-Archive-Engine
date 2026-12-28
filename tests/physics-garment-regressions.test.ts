@@ -339,8 +339,8 @@ describe.skipIf(!have('e2e-03'))('re-run on the export: e2e-03 (needs output/_ph
       return Math.max(...by.map((_, i) => (i % 3 ? 0 : Math.hypot(by[i], by[i + 1], by[i + 2]))));
     };
     // 12 mm is the last width a frame tries before it lets every particle go as far as it likes, which was 17.12 mm here. No
-    // limit of a check, and not the measured step: that one is 7.68 to 7.70 mm when the last bits of the poses change,
-    // so another processor or build may end elsewhere in there
+    // limit of a check, and not the measured step: that one is 7.10 mm on the machine that made the record, and
+    // it moves with the last bits of the poses, so another processor or build may end elsewhere in there
     for (let f = 1; f < at.length; f++) expect(step(f), `f${f}`).toBeLessThan(0.012);
   }, 400_000);
 });

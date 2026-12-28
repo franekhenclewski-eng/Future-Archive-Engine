@@ -43,7 +43,7 @@
 - Step case: the foot is released, follows its track (0.14 mm off) and ends 300.0 mm forward; F01–F03, P02 and P04
   pass; P10 fails at 300 mm, as it does on the unanchored run of the same step (see Consequences). The same step with
   no release fails F01–F03, P02 (49.02 mm), P04 and P10.
-- `tests/physics-feet.test.ts` (21 tests): the defects reproduced and removed on committed ragdoll fixtures of
+- `tests/physics-feet.test.ts` (24 tests): the defects reproduced and removed on committed ragdoll fixtures of
   e2e-01-standard and e2e-03-senior-petite, the classifier, release, determinism, and resume across a window boundary
   (checkpoints at steps 120 and 312 end in the same state hash).
 

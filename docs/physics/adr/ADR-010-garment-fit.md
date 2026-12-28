@@ -192,8 +192,8 @@ therefore needs a rule for "another body part straight ahead": the gap bound.
   last frame asked for alone costs all of them. A result in the cache is not read as a frame before: a run that starts
   in the middle of a motion places the earlier frames again.
 - **It depends on the frame rate.** The limit of a step, the wider ones and the knots of the blend count frames, not
-  seconds. The same movement in 13 and in 25 frames (e2e-03 `sit` → `reach`) leaves single particles 1.90 to 6.96 mm
-  apart at the instants both have, 0.054 mm in the mean. A motion is solved at the frame rate it is rendered at.
+  seconds. The same movement in 13 and in 25 frames (e2e-03 `sit` → `reach`) leaves single particles 1.59 to 5.96 mm
+  apart at the instants both have, 0.042 mm in the mean. A motion is solved at the frame rate it is rendered at.
 - **The history stays in the cloth.** What a frame ends in depends on how it was reached: the same pose at the end of
   two motions can hold the cloth in two states, both of which pass the checks.
 - **No room, no clearance.** In e2e-02 `sit` the thigh folded against the trunk leaves less room than the two layers

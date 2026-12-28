@@ -175,7 +175,7 @@ inputs:
 | g8-sequence-layers | 9 | 0 | 9 | 100 % | 11.1 ms |
 | g9-sequence-second | 25 | 0 | 25 | 100 % | 6.8 ms |
 
-In the first run of the same cases a pose took 2930–58733 ms on average (`cases[].ms.mean`; that run solves every pose
+In the first run of the same cases a pose took 1703–6394 ms on average (`cases[].ms.mean`; that run solves every pose
 twice for G13: [BENCHMARKS.md](BENCHMARKS.md)). These are single runs in one container (4 CPUs, `environment.cpus`) that
 did other work at the same time: the hit rate is a property of the engine, the times are not.
 
