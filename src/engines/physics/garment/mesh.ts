@@ -474,3 +474,71 @@ export function vertexNormals(mesh: TriMesh): Float64Array {
   }
   return N;
 }
+
+/** One edge a → b of a mesh through a triangle of another: `t` is how far along the edge (0…1). */
+export interface EdgeHit {
+  a: number;
+  b: number;
+  /** the triangles of the edge's own mesh that share the edge */
+  own: number[];
+  t: number;
+  tri: number;
+}
+
+/** The edges of the triangles `accept` lets in, each once, with the triangles of `accept` that share it. */
+export function edgesOf(tris: ArrayLike<number>, accept?: (tri: number) => boolean): Array<{ a: number; b: number; own: number[] }> {
+  const at = new Map<number, number>();
+  const out: Array<{ a: number; b: number; own: number[] }> = [];
+  let M = 1;
+  for (let i = 0; i < tris.length; i++) if (tris[i] >= M) M = tris[i] + 1;
+  for (let t = 0; t < tris.length / 3; t++) {
+    if (accept && !accept(t)) continue;
+    for (let k = 0; k < 3; k++) {
+      const a = tris[t * 3 + k],
+        b = tris[t * 3 + ((k + 1) % 3)];
+      const key = Math.min(a, b) * M + Math.max(a, b);
+      const i = at.get(key);
+      if (i === undefined) {
+        at.set(key, out.length);
+        out.push({ a: Math.min(a, b), b: Math.max(a, b), own: [t] });
+      } else out[i].own.push(t);
+    }
+  }
+  return out;
+}
+
+/** Every triangle of `other` that each of the edges (of a mesh with these positions) passes through. */
+export function edgeHits(positions: ArrayLike<number>, edges: ReturnType<typeof edgesOf>, other: MeshBvh, accept?: (tri: number) => boolean): EdgeHit[] {
+  const out: EdgeHit[] = [];
+  const seen = new Set<number>();
+  for (const e of edges) {
+    const ox = positions[e.a * 3],
+      oy = positions[e.a * 3 + 1],
+      oz = positions[e.a * 3 + 2];
+    const dx = positions[e.b * 3] - ox,
+      dy = positions[e.b * 3 + 1] - oy,
+      dz = positions[e.b * 3 + 2] - oz;
+    seen.clear();
+    // a triangle already hit is left out of the next cast, so two triangles at one distance are both found
+    for (;;) {
+      const h = other.raycast(ox, oy, oz, dx, dy, dz, (t) => !seen.has(t) && (!accept || accept(t)));
+      if (!h) break;
+      seen.add(h.tri);
+      out.push({ a: e.a, b: e.b, own: e.own, t: h.t, tri: h.tri });
+    }
+  }
+  return out;
+}
+
+/**
+ * The pairs [triangle of A, triangle of B] that cross: an edge of one passes through the other. Two triangles that are
+ * not in one plane cross only in this way (Möller, A Fast Triangle-Triangle Intersection Test, 1997, uses the same
+ * fact); two that lie in one plane are not counted. Sorted, each pair once. `acceptA` limits the triangles of A.
+ */
+export function crossingTriangles(a: MeshBvh, b: MeshBvh, acceptA?: (tri: number) => boolean): Array<[number, number]> {
+  const pairs = new Map<string, [number, number]>();
+  const add = (x: number, y: number) => pairs.set(`${x},${y}`, [x, y]);
+  for (const h of edgeHits(a.mesh.positions, edgesOf(a.mesh.tris, acceptA), b)) for (const t of h.own) add(t, h.tri);
+  for (const h of edgeHits(b.mesh.positions, edgesOf(b.mesh.tris), a, acceptA)) for (const t of h.own) add(h.tri, t);
+  return [...pairs.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+}

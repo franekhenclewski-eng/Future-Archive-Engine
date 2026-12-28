@@ -9,10 +9,10 @@
  *   cloth could not give, up to `allowedMotion.maxLiftM`. A part that already rests inside the internal Stage 2
  *   (global stage 3) tolerance is not moved, so that it does not creep from pose to pose;
  * - **dynamics** (jointed parts owned by physics): the part hangs on its frame by the contract's joint in a Part I
- *   world (`fae.physics.world/1`, Rapier) while the frame follows a path; drift of the anchor, jitter at rest and the
+ *   world (../contracts.ts, solved by Rapier) while the frame follows a path; drift of the anchor, jitter at rest and the
  *   force the joint must carry (against the contract's break force) are measured.
  *
- * Hand-held parts are an interface only in Part II (no dynamic grasp: Part IV).
+ * Hand-held parts are collision only here: the grasp of the character and interaction engines holds them.
  */
 import { EquipmentAttachmentSchema, HAND_HELD_REGIONS, type AttachmentRegion, type EquipmentAttachment, type EquipmentAttachmentInput } from './contracts.js';
 import type { DressedPoses } from './dressed.js';
@@ -21,7 +21,7 @@ import { MeshBvh, type TriMesh } from './mesh.js';
 import { simulate } from '../simulate.js';
 import type { PhysicsWorldInput } from '../contracts.js';
 
-export const EQUIPMENT_VERSION = '1.0.0';
+export const EQUIPMENT_VERSION = '1.1.0';
 
 /** how deep a vertex is looked for inside a surface, m (the internal Stage 2 measurement's reach) */
 const REACH = 0.04;
@@ -123,6 +123,7 @@ export interface SeatResult {
   before: Record<string, PartContact>;
   after: Record<string, PartContact>;
   maxPenetrationBeforeM: number;
+  /** the deepest vertex of the part, or how deep cloth that cannot go lower stands in it, when that is over the tolerance and deeper */
   maxPenetrationAfterM: number;
   /** the lift needed is more than the attachment allows: the part would have to come off its seat */
   exceedsLift: boolean;
@@ -161,7 +162,8 @@ export interface SeatOptions {
  * Seat a part on the fitted surfaces of a pose. `part-yields` and `both` lift it along its seat normal until its
  * deepest vertex is inside the tolerance less the clearance, or the lift reaches the attachment's limit;
  * `cloth-yields` and `none` leave it where the frame puts it. Reports the internal Stage 2 measurement before and
- * after.
+ * after. That measurement looks at the vertices of the part, so a flat side between them can press into cloth that
+ * lies on the skin already without being counted; the fit measured how much (`clothLiftM`), and it counts here too.
  */
 export function seatPart(part: EquipmentPart, posed: Float64Array, layers: SurfaceLayer[], o: SeatOptions): SeatResult {
   const a = part.attachment;
@@ -193,11 +195,13 @@ export function seatPart(part: EquipmentPart, posed: Float64Array, layers: Surfa
   const P = Float64Array.from(posed);
   const maxLift = a.allowedMotion.maxLiftM;
   const target = Math.max(tol - a.minClearanceM, 0);
+  /** how deep cloth that cannot go lower stands in the part where its frame puts it */
+  const pressed = Math.max((o.clothLiftM ?? 0) - a.minClearanceM, 0);
   let lift = 0,
     exceeds = false;
   if (moves && !HAND_HELD_REGIONS.includes(a.region)) {
     for (let guard = 0; guard < 64; guard++) {
-      const d = deepest(P);
+      const d = Math.max(deepest(P), pressed - lift);
       if (d <= target) break;
       let step = Math.max(d - target, 1e-4);
       if (lift + step > maxLift) {
@@ -215,6 +219,7 @@ export function seatPart(part: EquipmentPart, posed: Float64Array, layers: Surfa
     }
   }
   const after = measure(P);
+  if (pressed - lift > Math.max(tol, after.worst)) after.worst = pressed - lift;
   return {
     equipmentId: a.equipmentId,
     region: a.region,
@@ -247,7 +252,7 @@ const SOCKET_REGION: Record<string, AttachmentRegion> = {
 };
 
 /**
- * The parts of a dressed export as attachments: each rides on its socket's bone (transform-driven, as internal Stage 2
+ * The parts of a dressed export as attachments: each is posed with its socket's bone (transform-driven, as internal Stage 2
  * placed it), presses the cloth it overlaps down and is lifted by what remains (`both`). `overrides` replaces any field
  * per part.
  */
@@ -260,10 +265,9 @@ export function dressedParts(d: DressedPoses, overrides: Record<string, Partial<
       characterId: d.appearance,
       equipmentId: id,
       region,
-      referenceFrame: e.bone ? { type: 'bone', bone: e.bone } : { type: 'surface' },
       attachmentType: 'transform-driven',
       collisionBehavior: 'both',
-      validation: { penetrationToleranceM: d.pokeTolerance, poses: d.poses },
+      validation: { penetrationToleranceM: d.pokeTolerance },
       ...(overrides[id] ?? {}),
     } satisfies EquipmentAttachmentInput);
     const n = socket?.normal && socket.normal.length === 3 ? (socket.normal as V3) : ([0, 0, 1] as V3);

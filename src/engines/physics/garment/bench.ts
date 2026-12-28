@@ -27,7 +27,7 @@ export interface BenchCase {
   id: string;
   title: string;
   inputs: BenchInput[];
-  /** frames are consecutive: the change of the result from frame to frame is measured against that of the input */
+  /** the poses are the frames of one motion: they are run as such, and the change of the result from frame to frame is measured against that of the input */
   sequence?: boolean;
 }
 
@@ -48,8 +48,10 @@ export interface BenchReport {
   cache: { firstRunHits: number; secondRunHits: number; hitRate: number; meanHitMs: number };
   stability: { converged: number; settled: number; repeatable: number; nonFinite: number; of: number };
   qc: { pass: number; fail: number; experimental: number; notMeasured: number; notApplicable: number; failed: string[] };
-  /** largest change of a particle between consecutive frames beyond the change of its input, m (sequences only) */
+  /** largest change of a particle between consecutive frames beyond the change of its input, m (sequences only): lengths alone, so a jump against or across the motion is not all in it */
   popM?: number;
+  /** largest step of a particle from its input, in any direction: how much where it is against its input changes between consecutive frames, m (sequences only) */
+  stepM?: number;
 }
 
 const stat = (v: number[]) => {
@@ -77,12 +79,22 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
     poses = 0,
     equipment = 0,
     garments = 0,
-    pop = 0;
+    pop = 0,
+    step = 0;
   const runs: GarmentRun[] = [];
   const layers: string[][] = [];
   for (const input of c.inputs) {
     const parts = dressedParts(input.d, input.parts ?? {});
-    const o: GarmentRunOptions = { mode: { requested: 'validation' }, root, repeat: true, parts, cache: true, ...(input.poses ? { poses: input.poses } : {}), ...(input.options ?? {}) };
+    const o: GarmentRunOptions = {
+      mode: { requested: 'validation' },
+      root,
+      repeat: true,
+      parts,
+      cache: true,
+      ...(c.sequence ? { sequence: true } : {}),
+      ...(input.poses ? { poses: input.poses } : {}),
+      ...(input.options ?? {}),
+    };
     const first = runDressed(input.d, o);
     if (!first) throw new Error(`benchmark ${c.id}: the run was refused`);
     runs.push(first);
@@ -128,6 +140,7 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
               const moved = Math.hypot(B[i] - A[i], B[i + 1] - A[i + 1], B[i + 2] - A[i + 2]);
               const asked = Math.hypot(b[i] - a[i], b[i + 1] - a[i + 1], b[i + 2] - a[i + 2]);
               if (moved - asked > pop) pop = moved - asked;
+              step = Math.max(step, Math.hypot(...[i, i + 1, i + 2].map((k) => B[k] - A[k] - (b[k] - a[k]))));
             }
           }
         prev = { result, input: given };
@@ -159,7 +172,7 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
     cache: { firstRunHits: firstHits, secondRunHits: secondHits, hitRate: poses ? secondHits / poses : 0, meanHitMs: r1(stat(hitMs).mean) },
     stability,
     qc,
-    ...(c.sequence ? { popM: pop } : {}),
+    ...(c.sequence ? { popM: pop, stepM: step } : {}),
   };
   return { report, runs };
 }

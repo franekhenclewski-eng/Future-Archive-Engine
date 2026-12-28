@@ -101,7 +101,7 @@ Test "no production code reaches the garment engine" (`tests/physics-garment-pip
   to list it. That file must not name `runDressed`, `resolveGarmentMode`, `GarmentFit` or `withFootAnchors`.
 - In `src/cli`, only `physics.ts` may name `runDressed` or `garmentBench`.
 
-The test "the manifest says what Part II added and that it is opt-in" checks that the manifest is 0.2.0, not
+The test "the manifest says what Part II added and that it is opt-in" checks that the manifest is 0.3.0, not
 required, and lists `FAE_GARMENT_PHYSICS` in its configuration.
 
 ## Foot anchoring has no mode of its own

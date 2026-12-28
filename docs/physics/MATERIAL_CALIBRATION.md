@@ -2,15 +2,16 @@
 
 Stage III Part II is work inside global stage 4.
 
-`src/engines/physics/garment/materials.ts`, version `GARMENT_MATERIALS_VERSION` 1.0.0.
+`src/engines/physics/garment/materials.ts`, version `GARMENT_MATERIALS_VERSION` 1.1.0.
 
 **Every value is a calibrated approximation, not measured by FAE.** Each preset is a typical value inside the range
 published for that kind of fabric (fabric weights, KES-F tensile, shear and bending tests, leather data sheets). Its
 `basis` field says what it rests on and ends with "calibrated approximation, not measured by FAE". No value was
 measured on a real fabric sample.
 
-The garment presets extend the Part I cloth material (`ClothMaterial`) with three fields a garment in contact may
-need. The Part I cloth presets are unchanged ([MATERIALS.md](MATERIALS.md)).
+A garment preset is a Part I cloth material (`ClothMaterial`) for a kind of fabric. The Part I cloth presets are
+unchanged ([MATERIALS.md](MATERIALS.md)). Version 1.0.0 also had air permeability, a compressed thickness fraction and a
+compression ratio per preset. No solver ever read them, so 1.1.0 removed them (Stage III Part VI, global stage 4).
 
 ## The eight presets
 
@@ -29,31 +30,23 @@ Mechanical values:
 
 Contact values and basis:
 
-| id | damping ratio | friction | air permeability | compressed thickness | compression ratio | basis |
-| --- | --- | --- | --- | --- | --- | --- |
-| cotton | 1 | 0.5 | 0.3 | 0.7 | 0.1 | fabric weights 120–180 g/m²; KES-F order of magnitude for tensile and shear |
-| denim | 1 | 0.55 | 0.1 | 0.8 | 0.2 | 12 oz/yd² = 407 g/m²; stiff twill, bending two orders above shirting |
-| wool | 1 | 0.6 | 0.4 | 0.5 | 0.1 | suiting 240–320 g/m²; lofty and compressible |
-| polyester | 1 | 0.35 | 0.2 | 0.85 | 0.1 | woven polyester 90–150 g/m²; smoother and stiffer in tension than cotton |
-| nylon | 1 | 0.3 | 0.05 | 0.9 | 0.1 | taffeta 50–90 g/m² |
-| leather | 1 | 0.6 | 0 | 0.9 | 0.5 | density about 950 kg/m³ × 0.9 mm; Young's modulus 20–50 MPa × thickness; plate bending E·t³/12 |
-| technical | 1 | 0.35 | 0.02 | 0.9 | 0.2 | hardshell laminates 150–250 g/m² |
-| stretch | 1 | 0.6 | 0.5 | 0.6 | 0.1 | elastane jersey 180–260 g/m²; knit moduli an order below woven |
-
-The three garment fields:
-
-- `airPermeability`: 0 is air-tight (leather, a coated shell), 1 fully open; meant to scale the normal air drag
-  (code comment in `materials.ts`). No solver reads it yet.
-- `compressedThicknessFraction`: the fraction of the thickness left when the sheet is pinched between two surfaces.
-- `compressionRatio`: compression stiffness against in-plane shortening, as a fraction of the stretch stiffness.
+| id | damping ratio | friction | basis |
+| --- | --- | --- | --- |
+| cotton | 1 | 0.5 | fabric weights 120–180 g/m²; KES-F order of magnitude for tensile and shear |
+| denim | 1 | 0.55 | 12 oz/yd² = 407 g/m²; stiff twill, bending two orders above shirting |
+| wool | 1 | 0.6 | suiting 240–320 g/m²; lofty |
+| polyester | 1 | 0.35 | woven polyester 90–150 g/m²; smoother and stiffer in tension than cotton |
+| nylon | 1 | 0.3 | taffeta 50–90 g/m² |
+| leather | 1 | 0.6 | density about 950 kg/m³ × 0.9 mm; Young's modulus 20–50 MPa × thickness; plate bending E·t³/12 |
+| technical | 1 | 0.35 | hardshell laminates 150–250 g/m² |
+| stretch | 1 | 0.6 | elastane jersey 180–260 g/m²; knit moduli an order below woven |
 
 The garment `cotton` preset has the same physical values as the Part I `cotton-woven` preset (only its description
 and `basis` text differ). The others differ from the Part I presets.
 
 **Plausibility checks.** `garmentMaterialIssues()` checks that ids are unique and each value lies in a plausible
 range: areal density 0.03–1.5 kg/m², thickness 0.1–3 mm, stretch 50–1e5 N/m, shear positive and below the weaker
-stretch, bending 1e-7–1e-2 N·m, friction 0.1–1, air permeability 0–1, compressed thickness fraction in (0, 1], and a
-basis that says the values are not measured by FAE. These are range checks, not a calibration. Test:
+stretch, bending 1e-7–1e-2 N·m, friction 0.1–1, and a basis that says the values are not measured by FAE. These are range checks, not a calibration. Test:
 `tests/physics-garment.test.ts`, 'has the eight fabric presets with every physical value and labels what is
 approximate'.
 
@@ -71,9 +64,8 @@ It has no mass, no forces and no time step. It reads two material values:
 Test for `bendNm`: `tests/physics-garment.test.ts`, 'a stiffer fabric spreads a correction over more of the cloth
 than a soft one' (leather moves more particles than stretch on the same synthetic bulge).
 
-**Not read by the fit:** areal density, stretch, shear, damping ratio, friction, air permeability, compressed
-thickness fraction and compression ratio. They exist for a dynamic garment solve, which Part II does not have. They
-still enter the fingerprint (`physicalMaterial()` in `src/engines/physics/garment/fingerprint.ts`), so changing a
+**Not read by the fit:** areal density, stretch, shear, damping ratio and friction. They are the fields of
+`ClothMaterial`, which the dynamic cloth of the Rapier adapter reads. They still enter the fingerprint (`physicalMaterial()` in `src/engines/physics/garment/fingerprint.ts`), so changing a
 preset invalidates the stored results that use it. Test: `tests/physics-garment-pipeline.test.ts`, 'change with
 every physical input' (the shirt's material changed from cotton to denim gives another fingerprint).
 
@@ -128,7 +120,6 @@ file, and no test or script in the repository re-runs them. The wall times are f
 
 | item | status |
 | --- | --- |
-| Preset values against real fabric samples | NOT VERIFIED: never measured by FAE |
+| Preset values against real fabric samples | not measured, by decision: the fabric presets are look values, not measurements. They decide how a fabric looks and folds in a picture; FAE makes no claim about a real cloth and has no sample or test rig to measure one |
 | A repeatable calibration process for the dynamic cloth | NOT VERIFIED: the investigation above is not committed as a script, benchmark file or test |
-| Air drag (`airPermeability`) and compression (`compressedThicknessFraction`, `compressionRatio`) in any solve | NOT VERIFIED: no solver in Part II reads them |
 | Garment presets in a dynamic garment simulation | DEFERRED: Part II has no dynamic garment solve ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)); no Part schedules one yet |

@@ -67,7 +67,7 @@ export { loadCharacter, characterPhysicsRun, type CharacterPhysicsReport, type R
 
 // ── Part II: garment–body contact, layers, equipment attachment, foot anchoring (docs/physics/README.md) ──────────
 export * from './garment/contracts.js';
-export { MeshBvh, closestOnTriangle, meshEdges, triNormal, vertexNormals, type TriMesh, type Nearest } from './garment/mesh.js';
+export { MeshBvh, closestOnTriangle, crossingTriangles, meshEdges, triNormal, vertexNormals, type TriMesh, type Nearest } from './garment/mesh.js';
 export { BodySurface, type SurfaceHit } from './garment/body-surface.js';
 export { bodyRegions, regionOfBone, sideOfBone, regionName, sideName, regionLabel, regionDistances, JOINT_RADIUS, type BodyRegionMap, type Side } from './garment/regions.js';
 export { GARMENT_MATERIALS_VERSION, GARMENT_MATERIALS, FABRIC_TO_GARMENT, STAGE2_LAYER_MATERIAL, garmentMaterial, garmentMaterialIssues, type GarmentMaterial } from './garment/materials.js';
@@ -82,10 +82,13 @@ export {
   type FitGarment,
   type FitGarmentStats,
   type FitInput,
+  type FitMotion,
   type FitOptions,
+  type FitPose,
   type FitResult,
   type FitStats,
 } from './garment/fit.js';
+export { type GarmentCover, type ProjectionOptions, type ProjectionStats } from './garment/project.js';
 export { DRESSED_SCHEMA, parseDressed, readDressed, toMesh, bodyMesh, itemMesh, type DressedPoses, type DressedItem } from './garment/dressed.js';
 export { measurePose, c5Checks, C5_FRACTION_LIMIT, type C5Check, type ItemContact, type PokeResult, type PoseContact, type PoseOverride } from './garment/measure.js';
 export { buildDressedSystem, dressedRelations, solveDressedPose, type DressedSolveOptions, type DressedSystem, type PoseSolve } from './garment/dressed-solve.js';

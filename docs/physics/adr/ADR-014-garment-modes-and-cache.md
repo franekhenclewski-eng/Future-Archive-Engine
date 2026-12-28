@@ -88,7 +88,7 @@ Details: [FEATURE_FLAGS.md](../FEATURE_FLAGS.md), [CACHE_AND_FINGERPRINTS.md](..
 - `output/` does not survive the container, as for renders and Part I worlds: a new container solves every pose again.
 - Raising `GARMENT_FIT_VERSION`, `GARMENT_MATERIALS_VERSION` or the garment contract changes every fingerprint; raising
   `GARMENT_RUN_VERSION` or `EQUIPMENT_VERSION` makes stored results unusable on read.
-- The engine version is not in the garment fingerprint. It is in every Part I input fingerprint, so the manifest step
-  0.1.0 → 0.2.0 makes Part I worlds simulate again.
+- The engine version is not in the garment fingerprint. It is in every Part I input fingerprint, so each manifest step
+  (0.1.0 → 0.2.0, and 0.3.0 in Part VI) makes Part I worlds simulate again.
 - Equality of results across machines is NOT VERIFIED; reuse is safe within one solver build and one platform, where
   repeatability is tested.

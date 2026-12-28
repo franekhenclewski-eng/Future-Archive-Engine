@@ -26,10 +26,9 @@ conversion layer. Documentation:
 **Status.** No production stage calls it. It is registered in `src/pipeline/engines.ts` with `required: false`. The
 garment engine is `disabled` unless a run asks for `preview` or `validation`; `production-opt-in` is refused on every
 path while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (Stage III Part VI, global stage 4). No production render,
-approved project or ARCHIVE 001–003 uses it. Two C5 checks still fail after the fit on the generated characters (e2e-03
-`reach` collar 2.25 %, e2e-02 `sit` inner layer 2.07 %, limit 2 %;
-[garment-regressions.json](../physics/benchmarks/garment-regressions.json)): C5 remains an internal Stage 2
-(global stage 3) technical failure.
+approved project or ARCHIVE 001–003 uses it. With the fit no C5 check fails on the five generated characters (27 as
+exported; [garment-regressions.json](../physics/benchmarks/garment-regressions.json)). No production uses the fit, so C5
+remains an internal Stage 2 (global stage 3) technical failure of the skinned garments.
 
 **How it is switched** ([ADR-048](../production/adr/ADR-048-engine-activation.md)). The manifest's `activation` is
 `run-mode`: the garment engine's mode is the `--mode` flag of `npm run physics -- garment`, else `FAE_GARMENT_PHYSICS`,
@@ -61,7 +60,7 @@ Part II exports (same entry point):
 | `BodySurface`, `MeshBvh`, `bodyRegions` | posed skin surface with signed distance; 18 anatomical regions |
 | `GARMENT_MATERIALS`, `garmentMaterial` | eight fabric presets (calibrated approximations, not measured by FAE) |
 | `resolveLayers` | layer order from relations and classes |
-| `GarmentFit`, `DEFAULT_FIT_OPTIONS` | the quasi-static garment fit |
+| `GarmentFit`, `DEFAULT_FIT_OPTIONS`, `DEFAULT_PROJECTION` | the quasi-static garment fit of a pose, or of the frames of a motion (`motion`) |
 | `readDressed`, `buildDressedSystem`, `solveDressedPose`, `measurePose`, `c5Checks` | dressed exports, one pose solved, the internal Stage 2 C5 measurement |
 | `dressedParts`, `seatPart`, `attachmentDynamics`, `withSurfacePart` | equipment seating and jointed-part dynamics |
 | `resolveGarmentMode`, `runDressed`, `runSummary` | run modes and a garment run with its result store |
@@ -69,7 +68,7 @@ Part II exports (same entry point):
 | `garmentQc`, `garmentQcSummary` | G01–G13 |
 | `toRenderer` | conversion of a result to `three`, `blender` or `cycles` geometry |
 | `classifyFeet`, `plantedIntervals`, `withFootAnchors`, `footAnchorComparison`, `footChecks` | foot states, anchors, F01–F03 |
-| `runBenchCase`, diagnostics (`dressedLayers`, `sideBySide`, `sliceSvg`) | benchmarks g1–g6 and before/after pictures |
+| `runBenchCase`, diagnostics (`dressedLayers`, `sideBySide`, `sliceSvg`) | benchmarks g1–g9 and before/after pictures |
 
 ## Dependencies
 
@@ -103,14 +102,17 @@ mapping regressions.
 
 Part II:
 
-- `tests/physics-garment.test.ts` (29 tests): contracts, body surface, body–cloth collision, layers, render binding,
+- `tests/physics-garment.test.ts` (50 tests): contracts, body surface, body–cloth collision, layers, render binding,
   garment QC, renderer conversion; synthetic geometry.
-- `tests/physics-garment-pipeline.test.ts` (16): run modes, isolation, fingerprints, result cache, benchmark harness,
+- `tests/physics-garment-projection.test.ts` (19): the last step of the fit on a collar, a fold, a cuff, a hem and a
+  fingertip; a frame of a motion; the C5 measurement against a brute-force search.
+- `tests/physics-garment-diagnostics.test.ts` (10): pictures, markers and cross-sections.
+- `tests/physics-garment-pipeline.test.ts` (19): frames of a motion, run modes, isolation, fingerprints, result cache, benchmark harness,
   CLI.
-- `tests/physics-equipment.test.ts` (22): attachment contract, a rigid part against cloth, jointed-part dynamics.
+- `tests/physics-equipment.test.ts` (31): attachment contract, a rigid part against cloth, jointed-part dynamics.
 - `tests/physics-feet.test.ts` (21): foot states, anchors, the loaded-foot mechanism, P02/P10 on two committed ragdoll
   fixtures, release, determinism and resume.
-- `tests/physics-garment-regressions.test.ts` (16): reads the committed garment and foot measurements; three describes
+- `tests/physics-garment-regressions.test.ts` (20): reads the committed garment and foot measurements; three describes
   re-run the engine on real dressed exports and are SKIPPED where `output/_physics/dressed/` is absent (CI).
 
 ## Changelog
@@ -141,6 +143,21 @@ Part II:
   only. Tests: `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with
   other gravity or a changed body shape)", `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with
   no solver in its header, with a message that names it".
+- 0.3.0, contract 2.0.0 — Stage III Part VI. Limits, thresholds and rigid results unchanged:
+  - garment fit 1.1.0: a last step that moves cloth in all three directions where the C5 measurement still counts a
+    defect or a hem cuts skin at its border or beyond; a part that a garment lies under also presses its corners into it;
+    the frames of a motion are blended in time and pass the last step again (`GarmentFit.motion`, `runDressed` with
+    `sequence`);
+  - `skinCrossing` in the measurement: G12 fails when visible skin that a garment does not cover at all three corners
+    crosses its cloth. It was experimental, on the count of skin inside a garment, which also counts a wrist behind the
+    opening of its cuff; G08 still counts that, and the crossings too;
+  - the skin normals of `BodySurface` have length one; before, a cosine measured with them was about 2π times too large;
+  - worlds with cloth or soft bodies renew their contacts from their own snapshot every 10 steps, so that a resumed run
+    ends in the same state after contact; a snapshot off that grid is refused. Their results differ slightly from
+    0.2.0;
+  - breaking: `fae.physics.garment/2`. The garment, equipment and foot contracts refuse unknown fields and lose those
+    that nothing read ([BODY_GARMENT_COLLISION.md](../physics/BODY_GARMENT_COLLISION.md),
+    [EQUIPMENT_ATTACHMENT.md](../physics/EQUIPMENT_ATTACHMENT.md)).
 
 ## Versioning and rollback
 

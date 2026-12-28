@@ -17,9 +17,8 @@ stage uses it).
 ## Decision
 
 - **One contract**, `EquipmentAttachmentSchema` in `src/engines/physics/garment/contracts.ts` (version
-  `EQUIPMENT_VERSION` 1.0.0): character, part, region (13, hand-held included), local transform, reference frame,
-  attachment type, collision behaviour, covering garments, clearance, stiffness and damping, allowed motion,
-  detachment, simulation ownership, mass, validation.
+  `EQUIPMENT_VERSION` 1.1.0): character, part, region (13, hand-held included), attachment type, collision behaviour,
+  covering garments, clearance, damping, allowed motion, detachment, mass, validation.
 - **Two halves**, both driven by the contract ([EQUIPMENT_ATTACHMENT.md](../EQUIPMENT_ATTACHMENT.md)):
   - *seating*, per pose: the part is a collider of the garment fit and is then lifted along its seat normal by what
     the cloth could not give, up to `allowedMotion.maxLiftM`;
@@ -32,13 +31,15 @@ stage uses it).
   overlaps lies under it.
 - **The internal Stage 2 tolerance is the judge.** G10 fails above 2 mm; G11 fails when a part would have to leave its
   seat. P01–P15 and C5 are unchanged.
-- **Hand-held** is accepted by the contract as a compatibility interface only; dynamic grasp is DEFERRED to Part IV.
+- **Hand-held** parts collide with cloth and are measured, and seating never lifts them: the grasp of the character and
+  interaction engines holds them. The physics engine gets no grasp of its own (decided in Stage III Part VI, global
+  stage 4; Part II had deferred a dynamic grasp to Part IV).
 - The character generator is not touched: parts are read from the dressed export (`dressedParts`) or added on the
   body surface (`withSurfacePart`).
 
 ## Evidence
 
-- `tests/physics-equipment.test.ts` (22 tests, synthetic geometry): each collision behaviour, covered and uncovered
+- `tests/physics-equipment.test.ts` (22 tests in Part II, 32 now; synthetic geometry): each collision behaviour, covered and uncovered
   parts, the lift limit, determinism, the fingerprint, and the dynamics of fixed, spherical, revolute and detachable
   mounts.
 - Synthetic seating (implementing session): a box sunk 6 mm into a shirt, 4 vertices 4.11 mm deep as placed; `both`
@@ -59,8 +60,10 @@ stage uses it).
   do not press on cloth. Another part, another position or another contract value gives another fingerprint
   (`tests/physics-garment-pipeline.test.ts`, "change with a worn part, with where it is and with its attachment
   contract"), so a stored result is never reused for it ([CACHE_AND_FINGERPRINTS.md](../CACHE_AND_FINGERPRINTS.md)).
-- Several contract fields have no behaviour behind them yet (`localTransform`, `referenceFrame` `garment` and
-  `world`, `stiffness`, `swingLimitRad`, `simulationOwnership`, `validation.poses`): they are interface only.
+- **No field without behaviour** (Part VI, contract `fae.physics.garment/2`). Part II's contract also took a local
+  transform, a reference frame, a stiffness, a swing limit, a simulation owner and a list of poses, and nothing read
+  them: a part was placed by its export, whatever the contract said. They are removed, and the schema refuses unknown
+  fields. A field comes back with the code that reads it.
 - The cuff contact of e2e-01 and e2e-01-field (hand skin inside the cuff, a report-only measure) is not changed by
   this decision and is not claimed fixed.
 - Seated parts are renderer-independent data; no renderer consumes them yet (Part VI): NOT VERIFIED in a renderer.
@@ -69,8 +72,8 @@ stage uses it).
 
 ## Revisit when
 
-- Part IV brings animation–physics blending and dynamic grasp: hand-held parts, `simulationOwnership`, and detachment
-  judged from joint forces instead of the part's acceleration.
+- A physically simulated part has to hang on an animated character: detachment judged from joint forces instead of the
+  part's acceleration.
 - A part has to slide or turn to clear cloth: seating moves a part along its seat normal only.
 - A part needs a time-coherent seat over a pose sequence: seating is per pose.
 - Part VI wires a production stage to garment results.

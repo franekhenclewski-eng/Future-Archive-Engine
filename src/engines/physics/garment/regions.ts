@@ -111,6 +111,14 @@ export function bodyRegions(dom: string[], bind: ArrayLike<number>, tris: ArrayL
   return { region, side, counts };
 }
 
+const ARM: BodyRegion[] = ['upperArms', 'elbows', 'forearms', 'wrists', 'hands'];
+const LEG: BodyRegion[] = ['thighs', 'knees', 'calves', 'ankles', 'feet'];
+
+/** The limb of each skin vertex: 0 for head and trunk (shoulders and hips included), 1 to 3 for an arm and 4 to 6 for a leg (centre, left, right). */
+export function limbs(map: Pick<BodyRegionMap, 'region' | 'side'>): Uint8Array {
+  return map.region.map((r, v) => (ARM.includes(BODY_REGIONS[r]) ? 1 + map.side[v] : LEG.includes(BODY_REGIONS[r]) ? 4 + map.side[v] : 0));
+}
+
 /** Label of a (region, side) pair as one number, and the adjacency of those labels over the mesh. */
 export const regionLabel = (region: number, side: number): number => region * 3 + side;
 

@@ -26,8 +26,8 @@
  *            internal Stage 2 (global stage 3) measurements before and after, garment QC G01–G13. Without --mode
  *            the mode comes from FAE_GARMENT_PHYSICS and is `disabled` by default: then nothing runs. --images
  *            writes before/after pictures and cross-sections under output/_physics/garment/<character>/diagnostics/.
- * garment-bench  the six garment benchmarks (one garment, layers, equipment, combined, several characters, a pose
- *            sequence) on the exports e2e-01, e2e-01-field, e2e-01-helmet, e2e-02, e2e-03 of the given directory.
+ * garment-bench  the nine garment benchmarks (one garment, layers, equipment, combined, several characters, four
+ *            motions) on the exports e2e-01, e2e-01-field, e2e-01-helmet, e2e-02, e2e-03 of the given directory.
  * feet       simulates the pose-holding ragdoll of generated bodies as it is and with foot anchors and reports P02
  *            and P10 for both; also the loaded-foot and the release cases.
  * --write    stores a compact JSON (no per-sample data) for docs; output/ is never committed.
@@ -352,6 +352,7 @@ const compact = (c: GarmentRun['poses'][number]['result']['contact']['before']['
   ownCover: { vertices: c.ownCover.vertices, maxMm: c.ownCover.maxMm },
   layerPoke: Object.fromEntries(Object.entries(c.layerPoke).map(([k, v]) => [k, { vertices: v.vertices, covered: v.covered, maxMm: v.maxMm }])),
   contactInside: { vertices: c.contactInside.vertices, maxMm: c.contactInside.maxMm, p90Mm: c.contactInside.p90Mm, regions: c.contactInside.regions },
+  skinCrossing: { pairs: c.skinCrossing.pairs, covered: c.skinCrossing.covered, regions: c.skinCrossing.regions },
 });
 
 async function garmentBench(): Promise<number> {
@@ -362,6 +363,7 @@ async function garmentBench(): Promise<number> {
   const single = load('e2e-01');
   const field = load('e2e-01-field');
   const layered = load('e2e-02');
+  const loose = load('e2e-03');
   // a radio-sized box on the hip of the two-layer character, pushed 3 mm into the outer garment
   const hip = (d: DressedPoses): [number, number, number] => {
     const P = d.body.positions.bind;
@@ -379,11 +381,30 @@ async function garmentBench(): Promise<number> {
     { id: 'g2-layers', title: 'one character, two garment layers', inputs: [{ d: layered }] },
     { id: 'g3-equipment', title: 'one character, one garment, four worn parts', inputs: [{ d: field }] },
     { id: 'g4-combined', title: 'two layers and a part on the outer layer', inputs: [{ d: combined, parts: { 'hip-box': { region: 'hip.L' } } }] },
-    { id: 'g5-characters', title: 'five characters', inputs: [single, field, load('e2e-01-helmet'), layered, load('e2e-03')].map((d) => ({ d })) },
+    { id: 'g5-characters', title: 'five characters', inputs: [single, field, load('e2e-01-helmet'), layered, loose].map((d) => ({ d })) },
     {
       id: 'g6-sequence',
       title: 'pose sequence: 9 frames blended stand → walk → reach (large change per frame)',
       inputs: [{ d: blendedSequence(single, ['stand', 'walk', 'reach'], 4) }],
+      sequence: true,
+    },
+    // the same on the garments whose poses are furthest apart: a loose collar and sleeve, and two layers at a bent hip
+    {
+      id: 'g7-sequence-loose',
+      title: 'pose sequence: 17 frames blended stand → walk → reach, loose garment',
+      inputs: [{ d: blendedSequence(loose, ['stand', 'walk', 'reach'], 8) }],
+      sequence: true,
+    },
+    {
+      id: 'g8-sequence-layers',
+      title: 'pose sequence: 9 frames blended stand → sit, two garment layers',
+      inputs: [{ d: blendedSequence(layered, ['stand', 'sit'], 8) }],
+      sequence: true,
+    },
+    {
+      id: 'g9-sequence-second',
+      title: 'pose sequence: the 25 frames of a second at 24 frames per second, stand → sit, two garment layers',
+      inputs: [{ d: blendedSequence(layered, ['stand', 'sit'], 24) }],
       sequence: true,
     },
   ];
@@ -392,7 +413,7 @@ async function garmentBench(): Promise<number> {
     const { report } = runBenchCase(c);
     reports.push(report);
     console.log(
-      `${c.id}: ${report.poses} poses, ${report.particles.mean} particles, ${report.contacts.mean} contacts, ${report.sweeps.mean} sweeps, ${report.rounds.mean} rounds; ms mean ${report.ms.mean} median ${report.ms.median} p95 ${report.ms.p95}; rss ${report.memory.peakRssMB} MB; cache ${(report.cache.hitRate * 100).toFixed(0)} % (${report.cache.meanHitMs} ms); converged ${report.stability.converged}/${report.stability.of} settled ${report.stability.settled}/${report.stability.of} repeatable ${report.stability.repeatable}/${report.stability.of}; QC fail ${report.qc.fail}${report.qc.failed.length ? ` [${report.qc.failed.join(', ')}]` : ''}${report.popM !== undefined ? `; pop ${(report.popM * 1000).toFixed(2)} mm` : ''}`,
+      `${c.id}: ${report.poses} poses, ${report.particles.mean} particles, ${report.contacts.mean} contacts, ${report.sweeps.mean} sweeps, ${report.rounds.mean} rounds; ms mean ${report.ms.mean} median ${report.ms.median} p95 ${report.ms.p95}; rss ${report.memory.peakRssMB} MB; cache ${(report.cache.hitRate * 100).toFixed(0)} % (${report.cache.meanHitMs} ms); converged ${report.stability.converged}/${report.stability.of} settled ${report.stability.settled}/${report.stability.of} repeatable ${report.stability.repeatable}/${report.stability.of}; QC fail ${report.qc.fail}${report.qc.failed.length ? ` [${report.qc.failed.join(', ')}]` : ''}${report.stepM !== undefined ? `; largest step from the input ${(report.stepM * 1000).toFixed(2)} mm, pop ${(report.popM! * 1000).toFixed(2)} mm` : ''}`,
     );
   }
   if (write) writeJson(write, { schema: 'fae.physics.garment-benchmarks/1', engine: manifest.version, environment: await environment(), thresholds: GARMENT_QC_THRESHOLDS, cases: reports });

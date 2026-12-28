@@ -1,6 +1,6 @@
 {
   "schema": "fae.physics.garment-benchmarks/1",
-  "engine": "0.2.0",
+  "engine": "0.3.0",
   "environment": {
     "node": "v22.23.5",
     "platform": "linux-x64",
@@ -36,33 +36,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 171,
-        "max": 227
+        "mean": 173,
+        "max": 234
       },
       "sweeps": {
-        "mean": 186,
-        "max": 503
+        "mean": 154,
+        "max": 217
       },
       "rounds": {
-        "mean": 3.4,
-        "max": 13
+        "mean": 2.6,
+        "max": 6
       },
       "ms": {
-        "mean": 240,
-        "median": 214,
-        "p95": 321,
-        "max": 321,
-        "total": 1677
+        "mean": 3282,
+        "median": 3341,
+        "p95": 5178,
+        "max": 5178,
+        "total": 22971
       },
       "memory": {
-        "peakRssMB": 323,
-        "peakHeapMB": 186
+        "peakRssMB": 387,
+        "peakHeapMB": 179
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 2.4
+        "meanHitMs": 12.6
       },
       "stability": {
         "converged": 7,
@@ -72,9 +72,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 57,
+        "pass": 65,
         "fail": 0,
-        "experimental": 20,
+        "experimental": 12,
         "notMeasured": 0,
         "notApplicable": 14,
         "failed": []
@@ -101,33 +101,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 474,
-        "max": 687
+        "mean": 488,
+        "max": 708
       },
       "sweeps": {
-        "mean": 947,
-        "max": 1491
+        "mean": 842,
+        "max": 981
       },
       "rounds": {
-        "mean": 14.7,
-        "max": 28
+        "mean": 14.4,
+        "max": 24
       },
       "ms": {
-        "mean": 709,
-        "median": 724,
-        "p95": 850,
-        "max": 850,
-        "total": 4960
+        "mean": 4342,
+        "median": 4103,
+        "p95": 6632,
+        "max": 6632,
+        "total": 30392
       },
       "memory": {
-        "peakRssMB": 330,
-        "peakHeapMB": 145
+        "peakRssMB": 408,
+        "peakHeapMB": 244
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 4.4
+        "meanHitMs": 4.8
       },
       "stability": {
         "converged": 7,
@@ -137,14 +137,12 @@
         "of": 7
       },
       "qc": {
-        "pass": 53,
-        "fail": 1,
-        "experimental": 23,
+        "pass": 63,
+        "fail": 0,
+        "experimental": 14,
         "notMeasured": 0,
         "notApplicable": 14,
-        "failed": [
-          "e2e-02-de77c96eab3e0e46/sit/G06"
-        ]
+        "failed": []
       }
     },
     {
@@ -167,33 +165,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 185,
-        "max": 236
+        "mean": 187,
+        "max": 243
       },
       "sweeps": {
-        "mean": 186,
-        "max": 503
+        "mean": 154,
+        "max": 217
       },
       "rounds": {
-        "mean": 3.4,
-        "max": 13
+        "mean": 2.6,
+        "max": 6
       },
       "ms": {
-        "mean": 1183,
-        "median": 1163,
-        "p95": 1269,
-        "max": 1269,
-        "total": 8280
+        "mean": 9045,
+        "median": 9040,
+        "p95": 24021,
+        "max": 24021,
+        "total": 63317
       },
       "memory": {
-        "peakRssMB": 343,
-        "peakHeapMB": 138
+        "peakRssMB": 399,
+        "peakHeapMB": 232
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 2.7
+        "meanHitMs": 8.3
       },
       "stability": {
         "converged": 7,
@@ -203,9 +201,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 71,
+        "pass": 79,
         "fail": 0,
-        "experimental": 20,
+        "experimental": 12,
         "notMeasured": 0,
         "notApplicable": 0,
         "failed": []
@@ -232,33 +230,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 492,
-        "max": 701
+        "mean": 507,
+        "max": 728
       },
       "sweeps": {
-        "mean": 950,
-        "max": 1491
+        "mean": 849,
+        "max": 990
       },
       "rounds": {
-        "mean": 14.7,
-        "max": 28
+        "mean": 14.4,
+        "max": 24
       },
       "ms": {
-        "mean": 1291,
-        "median": 1278,
-        "p95": 1497,
-        "max": 1497,
-        "total": 9035
+        "mean": 3707,
+        "median": 3841,
+        "p95": 4598,
+        "max": 4598,
+        "total": 25949
       },
       "memory": {
-        "peakRssMB": 347,
-        "peakHeapMB": 142
+        "peakRssMB": 405,
+        "peakHeapMB": 167
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 4.5
+        "meanHitMs": 3.9
       },
       "stability": {
         "converged": 7,
@@ -268,15 +266,12 @@
         "of": 7
       },
       "qc": {
-        "pass": 66,
-        "fail": 2,
-        "experimental": 23,
+        "pass": 77,
+        "fail": 0,
+        "experimental": 14,
         "notMeasured": 0,
         "notApplicable": 0,
-        "failed": [
-          "e2e-02-de77c96eab3e0e46/sit/G10",
-          "e2e-02-de77c96eab3e0e46/sit/G11"
-        ]
+        "failed": []
       }
     },
     {
@@ -320,33 +315,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 320,
-        "max": 687
+        "mean": 321,
+        "max": 708
       },
       "sweeps": {
-        "mean": 379,
-        "max": 1491
+        "mean": 324,
+        "max": 981
       },
       "rounds": {
-        "mean": 6.3,
-        "max": 28
+        "mean": 6.2,
+        "max": 24
       },
       "ms": {
-        "mean": 627,
-        "median": 709,
-        "p95": 1213,
-        "max": 1318,
-        "total": 21959
+        "mean": 5696,
+        "median": 3009,
+        "p95": 16725,
+        "max": 24757,
+        "total": 199364
       },
       "memory": {
-        "peakRssMB": 353,
-        "peakHeapMB": 146
+        "peakRssMB": 441,
+        "peakHeapMB": 226
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 35,
         "hitRate": 1,
-        "meanHitMs": 3.4
+        "meanHitMs": 8.1
       },
       "stability": {
         "converged": 35,
@@ -356,15 +351,12 @@
         "of": 35
       },
       "qc": {
-        "pass": 305,
-        "fail": 2,
-        "experimental": 106,
+        "pass": 347,
+        "fail": 0,
+        "experimental": 66,
         "notMeasured": 0,
         "notApplicable": 42,
-        "failed": [
-          "e2e-02-de77c96eab3e0e46/sit/G06",
-          "e2e-03-3a6bf166d5005bfd/reach/G05"
-        ]
+        "failed": []
       }
     },
     {
@@ -387,33 +379,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 167,
-        "max": 178
+        "mean": 169,
+        "max": 183
       },
       "sweeps": {
-        "mean": 165,
-        "max": 503
+        "mean": 149,
+        "max": 170
       },
       "rounds": {
-        "mean": 2.7,
-        "max": 13
+        "mean": 2.1,
+        "max": 3
       },
       "ms": {
-        "mean": 211,
-        "median": 195,
-        "p95": 290,
-        "max": 290,
-        "total": 1902
+        "mean": 1372,
+        "median": 1205,
+        "p95": 2528,
+        "max": 2528,
+        "total": 12344
       },
       "memory": {
-        "peakRssMB": 350,
-        "peakHeapMB": 149
+        "peakRssMB": 399,
+        "peakHeapMB": 183
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 2.5
+        "meanHitMs": 2.7
       },
       "stability": {
         "converged": 9,
@@ -423,14 +415,215 @@
         "of": 9
       },
       "qc": {
-        "pass": 73,
+        "pass": 89,
         "fail": 0,
-        "experimental": 26,
+        "experimental": 10,
         "notMeasured": 0,
         "notApplicable": 18,
         "failed": []
       },
-      "popM": 0.016109783803334717
+      "popM": 0.0033552647752197644,
+      "stepM": 0.0034524546768244287
+    },
+    {
+      "id": "g7-sequence-loose",
+      "title": "pose sequence: 17 frames blended stand → walk → reach, loose garment",
+      "characters": [
+        "e2e-03-3a6bf166d5005bfd"
+      ],
+      "garments": 2,
+      "layersInOrder": [
+        [
+          "shoes06",
+          "female_casualsuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 17,
+      "particles": {
+        "mean": 2197,
+        "max": 2197
+      },
+      "contacts": {
+        "mean": 606,
+        "max": 626
+      },
+      "sweeps": {
+        "mean": 261,
+        "max": 322
+      },
+      "rounds": {
+        "mean": 7.9,
+        "max": 20
+      },
+      "ms": {
+        "mean": 6533,
+        "median": 3178,
+        "p95": 20853,
+        "max": 33304,
+        "total": 111057
+      },
+      "memory": {
+        "peakRssMB": 425,
+        "peakHeapMB": 270
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 17,
+        "hitRate": 1,
+        "meanHitMs": 4.7
+      },
+      "stability": {
+        "converged": 17,
+        "settled": 17,
+        "repeatable": 17,
+        "nonFinite": 0,
+        "of": 17
+      },
+      "qc": {
+        "pass": 150,
+        "fail": 0,
+        "experimental": 37,
+        "notMeasured": 0,
+        "notApplicable": 34,
+        "failed": []
+      },
+      "popM": 0.006916968986021357,
+      "stepM": 0.007678416036444545
+    },
+    {
+      "id": "g8-sequence-layers",
+      "title": "pose sequence: 9 frames blended stand → sit, two garment layers",
+      "characters": [
+        "e2e-02-de77c96eab3e0e46"
+      ],
+      "garments": 3,
+      "layersInOrder": [
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 9,
+      "particles": {
+        "mean": 5560,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 549,
+        "max": 708
+      },
+      "sweeps": {
+        "mean": 952,
+        "max": 1055
+      },
+      "rounds": {
+        "mean": 18.3,
+        "max": 21
+      },
+      "ms": {
+        "mean": 13925,
+        "median": 15627,
+        "p95": 34097,
+        "max": 34097,
+        "total": 125328
+      },
+      "memory": {
+        "peakRssMB": 434,
+        "peakHeapMB": 202
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 9,
+        "hitRate": 1,
+        "meanHitMs": 4.6
+      },
+      "stability": {
+        "converged": 9,
+        "settled": 9,
+        "repeatable": 9,
+        "nonFinite": 0,
+        "of": 9
+      },
+      "qc": {
+        "pass": 75,
+        "fail": 0,
+        "experimental": 24,
+        "notMeasured": 0,
+        "notApplicable": 18,
+        "failed": []
+      },
+      "popM": 0.003906498943929473,
+      "stepM": 0.0063964616677352985
+    },
+    {
+      "id": "g9-sequence-second",
+      "title": "pose sequence: the 25 frames of a second at 24 frames per second, stand → sit, two garment layers",
+      "characters": [
+        "e2e-02-de77c96eab3e0e46"
+      ],
+      "garments": 3,
+      "layersInOrder": [
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 25,
+      "particles": {
+        "mean": 5560,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 543,
+        "max": 708
+      },
+      "sweeps": {
+        "mean": 967,
+        "max": 1162
+      },
+      "rounds": {
+        "mean": 19.2,
+        "max": 33
+      },
+      "ms": {
+        "mean": 41081,
+        "median": 26186,
+        "p95": 175647,
+        "max": 193634,
+        "total": 1027021
+      },
+      "memory": {
+        "peakRssMB": 429,
+        "peakHeapMB": 160
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 25,
+        "hitRate": 1,
+        "meanHitMs": 13.8
+      },
+      "stability": {
+        "converged": 25,
+        "settled": 25,
+        "repeatable": 25,
+        "nonFinite": 0,
+        "of": 25
+      },
+      "qc": {
+        "pass": 208,
+        "fail": 0,
+        "experimental": 67,
+        "notMeasured": 0,
+        "notApplicable": 50,
+        "failed": []
+      },
+      "popM": 0.004619549016285859,
+      "stepM": 0.00684395077845431
     }
   ]
 }
