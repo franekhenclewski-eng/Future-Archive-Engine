@@ -295,7 +295,7 @@ cbfff51 are listed in the final-review bullet at the end of this amendment.
   3.51 mm a frame f25–f39 against 2.37 on collision 1.4.1), and the hood drawn from the container reads as a drum with
   a hard crease at the drape row (a look decision).
 
-## Amendment, close-out of global stage 4 (dynamics 1.8.0, collision 1.6.0, groom 1.4.2; engine 0.4.0)
+## Amendment, close-out of global stage 4 (dynamics 1.8.0, collision 1.6.0, groom 1.4.2, representations 1.5.1; engine 0.4.0)
 
 Defects of the dynamics and one of the radial surfaces, each mended at its cause, with the old behaviour kept in both
 behaviour presets ([module comment](../../../src/engines/character-detail/hair/dynamics.ts),
@@ -304,24 +304,26 @@ replaces the statements above about cases that do not come to rest, the jolt, th
 item comes off; those describe 1.7.0 and earlier.
 
 - **Torso (`BodyCollider`, `sequenceBody`, torso 1.2.0 `trunkSurface`).** Decision: the hair of a moving head collides
-  with the measured upper body of its character, a radial surface carried by the chest, and with the foot of the neck on
-  that chest, beside the shoulder capsules. Up to 1.7.0 it knew the capsules alone and moved through the chest and the
-  back. The surface from the body export ends at the neck hole, at the arms and where the band of the export ends; hair that
-  reached such an edge went round it for ever, so `trunkSurface` closes it: the arms cut at the shoulder joints, the hole of
-  the neck filled from its rim, the walls straight down below the band. It follows the body down to there
-  (`TORSO_RULES.trunkElMinDeg`, 75° under the chest). With walls straight down from 40°, as first built, tips stood up to
-  30.6 mm inside the shirt at the small of the back, which goes out again under the shoulder blades (e2e-03, turned −27°
-  and pitched −22°). Worn equipment is part of the surface and is exported whole (`body_export.py` 1.1.0). 1.0.0 cut a
-  backpack at the lower edge of its band: of the pack of e2e-01-field the lid was left, a plank of two triangles. 46 of 100
-  strands lay on it at frame 0, 23 went through the outline of the pack, and they dropped off it when the head moved (147
-  mm in one frame of the command's head turn). An item with an open edge is left out of the surface. The upper arms stand beside it as two capsules a side, fitted to the
-  outermost layer of the sleeve from the shoulder joint to the elbow and carried by the bone of the upper arm
-  (`armCapsules`, `ARM_RULES`): without them hair that slid over the edge of the trunk went into the arm (e2e-01 turned
-  61°: 14 of 100 strands more than 5 mm deep in the sleeve and one 16.4 mm; now 6 and 10.1 mm, because an arm is no
-  capsule). `hair-sequence` therefore needs `--body`. A head pitched back 40° and more
-  puts the roots of its nape into the foot of that neck, and next to such a root no point is both outside the neck and at
-  its segment length (125 % segment error); for the strand of such a root a capsule of the body reaches no farther than
-  the root.
+  with the measured upper body of its character, a radial surface carried by the chest, and with the foot of the neck
+  on that chest, beside the shoulder capsules. Up to 1.7.0 it knew the capsules alone and moved through the chest and
+  the back. The surface from the body export ends at the neck hole, at the arms and where the band of the export ends;
+  hair that reached such an edge went round it for ever, so `trunkSurface` closes it: the arms cut at the shoulder
+  joints, the hole of the neck filled from its rim, the walls straight down from where the band ends. It follows the
+  body down to there (`TORSO_RULES.trunkElMinDeg`, 75° under the chest, with rays between the rows of the grid where
+  the body ends). With walls straight down from 40°, as first built, tips stood up to 30.6 mm inside the shirt at the
+  small of the back, which goes out again under the shoulder blades (e2e-03, turned −27° and pitched −22°); with walls
+  from the last whole row still 25 mm; now one tip up to 10.3 mm while the head turns and 7.1 mm at the end. Worn
+  equipment is part of the surface and is exported whole (`body_export.py` 1.1.0). 1.0.0 cut a backpack at the lower
+  edge of its band: of the pack of e2e-01-field the lid was left, a plank of two triangles. 46 of 100 strands lay on
+  it at frame 0, 23 went through the outline of the pack, and they dropped off it when the head moved (147 mm in one
+  frame of the command's head turn). An item with an open edge is left out of the surface. The upper arms stand beside
+  it as two capsules a side, fitted to the outermost layer of the sleeve from the shoulder joint to the elbow and
+  carried by the bone of the upper arm (`armCapsules`, `ARM_RULES`): without them hair that slid over the edge of the
+  trunk went into the arm (e2e-01 turned 61°: 14 of 100 strands more than 5 mm deep in the sleeve and one 16.4 mm; now
+  6 and 10.1 mm, because an arm is no capsule). `hair-sequence` therefore needs `--body`. A head pitched back 40° and
+  more puts the roots of its nape into the foot of that neck, and next to such a root no point is both outside the
+  neck and at its segment length (125 % segment error); for the strand of such a root a capsule of the body reaches no
+  farther than the root.
 - **Quiet head (`IN_BODY`).** Decision: the rest pull towards a target in the body goes over 20 mm of depth instead of
   ending at the surface. Hair that lies on the body has its rest targets at that surface, and every small motion of the
   head switched the pull of some of them: under a nod of 1° in 4 s, 81 of 100 tips moved more than 1 mm a frame.
@@ -355,15 +357,17 @@ item comes off; those describe 1.7.0 and earlier.
   now 2.3 and 2.8 mm. All three numbers are estimates. Consequence: under a figure that barely moves hair sinks slowly
   instead of falling, and a strand that a contact should move farther than 2 mm in a frame stands in that body meanwhile
   (up to 3.9 mm deep, one strand of 60).
-- **No strand is faster than a fall (`fallSpeed`, the last step of a strand).** Decision: relative to the head no point goes
-  faster than hair falls (1 m/s) and what the body does at its place, also where contacts and segment lengths would move
-  it farther. The drag and the pull bound what drives a strand, not what the solve makes of it: a segment that found no way
-  out near where it was started from another direction at once (next item), and a lock went over in one frame, 78.7 mm
-  under a nod of 6.5° and up to 147 mm where hair lay on the lid of a backpack. A point that would go farther goes that
-  part of the way, turned about the point before it, so that its segment keeps its length, and is led out of what it meets
-  there only where a place at its length is found; where none is, it stands in that body for the frames the way takes. There
-  is no bound while an item goes off and in the pre-roll, nor in the 1.2 and 1.3 presets. Tried and not taken: always out of
-  the body, then the length gives (4.4 % in the hood that leaves no room).
+- **No strand is faster than a fall (`fallSpeed`, the last step of a strand).** Decision: relative to the head no
+  point goes faster than hair falls (1 m/s) and what the body does at its place, also where contacts and segment
+  lengths would move it farther. The drag and the pull bound what drives a strand, not what the solve makes of it: a
+  segment that found no way out near where it was started from another direction at once (next item), and a lock went
+  over in one frame, 78.7 mm under a nod of 6.5° and up to 147 mm where hair lay on the lid of a backpack. A point
+  that would go farther goes that part of the way, turned about the point before it, so that its segment keeps its
+  length, and is led out of what it meets there only where a place at its length is found; where none is, it stands in
+  that body for the frames the way takes. Led out, it can go a little beyond the bound: 46 mm in a frame in one of 30
+  hard cases, where it would stand 2.6 mm deep otherwise. There is no bound while an item goes off and in the
+  pre-roll, nor in the 1.2 and 1.3 presets. Tried and not taken: always out of the body, then the length gives (4.4 %
+  in the hood that leaves no room).
 - **Grooves (`grooves: 'solve'`).** Decision: a point that touches two colliders and is left off its segment length goes
   onto the line where their two tangent planes meet, at the end nearer to where it was. (Taking the end with the smaller
   error, as the first version did, let a lock jump from end to end for ever, 98 to 170 mm a frame.) Where that end is no
@@ -419,6 +423,17 @@ item comes off; those describe 1.7.0 and earlier.
   there (`'cut'`). No groom changes ([VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#close-out-hair-dynamics-180)).
   The one case of round T that only `gravityInBody: 'full'` brought to rest (long hair, rolled −30°, shoulder radius
   0.075, 'push') was this jump: it moved 4.07 mm a frame and rests with collision 1.6.0 on 1.7.0's solver.
+- **Children beside their guide (representations 1.5.1, `resolveStrandCollisions`).** Decision: a child whose guide is
+  outside the solids leaves them by the shorter of two ways, the projection or the way out along the normal of the
+  surface its guide lies on, no higher than the guide (`besideGuide`), the second only where the hood or helmet holds
+  it. The projection runs along the ray from the centre of a surface. Along the upright wall of a trunk that ray runs
+  almost in the surface, so a child 2 to 12 mm under it was thrown up to 95 mm along it and came back in one frame:
+  83.9 mm where no guide moved more than 46.7 (the dressed e2e-01-field, head turn, 100 guides; now 49.4 mm, no child
+  farther than 23 mm from its guide). At rest it changes the long hair too: the child farthest from its guide goes
+  from 41, 57 and 61 mm to 13, 14 and 11 mm on the three heads, 3 to 6 % of the points of the strands move, no point
+  is inside a solid; the other six styles change in at most 1.1 % of their points, by at most 11.6 mm. A projection of
+  no more than `COLLISION_MARGIN` stays as it was. Tried and not taken: the normal at the place where the child stands
+  (69 mm), always towards the guide (53 mm, and the clump falls together on it).
 - **Presets.** `HAIR_DYNAMICS_1_2_BEHAVIOUR` and `HAIR_DYNAMICS_1_3_BEHAVIOUR` give the same results as before bit for bit on
   the same collision version (14 sequences). Collision 1.6.0 is not a parameter, so a
   preset gives other positions than on 1.5.1 where a one-frame jolt puts points into a head below its lowest grid row.
@@ -430,13 +445,18 @@ item comes off; those describe 1.7.0 and earlier.
   Tried before that and not taken: a bias towards the side a point is on, leaving under the hem only from where a point
   had already passed it, a wall that widens below the hem. Hair on the body slides under a nod as well where the head is
   turned or pitched back, without a jump: at most 1.7 mm a frame (1.7.0 40 mm). A single lock can still slip off the
-  shoulder late: up to 47 mm in a frame over 120 random motions, 57 mm in the worst one found, within two seconds after
-  the stop. The hold is a rule: a strand can be stopped in the middle of its fall (above). The end of a braid can snap
-  while the head still moves (56 mm in one frame at 60 frames a second, e2e-02 pitched −44° and turned −28°, 16 frames
-  before the stop; after it 24 mm). An afro on the nape and the collar of a head pitched back by 23° and more moves
-  there in short steps until it is held (up to 5.7 mm a frame with a still head, 0.2 mm later under a breathing figure).
-  Hair can stand in the collar of a garment: the foot of the neck is a capsule and the collar around it is part of the
-  surface that the neck hole of the trunk leaves out (up to 38 mm deep in the shirt of e2e-02, where the groom puts it).
+  shoulder late, within two seconds after the stop, at the speed of a fall (41.6 mm in a frame at 24 frames a second), and
+  under a small nod a lock can still go over from one side of a hood to the other, in some frames instead of one. The
+  hold is a rule: a strand can be stopped in the middle of its fall (above). An afro on the nape and the collar of a head
+  pitched back by 23° and more moves there in short steps until it is held (up to 5.7 mm a frame with a still head, 0.2
+  mm later under a breathing figure).
+  Hair can stand between the collar of a garment and the neck, in either of them. The foot of the neck is one round
+  capsule, which the real neck is wider than at its base (e2e-02: skin up to 15.6 mm outside it), and the collar stands in
+  the neck hole that the trunk closes, so neither of the two is a wall there. The groom puts hair up to 9.5 mm deep into
+  the shirt of e2e-02 (10 of 100 strands) and 4.6 mm into the skin; a motion of the head takes it farther: turned 44°,
+  pitched −33° and rolled 17° up to 28.5 mm into the shirt (55 of 100 strands more than 5 mm, 47 at the end) and 16.1 mm into the skin
+  of the neck (41, and 34 at the end). It needs the collar as a surface of its own and a neck that is
+  measured where it meets the shoulders.
   Hair wedged without room (a hood made from the cranium that presses into the head, pitched 60° to 90° with the body in
   one frame) still comes free by up to 40 mm in a frame, at its segment lengths (0.5 %). Hair pressed against a wall is
   at rest because it is held, not because the solver settles it. The look items of the rounds above are unchanged.
