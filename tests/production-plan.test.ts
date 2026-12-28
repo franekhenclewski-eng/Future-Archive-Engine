@@ -412,6 +412,11 @@ describe('camera facts', () => {
     const outside = floorOf({ type: 'static', position: [20, -3, 0], target: [0, 1, 0] });
     expect(outside.value).toBeNull();
     expect(outside.reason).toMatch(/position: outside the set's walkable area/);
+    // the reason speaks of the way only where one was looked at (regression: "nothing below it on the way" of every such camera)
+    for (const f of [orbit, outside]) expect(f.reason).toMatch(/^no end point to test against a floor \(/);
+    const across = floorOf({ type: 'dolly', from: { position: [-20, 1.6, 0], target: [0, 1, 0] }, to: { position: [20, 1.6, 0], target: [0, 1, 0] } });
+    expect(across.value).toBeNull();
+    expect(across.reason).toMatch(/^no end point to test against a floor, and nothing below it on the way \(/);
     // one end point tested, the other not: the verdict covers the tested one and names the other
     const dolly = floorOf({ type: 'dolly', from: { position: [0, 1.6, -4], target: [0, 1, 0] }, to: { position: '@researcher', target: [0, 1, 0] } });
     expect(dolly.value?.below).toBe(false);

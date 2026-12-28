@@ -20,17 +20,17 @@ export interface SpecIssue {
   message: string;
 }
 
-/** A check of the pipeline, or nothing where it cannot read a spec that the story validator refuses: the errors say why. */
-function warnings(check: (spec: ProductionSpec) => SpecIssue[], spec: ProductionSpec, story: SpecIssue[]): SpecIssue[] {
+/** A check of the pipeline; where it cannot read a spec that the story validator refuses, a warning that says so. */
+function warnings(what: string, check: (spec: ProductionSpec) => SpecIssue[], spec: ProductionSpec, story: SpecIssue[]): SpecIssue[] {
   try {
     return check(spec);
   } catch (e) {
-    if (story.some((i) => i.severity === 'error')) return [];
+    if (story.some((i) => i.severity === 'error')) return [{ severity: 'warning', message: `the check of ${what} could not run: ${(e as Error).message}` }];
     throw e;
   }
 }
 
 export function specIssues(spec: ProductionSpec): SpecIssue[] {
   const story = validateSpec(spec);
-  return [...warnings(backendIssues, spec, story), ...warnings(reachIssues, spec, story), ...story];
+  return [...warnings('the render backends', backendIssues, spec, story), ...warnings('the staging', reachIssues, spec, story), ...story];
 }

@@ -514,7 +514,11 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
           note: 'the end points, and the way between two fixed ones every 5 cm; report-only, never a QC verdict',
         })
-      : none('derived', 'floorAt (src/engines/render/library/floors.ts)', `no end point to test against a floor, and nothing below it on the way (${untested.join('; ')})`);
+      : none(
+          'derived',
+          'floorAt (src/engines/render/library/floors.ts)',
+          `no end point to test against a floor${steps - 1 > outside ? ', and nothing below it on the way' : ''} (${untested.join('; ')})`,
+        );
   }
   return {
     rig: planned(sortedCopy(cam.rig), 'spec', `${S}.rig`),

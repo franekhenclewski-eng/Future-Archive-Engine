@@ -27,6 +27,7 @@ import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { paths } from '../src/core/paths.js';
+import { setSeedOf } from '../src/core/scenes.js';
 import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
 import { castCharacter, characters } from '../src/engines/character/index.js';
@@ -116,7 +117,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
         footContact: Parameters<typeof cyclesFootContact>[0];
       };
       const drawn = JSON.parse(fs.readFileSync(at('report.json.drawn.json'), 'utf8')) as Record<string, Drawn>;
-      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames, contract.seed) };
+      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames, setSeedOf(spec, shotIndex)) };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

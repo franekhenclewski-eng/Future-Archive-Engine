@@ -288,6 +288,8 @@ describe('the spec', () => {
     expect(row.severity).toBe('error');
     expect(row.detail).toMatch(/cast "operator" body "config\/characters\/testbed\/no-such-body\.json"/);
     expect(row.detail).toMatch(/S03 unknown prop asset "no-such-asset"/);
+    // and the check that the file stopped is named, not left out without a word
+    expect((row.data as { warnings: string[] }).warnings.filter((w) => /could not run/.test(w))).toEqual([expect.stringMatching(/^the check of the render backends could not run: .*no-such-body/)]);
     expect(one(r, 'spec.format').severity).toBe('info');
     const log = new Logger('test', { quiet: true });
     const said = vi.spyOn(log, 'error');

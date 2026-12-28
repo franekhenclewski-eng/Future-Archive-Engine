@@ -152,7 +152,8 @@ describe('every reader of the ground asks for the ground of the scene', () => {
     it('in the runtime', async () => {
       const page = { reload: async () => undefined, feet: async (list: number[]) => drawn(list, 'procedural') };
       const { report } = await measureShotFeet(page, buildPayload(spec, spec.shots[1], QUALITY.draft), frames);
-      expect([report.penetration.max, report.lift.max].map((mm) => mm < 1)).toEqual([true, true]);
+      // `pass` too: on open ground without a seed nothing is measured, and both are 0
+      expect([report.pass, report.penetration.max < 1, report.lift.max < 1]).toEqual([true, true, true]);
     });
 
     it('in Cycles', () => {
@@ -170,7 +171,8 @@ describe('every reader of the ground asks for the ground of the scene', () => {
       const blender = path.join(out, 'blender');
       fs.writeFileSync(blender, `#!/bin/sh\nfor last; do :; done\ncp '${baked}' "$last"\n`, { mode: 0o755 });
       const { report } = await bakeShotFeet(spec, 1, blender);
-      expect([report.penetration.max, report.lift.max].map((mm) => mm < 1)).toEqual([true, true]);
+      // `pass` too: on open ground without a seed nothing is measured, and both are 0
+      expect([report.pass, report.penetration.max < 1, report.lift.max < 1]).toEqual([true, true, true]);
     });
   });
 
