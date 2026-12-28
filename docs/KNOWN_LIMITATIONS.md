@@ -347,54 +347,69 @@ approved project or ARCHIVE 001–003 uses them, so none of the items below affe
 Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) and
 [physics/benchmarks/garment.json](physics/benchmarks/garment.json).
 
-- **Two C5 failures remain after the fit**, judged by the unchanged internal Stage 2 measurement (2 mm; 2 % of the
-  covered vertices per item per pose):
-  - e2e-03 `reach`, collar: `female_casualsuit01.reach.pokeThrough` 2.81 % as exported → 2.25 % after: FAIL (G05).
-    A garment particle moves only along the normal of its own skin; a collar particle framed on the shoulder cannot
-    move sideways away from the neck.
-  - e2e-02 `sit`, inner layer through outer: `female_sportsuit01.under.male_worksuit01.sit` 6.92 % → 2.07 %: FAIL
-    (G06). The thigh folded against the trunk leaves less room than the two layers' thicknesses; the zone is
-    reported (G04, experimental). The room belongs to the body. Part III's opt-in correctives do not clear it:
-    with the corrected body G04 falls from 17 to 2 confined particles, yet the layer check rises to 2.90 %; which
-    layer-fit step lets the vertices through was not traced
-    ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)).
-  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md))
-- **Quasi-static fit.** Each pose is solved on its own, with no time integration. In the g6 sequence (9 blended
-  frames) a garment particle moves up to 16.11 mm more between frames than its input (`cases[g6-sequence].popM`;
-  experimental metric, no threshold). Animation needs a warm start or a filter: DEFERRED to Part IV
+- **The skinned garments still fail C5; the fitted ones do not reach a film.** On five characters in seven poses 27 of
+  91 checks fail as exported, none after the fit (engine 0.3.0; the unchanged internal Stage 2 measurement, 2 mm and
+  2 % of the covered vertices). Between those poses one that is fitted alone can still fail: with the joints turned, 4
+  of 316 poses of two characters do (G12, 20 to 65 crossing pairs, limit 0: the left hand of e2e-03 on its way through
+  the loose hem); as frames of the motions `stand` → `sit`, `sit` → `reach` and `sit` → `overhead` the same poses
+  pass, but on the way back the middle frame fails too (`reach` → `sit` in 12 steps, 18 crossing pairs). Where the
+  vertices of two poses are mixed in a straight line, 3 of 465 blends fail (the two layers of e2e-02: G05 at most
+  2.17 %, limit 2 %, with up to 10 crossing pairs): an arm on its way is a fifth of its length there, which is no pose
+  of a figure. G05 and G12 report both. No production path uses the fitted garments: what is drawn is skinned. What
+  stays inside the limit: the collar of e2e-03 in `walk` 1.12 % (two vertices), the inner layer of e2e-02 in `sit`
+  0.71 % (12 of 1691 vertices, 33.54 mm deepest), where the folded thigh leaves less room than the two layers need (13
+  confined particles, G04, experimental) ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
+- **Patches of an inner layer can show between folds of the outer one, and no check reports them.** C5 judges the
+  vertices of the inner layer; a face of it can lie across a crease of the outer layer with its three corners inside
+  and its middle in front. On e2e-02, from the worst of 62 directions, in mm² as exported → after the fit: `sit` 373 →
+  466 (one patch at the folded left hip), `stand` 69 → 194 and `present` 105 → 169 (rear of the armpit), against
+  `overhead` 4797 → 230, `reach` 811 → 186 and `walk` 130 → 56. Four other rules of the last step were measured, none
+  removes the patches of `sit` and `stand`; it needs a dynamic garment solve. The share that C5 counts has no margin
+  in motions either: the last frames of the seated benchmarks g8 and g9 have 1.95 and 1.77 % (limit 2 %), and up to
+  2.54 and 2.25 % when the faces of the outer suit are listed in another order
+  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
+- **Quasi-static fit.** The fit has no time integration: cloth has no inertia and does not swing. A frame of a motion
+  is placed from the frame before it (`runDressed` with `sequence`), so a held pose holds the cloth, also on a figure
+  that travels or turns. Largest step of a garment particle from its skinned position in one frame, in any direction
+  (`stepM`), as a motion against each frame alone: 3.45 against 14.76 mm on e2e-01 (g6, 9 frames), 7.68 against
+  22.79 mm on e2e-03 (g7, 17 frames; a fingertip goes through the hem), 6.40 against 58.62 mm on the two layers of
+  e2e-02 going from `stand` to `sit` in 9 frames (g8), 6.84 against 54.71 mm for the same in one second at 24 frames
+  per second (g9). Other blends of reference poses reach 8.46 mm, and 12.41 mm in one frame of e2e-03 `reach` →
+  `walk`. It is an experimental metric with no threshold. The two layers have about 50 mm to go; the limit of 4 mm a
+  frame (more only for a particle that is too deep in the skin, and where a check fails otherwise) turns the jump into
+  a slide that can still be seen, and a smaller step needs a dynamic garment solve. No check fails in any frame of the
+  four. On the walk of the motion engine (e2e-02, the first 61 frames of its cup track, skin that moves by up to
+  167 mm a frame) no check fails either, but where the thighs pass each other single particles of the crotch come out
+  of the skin by up to 20.44 mm in one frame. The limits count frames, so the same movement at another frame rate
+  holds the cloth a little differently (e2e-03 `sit` → `reach` in 13 and in 25 frames: 0.054 mm in the mean, single
+  particles up to 6.96 mm): solve a motion at the frame rate it is rendered at
   ([physics/adr/ADR-010-garment-fit.md](physics/adr/ADR-010-garment-fit.md)).
-- **Self-collision** is handled only between sheets over two facing body parts. A fold over a fold of the same sheet is
-  not simulated: DEFERRED; it needs a dynamic garment solve, which no Part schedules yet
-  ([physics/ROADMAP.md](physics/ROADMAP.md)).
+- **Self-collision** is handled only between sheets over two facing body parts and in folds that make C5 count a
+  defect. A fold over a fold of the same sheet is not simulated: DEFERRED; it needs a dynamic garment solve, which no
+  Part schedules yet ([physics/ROADMAP.md](physics/ROADMAP.md)).
 - **No renderer consumes the result.** The garment result is positions in the rig's space, converted for Three.js,
   Blender and Cycles by `src/engines/physics/garment/convert.ts`. No production renderer reads it; writing a posed
   correction back into a skinned Blender mesh needs the inverse of its skinning. DEFERRED to Part VI; NOT VERIFIED in
   a renderer. `production-opt-in` is refused until then ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)).
-- **Cuff case not fixed.** On e2e-01 the hand skin inside the cuff opening (`contactInside`, an internal Stage 2
-  report-only measure) is not fixed by the fit, which does not move skin: in `present` 10 vertices, 39.24 mm deepest as
-  exported, 11 vertices, 39.34 mm after. Reported as experimental (G08, G12), NOT claimed fixed.
-- **More uncovered skin inside the cloth on three garments.** The same measure falls on e2e-03 (167 → 9 vertices
-  over seven poses, 149 → 1 of it the hip case) but rises on e2e-02 `male_worksuit01` (24 → 63), e2e-01-helmet
-  `male_worksuit01` (16 → 41), `male_casualsuit02` (33 → 37 on e2e-01, 33 → 40 on e2e-01-field) and e2e-02
-  `female_sportsuit01` (2 → 3). A reading, not checked: raised sleeves and collars now enclose skin near their
-  openings. Report-only (no gate), G12 experimental; whether it is visible is NOT VERIFIED and the cause was not
-  investigated ([physics/PART2_REGRESSION_REPORT.md](physics/PART2_REGRESSION_REPORT.md)).
-- **Cost.** A pose takes 211–1291 ms on average per benchmark case on 4 CPUs (two solves per pose for the
-  repeatability check, measurement and QC included); peak RSS 323–353 MB
+- **Skin behind an opening.** The fit does not move skin: the wrist stays behind the hem of its cuff, and more skin
+  lies behind raised sleeves and collars of some garments than before the fit (`contactInside`, for information; G08
+  reports the rise in 18 of the 35 poses). No triangle of visible skin that a garment does not cover at all three
+  corners crosses the cloth in any of the 35 poses (G12, `skinCrossing`: 1363 pairs as exported, 0 after). Skin that
+  is covered at all three corners still does, under the garment: 946 pairs as exported, 457 after, on e2e-03 more than
+  as exported in `stand`, `sit` and `reach`; G12 prints the count (`skinCrossing.covered`), no limit is accepted for
+  it, and in these poses at most 17 mm² of it show from the worst single view.
+- **Cost.** One solve of a pose with its measurements takes 386 to 1284 ms of CPU time, 1.3 to 6.8 times that of fit
+  1.0.0. A frame of a motion also needs every frame before it and the three after it; peak RSS 387–441 MB
   ([physics/BENCHMARKS.md](physics/BENCHMARKS.md)).
 - **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies) and on a synthetic step.
-  Walking or running on a generated ragdoll: NOT VERIFIED. Release on a pulling force (`pullFraction`) is reserved and
-  not enforced: DEFERRED to Part IV ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
-- **Equipment.** Hand-held parts are an interface only (no dynamic grasp until Part IV); `kinematic` and
-  `transform-driven` mounts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
-- **Determinism** is tested on one machine. Equality of results across machines: NOT VERIFIED.
-- **A resumed cloth run can end elsewhere.** `e2-cloth-drape` (Rapier cloth) resumed from a checkpoint at step 360, 540
-  or 719 of its 720 steps ends in another state than its uninterrupted run; checkpoints at steps 1 and 180 resume
-  exactly. The other 14 benchmark scenarios and the windowed-joint foot world resume exactly from steps 1, n/4, n/2,
-  3n/4 and n-1. The same before and after the Rapier restore check of the follow-up of P18-2
-  ([CHANGELOG](../CHANGELOG.md)). Cause not investigated: OPEN. Only validation resumes a run (the
-  `f2-determinism-mixed` scenario's QC and `scripts/physics-audit/jolt-vs-rapier.ts`); `simulateCached`, the path a
-  stage uses, takes neither checkpoints nor a resume.
+  Walking or running on a generated ragdoll: NOT VERIFIED. Anchors end where the foot track says the foot is no longer
+  planted ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
+- **Equipment.** A hand-held part is an interface: the grasp belongs to the interaction engine
+  ([motion/INTERACTION.md](motion/INTERACTION.md)), the physics engine has none. `kinematic` and `transform-driven`
+  parts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
+- **Determinism.** A rigid run, a cloth run and a garment solve end in recorded state hashes
+  (`tests/physics-sim.test.ts`, `tests/physics-garment.test.ts`), so CI compares its machine with the one that
+  recorded them. Both are x64 Linux. Equality on another CPU architecture: NOT VERIFIED.
 - **Results do not survive the container.** Garment results and dressed exports live under `output/`; a new container
   solves again, and the re-run tests on real exports are SKIPPED without them (as in CI).
 
@@ -406,10 +421,11 @@ have no yes-or-no decisions and change much less on the 12 interpolated sequence
 continuous: up to 25.9 mm per frame while walking, rough at 1/256 of a frame (H1 FAIL for animation;
 [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9); finger-to-finger contacts are no
 longer corrected at all; C10 in the mirror 379 of 384 (one new fold on bench-05 `reach` at `neck01`) and in Blender 71 of 72 (e2e-03 `P0`
-fails by one finger pair; Part III passed all 72); C5 e2e-02 `sit`
-layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md);
+fails by one finger pair; Part III passed all 72); C5 with garment fit 1.0.0: e2e-02 `sit`
+layer 2.42 % (failing), e2e-03 `reach` passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md);
 since skinning 2.0.0 in Part VI: 2.31 %, and `reach` fails again at 2.25 %, 89 of 91: it is one vertex from the limit and
-turns on a micrometre);
+turns on a micrometre); with garment fit 1.1.0 no C5 check fails on the corrected body either (default stack of engine
+0.7.0: 91 of 91, at most 1.38 %, limit 2 %);
 `skin-contact` takes 0.54–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
 outside the measured range are reported NOT VERIFIED ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md) §5); foot
 anchoring re-run, bit-identical. Still open: joint correction in the default stack (`joint-volume` is opt-in because it
@@ -427,9 +443,10 @@ thresholds are unchanged). Documentation: [deformation/README.md](deformation/RE
   by up to 21.98 mm per frame, and by 22.05 mm between two poses an eighth of a frame apart at a vertex whose skin moves
   0.57 mm (22.18 mm with `tension-relax` alone). Causes: the yes-or-no guard rounds of `tension-relax` and the per-pose pair search of `skin-contact`.
   Acceptance criterion H1: FAIL. Fix DEFERRED to Part IV ([deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
-- **C5 is not resolved.** With the corrected body the Part II gate keeps 89 of 91 checks; e2e-03 `reach` collar is
-  unchanged (2.25 %) and e2e-02 `sit` layer is worse (2.07 % → 2.90 %)
-  ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)).
+- **C5 was not resolved by the correction.** With the corrected body and garment fit 1.0.0 the Part II gate kept 89 of
+  91 checks; e2e-03 `reach` collar was unchanged (2.25 %) and e2e-02 `sit` layer worse (2.07 % → 2.90 %)
+  ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)). Both pass with garment fit 1.1.0 (Part IV
+  update, above).
 - **The generator's own C10 verdict is unchanged.** C10 passes 24 of 24 on the three e2e bodies only when Blender
   measures the engine's positions; no production path uses those positions until renderer integration (Part VI).
 - **Joints not corrected.** The raised shoulder still loses 35–43 % of its patch volume under DQS; joint correction
@@ -668,6 +685,4 @@ path. The cross-stage list with owners is
     coordinates (W26).
   - The lenient canonical encodings (`sortedJson`, `stableJson`) hash NaN, ±Infinity and `null` alike, and in
     `stableJson` `[]` and `[undefined]` alike; new keys use `hashOf('stable-strict', …)` (ADR-049).
-  - `fae.physics.world/1` exists only in prose and comments (a `prose` row of
-    [architecture/data-formats.json](architecture/data-formats.json)).
   - `FAE_TTS_APPROVED` is registered, but no code reads it: every external TTS provider refuses to run.

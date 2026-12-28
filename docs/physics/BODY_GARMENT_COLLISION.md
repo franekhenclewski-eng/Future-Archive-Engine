@@ -15,8 +15,8 @@ the skin stays inside the cloth and each layer stays inside the one over it. The
   from the frame before it, so that the clothes jump less and rest on a held pose. Why:
   [adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md).
 - **Measured on five generated characters in seven poses.** Failing C5 checks: 27 as exported, 0 after the fit (2 with
-  fit 1.0.0 of Part II). The skinned garments without the fit still fail C5: it is still an internal Stage 2 (global
-  stage 3) technical failure of the production path.
+  fit 1.0.0 of Part II). The skinned garments without the fit still fail C5: it is still an internal Stage 2
+  (global stage 3) technical failure of the production path.
 - **Not the solver.** The fit is FAE's own code and does not call Rapier. Rapier
   `@dimforge/rapier3d-deterministic-compat` 0.21.0 stays the engine's solver for rigid bodies, ragdolls, foot anchors
   and the Part I dynamic cloth.

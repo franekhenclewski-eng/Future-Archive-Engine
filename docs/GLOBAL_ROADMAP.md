@@ -152,8 +152,8 @@ Part III is work inside global stage 4. It is not global stage 3.
 | internal Stage 1, technology work | technology evaluation (Parts 1 and 3); Cycles as a second backend; hybrid architecture (Part 4) | 2 | evaluation written; recommendation: keep the hybrid | [engine-evaluation/README.md](engine-evaluation/README.md), [HYBRID_ARCHITECTURE.md](HYBRID_ARCHITECTURE.md) |
 | internal Stage 2, Parts I–V, decisions D1–D8 | universal human character system | 3 | not accepted, not frozen; C7, C11, C15 await the owner | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part I | foundational architecture, physics, animation ecosystem, deformation systems, production infrastructure | 4 | done, opt-in | [physics/README.md](physics/README.md) |
-| Stage III, Part II | garment–body contact, cloth collision, garment layers, attachments, foot anchoring, opt-in integration | 4 | implemented as opt-in; two C5 failures remain | [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) |
-| Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures remain | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
+| Stage III, Part II | garment–body contact, cloth collision, garment layers, attachments, foot anchoring, opt-in integration | 4 | implemented as opt-in; no C5 check fails after the fit since physics engine 0.3.0 | [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) |
+| Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures it left are fixed in the garment engine since physics engine 0.3.0 | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part IV | animation–physics blending, temporal integration, dynamic interaction and grasp | 4 | implemented as validation-only engines (motion 0.1.0, deformation 0.2.0), disabled in production; not accepted: H1 fails on animation (still FAIL for the default deformation stack); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2 (cup scenario 1.1.0), completes on all three e2e bodies ([character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)) | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part V | facial and hair physics, teeth–lip contact, character dynamics; delivered as visibility-aware character detail (face, eyes, mouth, hair, approximate secondary motion) | 4 | implemented as an opt-in, validation-only engine (`character-detail`), not used by production; partial against its acceptance criteria; H1 stays FAIL for the default deformation stack; later rounds (G–N) fixed the hood-up jump and the hood collar flips and added opt-in face profiles up to `face-eye-oral@1.4.0`; open items in the carryover register | [character-detail/README.md](character-detail/README.md) |
 | Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | in progress (2026-12-14). In the CHANGELOG's Unreleased section: batch 1 (pipeline defects from the handover audit); work packages 2 to 10 (run lifecycle, preflight, kept frames, jobs, encode and validation, output catalogue, resources and retention, render configuration, delivery by catalogue version); packages X1–X13, X15 and X16 with the Q1 rehearsal; and the Jolt evaluation (2026-12-20): an optional, opt-in second solver, not a production solver ([ADR-034](physics/adr/ADR-034-jolt-adoption.md)). Merged on the integration branch since, and recorded in the CHANGELOG's work package 11 entry: X14 (the renderer record on Blender 5.0.1, [production/RENDERERS.md](production/RENDERERS.md)), X17 (one character preparation per run, with its preflight and QC checks), X18 (architecture guards and the preflight boundary repair) and the X20 draft (the architecture overview, the generated map and the cross-stage acceptance record, [architecture/FAE_ARCHITECTURE.md](architecture/FAE_ARCHITECTURE.md)). The production ADRs of Part VI (ADR-035 to ADR-049) are in the register of [README.md](README.md). Frame persistence is on at every tier since 2026-12-21 (the work package 11 activation, [ADR-037](production/adr/ADR-037-frame-persistence.md)); the other new opt-ins stay off by default. Owner decisions P6-O1 to P6-O3 are open ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)). Open: X19 (the scenario evidence), X20 at the final head (the map regenerated, the acceptance record filled in) and the rest of work package 11 (version 0.17.0 and the close-out; its gates ran and frame persistence is activated). | [physics/ROADMAP.md](physics/ROADMAP.md) |
@@ -323,8 +323,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   e2e runs and Addendum T cases 3–8, C5 limit 2 % unchanged. Part III: C10 unchanged. Part IV: C14 temporal
   metrics. Every Part stays opt-in until it is validated and the owner approves.
 - **Main risks.**
-  - Part II's fit is quasi-static: one pose at a time, no sideways motion of a particle, no temporal coherence
-    (pose-sequence pop 16.11 mm, `g6-sequence` in [garment.json](physics/benchmarks/garment.json);
+  - Part II's fit is quasi-static: cloth has no inertia. Since Part VI a frame of a motion is placed from the frame
+    before it (pose-sequence pop 3.36 mm, `g6-sequence` in [garment.json](physics/benchmarks/garment.json);
     [BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
   - Rapier's cross-platform determinism has been checked on one machine only (registry risk).
   - Motion data licences: 7 of the 17 resources for Part IV are REJECTED — LICENSE (for example AMASS, LAFAN1,
@@ -333,17 +333,17 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     adapter; Rapier stays the default ([ADR-034](physics/adr/ADR-034-jolt-adoption.md)).
   - No renderer consumes corrected garments yet; that is Part VI.
 - **Status: partly implemented.**
-  - Physics engine: `src/engines/physics/`, manifest version 0.2.0 (`src/engines/physics/manifest.ts`)
+  - Physics engine: `src/engines/physics/`, manifest version 0.3.0 (`src/engines/physics/manifest.ts`)
     ([physics/README.md](physics/README.md)).
   - Part I: done, opt-in.
-  - Part II: implemented as opt-in. On 5 characters × 7 poses, failing C5 checks go from 27 as exported to 2 after
-    the fit. The two left: e2e-03 `reach` collar 2.25 % and e2e-02 `sit` inner layer through outer 2.07 %, limit
-    2 % ([garment-regressions.json](physics/benchmarks/garment-regressions.json)). With foot anchors, no P check
-    fails on the four e2e bodies ([feet.json](physics/benchmarks/feet.json)).
+  - Part II: implemented as opt-in. On 5 characters × 7 poses, failing C5 checks go from 27 as exported to 0 after
+    the fit (2 until engine 0.3.0) ([garment-regressions.json](physics/benchmarks/garment-regressions.json)). With
+    foot anchors, no P check fails on the four e2e bodies ([feet.json](physics/benchmarks/feet.json)).
   - Part III: implemented as an opt-in deformation engine (`src/engines/deformation/`, manifest version 0.1.0),
     disabled by default; production skinning unchanged. With its default correctives C10 passes on the three e2e
     bodies in Blender's own measure (18, 20, 18 → 24 of 24) and on 14 of 16 bodies in the mirror; the Part II gate
-    with the corrected body keeps C5 at the same two failures (e2e-02 `sit` layer worse in degree, 2.07 % → 2.90 %).
+    with the corrected body keeps C5 at the same two failures (e2e-02 `sit` layer worse in degree, 2.07 % → 2.90 %),
+    measured with garment fit 1.0.0.
     The correction is repeatable but not continuous in the pose (jumps up to 22 mm between nearby poses; criterion H1
     fails, fix handed to Part IV, [deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
     Partial against its acceptance criteria ([deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md)).
@@ -352,7 +352,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     on 12 interpolated sequences the largest change between neighbouring frames falls 21.98 → 9.95 mm (0.80 mm at
     1/64-frame sampling), but on motion-engine walking tracks it is still up to 25.9 mm and not continuous, so H1
     remains a blocking failure for animation ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8, §8.9). C10 in the mirror: 379 of 384 checks (1.0.0
-    correctives: 382); in Blender 71 of 72 on the three e2e bodies (1.0.0: 72; e2e-03 `P0` fails by one finger pair). Part II gate: C5 e2e-02 `sit` layer 2.42 % (still failing, limit 2 %), e2e-03 `reach` now
+    correctives: 382); in Blender 71 of 72 on the three e2e bodies (1.0.0: 72; e2e-03 `P0` fails by one finger pair). Part II gate with garment fit 1.0.0: C5 e2e-02 `sit` layer 2.42 % (failing, limit 2 %), e2e-03 `reach`
     passes.
   - Part V: the cause of H1 on animation measured (the default contact corrective is continuous but its iterated pair
     search amplifies the skin's motion up to 35×); an experimental volumetric `skin-contact` 3.0.0 is continuous but
@@ -701,12 +701,12 @@ when the existing architecture and a later technical assessment justify it.
 
 ## What is next
 
-1. **Finish Stage III Part II reporting** (global stage 4). The two remaining C5 failures stay reported as
-   failures. No threshold changes.
+1. **Stage III Part II has no failing C5 check left** (global stage 4, physics engine 0.3.0), with unchanged thresholds.
+   What the fit still leaves is in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md); no renderer draws the fitted garments.
 2. **Stage III Part III is implemented as opt-in and partial.** Open items are in
-   [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md): the two C5 failures, the
-   temporal continuity of the solver correctives, and the production use of corrected positions (Part VI). Production
-   skinning stays as it is until the owner decides.
+   [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md): the temporal continuity of
+   the solver correctives, and the production use of corrected positions (Part VI). Production skinning stays as it is
+   until the owner decides.
 3. **Future stages stay prepared, not implemented.** The 30 downloaded resources stay in the git-ignored cache,
    outside `src/` and `package.json`, until their stage starts.
 

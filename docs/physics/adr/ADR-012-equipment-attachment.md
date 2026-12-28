@@ -32,8 +32,8 @@ stage uses it).
 - **The internal Stage 2 tolerance is the judge.** G10 fails above 2 mm; G11 fails when a part would have to leave its
   seat. P01–P15 and C5 are unchanged.
 - **Hand-held** parts collide with cloth and are measured, and seating never lifts them: the grasp of the character and
-  interaction engines holds them. The physics engine gets no grasp of its own (decided in Stage III Part VI, global
-  stage 4; Part II had deferred a dynamic grasp to Part IV).
+  interaction engines holds them. The physics engine gets no grasp of its own (decided in Stage III Part VI,
+  global stage 4; Part II had deferred a dynamic grasp to Part IV).
 - The character generator is not touched: parts are read from the dressed export (`dressedParts`) or added on the
   body surface (`withSurfacePart`).
 

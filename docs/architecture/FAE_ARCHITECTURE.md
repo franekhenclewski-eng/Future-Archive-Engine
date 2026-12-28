@@ -235,6 +235,8 @@ What the map shows *(measured: map, `stageDependencies`)*:
 | Service | Where | Used by |
 |---|---|---|
 | spec schema, style tokens, timeline, framing, math | `src/core/schema.ts`, `src/core/style.ts`, `src/core/timeline.ts`, `src/core/framing.ts`, `src/core/math.ts` | every stage |
+| blend in time of per-frame solver results | `src/core/key-blend.ts` (`blendKeys`, `keySupport`, `keyTrack`) | the garment fit of a motion (`src/engines/physics/garment/fit.ts`) |
+| how much moves near a point in one step, seen from the point, and how what is near it turns | `src/core/near-motion.ts` (`nearMotion`) | the garment fit of a motion (`src/engines/physics/garment/fit.ts`) |
 | paths, configuration and the environment-variable registry | `src/core/paths.ts`, `src/core/config.ts` (`ENV_VARS`) | every stage; `tests/env-registry.test.ts` holds the code's `FAE_*` reads to the registry |
 | engine contract and activation | `src/core/engine.ts`, `src/core/run-mode.ts`; the registry `src/pipeline/engines.ts` (`ENGINES`, `activationReport`, `fae engines`) | every engine (ADR-048) |
 | canonical hashing | `src/core/canonical.ts` | keys, fingerprints, approvals (ADR-049) |
@@ -355,7 +357,8 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
   clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
   W30, and the environment registry (W8), FIXED since 2026-12-20, after the WP11 merge (`2392be8`).
 - **Open findings that are defects, not architecture** (CF1–CF16), among them the H1 temporal instability of the
-  default deformation stack (CF1) and C5's garment checks (CF2), both isolated from production.
+  default deformation stack (CF1), isolated from production. C5's garment checks (CF2) are fixed in the garment engine
+  since physics engine 0.3.0; no production uses it.
 
 ## Known risks and unresolved dependencies
 

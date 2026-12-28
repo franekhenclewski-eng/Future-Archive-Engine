@@ -54,7 +54,7 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
 | --- | --- | --- | --- | --- | --- |
 | 1 | H1, default corrective stack | yes, bit for bit (4 probed steps FAIL; S4n1 PASS; full e2e-01 track identical) | `STILL_OPEN`, isolated | none (`PRODUCTION_STAGES_USE_DEFORMATION`) | deformation |
 | 1a | H2 / H3 | yes (same jumps and worst steps; temporal 12 of 12 repeatable, equal to the reference) | H2 PARTIAL as Part V; H3 PASS | none (same flag) | deformation |
-| 2 | C5 garment intersection | yes, bit for bit (90 of 91; e2e-02 `sit` 2.07 → 2.42 %) | `STILL_OPEN` | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment |
+| 2 | C5 garment intersection | yes, bit for bit (90 of 91; e2e-02 `sit` 2.07 → 2.42 %) | fixed in the garment engine (fit 1.1.0): no check fails on the exported or the corrected body | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment |
 | 3 | C10 Blender validation | not measured here (package X4) | see X4 | see X4 | see X4 |
 | 4 | braid and afro not at rest | yes (braid at 400 guides in the hood: 77.4 µm, 968.3 µm, 30.6 µm a frame; afro in the e2e-01 hood: 3.06 mm at 100 guides, 3.66 mm at 400); new: the afro in the e2e-01 helmet (4.02 mm in one frame) | `STILL_OPEN` | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character detail |
 | 5 | hood is a container | yes (hood up 4.075 / 0.062 mm and 29.102 / 3.511 mm a frame); rendered and looked at | `STILL_OPEN`, by design | none (no production draws hair under a hood) | character detail + a hood garment |
@@ -136,19 +136,27 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
   Times 40 s (load 6.54 → 6.55) and 22 s (5.15 → 5.25). *Since skinning 2.0.0* the default stack is at 89 of 91: e2e-02
   `sit` 2.31 %, and e2e-03 `reach` fails at 2.25 %, as without correctives
   ([PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md), "Skinning 2.0.0").
+- **Since garment fit 1.1.0** (Stage III Part VI close-out, physics engine 0.3.0) no check fails: 0 of 91 on the
+  exported body, and 0 of 91 on the body corrected with the default stack of deformation engine 0.7.0 (at most 1.38 %;
+  e2e-02 `sit` 1.30 %, e2e-03 `reach` 0.56 %), with G07 and G13 passing in 35 of 35 poses. Record:
+  `docs/deformation/benchmarks/part2-gate-part6-fit11.json`. The table above and the root cause below are the record
+  of X10.
 - **Root cause** (Part IV's, still true: the numbers are the same). The failing check is a layer-fit limit of the
   garment engine: the two-layer suit's fit leaves the inner layer crossing the outer one where the thigh folds against
   the trunk in `sit` (2.07 % with no corrective at all). `skin-contact` flattens the thigh and the belly where they meet
   (up to about 25 mm at the pelvis and the legs) and the suit, fitted per pose to the uncorrected skin, crosses over the
   moved skin: 2.07 → 2.42 %. The same corrective fixes the e2e-03 `reach` poke-through (2.25 → 1.69 %).
 - **Not validated on animation.** The gate is per pose (7 poses per character); no garment check runs on an animated
-  path. That part of the brief's request cannot be measured with the committed tools.
-- **Classification.** `STILL_OPEN` (pre-existing Part II failure, made worse by the default corrective).
+  path. That part of the brief's request could not be measured with the tools committed then. Since physics engine
+  0.3.0 the benchmarks g6 to g9 check every frame of four motions between reference poses
+  ([physics/BENCHMARKS.md](../physics/BENCHMARKS.md)): no check fails.
+- **Classification.** At X10 `STILL_OPEN` (pre-existing Part II failure, made worse by the default corrective); fixed in
+  the garment engine since (fit 1.1.0, above).
 - **Production reach.** None: no production dresses a generated body or runs the garment engine
   (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS = false`, `src/engines/physics/garment/modes.ts`); productions draw the
   cinematic identity's costume (row 13).
-- **Gate.** The garment gate (§ "Gates"): 91 of 91, which needs the layer fit to see the corrected skin (Part IV ruled
-  out weakening the corrective or the threshold).
+- **Gate.** The garment gate (§ "Gates"): 91 of 91, reached with garment fit 1.1.0, with neither the corrective nor the
+  threshold weakened. A consuming stage and the owner's approval are still needed.
 
 ## 3. C10: incomplete Blender validation
 
@@ -577,7 +585,7 @@ changed by X10.
 | engine | flag (all `false`) | tests that hold the isolation | what would open it |
 | --- | --- | --- | --- |
 | deformation (correctives; H1, H2, H3, C5 corrected skin) | `PRODUCTION_STAGES_USE_DEFORMATION`, `src/engines/deformation/modes.ts` | `tests/deformation-engine.test.ts` ('is disabled by default and refuses production use', 'no production code reaches the deformation engine …'); `tests/character-detail-boundary.test.ts` ('uses no deforming function of the deformation engine (H1 safe boundary)') | H1 PASS on the real tracks for the stack to be made default, C10 at 72 of 72 in Blender, the C5 gate not worse than the uncorrected skin, a production stage that consumes it, and the owner's approval of the default change |
-| garment physics (C5) | `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`, `src/engines/physics/garment/modes.ts` | `tests/physics-garment-pipeline.test.ts` ('refuses production use …', 'no production code reaches the garment engine') | C5 at 91 of 91 on the dressed exports, a consuming stage, owner approval |
+| garment physics (C5) | `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`, `src/engines/physics/garment/modes.ts` | `tests/physics-garment-pipeline.test.ts` ('refuses production use …', 'no production code reaches the garment engine') | C5 at 91 of 91 on the dressed exports (reached with garment fit 1.1.0), a consuming stage, owner approval |
 | character detail (hair, hood, elMin, torso groom, containers) | `PRODUCTION_STAGES_USE_CHARACTER_DETAIL`, `src/engines/character-detail/modes.ts` | `tests/character-detail-boundary.test.ts` ('is opt-in: optional, disabled by default, refused in protected productions and in production', 'is not reached from the render runtime or the Cycles engine') | the hair at rest on every style and item in complete sequences (row 4), a hood that is a garment (row 5), human visual acceptance of animated renders (row 6), a renderer integration, owner approval |
 | generated appearance in renderers (`items[].covers`) | `PRODUCTION_RENDERERS_DRAW_APPEARANCE`, `src/engines/character/look-approval.ts` | `tests/look-approval.test.ts` ('an approved look is still refused while the production renderers do not draw it …') | the renderer integration and per-look approval (D7/D8) |
 

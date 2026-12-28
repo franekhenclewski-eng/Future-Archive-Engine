@@ -82,7 +82,6 @@ ground".
 | | `points` (`heel-ball`) | `heel-ball`: two points under the sole; `centre`: one point under the ankle |
 | | `heelAt` (0.15), `ballAt` (0.75) | where the two points are, as fractions of the foot length from the heel |
 | release | `liftSpeedMS` (0.05 m/s) | a foot that rises faster than this is lifting |
-| | `pullFraction` (0.2) | **RESERVED, not enforced in Part II.** Release when the anchor would pull the foot down with more than this fraction of body weight. Needs joint forces: DEFERRED to Part IV (animation–physics blending) |
 | | `slideFriction` (0.8) | tangential over normal force above which a touching foot is sliding |
 | ground | `type: 'plane'`, `heightM` (0) | the ground is a plane in Part II |
 
@@ -260,8 +259,7 @@ npm run physics -- feet <body dir>… [--write docs/physics/benchmarks/feet.json
   and release were measured on the synthetic box-foot world with a kinematic leg only. Walking or running on a
   generated ragdoll: NOT VERIFIED.
 - **The track comes from the animation, the release too.** Anchors end where the track says the foot is no longer
-  planted. Release on a pulling force (`pullFraction`) is RESERVED and not enforced; it needs joint forces and belongs
-  to animation–physics blending: DEFERRED to Part IV.
+  planted. There is no release on a pulling force: a track that holds a foot too long shows in F01–F03 and P02.
 - **No animation drives the ragdoll yet.** The pose-holding motors target the rest pose (Part I); the ragdoll stays
   experimental. Consuming the contract from animation: DEFERRED to Part IV.
 - **The ground is a plane.** Uneven ground or ground meshes are not supported in Part II. The contract leaves ground

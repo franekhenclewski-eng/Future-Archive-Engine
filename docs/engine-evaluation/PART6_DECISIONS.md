@@ -130,6 +130,16 @@ never reached `main`. They are not fixed; they are settled by not taking the upd
 **When to look again.** A later major version is adopted in a change of its own, with the check that the row of
 DEPENDENCIES.md asks for.
 
+## Hand-held equipment in the physics engine (EQUIPMENT-HAND)
+
+**Who decided, and when.** The working session, in the close-out of Stage III Part VI (global stage 4), under the
+owner's instruction of 2026-12-22 to leave nothing of this stage unresolved. It is an engineering decision; the owner
+did not judge it.
+
+**Decision.** The physics engine gets no grasp of its own. The interaction engine holds objects
+([../motion/INTERACTION.md](../motion/INTERACTION.md)); the attachment contract keeps the hand region as the interface
+([../physics/EQUIPMENT_ATTACHMENT.md](../physics/EQUIPMENT_ATTACHMENT.md)).
+
 ## Not an owner decision
 
 Scenario H's final-tier run needs an approved script. The agent records that approval only on a scratch copy of the

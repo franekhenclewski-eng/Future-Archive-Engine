@@ -409,6 +409,66 @@ Changed and fixed besides:
 - Keying a character's poses takes seconds instead of minutes: what it wears is left out of the scene's evaluation
   meanwhile (118.9 to 3.5 s for the operator of S03 when it was changed, the same 1147 curves key for key).
 
+### Physics engine 0.3.0: garments that pass, motions that pop less, cloth that resumes
+
+- **No garment check fails after the fit** (C5-CF2). On five characters in seven poses 27 of 91 checks fail as
+  exported, 2 failed after garment fit 1.0.0, none after 1.1.0; the measurement and its limits are unchanged. A last
+  step moves cloth sideways where the height fit cannot: the collar of e2e-03 in `reach` 2.25 → 0.56 %, the inner
+  layer of e2e-02 in `sit` 2.07 → 0.71 %, limit 2 %. It never keeps a state in which a passing check fails. The Part
+  II gate on the corrected body passes 91 of 91 as well (`docs/deformation/benchmarks/part2-gate-part6-fit11.json`).
+- **Hands go through cuffs, not through cloth, and hems do not cut the skin they lie on** (CUFF-SKIN). G12 counts
+  triangles of visible skin that cross a garment, unless the garment covers all three corners: 1363 pairs as exported,
+  890 with fit 1.0.0, none after. G12 also prints the pairs of skin that is covered at all three corners, for
+  information (946 as exported, 457 after). The definition of the check changed: G12 fails when a pair is left, before
+  it only reported `contactInside`; G08 has the crossings as a fourth count. No limit moved.
+- **A frame of a motion is placed from the frame before it** (G6-POP, `src/core/key-blend.ts`,
+  `src/core/near-motion.ts`). The best fit of a pose is no continuous function of the pose: with each frame fitted
+  alone, the last bits of a held pose moved two layers by 2.44–14.81 mm a frame. Now the fits of the frames around it
+  are blended, the skin takes the cloth along, and a particle moves towards the blend by no more than what moves near
+  it, seen from the particle, and by at most 4 mm. A particle that is too deep in the skin comes out as far as that
+  takes, and it alone; the others move further only where a check fails otherwise. Over skin at rest the cloth rests,
+  also on a figure that travels or turns. Largest step of a garment particle from its skinned position in one frame
+  (`stepM`, new; `popM` compares two lengths and misses a step against or across the motion): 3.45 mm in the g6
+  sequence (pop 3.36 mm, 16.11 mm before), 7.68 mm on a loose garment (22.79 mm with each frame solved alone), 6.40 mm
+  on two layers that sit down in nine frames (58.62 mm alone) and 6.84 mm in one second at 24 frames per second
+  (54.71 mm alone). No check fails in any frame of the four (benchmarks g6–g9), on the two layers without a margin.
+  The result depends on the frame rate: the limits count frames. A particle that such a frame leaves too deep in the
+  skin counts for G03. Two causes of failing frames are fixed with it: the corrections of a cloth face stopped after
+  24 rounds before they had settled (now 48, the tolerance is unchanged), and the last step could trade a few allowed
+  vertices for skin that crosses the cloth.
+- **Cloth of an armpit keeps the skin of its own limb.** Where an arm comes through the cloth of the trunk, the fit
+  took the arm for the skin of that cloth and put it out on the arm's nearer side, which changed from one frame to the
+  next: steps of 18.78 to 26.35 mm in blends of e2e-03, with no failing check. Now 6.61 to 7.05 mm in the same blends.
+  The inner layer of e2e-02 through the outer one goes from 0.30, 0.83 and 0.47 % to 0.24, 0.71 and 0.30 % in `stand`,
+  `sit` and `present`.
+- **Single poses between the exported ones.** A pose between them that is fitted alone can still fail: with the joints
+  turned 4 of 316 poses of two characters do (G12, a hand on its way through a loose hem; as frames of the motions
+  `stand` → `sit`, `sit` → `reach` and `sit` → `overhead` they pass, on the way back from `reach` to `sit` in 12 steps
+  the middle frame fails), and 3 of 465 blends in which the vertices move in a straight line (an arm on its way is a
+  fifth of its length there, which is no pose of a figure). G05 and G12 report them. The last step has a wider rule
+  for creases and overlapping parts, which it uses where a check still fails.
+- **G04 says how deep cloth lies between body parts that overlap.** G03 leaves those particles out, as in Part II; 14
+  particles in the armpits of e2e-03 are under their skin that way, up to 2.94 mm in four poses and 6.01 mm in
+  `present` (limit of G03: 2 mm); counted in G03 they would fail it in five of the 35 poses.
+- **The skin normals the fit reads have unit length.** They were as long as the angle around the vertex (about 2π), so
+  every cosine of the fit was compared with a limit about six times too small. The limits are written as the angles
+  that were in force.
+- **A hard part on a garment presses it down where it can** (G4-SIT): a hip box in `sit` failed G10 and G11, it passes
+  now. A part beside a hem, clear of the cloth, presses nothing.
+- **A cloth resumes bit for bit after contact** (CLOTH-RESUME). The solver kept contact state that its snapshot does
+  not hold. Worlds with cloth or soft bodies now renew it every 10 steps, and a snapshot off that grid is refused.
+  Runs with cloth in contact end in another state than before (`e2-cloth-drape`); rigid runs are bit-identical.
+- **Contract 2.0.0** (`fae.physics.garment/2`; PULL-FRACTION, UNTESTED-OPTS, SD-3): fields that nothing read are gone
+  and refused, `release.pullFraction` of the foot contact among them. Every option that stays has a test: priorities,
+  `collide`, `gapM`, `regions`, three layers, a jointed part resumed from a checkpoint.
+- **A contact of a lone garment is no longer called a layer contact** in its diagnostics when a face was raised over
+  the skin.
+- Recorded state hashes of a rigid run, a cloth run and a garment solve (DETERMINISM-X), a brute-force reference for
+  the C5 measurement (MEASURE-REF: it was right), a collar case for e2e-02 (T-CASE-6), and tests of the pictures of
+  `garment/diagnostics.ts` (GARMENT-DIAG: the cross-section was drawn upside down against its own description, and
+  labels were not escaped; both are fixed).
+- Still opt-in and refused in production: no film changes, no shot key moves.
+
 ### Tests: the machine they run on no longer decides the result
 
 - **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
@@ -960,8 +1020,8 @@ X18, X19 and the draft of X20), and the documentation package itself.
   the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
   and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
   inexactly, before and after: `e2-cloth-drape` resumed at step 360, 540 or 719 of its 720 steps (steps 1 and 180
-  resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
-  in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
+  resume exactly) ends in another state than its uninterrupted run. It is not addressed here; physics engine 0.3.0
+  fixes it (above, "A cloth resumes bit for bit after contact"). A cut snapshot or flipped solver bytes still end
   in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
   `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
   or a changed body shape)" (on the old code the restore resolved instead of rejecting); the order (refused before the

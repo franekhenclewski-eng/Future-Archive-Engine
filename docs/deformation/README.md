@@ -11,9 +11,9 @@ preserve-volume DQS; Three.js: LBS by default; DQS was not enabled anywhere). C1
 thresholds, poses, references). With the engine's positions, C10 passes on the three e2e bodies in Blender's own
 measure (18, 20, 18 → 24 of 24) and on 14 of 16 bodies in the mirror (326 → 382 of 384 checks; nothing that passed
 before fails). The generator's own C10 verdict is unchanged, because no production path uses those positions yet
-(Part VI). The Part II gate with the corrected body keeps C5 at 89 of 91 with the same two failures, both unresolved;
-one of them (e2e-02 `sit` layer) got worse in degree. The correction is repeatable but not continuous in the pose: it
-can jump by up to 22 mm between nearby poses ([TEMPORAL.md](TEMPORAL.md)). Part III is not complete by its own
+(Part VI). The Part II gate with the corrected body kept C5 at 89 of 91 with garment fit 1.0.0, with the same two
+failures; one of them (e2e-02 `sit` layer) got worse in degree. The correction is repeatable but not continuous in the
+pose: it can jump by up to 22 mm between nearby poses ([TEMPORAL.md](TEMPORAL.md)). Part III is not complete by its own
 acceptance criteria. Internal Stage 2 (global stage 3), C5, C7, C10, C11 and C15 are not accepted.
 
 **Part IV in one paragraph.** Engine 0.2.0, still disabled by default. The default correctives were rewritten without
@@ -24,9 +24,9 @@ skin** (up to 25.9 mm per frame while walking, far above the skin's motion at 1/
 animation, [TEMPORAL.md §8.9](TEMPORAL.md); Part V found it continuous there, with a gain up to 35 × the skin's motion
 from the iterated pair search, §9.1), at a cost of 3 C10 checks (379 of 384 in the mirror; 1.0.0 382) and, in Blender's
 authoritative measure, one: e2e-03 `P0` by one finger pair (71 of 72; Part III 72). Pairs inside one hand are no
-longer corrected. Part II gate: C5 90 of 91, e2e-02 `sit` layer 2.42 % still failing, e2e-03 `reach` now
-passing ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). A joint-volume corrective is opt-in, not default, because it
-breaks C10 checks in `overhead` ([ADR-027](adr/ADR-027-joint-volume-and-support.md)). Rigs and bodies the correctives
+longer corrected. Part II gate with garment fit 1.0.0: C5 90 of 91, e2e-02 `sit` layer 2.42 % still failing, e2e-03
+`reach` now passing ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). A joint-volume corrective is opt-in, not default,
+because it breaks C10 checks in `overhead` ([ADR-027](adr/ADR-027-joint-volume-and-support.md)). Rigs and bodies the correctives
 cannot run on are refused with the reason ([MORPHOLOGY.md](MORPHOLOGY.md) §5). The motion engine of Part IV is
 documented in [../motion/README.md](../motion/README.md).
 
@@ -92,9 +92,10 @@ Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.
 `performance-part4.json`, `joint-volume-part4.json`, `feet-part4.json`, `motion-track-part4.json`; Part V:
 `motion-track-part5.json`, `motion-track-h1.json`; Part VI: `joint-volume-part6.json`, `c10-part6.json`,
 `part2-gate-part6.json`, `motion-track-part6.json`, and for engine 0.7.0 `joint-volume-part6b.json`, `c10-part6b.json`,
-`part2-gate-part6b.json`, `motion-track-part6b.json`). Each, except `c10.json`, was written by the command
-named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
-scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
+`part2-gate-part6b.json`, `motion-track-part6b.json`, and with garment fit 1.1.0 `part2-gate-part6-fit11.json`). Each,
+except `c10.json`, was written by the command named in the document that quotes it, in one container (4 vCPU); none was
+edited by hand (`pose-space-e2e-01.json` and `part2-gate-part6-fit11.json` were written to a scratch path and copied
+unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
 CLI (its three rows of corrective stack 1.0.0; since Stage III Part VI (global stage 4) the Blender rows are written
 by `scripts/blender-validation.mjs --write-c10`,
 [../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)).

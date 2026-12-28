@@ -201,6 +201,13 @@ it; the Part IV brief forbids both ("Do not optimize H1 by simply reducing the c
 Part II's garment engine"). The threshold stays 2 %. Status: a pre-existing Part II failure, made worse by the
 correction (2.07 → 2.42 %), less than in Part III (2.90 %).
 
+**Fixed since, in the garment engine.** Garment fit 1.1.0 (physics engine 0.3.0, Part VI close-out;
+[ADR-010](../physics/adr/ADR-010-garment-fit.md)) moves cloth sideways where the height fit cannot, and both failures
+of the gate pass: with the default stack of engine 0.7.0 C5 is at 91 of 91, at most 1.38 % (e2e-02 `present`,
+poke-through), the `sit` layer at 1.30 % and the e2e-03 `reach` collar at 0.56 %; G07, G12 and G13 pass in 35 of 35
+poses. The threshold is unchanged. Record: `docs/deformation/benchmarks/part2-gate-part6-fit11.json`, made with the
+command above and the same five files.
+
 ### Skinning 2.0.0 (Part VI, global stage 4)
 
 Part VI wrote the skinning functions again ([ADR-016](adr/ADR-016-skinning.md), amendment); positions move by at most
