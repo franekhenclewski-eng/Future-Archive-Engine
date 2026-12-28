@@ -81,6 +81,8 @@ interface Sim {
   sid: number;
   start: number;
   uid: number;
+  /** it runs with the rights of this account in place of those of the one that started it */
+  euid?: number;
   cwd: string;
   stopped: boolean;
   nice: number;
@@ -99,6 +101,16 @@ interface Sim {
   stopping?: ReturnType<typeof setTimeout>;
   /** it waits inside the kernel, where nothing stops */
   deep?: boolean;
+  /** as `script`: when it hears that a program it started was stopped it stops itself, and lets that one go when it goes on; it ends with it */
+  echoes?: boolean;
+  /** what it has not heard of yet: only the first of these, the others are lost */
+  told?: 'stopped' | 'goes on' | 'ended';
+  /** it has stopped itself */
+  halts?: boolean;
+  /** it hears of nothing at this moment, as a shell for an instant when it starts a program */
+  blocks?: boolean;
+  /** it waits for whoever reads its output, and hears nothing meanwhile */
+  busy?: boolean;
   end?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** macOS: put into the background by another program, or by itself */
   from?: { outside: boolean; inside: boolean };
@@ -180,6 +192,7 @@ class World implements System {
   quit(p: Sim, code: number | null, signal: NodeJS.Signals | null) {
     this.procs.delete(p.pid);
     p.end?.(code, signal);
+    this.tell(p, 'ended');
   }
   get free() {
     return this.total - this.taken - [...this.procs.values()].reduce((sum, p) => sum + p.memory, 0);
@@ -201,19 +214,25 @@ class World implements System {
     if (name === '/proc/self/cgroup') return '1:cpu:/\n';
     if (name === '/proc/self/schedstat') return '5 5 5\n';
     if (name === '/proc/locks') return this.locks;
+    const [, by] = /^\/proc\/(\d+)\/fdinfo\/5$/.exec(name) ?? [];
+    if (by && this.at(by).echoes) return 'pos:\t0\nflags:\t02004002\nmnt_id:\t15\nino:\t60\nsigmask:\t0000000000010000\n';
     const [, pid, what, tid] = /^\/proc\/(\d+)\/(\w+)(?:\/(\d+)\/schedstat)?$/.exec(name) ?? [];
     if (!pid) throw new Error(`no ${name}`);
     const p = this.at(pid);
     const threads = Math.max(1, Math.ceil(p.wants));
     if (tid) return `${Math.round((p.ran * 1e9) / threads)} ${Math.round((p.waited * 1e9) / threads)} 1\n`;
     if (what === 'stat') return `${p.pid} (a (b) c) ${p.stopped ? 'T' : p.deep ? 'D' : 'R'} ${p.ppid} ${p.sid} ${p.sid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${p.start} 0 0\n`;
-    if (what === 'status') return `Name:\ta\nUid:\t${p.uid}\t${p.uid}\t${p.uid}\t${p.uid}\nRssAnon:\t${Math.round(p.memory / 1024)} kB\nRssFile:\t999 kB\nRssShmem:\t0 kB\n`;
+    if (what === 'status') {
+      const [other, child] = [p.euid ?? p.uid, (1n << BigInt((os.constants.signals.SIGCHLD ?? 17) - 1)).toString(16)];
+      return `Name:\ta\nUid:\t${p.uid}\t${other}\t${other}\t${other}\nRssAnon:\t${Math.round(p.memory / 1024)} kB\nRssFile:\t999 kB\nRssShmem:\t0 kB\nSigPnd:\t0000000000000000\nShdPnd:\t${(p.told ? child : '').padStart(16, '0')}\nSigBlk:\t${(p.echoes || p.blocks ? child : '').padStart(16, '0')}\n`;
+    }
     if (what === 'autogroup') return `/autogroup-${p.sid} nice ${p.nice}\n`;
     if (what === 'oom_score_adj') return `${p.oom}\n`;
     throw new Error(`no ${name}`);
   };
   list = (dir: string) => {
     if (dir === '/proc') return ['self', 'locks', ...[...this.procs.keys()].map(String)];
+    if (dir.endsWith('/fdinfo')) return ['0', '5'];
     const p = this.at(/^\/proc\/(\d+)\/task$/.exec(dir)![1]!);
     return Array.from({ length: Math.max(1, Math.ceil(p.wants)) }, (_, i) => String(p.pid * 100 + i));
   };
@@ -222,15 +241,57 @@ class World implements System {
   write = (name: string, text: string) => {
     const [, pid, what] = /^\/proc\/(\d+)\/(autogroup|oom_score_adj)$/.exec(name)!;
     const p = this.at(pid!);
-    if (p.uid !== this.uid) throw Object.assign(new Error('not yours'), { code: 'EACCES' });
+    if ((p.euid ?? p.uid) !== this.uid) throw Object.assign(new Error('not yours'), { code: 'EACCES' });
     p[what === 'autogroup' ? 'nice' : 'oom'] = Number(text);
+    // with another share it gets to it sooner or later
+    if (p.stopping) this.stopSoon(p);
   };
   getNice = (_id: number) => 0;
   setNice = (_id: number, _nice: number): void => {
     throw new Error('with autogroup nobody sets a nice value');
   };
-  /** milliseconds until a process that was asked to stop stands still */
+  /** milliseconds until a process that was asked to stop stands still: it needs the processor for that */
   lag = 0;
+  /** nobody has a core for itself: with a smaller share that takes longer */
+  full = false;
+  private stopSoon(p: Sim) {
+    clearTimeout(p.stopping);
+    p.stopping = setTimeout(() => this.stop(p), this.lag * (this.full ? 1.25 ** p.nice : 1));
+  }
+  private stop(p: Sim) {
+    p.stopping = undefined;
+    if (p.stopped) return;
+    p.stopped = true;
+    this.tell(p, 'stopped');
+  }
+  private goOn(p: Sim) {
+    clearTimeout(p.stopping);
+    // the kernel says so only when it runs again, and the one that started it can be quicker
+    if (p.stopped) setTimeout(() => this.procs.has(p.pid) && this.tell(p, 'goes on'), 30);
+    [p.stopped, p.stopping] = [false, undefined];
+    const own = p.halts ? [...this.procs.values()].filter((c) => c.ppid === p.pid) : [];
+    p.halts = false;
+    own.forEach((c) => this.goOn(c));
+    this.hear(p);
+  }
+  private tell(p: Sim, what: Sim['told']) {
+    const parent = this.procs.get(p.ppid);
+    if (!parent?.echoes) return;
+    parent.told ??= what;
+    this.hear(parent);
+  }
+  /** One that `echoes` hears of its child, which takes it a moment, unless it is stopped or busy. */
+  hear(p: Sim) {
+    const can = () => p.told && !p.stopped && !p.busy;
+    if (can())
+      setTimeout(() => {
+        if (!can()) return;
+        const what = p.told;
+        p.told = undefined;
+        if (what === 'ended') this.quit(p, 0, null);
+        else if (what === 'stopped') this.stop(Object.assign(p, { halts: true }));
+      }, 20);
+  }
   /** who hears a signal: one process, or the group of that number */
   hearers = (pid: number) => [...this.procs.values()].filter((p) => (pid > 0 ? p.pid === pid : p.sid === -pid));
   kill = (pid: number, signal: NodeJS.Signals | 0) => {
@@ -239,33 +300,45 @@ class World implements System {
     const all = this.hearers(pid);
     if (!all.length) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
     for (const p of all) {
-      if (signal !== 'SIGSTOP') clearTimeout(p.stopping);
-      if (signal === 'SIGCONT') p.stopped = false;
+      if (signal === 'SIGCONT') this.goOn(p);
       else if (signal !== 'SIGSTOP') this.quit(p, null, signal);
       else if (p.deep) continue;
-      else if (!this.lag) p.stopped = true;
-      else p.stopping ??= setTimeout(() => ([p.stopped, p.stopping] = [true, undefined]), this.lag);
-      if (signal === 'SIGCONT') p.stopping = undefined;
+      else if (!this.lag) this.stop(p);
+      else if (!p.stopping) this.stopSoon(p);
     }
   };
   /** what the next started commands are like, by their name */
   commands = new Map<string, Partial<Sim>>();
   spawned: { name: string; pid: number; env: NodeJS.ProcessEnv; detached?: boolean }[] = [];
-  /** what the guards of held commands were told last */
+  /** what the guard of a held command would let go now */
   guard: number[] = [];
   exists = (_path: string) => true;
   ask = (_script: string): Promise<string | null> => Promise.reject(new Error('there is no PowerShell here'));
-  spawn = (cmd: string, _args: string[], options: { env?: NodeJS.ProcessEnv; detached?: boolean }): ChildProcess => {
+  spawn = (cmd: string, args: string[], options: { env?: NodeJS.ProcessEnv; detached?: boolean; stdio?: unknown }): ChildProcess => {
     const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
     if (cmd === '/bin/sh') {
-      let groups: number[] = [];
+      // GUARD: the groups are its arguments or the last line it got. At the end of its input it lets them go, more than once
+      let groups = args.slice(3).map(Number);
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const go = () => {
+        const each = () => groups.forEach((g) => this.hearers(g).length && this.kill(g, 'SIGCONT'));
+        each();
+        for (const s of [1, 3, 7, 15, 30]) timers.push(setTimeout(each, s * 1000));
+      };
       const stdin = new EventEmitter() as EventEmitter & Record<string, unknown>;
       stdin.write = (line: string, done?: () => void) => {
         this.guard = groups = line.trim().split(' ').filter(Boolean).map(Number);
         done?.();
       };
-      stdin.end = () => groups.forEach((g) => this.kill(g, 'SIGCONT'));
+      stdin.end = (line?: string) => {
+        if (line !== undefined) (stdin.write as (line: string) => void)(line);
+        this.guard = [];
+        go();
+      };
       child.stdin = stdin;
+      child.unref = () => child;
+      child.kill = () => timers.forEach(clearTimeout);
+      if ((options.stdio as string[])[0] === 'ignore') go();
       return child as unknown as ChildProcess;
     }
     const p = this.add({ ppid: this.pid, ...this.commands.get(cmd) });
@@ -805,10 +878,11 @@ describe('machine power: `power run` in a simulated machine', () => {
   });
 
   /** `side`, which may be held, beside `walk`: while memory is short the next look holds it, and later it goes on. */
-  const beside = async () => {
+  const beside = async (times = TIMES) => {
     const s = simulated();
     for (const name of ['side', 'walk']) s.world.commands.set(name, { wants: 1 });
-    const codes = [run(command('walk', 'critical'), s.deps), run(command('side', 'low', { pausable: true }), s.deps)];
+    const deps = { ...s.deps, times };
+    const codes = [run(command('walk', 'critical'), deps), run(command('side', 'low', { pausable: true }), deps)];
     await pass(s.world, 15);
     const memory = async (there: boolean, seconds: number) => {
       s.world.total = (there ? 16 : 4) * GB;
@@ -828,14 +902,20 @@ describe('machine power: `power run` in a simulated machine', () => {
     const job = world.add({ pid: 900, ppid: side.pid });
     const same = world.add({ ppid: job.pid, sid: job.pid });
     const below = world.add({ ppid: same.pid });
-    const all = [side, job, same, below];
+    // `script` has to hear of what it runs and stops itself then: before that everybody above it has to stand still
+    const script = world.add({ ppid: below.pid, echoes: true });
+    const last = world.add({ ppid: script.pid });
+    const all = [side, job, same, below, script, last];
+    // a shell that starts a program at this moment is none
+    job.blocks = true;
     world.lag = 30;
     const { kill } = world;
     const wrong: string[] = [];
     world.kill = (pid, signal) => {
       const to = world.hearers(pid);
       for (const p of to) {
-        const parent = all.find((x) => x.pid === p.ppid);
+        const above = all.find((x) => x.pid === p.ppid);
+        const parent = above === script ? below : above;
         if (signal === 'SIGSTOP' && !p.stopped && parent && !parent.stopped) wrong.push(`${p.pid} has to stop while ${parent.pid} runs`);
         // whoever has to let it go when this ends
         if (signal === 'SIGSTOP' && !(world.guard.includes(-p.sid) && task().groups.some(([id]) => id === p.sid))) wrong.push(`nobody knows that ${p.pid} is held`);
@@ -848,7 +928,7 @@ describe('machine power: `power run` in a simulated machine', () => {
     for (const seconds of [3, 30]) {
       await memory(false, seconds);
       expect(all.map((p) => p.stopped)).toEqual(all.map(() => true));
-      expect(world.guard).toEqual([-below.pid, -job.pid, -side.pid]);
+      expect(world.guard).toEqual([-last.pid, -script.pid, -below.pid, -job.pid, -side.pid]);
       await memory(true, 15);
       expect(all.map((p) => p.stopped)).toEqual(all.map(() => false));
       expect(world.guard).toEqual([]);
@@ -861,7 +941,7 @@ describe('machine power: `power run` in a simulated machine', () => {
     const { world, side, task, memory, end } = await beside();
     const job = world.add({ ppid: side.pid });
     world.lag = 1e6;
-    await memory(false, 5);
+    await memory(false, 14);
     const asked = () => world.signals.filter(([, signal]) => signal === 'SIGSTOP').map(([pid]) => Math.abs(pid));
     // nobody below it was asked, and it has been let go
     expect([asked(), task().state, task().groups, world.guard]).toEqual([[side.pid], 'running', [], []]);
@@ -873,6 +953,211 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
     await memory(true, 15);
     await end();
+  });
+
+  it.each(['with autogroup', 'only nice values, which never come back'])(
+    'stops a deep tree of small share also on a full machine, where each program waits long for the processor to do so: %s',
+    async (how) => {
+      const { world, side, task, memory, end } = await beside();
+      if (how !== 'with autogroup') withoutAutogroup(world);
+      const all = [side];
+      for (let i = 0; i < 3; i++) all.push(world.add({ ppid: all.at(-1)!.pid, nice: 19 }));
+      await pass(world, 3);
+      // two seconds each with this share
+      [world.lag, world.full] = [30, true];
+      world.total = 4 * GB;
+      let [silent, order] = [0, 500];
+      await pass(world, how === 'with autogroup' ? 3 : 12, () => {
+        silent = Math.max(silent, Date.now() - task().beat);
+        order = Math.min(order, ...all.map((p) => p.oom));
+      });
+      // only the share changes for that moment
+      expect(order).toBe(500);
+      expect([all.map((p) => p.stopped), task().state]).toEqual([all.map(() => true), 'held']);
+      // the others hear of it as soon as the hold is there: whoever says nothing for long does not count
+      expect(silent).toBeLessThan(9000);
+      // what they got for that moment is over
+      expect(all.map((p) => p.nice)).toEqual(all.map(() => 19));
+      await memory(true, 15);
+      expect(all.map((p) => p.stopped)).toEqual(all.map(() => false));
+      await end();
+    },
+  );
+
+  it('lets go again what stops itself when it hears of the hold, as `script` does, but not what the command stops later', async () => {
+    const { world, side, task, memory, end } = await beside();
+    // one inside the other, and what they run
+    side.echoes = true;
+    const inner = world.add({ ppid: side.pid, echoes: true });
+    const job = world.add({ ppid: inner.pid });
+    // also one that is not alone in its group
+    const helper = world.add({ ppid: job.pid });
+    const third = world.add({ ppid: helper.pid, sid: helper.pid, echoes: true });
+    const all = [side, inner, job, helper, third, world.add({ ppid: third.pid })];
+    await memory(false, 3);
+    expect(all.map((p) => p.stopped)).toEqual(all.map(() => true));
+    let [still, most] = [0, 0];
+    world.total = 16 * GB;
+    await pass(world, 50, () => {
+      if (task().state === 'held') return;
+      still = all.some((p) => p.stopped) ? still + 0.5 : 0;
+      most = Math.max(most, still);
+    });
+    expect([still, task().state]).toEqual([0, 'running']);
+    expect(most).toBeLessThan(10);
+    job.stopped = true;
+    await pass(world, 40);
+    expect(all.map((p) => p.stopped)).toEqual(all.map((p) => p === job));
+    job.stopped = false;
+    await end();
+  });
+
+  it.each([0.1, 0.5, 2.5])('`script` does not miss the end of its command, which comes %d s after a hold, and ends with it', async (seconds) => {
+    const { world, by, side, task, memory } = await beside();
+    side.echoes = true;
+    const job = world.add({ ppid: side.pid });
+    await memory(false, 3);
+    expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
+    world.total = 16 * GB;
+    while (job.stopped) await vi.advanceTimersByTimeAsync(50);
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
+    world.quit(job, 0, null);
+    await pass(world, 10);
+    expect(by('side')).toBeUndefined();
+    world.quit(by('walk')!, 0, null);
+    await pass(world, 1);
+  });
+
+  it('lets such a program go also when it hears of the hold much later, because it waited for whoever reads its output', async () => {
+    const { world, side, task, memory, end } = await beside();
+    Object.assign(side, { echoes: true, busy: true });
+    const job = world.add({ ppid: side.pid });
+    // it gets half of the time to hear of it, and is stopped then as the others are
+    await memory(false, 8);
+    expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
+    await memory(false, 8);
+    expect([side.stopped, job.stopped, task().state]).toEqual([true, true, 'held']);
+    await memory(true, 120);
+    expect([side.stopped, side.told, job.stopped]).toEqual([false, 'stopped', false]);
+    side.busy = false;
+    world.hear(side);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(side.stopped).toBe(true);
+    await pass(world, 3);
+    expect(side.stopped).toBe(false);
+    await end();
+  });
+
+  it('does not wait for the next look to do so, since Ctrl+Z or the end of the `run` can come first', async () => {
+    const { world, side, memory, end } = await beside({ ...TIMES, tick: 7000 });
+    Object.assign(side, { echoes: true, busy: true });
+    world.add({ ppid: side.pid });
+    await memory(false, 14);
+    expect(side.stopped).toBe(true);
+    world.total = 16 * GB;
+    while (side.stopped) await vi.advanceTimersByTimeAsync(50);
+    side.busy = false;
+    world.hear(side);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(side.stopped).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(side.stopped).toBe(false);
+    await end();
+  });
+
+  it('is not let go by what still looks after the last hold, when the next one comes soon', async () => {
+    const { world, side, task, memory, end } = await beside({ ...TIMES, slice: 0, step: 0, calm: 0 });
+    await memory(false, 4);
+    world.total = 16 * GB;
+    while (side.stopped) await vi.advanceTimersByTimeAsync(50);
+    world.total = 4 * GB;
+    while (!side.stopped) await vi.advanceTimersByTimeAsync(50);
+    world.signals.length = 0;
+    await pass(world, 40);
+    expect([task().state, world.signals]).toEqual(['held', []]);
+    world.total = 16 * GB;
+    await pass(world, 4);
+    await end();
+  });
+
+  it.each(['at once', 'much later'])('lets such a program of a `run` go that was killed together with its guard, though it hears of the hold %s', async (when) => {
+    const { world, registry } = simulated();
+    const side = world.add({ stopped: true, echoes: true, told: 'stopped', busy: when !== 'at once' });
+    const job = world.add({ ppid: side.pid, stopped: true });
+    const groups = [side, job].map((p) => [p.pid, p.start]);
+    registry.write({ ...EMPTY, kind: 'run', name: 'side', priority: 'low', state: 'held', held: Date.now(), holder: [77, 1], sessions: groups, groups } as unknown as Task);
+    const next = async (seconds: number) => {
+      look(world, registry, Date.now());
+      await pass(world, seconds);
+      return [side.stopped, job.stopped, registry.read().tasks.length];
+    };
+    if (when === 'at once') expect(await next(3)).toEqual([false, false, 1]);
+    else {
+      expect(await next(60)).toEqual([false, false, 1]);
+      side.busy = false;
+      world.hear(side);
+      await pass(world, 1);
+      expect([side.stopped, registry.read().tasks.length]).toEqual([true, 1]);
+      expect(await next(3)).toEqual([false, false, 0]);
+    }
+    // nothing is left to do
+    expect(await next(3)).toEqual([false, false, 0]);
+  });
+
+  it('does not say that a task is held of which nothing can be held, and holds the next one instead', async () => {
+    const { world, deps, by, registry, side, task, memory } = await beside();
+    // a part of the first group runs with the rights of another account, as with sudo
+    const part = world.add({ ppid: side.pid, sid: side.pid, euid: 0, wants: 1 });
+    world.commands.set('next', { wants: 0.5 });
+    const more = run(command('next', 'normal', { pausable: true }), deps);
+    await pass(world, 10);
+    const why = 'some of it belongs to another account or stands still already';
+    expect(task()).toMatchObject({ state: 'running', pausable: false, note: `cannot be held: ${why}` });
+    await memory(false, 4);
+    expect([side.stopped, part.stopped, by('next')!.stopped]).toEqual([false, false, true]);
+    expect(registry.read().tasks.map((t) => [t.name, t.state, t.groups.length]).sort()).toEqual([['next', 'held', 1], ['side', 'running', 0], ['walk', 'running', 0]]); // prettier-ignore
+    expect(task().gets).toBeGreaterThan(0);
+    // that program is over: now it can be held
+    await memory(true, 15);
+    world.quit(part, 0, null);
+    await pass(world, 3);
+    expect(task()).toMatchObject({ pausable: true, note: null });
+    await memory(false, 4);
+    expect([side.stopped, task().state]).toEqual([true, 'held']);
+    // a part of it that begins later in a group of its own goes on
+    const late = world.add({ ppid: side.pid, euid: 0 });
+    await pass(world, 3);
+    expect([late.stopped, task().state, task().note]).toEqual([false, 'held', `can be held only in part: ${why}`]);
+    // somebody lets it go by hand: it is said to be held, so it is
+    world.kill(-side.pid, 'SIGCONT');
+    await pass(world, 3);
+    expect([side.stopped, task().state]).toEqual([true, 'held']);
+    for (const { pid } of world.spawned) world.kill(-pid, 'SIGKILL');
+    await pass(world, 3);
+    expect(await more).toBe(137);
+  });
+
+  it('gives a program that runs with the rights of another account neither a share nor a signal, though the command started it', async () => {
+    const { world, side, memory, end } = await beside();
+    const other = world.add({ ppid: side.pid, euid: 0 });
+    world.signals.length = 0;
+    await memory(false, 5);
+    await memory(true, 15);
+    expect([other.nice, other.oom, world.signals.filter(([pid]) => Math.abs(pid) === other.pid)]).toEqual([0, 0, []]);
+    await end();
+  });
+
+  it('waits as long as it was told also when the clock is set meanwhile', async () => {
+    const { world, deps } = simulated();
+    world.add({ wants: 4 });
+    let code: number | null = null;
+    void run(command('build', 'normal', { wait: 2 }), deps).then((c) => (code = c));
+    await pass(world, 60);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await pass(world, 50);
+    expect(code).toBeNull();
+    await pass(world, 15);
+    expect(code).toBe(3);
   });
 
   it('stops what a program started that itself waits inside the kernel, as one does until the program that it starts is there', async () => {
@@ -1593,6 +1878,9 @@ const files = (over: Partial<System>, content: Record<string, string> = {}): Sys
   },
   link: () => '/',
   tool: () => null,
+  spawn: () => {
+    throw new Error('nothing may be started here');
+  },
   write: (p, text) => {
     content[p] = text;
   },
@@ -1867,6 +2155,13 @@ describe('machine power: measuring and sharing', () => {
     );
     for (const autogroup of [true, false]) give(system, [own(proc(100), false), own(proc(100), null)], GIVES.low, [], autogroup);
     expect(touched).toEqual([]);
+    // one that this account started, but that has the rights of another one (sudo) or could take them back, is not its own
+    const rules = [{ name: 'a', priority: 'low' as const, folders: ['/a'] }];
+    const mine = ['1000\t1000\t1000\t1000', '1000\t0\t0\t0', '1000\t1000\t0\t1000', '0\t1000\t1000\t1000'].map((uids) => {
+      const at = files({ link: () => '/a' }, { '/proc/100/status': `Name:\tx\nUid:\t${uids}\nGid:\t1000\t1000\t1000\t1000\n` });
+      return familiesOf(at, [proc(100)], rules, new Set())[0]!.length;
+    });
+    expect(mine).toEqual([1, 0, 0, 0]);
   });
 
   it('reads who waits for whose lock', () => {
@@ -1951,12 +2246,12 @@ describe('machine power: the registry', () => {
   });
 
   /** What is sent to whom when somebody looks at this one task. */
-  const seenBy = (t: Task, list: Process[], times = TIMES) => {
+  const seenBy = (t: Task, list: Process[], times = TIMES, over: Partial<System> = {}) => {
     const { dir, registry } = here();
     registry.write(t);
     const sent: [number, NodeJS.Signals | 0][] = [];
     const content = Object.fromEntries(list.map((p) => [`/proc/${p.pid}/stat`, `${p.pid} (x) ${p.state} ${p.ppid} ${p.pgid} ${p.sid} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${p.start} 0`]));
-    const { tasks } = look(files({ kill: (pid, signal) => sent.push([pid, signal]) }, content), registry, 1e6, times);
+    const { tasks } = look(files({ kill: (pid, signal) => sent.push([pid, signal]), ...over }, content), registry, 1e6, times);
     return { sent, tasks: tasks.length, left: fs.readdirSync(dir).length };
   };
   const me = proc(50, { start: 500 });
@@ -1969,6 +2264,20 @@ describe('machine power: the registry', () => {
     expect(seenBy(held, [me, proc(60, { start: 9 }), proc(100), proc(102)])).toEqual(go);
     expect(seenBy(held, [me, proc(60, { state: 'Z' }), proc(100), proc(102)])).toEqual(go);
     expect(seenBy(held, [me, proc(60), proc(100), proc(102)])).toEqual({ sent: [], tasks: 1, left: 1 });
+  });
+
+  it('starts a guard for what stands still, which lets it go more than once, and none for a number that was given away', () => {
+    const calls: unknown[][] = [];
+    const spawn = ((cmd: string, args: string[], options: Record<string, unknown>) => {
+      calls.push([cmd, args.slice(2), options.stdio, options.detached]);
+      return Object.assign(new EventEmitter(), { unref: () => {} });
+    }) as unknown as System['spawn'];
+    const asleep = [proc(100, { state: 'T' }), proc(102, { state: 'T' })];
+    expect(seenBy(held, [me, ...asleep], TIMES, { spawn })).toMatchObject({ tasks: 0, left: 0 });
+    seenBy(held, [me, asleep[0]!, proc(102, { state: 'T', start: 7 })], TIMES, { spawn });
+    seenBy(held, [me, proc(100), proc(102)], TIMES, { spawn });
+    const how = [['ignore', 'ignore', 'ignore'], true];
+    expect(calls).toEqual([['/bin/sh', ['sh', '-102', '-100'], ...how], ['/bin/sh', ['sh', '-100'], ...how]]); // prettier-ignore
   });
 
   it('leaves a group alone whose number was given away', () => {
@@ -2185,6 +2494,34 @@ describe('machine power: `power manage`', () => {
     await pass(world, 15);
     expect(await code).toBe(0);
     expect(values(lane, own, early, late)).toEqual([[0, 0], [10, 500], [10, 500], [5, 0]]); // prettier-ignore
+  });
+
+  it.each([1, -1])('knows what a program of a rule started since the last look also when the clock is set by %d h meanwhile', async (hours) => {
+    const { world, deps, registry } = simulated();
+    const file = path.join(folder(), 'rules.json');
+    fs.writeFileSync(file, text);
+    let set = 0;
+    world.clock = () => Math.floor((Date.now() - set) / 10);
+    const lane = world.add({ cwd: '/work/co-a' });
+    let code: number | null = null;
+    void manage({ rules: file, minutes: 1 }, deps).then((c) => (code = c));
+    await pass(world, 10);
+    // one that somebody gave values of its own after it was seen
+    const own = world.add({ ppid: lane.pid, cwd: '/home' });
+    await pass(world, 5);
+    Object.assign(own, byHand);
+    set = hours * 3_600_000;
+    vi.setSystemTime(Date.now() + set);
+    await pass(world, 10);
+    const born = [0, 1].map(() => world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom }));
+    await pass(world, 5);
+    expect([born[0]!.oom, born[1]!.oom, own.oom, code]).toEqual([0, 0, 500, null]);
+    // in the same hundredth of a second as the youngest one that the last look has seen
+    const start = Math.max(...[...world.procs.values()].map((p) => p.start));
+    const last = world.add({ ppid: lane.pid, cwd: '/home', oom: lane.oom, start });
+    // `--for` does not follow the clock either
+    await pass(world, 40);
+    expect([code, last.oom, lane.oom, own.oom, registry.read().tasks]).toEqual([0, 0, 0, 500, []]);
   });
 
   it('at its end also gives it to a program that began while it gave it to others, and to one that such a one starts', async () => {
@@ -2515,9 +2852,10 @@ describe('machine power: with real programs', () => {
     const me = processes(SYSTEM).find((p) => p.pid === process.pid)!;
     registry().write({ ...EMPTY, id: '00000001', name: 'walk', priority: 'critical', holder: [me.pid, me.start], beat: Date.now(), sessions: [] } as unknown as Task);
   };
+  const ASKED = ['sh', '-c', 'trap "echo asked; exit 5" TERM; echo up; i=0; while [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done'];
   /** A pausable command that says when it is asked to end (and ends by itself, should a test fail), beside a critical task. */
-  const held = async () => {
-    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'sh', '-c', 'trap "echo asked; exit 5" TERM; echo up; i=0; while [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done');
+  const held = async (command = ASKED) => {
+    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', ...command);
     await until('the command', () => run.out().includes('up') && registry().read().tasks[0]?.state === 'running');
     pretend();
     fs.writeFileSync(path.join(tmp, 'full'), '');
@@ -2625,6 +2963,36 @@ describe('machine power: with real programs', () => {
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(5);
     expect(run.out()).toBe('up\nasked\n');
+  });
+
+  /** `script` gives a command a terminal, and stops itself when that command is stopped: it hears of it only when it goes on. */
+  const withScript = it.runIf(process.platform === 'linux' && fs.existsSync('/usr/bin/script'));
+  withScript.each(['there is room again', 'its holder is killed', 'its holder and the guard are killed', 'its holder is stopped'])('`script` and what runs in it do not stay held: %s', async (how) => {
+    const { run, pid } = await held([
+      '/usr/bin/script',
+      '-qec',
+      'echo up; i=0; while [ ! -e "$TMPDIR/end" ] && [ $((i+=1)) -lt 2000 ]; do sleep 0.05; done; sleep 0.5; echo done; exit 4',
+      '/dev/null',
+    ]);
+    const guard = processes(SYSTEM).find((p) => p.ppid === run.child.pid && p.pgid === p.pid && p.pid !== pid)!;
+    const holder = run.child.pid!;
+    try {
+      if (how.includes('guard')) for (const p of [holder, guard.pid]) process.kill(p, 'SIGSTOP');
+      fs.rmSync(path.join(tmp, 'full'));
+      if (how.includes('guard')) for (const p of [guard.pid, holder]) process.kill(p, 'SIGKILL');
+      else if (how.includes('killed')) run.child.kill('SIGKILL');
+      else if (how.includes('stopped')) run.child.kill('SIGTSTP');
+      // whichever power command comes next
+      if (how.includes('guard')) expect(await power('set', 'side', 'low').code).toBe(2);
+      // it can miss the end of a command that ends in the moment in which both go on, as after Ctrl+Z: this one takes half a second more
+      await until('`script` and its command', () => states(pid).join('') === 'S' && processes(SYSTEM).some((p) => p.ppid === pid && 'RS'.includes(p.state)));
+      fs.writeFileSync(path.join(tmp, 'end'), '');
+      await until('the end of the command', () => !states(pid).length);
+      if (how.includes('stopped')) run.child.kill('SIGCONT');
+      if (!how.includes('killed')) expect([await run.code, run.out().replaceAll('\r', '')]).toEqual([4, 'up\ndone\n']);
+    } finally {
+      if (states(pid).length) process.kill(-pid, 'SIGKILL');
+    }
   });
 
   elsewhere('lets a held command go on when there is room again', async () => {

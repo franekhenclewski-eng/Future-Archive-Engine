@@ -28,6 +28,7 @@ export interface Task {
   /** memory in bytes: what it asked for, and what it uses */
   asked: number | null;
   used: number;
+  /** that it may be held was said, and at the last look there was something to hold */
   pausable: boolean;
   /** cores */
   gets: number;
@@ -47,6 +48,8 @@ export interface Task {
   sessions: Id[];
   /** the process groups that are held */
   groups: Id[];
+  /** a rule: the youngest process of the machine at the last look; what began later was not there yet */
+  newest?: Id | null;
   note: string | null;
 }
 export interface Times {
@@ -87,7 +90,8 @@ export interface Process {
   /** macOS: the highest priority that one of its threads has now */
   pri?: number;
 }
-export type OwnProcess = Process & { mine: boolean | null; memory: number };
+/** `unheard`: a signal about a program that it started still waits for it (Linux) */
+export type OwnProcess = Process & { mine: boolean | null; memory: number; unheard?: boolean };
 export interface System extends LoadSystem {
   pid: number;
   uid: number;
@@ -185,7 +189,7 @@ export function measure(
   reading: Look,
 ): { ran: number; waited: number; seen: Map<string | number, [number, number]> };
 export function byAutogroup(system: System): boolean;
-export function give(system: System, procs: OwnProcess[], row: { nice: number | null; oom: number }, given: { nice: number; oom: number }[], autogroup: boolean): string | null;
+export function give(system: System, procs: OwnProcess[], row: { nice: number | null; oom: number | null }, given: { nice: number; oom: number }[], autogroup: boolean): string | null;
 export function parseLocks(text: string): { pid: number; waiters: number[] }[];
 export function groupsOf(list: Process[], procs: OwnProcess[]): Id[];
 export function classScript(procs: Pick<WindowsProcess, 'pid' | 'start'>[], nice: number): string;
