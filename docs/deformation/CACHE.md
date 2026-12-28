@@ -52,7 +52,7 @@ positions and faces of the export's generated body and the export's labels, and 
 | input | value today | from |
 | --- | --- | --- |
 | `contract` | `fae.deformation/1` | `DEFORMATION_CONTRACT` (`contracts.ts`) |
-| `engine` | `0.5.0` | `manifest.version` (`manifest.ts`) |
+| `engine` | `0.7.0` | `manifest.version` (`manifest.ts`) |
 | `skinning.mode` | `linear`, `dual-quaternion` or `hybrid` | the configuration |
 | `skinning.version` | `2.0.0` | `SKINNING_VERSION` (`fingerprint.ts`) |
 | `skinning.hybridByPart`, `skinning.hybridDefault` | the hybrid weights | the configuration |
@@ -175,8 +175,8 @@ More rules:
 Test "a run stores its result by fingerprint, reads it back with its diagnostics, and ignores a stale or broken file"
 (`tests/deformation-engine.test.ts`):
 
-- the first run (one pose, the default stack) is computed; the stored `deformation.json` lists `tension-relax@2.0.0`
-  and `skin-contact@2.0.0` for that pose (1.0.0 before Part IV), and the skin-contact diagnostics include `pairsBefore`;
+- the first run (one pose, a stack of two correctives) is computed; the stored `deformation.json` lists
+  `tension-relax@2.0.0` and `skin-contact@2.0.0` for that pose, and the skin-contact diagnostics include `pairsBefore`;
 - a second run with the same inputs is reused, with the same positions and the same skin-contact diagnostics;
 - another configuration in the same directory is computed (another fingerprint);
 - a `deformation.json` with `schema: "old"` is ignored and the run is computed again.
@@ -187,22 +187,23 @@ The test does not cover broken JSON, a missing `positions.bin` or a `positions.b
 
 | constant | value | file | role |
 | --- | --- | --- | --- |
-| manifest `version` | 0.5.0 (0.1.0 in Part III, 0.2.0 in Part IV, 0.3.0 at the first Part V commit, 0.4.0 from Part V round A, 0.5.0 with skinning 2.0.0 in Part VI) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.5.0`) |
-| manifest `contract` | 2.0.0 (1.1.0 adds the optional `body` field; 1.2.0 skin-contact 3.0.0 and the temporal probes; 1.3.0 the H1 criterion, skin-contact 4.0.0 and tension-relax 3.0.0; 1.4.0 skin-contact 2.1.0 and 4.1.0; 2.0.0 other fields in the exported type `BoneDualQuaternions`) | `src/engines/deformation/manifest.ts` | in no fingerprint |
+| manifest `version` | 0.7.0 (0.1.0 in Part III, 0.2.0 in Part IV, 0.3.0 at the first Part V commit, 0.4.0 from Part V round A, 0.5.0 with skinning 2.0.0, 0.6.0 with the default stack of ADR-051 and 0.7.0 with the path envelope and the thumb option of ADR-052 in Part VI) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.7.0`) |
+| manifest `contract` | 2.2.0 (1.1.0 adds the optional `body` field; 1.2.0 skin-contact 3.0.0 and the temporal probes; 1.3.0 the H1 criterion, skin-contact 4.0.0 and tension-relax 3.0.0; 1.4.0 skin-contact 2.1.0 and 4.1.0; 2.0.0 other fields in the exported type `BoneDualQuaternions`; 2.1.0 `config.temporal`, `trackDeformer`, the contact depth measure, `joint-volume` 1.1.0; 2.2.0 the mode `path-envelope`, `PATH_ENVELOPE`, the type `TrackKey`) | `src/engines/deformation/manifest.ts` | in no fingerprint |
 | `DEFORMATION_CONTRACT` | `fae.deformation/1` | `contracts.ts` | in every configuration fingerprint |
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | checked on reuse |
 | `SKINNING_VERSION` | 2.0.0 (1.0.0 until Part VI; [ADR-016](adr/ADR-016-skinning.md), amendment) | `fingerprint.ts` | in every configuration fingerprint |
 | `TENSION_RELAX2_VERSION` | 2.0.0 (default) | `correctives/tension-relax2.ts` | in the configuration fingerprint when the corrective is enabled |
-| `CONTACT2_VERSION` | 2.0.0 (default) | `correctives/contact2.ts` | the same |
-| `CONTACT21_VERSION` | 2.1.0 (experimental, opt-in: 2.0.0 with head vertices pinned) | `correctives/contact2.ts` | the same |
+| `CONTACT2_VERSION` | 2.0.0 (the default until engine 0.5.0) | `correctives/contact2.ts` | the same |
+| `CONTACT21_VERSION` | 2.1.0 (default: 2.0.0 with head vertices pinned) | `correctives/contact2.ts` | the same |
 | `CONTACT3_VERSION` | 3.0.0 (experimental, opt-in) | `correctives/contact3.ts` | the same |
 | `CONTACT4_VERSION`, `CONTACT41_VERSION` | 4.0.0, 4.1.0 (experimental, opt-in) | `correctives/contact4.ts` | the same |
 | `TENSION_RELAX3_VERSION` | 3.0.0 (experimental, opt-in) | `correctives/tension-relax3.ts` | the same |
 | `TENSION_RELAX_VERSION` | 1.0.0 (selectable) | `correctives/tension-relax.ts` | the same |
 | `CONTACT_VERSION` | 1.0.0 (selectable) | `correctives/contact.ts` | the same |
-| `JOINT_VOLUME_VERSION` | 1.0.0 (opt-in) | `correctives/joint-volume.ts` | the same |
+| `JOINT_VOLUME11_VERSION`, `JOINT_VOLUME_VERSION` | 1.1.0 (default, at the shoulder), 1.0.0 (opt-in) | `correctives/joint-volume.ts` | the same |
+| `TEMPORAL_BLEND_VERSION` | 3.0.0 (1.0.0: `key-blend` alone; 2.0.0: `path-envelope` with one budget for the whole body; 3.0.0: a budget for each vertex, `key-blend` removed) | `temporal-blend.ts` | in the fingerprint of a frame of a track (`fingerprintAt`) with `path-envelope`: with `PATH_ENVELOPE` and one digest of every pose of the track, because which frames shape a frame depends on the solves. A changed pose anywhere in the shot therefore gives every frame of it a new fingerprint |
 | `POSE_SPACE_VERSION` | 1.0.0 | `correctives/pose-space.ts` | the same |
-| `TEMPORAL_PROBE_VERSION` | 1.1.0 (1.1.0 adds the H1 criterion) | `temporal-probe.ts` | in no fingerprint (pure probes over computed tracks) |
+| `TEMPORAL_PROBE_VERSION` | 1.2.0 (1.1.0 adds the H1 criterion, 1.2.0 the track's mode in time and the contact depth of the output) | `temporal-probe.ts` | in no fingerprint (pure probes over computed tracks) |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts` | in no fingerprint |
 | `POSE_SPACE_SCHEMA` | `fae.deformation.pose-space/1` | `correctives/pose-space.ts` | in no fingerprint |
 
@@ -259,5 +260,10 @@ not use the character's appearance fingerprint or request hash.
 - A reused run is checked against `positionsHash`, so a damaged `positions.bin` of the right size is computed again,
   not returned.
 - `positions.bin` and the bytes `hashNumbers` hashes are in the machine's native byte order, which no file records.
-- Equality across machines or Node.js builds: NOT VERIFIED. ADR-020 records that cross-machine determinism has not
-  been tested.
+- Equality across machines: the default stack's bits are pinned on a small body (`tests/deformation-temporal.test.ts`,
+  "determinism pin"), which CI repeats on a second x86-64 machine with the same major Node.js version. On this machine
+  the three values of the pin and four poses of real bodies (e2e-03 `P0` and `overhead`, e2e-02 `sit` and `reach`)
+  have the same bits on Node.js 22.23.5 and 24.22.3 (V8 12.4 and 13.6), with the AVX, FMA and BMI instructions of the
+  CPU switched off, and with V8's interpreter alone (a session script). With engine 0.7.0 the same holds for the
+  envelope: the pin's frame and time between two frames, and frames 24, 25, 25.5 and 26 of a track of frames 22 to 27
+  of e2e-03. Another CPU architecture, and the real bodies on a second machine: NOT VERIFIED.

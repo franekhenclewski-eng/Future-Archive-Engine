@@ -11,20 +11,27 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   CONTACT_ID,
-  CONTACT2_VERSION,
+  CONTACT21_VERSION,
   DEFAULT_CONTACT,
   DEFAULT_CONTACT2,
   DEFAULT_CORRECTIVES,
   DEFAULT_TENSION_RELAX,
   DEFAULT_TENSION_RELAX2,
+  JOINT_VOLUME_ID,
+  JOINT_VOLUME11_VERSION,
   TENSION_RELAX_ID,
   TENSION_RELAX2_VERSION,
+  deformPose,
+  deformationConfig,
+  prepareBody,
   resolveContacts,
   resolveContacts2,
   tensionRelax,
   tensionRelax2,
+  trackDeformer,
 } from '../src/engines/deformation/index.js';
 import { meshTopology } from '../src/engines/deformation/topology.js';
+import { bendStackParts, forearmAt, neckForearmBody, withStackParts } from './deformation-head-fixture.js';
 
 type Frame = { X: Float64Array; R: Float64Array };
 
@@ -69,6 +76,13 @@ function sheet(n: number, z0: number, up: boolean, offset: number): { X: number[
     }
   return { X, faces };
 }
+
+/** SHA-256 (24 hex) of the float64 bit patterns. */
+const bits = (a: Float64Array): string =>
+  createHash('sha256')
+    .update(Buffer.from(a.buffer, a.byteOffset, a.byteLength))
+    .digest('hex')
+    .slice(0, 24);
 
 const identityRotations = (nv: number): Float64Array => {
   const R = new Float64Array(nv * 9);
@@ -120,8 +134,14 @@ function hingeFixture() {
 }
 
 describe('H1: the default correctives are continuous in the pose', () => {
-  it('the validation default stack is tension-relax 2.0.0 then skin-contact 2.0.0, with the continuous options', () => {
-    expect(DEFAULT_CORRECTIVES.map((c) => `${c.id}@${c.version}`)).toEqual([`${TENSION_RELAX_ID}@${TENSION_RELAX2_VERSION}`, `${CONTACT_ID}@${CONTACT2_VERSION}`]);
+  it('the default stack uses the continuous versions with their continuous options', () => {
+    expect(DEFAULT_CORRECTIVES.map((c) => `${c.id}@${c.version}`)).toEqual([
+      `${TENSION_RELAX_ID}@${TENSION_RELAX2_VERSION}`,
+      `${TENSION_RELAX_ID}@${TENSION_RELAX2_VERSION}`,
+      `${JOINT_VOLUME_ID}@${JOINT_VOLUME11_VERSION}`,
+      `${CONTACT_ID}@${CONTACT21_VERSION}`,
+    ]);
+    expect(DEFAULT_CORRECTIVES[3].options).toEqual({});
     // the options that remove 1.0.0's switches (TEMPORAL.md §8): one guard evaluation, no benefit test, Gauss-Seidel
     // projection, normals of the current surface, a fold check after the projection; hand-internal pairs ignored
     expect(DEFAULT_CONTACT2.guardMode).toBe('single');
@@ -184,11 +204,6 @@ describe('H1: the default correctives are continuous in the pose', () => {
     // GitHub Actions runner: a pass there is evidence of bit-identical results on a second machine for these fixtures
     // (synthetic, not the real bodies). A failure would mean the results are machine-dependent: then compare with a
     // tolerance and record that in TEMPORAL.md §8 rather than updating the hash.
-    const bits = (a: Float64Array) =>
-      createHash('sha256')
-        .update(Buffer.from(a.buffer, a.byteOffset, a.byteLength))
-        .digest('hex')
-        .slice(0, 24);
     const p = pressFixture();
     const f = p.frame(0.55);
     const h = hingeFixture();
@@ -199,6 +214,32 @@ describe('H1: the default correctives are continuous in the pose', () => {
     }).toEqual({ contact: 'e877c82bc8e624660d6fbddf', tension: '8924c9bc0c8610f67e056523' });
   });
 
+  it('the default stack, alone and on a track, gives the recorded bits, every stage at work (determinism pin)', () => {
+    // As above, for the whole default stack, for a pose and on a track: a forearm in contact with the trunk, and the hip,
+    // shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded on x86-64 with Node 22,
+    // and the same with Node 24, without AVX and FMA, and in V8's interpreter; another CPU architecture has not been
+    // measured. The solvers use only the operations IEEE 754 rounds exactly plus Math functions that an engine may round
+    // differently, so a mismatch elsewhere is possible.
+    const body = prepareBody(withStackParts(neckForearmBody('torso')));
+    const at = (t: number, degrees: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), degrees * t);
+    const own = deformationConfig({});
+    const pose = deformPose(body, own, { name: 'f5', boneMatrices: at(5, 15) });
+    expect(pose.correctives.map((c) => c.movedVertices > 0)).toEqual([true, true, true, true]);
+    expect(bits(pose.positions)).toBe('97c3ef8d6672f1b9600ae5f6');
+    // The path envelope, on the same motion bent by 4° a frame instead of 15°: there the thumb ring has squeezed skin as well, so the
+    // option that engine 0.7.0 gave the thumb stage shows (`strain: 'stretch'`; the bits of the pose above did not change with it).
+    const both = structuredClone(own);
+    both.correctives[1].options.strain = 'both';
+    const envelope = trackDeformer(body, own, { first: 0, last: 8, bonesAt: (t) => at(t, 4) });
+    expect(envelope.at(5).keys[0].envelope!.raised).toBe(24);
+    expect({
+      pose: bits(deformPose(body, own, { name: 'f5', boneMatrices: at(5, 4) }).positions),
+      withBoth: bits(deformPose(body, both, { name: 'f5', boneMatrices: at(5, 4) }).positions),
+      frame: bits(envelope.at(5).positions),
+      between: bits(envelope.at(4.25).positions),
+    }).toEqual({ pose: '4a6524ad09cb62a77c1dbb5e', withBoth: '67dac74ecfff252b25abd354', frame: '16fa743f725775dff687874d', between: 'b50ab8dfe3f517ba2f5eb5d7' });
+  });
+
   it("skin-contact 2.1.0's head pin leaves 2.0.0's bits where no head vertex is involved (this fixture has none)", () => {
     // 2.1.0 is resolveContacts2 with the `head` part pinned (TEMPORAL.md §10.13). Here the pin is the head mask of the
     // fixture's parts (all 0), so the pinned code path must return the recorded 2.0.0 hash and the same sweep.
@@ -206,12 +247,7 @@ describe('H1: the default correctives are continuous in the pose', () => {
     const pins = Uint8Array.from(p.parts, (q) => ((q as string) === 'head' ? 1 : 0));
     const f = p.frame(0.55);
     const out = resolveContacts2(p.topo, p.bind, f.X, f.R, p.parts, new Set(), DEFAULT_CONTACT2, pins).positions;
-    expect(
-      createHash('sha256')
-        .update(Buffer.from(out.buffer, out.byteOffset, out.byteLength))
-        .digest('hex')
-        .slice(0, 24),
-    ).toBe('e877c82bc8e624660d6fbddf');
+    expect(bits(out)).toBe('e877c82bc8e624660d6fbddf');
     for (let i = 0; i <= 16; i++) {
       const g = p.frame(i / 16);
       const a = resolveContacts2(p.topo, p.bind, g.X, g.R, p.parts, new Set(), DEFAULT_CONTACT2).positions;

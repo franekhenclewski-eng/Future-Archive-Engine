@@ -7,7 +7,10 @@
  *                        skin's own motion, per-vertex trajectories of watched vertices, per-region maxima, and the
  *                        history of intersecting triangle pairs on the skinned input (count, entered, left, depth of a
  *                        pair when it enters or leaves); with `outputPairs` (1.1.0) also the pairs left on the corrected
- *                        output, counted the same way whatever the corrective stack.
+ *                        output, counted the same way whatever the corrective stack, and with `outputContact` (1.2.0) how
+ *                        deep the corrected skin lies inside itself (contact-depth.ts) and its folded faces (the C10
+ *                        measure). The correction is the one of the configuration's mode over time (`temporal`,
+ *                        temporal-blend.ts): the path envelope unless it says otherwise.
  * - `bisectStep`         halves a time interval, keeping the half where the correction changes most: a continuous
  *                        correction shrinks with the interval, a discontinuity keeps a finite jump.
  * - `subStepPath`        splits an interval into k sub-steps: per sub-step maximum, and per vertex the path length of
@@ -19,12 +22,15 @@
  */
 import { deformPose, skinPose, type PreparedBody } from './deform.js';
 import type { DeformationConfig } from './contracts.js';
+import { c10Topology, measureC10Pose } from './c10-mirror.js';
+import { contactDepth } from './contact-depth.js';
 import type { PoseSpaceModel } from './correctives/pose-space.js';
 import { selfIntersectingPairs } from './tri-intersect.js';
 import { trianglePenetrationDepth } from './correctives/contact2.js';
+import { trackDeformer, type PoseTrack, type TrackDeformer } from './temporal-blend.js';
 import type { BodyPart } from './topology.js';
 
-export const TEMPORAL_PROBE_VERSION = '1.1.0';
+export const TEMPORAL_PROBE_VERSION = '1.2.0';
 
 /** The correction field of one pose. */
 export interface CorrectionSample {
@@ -47,6 +53,21 @@ export function correctionAt(prepared: PreparedBody, config: DeformationConfig, 
     correction,
     maxCorrection: d.maxCorrection,
     correctives: d.correctives.map((c) => ({ id: c.id, version: c.version, maxDisplacement: c.maxDisplacement, detail: c.detail })),
+  };
+}
+
+/** The correction field at time t of a track (frames), blended where the configuration says so. */
+export function trackCorrectionAt(deformer: TrackDeformer, t: number): CorrectionSample {
+  const d = deformer.at(t);
+  let max = 0;
+  for (let i = 0; i < d.correction.length; i += 3) max = Math.max(max, Math.hypot(d.correction[i], d.correction[i + 1], d.correction[i + 2]));
+  // of a blend, the correctives' own reports are those of the key with the largest weight
+  const own = d.keys.reduce((a, k) => (k.weight > a.weight ? k : a));
+  return {
+    skinned: d.skinned,
+    correction: d.correction,
+    maxCorrection: max,
+    correctives: own.correctives.map((c) => ({ id: c.id, version: c.version, maxDisplacement: c.maxDisplacement, detail: c.detail })),
   };
 }
 
@@ -98,6 +119,8 @@ export interface ProbeFrame {
   name: string;
   boneMatrices: ArrayLike<number>;
   stage?: string;
+  /** its time in `TrackOptions.track` (frames); its place in the list when absent */
+  t?: number;
 }
 
 export interface TrackStep {
@@ -134,6 +157,15 @@ export interface TrackSummary {
   maxCorrectionMm: number;
 }
 
+export interface OutputContactFrame {
+  frame: number;
+  inside: number;
+  maxMm: number;
+  vertex: number;
+  sumMm: number;
+  foldedFaces: number;
+}
+
 export interface TrackReport {
   version: string;
   steps: TrackStep[];
@@ -150,6 +182,13 @@ export interface TrackReport {
    */
   outputPairs?: Array<{ frame: number; count: number; withinHand: number }>;
   outputPairsMean?: { all: number; excludingWithinHand: number };
+  /**
+   * with `outputContact`: per frame, how deep the corrected skin lies inside itself (contact-depth.ts) around the pairs
+   * that are not within one hand (vertices inside, the deepest and the sum, mm) and its folded faces as C10 counts them;
+   * over the track the largest depth, its frame, and the means over the frames
+   */
+  outputContact?: OutputContactFrame[];
+  outputContactSummary?: { maxMm: number; atFrame: number; meanMaxMm: number; meanSumMm: number; meanInside: number; meanFoldedFaces: number };
   /** per frame, from the skin-contact corrective's own report (when it reports them): intersecting pairs it saw and left */
   contact: Array<{ frame: number; before: number; after: number }>;
   /** mean wall time per deformed frame (ms); not part of any hash */
@@ -165,6 +204,13 @@ export interface TrackOptions {
   pairs?: boolean;
   /** record the intersecting pairs on the corrected output (one broad phase per frame) */
   outputPairs?: boolean;
+  /** record how deep the corrected skin lies inside itself, and its folded faces */
+  outputContact?: boolean;
+  /**
+   * the whole motion the frames belong to, needed when `frames` is only part of it and the configuration blends over
+   * time; without it the list itself is the track
+   */
+  track?: PoseTrack;
   models?: Readonly<Record<string, PoseSpaceModel>>;
   onStep?: (step: TrackStep) => void;
 }
@@ -185,6 +231,19 @@ export function summariseSteps(steps: readonly TrackStep[], frames: number): Tra
   };
 }
 
+function contactSummary(rows: readonly OutputContactFrame[]): NonNullable<TrackReport['outputContactSummary']> {
+  const mean = (g: (r: OutputContactFrame) => number): number => (rows.length ? +(rows.reduce((a, r) => a + g(r), 0) / rows.length).toFixed(4) : 0);
+  const deepest = rows.reduce((a, r) => (r.maxMm > a.maxMm ? r : a), { frame: -1, maxMm: 0 });
+  return {
+    maxMm: deepest.maxMm,
+    atFrame: deepest.frame,
+    meanMaxMm: mean((r) => r.maxMm),
+    meanSumMm: mean((r) => r.sumMm),
+    meanInside: mean((r) => r.inside),
+    meanFoldedFaces: mean((r) => r.foldedFaces),
+  };
+}
+
 const pairKey = (a: number, b: number): string => `${a},${b}`;
 
 /** Deform every frame of a sequence and measure the frame-to-frame behaviour of the correction. */
@@ -197,6 +256,11 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
   const pairs: PairFrame[] = [];
   const contact: TrackReport['contact'] = [];
   const outputPairs: NonNullable<TrackReport['outputPairs']> = [];
+  const outputContact: OutputContactFrame[] = [];
+  const { rig, bind, faces, labels } = prepared.body;
+  const c10 = opts.outputContact ? { topo: c10Topology(faces, labels, bind), index: new Map(rig.bones.map((b, i) => [b, i] as [string, number])) } : null;
+  const track = opts.track ?? { first: 0, last: frames.length - 1, bonesAt: (t: number) => frames[t].boneMatrices };
+  const deformer = trackDeformer(prepared, config, track, opts.models);
   // each triangle's body part (two corners decide, as the contact correctives), for the within-one-hand split
   const parts = prepared.parts;
   const triHand = new Int8Array(tris.length / 3);
@@ -214,7 +278,7 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
   const triOf = (t: number): number[] => [3 * tris[3 * t], 3 * tris[3 * t + 1], 3 * tris[3 * t + 2]];
   frames.forEach((fr, f) => {
     const t0 = performance.now();
-    const s = correctionAt(prepared, config, fr.boneMatrices, opts.models);
+    const s = trackCorrectionAt(deformer, fr.t ?? f);
     ms += performance.now() - t0;
     const sc = s.correctives.find((c) => c.id === 'skin-contact')?.detail as { pairsBefore?: unknown; pairsAfter?: unknown } | undefined;
     if (sc && typeof sc.pairsBefore === 'number' && typeof sc.pairsAfter === 'number') contact.push({ frame: f, before: sc.pairsBefore, after: sc.pairsAfter });
@@ -256,17 +320,21 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
       pairs.push({ frame: f, count: now.size, entered, left, maxEnterDepthMm: mm(enter), maxLeaveDepthMm: mm(leave) });
       prevPairs = now;
     }
-    if (opts.outputPairs) {
-      const out = new Float64Array(s.skinned.length);
-      for (let i = 0; i < out.length; i++) out[i] = s.skinned[i] + s.correction[i];
-      let count = 0,
-        withinHand = 0;
+    if (opts.outputPairs || c10) {
+      const out = s.skinned.map((x, i) => x + s.correction[i]);
+      let withinHand = 0;
+      const others: Array<[number, number]> = [];
       for (const [a, b] of selfIntersectingPairs(out, tris)) {
         if (prepared.bindPairs.has(pairKey(a, b))) continue;
-        count++;
         if (triHand[a] !== 0 && triHand[a] === triHand[b]) withinHand++;
+        else others.push([a, b]);
       }
-      outputPairs.push({ frame: f, count, withinHand });
+      if (opts.outputPairs) outputPairs.push({ frame: f, count: others.length + withinHand, withinHand });
+      if (c10) {
+        const d = contactDepth(prepared.topo, out, others);
+        const { foldedFaces } = measureC10Pose(c10.topo, out, rig.rest, fr.boneMatrices, c10.index);
+        outputContact.push({ frame: f, inside: d.inside, maxMm: mm(d.max), vertex: d.vertex, sumMm: mm(d.sum, 3), foldedFaces });
+      }
     }
     if (prev) {
       const motion = maxVertexDelta(s.skinned, prev.skinned);
@@ -301,6 +369,7 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
           },
         }
       : {}),
+    ...(opts.outputContact ? { outputContact, outputContactSummary: contactSummary(outputContact) } : {}),
     contact,
     msPerFrame: frames.length ? +(ms / frames.length).toFixed(1) : 0,
   };

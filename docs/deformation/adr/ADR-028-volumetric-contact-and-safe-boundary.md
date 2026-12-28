@@ -306,3 +306,12 @@ moves 1.56 mm).
   only because of its `bones` option (it moves only vertices whose dominant bone is in `bones`, hip and lower spine by
   default; not tested); `skin-contact` 2.0.0 (the default) and 1.0.0
   have no head rule; Part V is unaffected either way.
+
+## Amendment: Stage III Part VI (global stage 4), engine 0.6.0
+
+[ADR-051](ADR-051-default-stack-and-opt-in-blend.md) puts `skin-contact` 2.1.0 into the default stack. It also measured
+a form of the smoothing over time that alternative 1 of this record ruled out: a blend of the corrections of whole
+frames without lag or state. That is opt-in; it is not the default, because it missed the rule written for it
+([TEMPORAL.md](../TEMPORAL.md) §11.2). The records above leave a change of the default stack to the owner. This one was
+made as engineering work of the stage's close-out, and the owner was not asked about it on its own; the engine stays
+disabled by default and refused for productions, and any production use remains the owner's decision.

@@ -19,7 +19,7 @@ What the two renderers draw on the same Blender 5.0.1, what they cost and how th
 | --- | --- | --- | --- |
 | V2 `env` | Blender per role equals the pin; MakeHuman assets; `fae hardware` | runs (version probe) | Blender 5.0.1, MakeHuman assets |
 | artefacts | `generate` the 16 bodies of the C10 regression; `dress` the e2e runs e2e-01-field, e2e-02, e2e-03; their dressed exports (`physics dressed`); the 16 rig exports (`deformation export`) | runs | V2 |
-| V1 | the vitest files with Blender- or artefact-gated tests, 37 gated tests, **0 skipped** | runs or reads | the artefacts above |
+| V1 | the vitest files with Blender- or artefact-gated tests, 38 gated tests, **0 skipped** | runs or reads | the artefacts above |
 | V3 | the 24 PoC adapter tests, `poc/character-visual/blender/tests.py`: `RESULT 24/24` (25 until the locomotion plan took over the seat and `test_seated_legs` went with `acting.seated_legs`) | runs | MakeHuman assets at the repository path |
 | V4 | C10 with the default corrective stack on the 16 bodies: the TypeScript mirror (`deformation run --mode validation`) and the authoritative Blender measure (`deformation measure`) | runs | the rig exports |
 | V5 | C10 in Blender of the stacks measured so far only in the mirror, on the three e2e bodies | runs | the rig exports |
@@ -38,7 +38,7 @@ The twelve gated vitest files (step V1) and what each gated test needs:
 | `tests/cycles-acting-blender.test.ts` | 1 | runs (production) | Blender, the MakeHuman assets |
 | `tests/cycles-locomotion-blender.test.ts` | 17 | runs (production) | Blender, the MakeHuman assets |
 | `tests/interaction.test.ts` | 1 | none | the MakeHuman skeleton |
-| `tests/deformation-c10.test.ts` | 3 | reads | the rig export of bench-01-athletic-tall |
+| `tests/deformation-c10.test.ts` | 4 | reads | the rig exports of bench-01-athletic-tall and e2e-03-senior-petite |
 | `tests/physics-garment-regressions.test.ts` | 3 | reads | the dressed exports of e2e-01-field, e2e-02, e2e-03 |
 | `tests/gltf-import.test.ts` | 1 | reads | a dressed e2e-03 GLB under `output/_characters` |
 
@@ -208,6 +208,10 @@ measured rows (V4 and V5) Blender re-measured the stored generated and reference
   the same failing checks per body). Blender and the mirror agree on 15 of the 16 bodies; they differ only at e2e-03
   `P0`, the documented finger pair.
 - The 13 bodies besides the three e2e ones had no committed Blender C10 row before this run (the mirror covered them).
+- Since deformation engine 0.6.0 the default stack is another one: 381 of 384 in Blender on the sixteen bodies, 72 of 72 on
+  the three e2e bodies (`docs/deformation/benchmarks/c10-part6.json`), and with the stack of engine 0.7.0 the same
+  (`docs/deformation/benchmarks/c10-part6b.json`). V4 checks against that. The table above is the run with
+  the stack of engine 0.5.0, which V5 measures as `0.5.0`.
 
 ### C10 in Blender of the stacks measured only in the mirror until now (V5), three e2e bodies
 

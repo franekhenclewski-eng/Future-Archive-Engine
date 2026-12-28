@@ -1,7 +1,11 @@
 # ADR-027. Joint volume opt-in; refuse a body the correctives cannot run on
 
 **Status.** Accepted for the deformation engine (validation only; disabled by default).
-Stage III Part IV (global stage 4).
+Stage III Part IV (global stage 4). **Amended in Part VI:** `joint-volume` 1.1.0 at the shoulder, gain 0.4, is part of
+the default stack since engine 0.6.0 ([ADR-051](ADR-051-default-stack-and-opt-in-blend.md)); the measurement below is
+of 1.0.0 without a relaxed shoulder in front of it. The support checks are unchanged. This record leaves enabling it in
+a default stack to the owner; the amendment is engineering work of the stage's close-out on which the owner was not asked
+on its own, and production use remains the owner's decision.
 
 ## Problem
 

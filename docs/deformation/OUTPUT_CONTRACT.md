@@ -34,7 +34,7 @@ resolved by anything described here.
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | the `schema` field of `deformation.json`; a stored file with another value is not reused |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts`, `rig_tool.py` | the `schema` field of `rig.json` |
 | measure schema | `fae.deformation.c10-measure/1` | `rig_tool.py` (`measure`) | the `schema` field of `c10-blender.json` |
-| engine manifest | version 0.5.0, contract 2.0.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.5.0` |
+| engine manifest | version 0.7.0, contract 2.2.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.7.0` |
 
 `readRigExport()` refuses a `rig.json` that is not JSON, whose `schema` field is not `RIG_EXPORT_SCHEMA`, that lacks a
 field the reader uses, or that names an array of another type or shape than its counts say or outside `rig.bin`; the
@@ -91,7 +91,7 @@ One file per run. `runDeformation()` builds it with `outputOf()` and validates i
 | field | value |
 | --- | --- |
 | `schema` | `fae.deformation.output/1` |
-| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.5.0` |
+| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.7.0` |
 | `frame` | `DEFORMATION_FRAME` (above) |
 | `vertexIdentity` | `vertexCount`, `topologyHash`, `bindHash`, `order: 'blender-generator'` |
 | `skinning` | `mode` (`linear`, `dual-quaternion` or `hybrid`), `weightSet` (the literal `all`), `maxInfluences` (the weight stride: the most influences any vertex has) |
@@ -448,5 +448,5 @@ The repository uses several conventions, and some of its own statements disagree
 - **Shape keys under `export_apply` with DISPLACE, SOLIDIFY or BEVEL: NOT VERIFIED.** Only SUBSURF was tested, on a
   cube.
 - **Cycles shading normals after a correction: not investigated.**
-- **Cross-machine determinism: NOT VERIFIED.** Equal outputs across machines have not been tested
-  ([adr/ADR-020-output-contract-and-cache.md](adr/ADR-020-output-contract-and-cache.md)).
+- **Cross-machine determinism: verified in part.** What was compared, and what was not, is in [CACHE.md](CACHE.md),
+  "Equality across machines" (decision record: [adr/ADR-020-output-contract-and-cache.md](adr/ADR-020-output-contract-and-cache.md)).

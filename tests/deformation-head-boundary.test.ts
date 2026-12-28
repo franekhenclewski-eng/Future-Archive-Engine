@@ -6,9 +6,8 @@
  * 4.x: head vertices are not mobile, the head is only a fixed partner); with either rule removed the head moves on
  * this fixture at 0–20 mm of overlap (checked by mutation: 1.5–5.9 mm without 4.x's rule, 20.4–37.3 mm without
  * 3.0.0's), so these tests can fail. 2.0.0 has no such rule: it pushes both triangles of every new intersecting pair,
- * head or not, and moves head vertices here. That is pinned as a known limitation of the default stack. Its head
- * region measures 0 mm on the motion tracks and the C10 poses measured so far only because no new intersecting pair
- * reaches a head triangle there (docs/deformation/TEMPORAL.md §10.7). skin-contact 2.1.0 (opt-in, never the default) is
+ * head or not, and moves head vertices here, as the default stack of engine 0.5.0 did (on the sixteen bodies in one C10
+ * pose: bench-05 `reach`, 1.85 mm). skin-contact 2.1.0, in the default stack since engine 0.6.0 (ADR-051), is
  * 2.0.0 with the head pinned as in 4.x; it is tested here to keep the head at 0 mm where 2.0.0 moves it, and to give
  * 2.0.0's bits wherever 2.0.0 moves no head vertex (the thigh fixture of the 2.0.0/3.0.0/4.x tests). The pin has two
  * halves, each covered by a test on the connected neck fixture (`neckForearmBody`) that fails without it (checked by
@@ -28,9 +27,10 @@ import {
   regionCorrection,
   selfIntersectingPairs,
   trianglePenetrationDepth,
+  type DeformationConfig,
   type PreparedBody,
 } from '../src/engines/deformation/index.js';
-import { forearmIn, headForearmBody, neckForearmBody } from './deformation-head-fixture.js';
+import { forearmIn, headForearmBody, neckForearmBody, withStackParts } from './deformation-head-fixture.js';
 import { legsIn, thighBody } from './deformation-thigh-fixture.js';
 
 const prepared = prepareBody(headForearmBody());
@@ -75,37 +75,49 @@ describe('the head under skin contact, with a forearm pressed into it', () => {
     expect(regionCorrection(correctionAt(prepared, n2, forearmIn(10)).correction, head).max).toBe(0);
   });
 
-  it('skin-contact 2.0.0 (the default stack) has no head rule: it moves head vertices here (known limitation)', () => {
+  it('skin-contact 2.0.0 (the default until engine 0.5.0) has no head rule: it moves head vertices here', () => {
     // measured: 7.7 mm at 5 mm of overlap, 12.6 mm at 10 mm
     for (const mm of [5, 10]) expect(headMax('2.0.0', mm)).toBeGreaterThan(0.005);
   });
+
+  it('the default stack moves no head vertex, whether the forearm presses the head itself or the trunk below it', () => {
+    const bodies = [headForearmBody(), neckForearmBody('head'), neckForearmBody('torso')].map((b) => prepareBody(withStackParts(b)));
+    for (const [i, p] of bodies.entries()) {
+      const mask = partMask(p, ['head']);
+      const at = (config: DeformationConfig, mm: number) => regionCorrection(correctionAt(p, config, forearmIn(mm)).correction, mask).max;
+      for (const mm of [5, 10, 20]) expect(at(deformationConfig({}), mm), `body ${i}, ${mm} mm`).toBe(0);
+      // the default of engine 0.5.0 on the same bodies: 7.7, 7.8 and 2.1 mm at 5 mm of overlap
+      expect(at(contact('2.0.0', TR2), 5), `body ${i}, 0.5.0`).toBeGreaterThan(0.002);
+    }
+  });
 });
 
-describe('skin-contact 2.1.0: 2.0.0 with the head pinned (experimental, opt-in)', () => {
-  it('is registered as an explicit version only; the default stack keeps skin-contact 2.0.0', () => {
+describe('skin-contact 2.1.0: 2.0.0 with the head pinned', () => {
+  it('is the contact stage of the default stack, and what the name alone selects', () => {
     expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact'])).toContain('2.1.0');
-    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
-    expect(correctiveSpecFromArg('skin-contact').version).toBe('2.0.0');
+    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'tension-relax@2.0.0', 'joint-volume@1.1.0', 'skin-contact@2.1.0']);
+    expect(correctiveSpecFromArg('skin-contact').version).toBe('2.1.0');
   });
 
   it('adding the experimental versions (2.1.0, 4.1.0) changes no existing configuration fingerprint', () => {
     // The additions are new corrective versions with fingerprints of their own; the engine and skinning versions are
-    // hashed into every configuration fingerprint. Values of engine 0.5.0 with skinning 2.0.0. The code of engine 0.4.0
-    // gives the same three once its two version strings are set to these: nothing else in the configurations changed.
+    // hashed into every configuration fingerprint. Values of engine 0.7.0 with skinning 2.0.0 and the default of ADR-052.
+    // This code gives the values of engine 0.6.0 for `s40` and `none` (96cf7fc2099bdfc00beafcdf, 20525582c41d863d2064eaa4)
+    // while the manifest says 0.6.0: only the default stack changed.
     expect({
       default: configFingerprint(deformationConfig({})),
       s40: configFingerprint(deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.0.0' }] })),
       none: configFingerprint(deformationConfig({ correctives: [] })),
-    }).toEqual({ default: 'df14c1dad8f38ac7153bb0b4', s40: 'dad55e0e890b3962dd6965c8', none: 'caa12cc1ef0a9ad42dd79e98' });
+    }).toEqual({ default: 'a2fc30e2f5607ff07cc5fe78', s40: '2159ab750ab7977828e85e11', none: '95f4c955b73d7ea760782ca5' });
     expect(configFingerprint(contact('2.1.0'))).not.toBe(configFingerprint(contact('2.0.0')));
   });
 
-  it('never moves a head vertex, alone or after tension-relax 2.0.0 (the default stack with 2.1.0); 2.0.0 fails the same assertion', () => {
+  it('never moves a head vertex, alone or after tension-relax 2.0.0; 2.0.0 fails the same assertion', () => {
     for (const mm of [0, 5, 10, 20]) {
       expect(headMax('2.1.0', mm)).toBe(0);
       expect(headMax('2.1.0', mm, TR2)).toBe(0);
     }
-    // the same assertion on 2.0.0 (no pin) fails: its head moves at 5, 10 and 20 mm, alone and in the default stack
+    // the same assertion on 2.0.0 (no pin) fails: its head moves at 5, 10 and 20 mm, alone and in the default stack of engine 0.5.0
     for (const mm of [5, 10, 20]) {
       expect(headMax('2.0.0', mm)).toBeGreaterThan(0.005);
       expect(headMax('2.0.0', mm, TR2)).toBeGreaterThan(0.005);
@@ -119,7 +131,7 @@ describe('skin-contact 2.1.0: 2.0.0 with the head pinned (experimental, opt-in)'
     for (const mm of [5, 10, 20]) expect(regionCorrection(correctionAt(prepared, contact('2.1.0'), forearmIn(mm)).correction, forearm).max).toBeGreaterThan(0.004);
   });
 
-  it("gives 2.0.0's bits where 2.0.0 moves no head vertex: the thigh fixture (with its head triangle), alone and in the default stack", () => {
+  it("gives 2.0.0's bits where 2.0.0 moves no head vertex: the thigh fixture (with its head triangle), alone and after tension-relax", () => {
     const thighs = prepareBody(thighBody());
     const thighHead = partMask(thighs, ['head']);
     expect(thighHead.some((x) => x === 1)).toBe(true);
