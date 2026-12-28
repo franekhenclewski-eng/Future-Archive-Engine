@@ -56,10 +56,10 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
 | 1a | H2 / H3 | yes (same jumps and worst steps; temporal 12 of 12 repeatable, equal to the reference); engine 0.7.0: nothing is solved between frames of a track, so the micrometre jumps cannot occur there | H2 PARTIAL as Part V; H3 PASS | none (same flag) | deformation |
 | 2 | C5 garment intersection | yes, bit for bit (90 of 91; e2e-02 `sit` 2.07 → 2.42 %) | fixed in the garment engine (fit 1.1.0): no check fails on the exported or the corrected body | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment |
 | 3 | C10 Blender validation | not measured here (package X4) | see X4 | see X4 | see X4 |
-| 4 | braid and afro not at rest | yes (braid at 400 guides in the hood: 77.4 µm, 968.3 µm, 30.6 µm a frame; afro in the e2e-01 hood: 3.06 mm at 100 guides, 3.66 mm at 400); new: the afro in the e2e-01 helmet (4.02 mm in one frame) | `STILL_OPEN` | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character detail |
-| 5 | hood is a container | yes (hood up 4.075 / 0.062 mm and 29.102 / 3.511 mm a frame); rendered and looked at | `STILL_OPEN`, by design | none (no production draws hair under a hood) | character detail + a hood garment |
+| 4 | braid and afro not at rest | yes at the time (braid at 400 guides in the hood 77.4 / 968.3 / 30.6 µm a frame; afro in the e2e-01 hood 3.06 and 3.66 mm, in the helmet 4.02 mm); since hair dynamics 1.8.0 every case of the matrix moves 0 | `FIXED_LATER` (hair dynamics 1.8.0, `c00a1ce`, `f713b67`, `fd4d27c`, `96acf54`) | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character detail (renderer integration, owner approval) |
+| 5 | hood is a container | yes: a container, not a garment; its release step (52.7 / 36.2 mm in one frame) is gone since hair dynamics 1.8.0 (at most 0.6 / 4.1 mm a frame going down, 0.9 / 11.1 mm going up), and its hem stays on the body when the head turns; under a nod hair near that hem slides (at most 2.0 mm a frame under ±1°) | `STILL_OPEN`, by design | none (no production draws hair under a hood) | character detail + a hood garment |
 | 6 | human visual acceptance | no person has accepted; the agent's own look found reasons not to | `STILL_OPEN` | none | owner |
-| 7 | elMin jump | yes (158.0 / 173.1 / 138.2 mm on the heads, 225.5 mm on the torso); 1 568 249 point-frames near it, none moved by it | `STILL_OPEN`, no measured effect | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character detail |
+| 7 | elMin jump | yes at the time (158.0 / 173.1 / 138.2 mm on the heads, 225.5 mm on the torso); 0 since; 1 568 249 point-frames near it, none moved by it | `FIXED_LATER` (collision 1.6.0, `d0cb265`) | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character detail |
 | 8 | glTF reader TypeError | no (15 malformed documents, 0 throws) | `FIXED_LATER` (`158c598`, `bb4c3a3`) | CLI asset check only | none |
 | 9 | `hair-surfaces.test.ts:191` edge | yes (braid: 149 points in the strip decide the bound) | test fixed in `44312b6` | none | none |
 | 10 | shared objects in `items[].covers` | no | `FIXED_LATER` (`158c598`) | none (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`) | none |
@@ -250,14 +250,33 @@ C10 was measured or changed here.
   character-detail engine's public API). Export cases 27.7 min wall for the first eleven (load 1.35 at start, 1.93
   at the stop); fixture braid 175 s (load 6.23 → 5.15); fixture afro 493 s (2.52 → 1.39); the per-frame diagnosis of
   `export-afro-helmet-100` 29 s (6.55 → 6.36).
-- **Classification.** `STILL_OPEN`: the braid at 400 guides in the hood and the afro in the e2e-01 export's helmet and
-  hood do not rest. Resetting and replaying is not the problem (0 mismatches).
+- **Classification.** `FIXED_LATER` (was `STILL_OPEN` when measured): the braid at 400 guides in the hood and the afro
+  in the e2e-01 export's helmet and hood did not rest. Resetting and replaying was not the problem (0 mismatches).
+- **Fixed (close-out, hair dynamics 1.8.0).** Two causes, both of a strand pressed against a wall that the per-substep
+  corrections keep moving. The afro strand of the helmet case crept 0.3 µm a frame down the wall (its point 31, 104
+  frames) until it slipped out under the edge: the 4.02 mm step. The braid at 400 guides pitched −10° went round a
+  cycle of 3 frames (points 10 to 16 of one strand). A strand none of whose points left a ball of 1 mm for 15 frames
+  is now held (`rest: 'hold'`) while what drives it stays within a tolerance of what it came to rest under (`REST`:
+  0.1 m/s² of apparent gravity in the head frame, 0.25 mm of the body around the head) and no item goes on or off; the
+  settled start uses the same rule, and two seconds after what drives the hair last changed every strand is held. The
+  matrix above, run again with the torso as a collider: 0 in all 28 cases from frame 1 (and in 8 of long hair on the
+  three heads), every pre-roll at rest (1 to 121 frames; in three cases by the hold, not by the solve). A head that
+  sways by 0.2 mm wakes nothing, and under a figure that breathes and looks about (0.6° and 0.5° of the head, 0.45°
+  and 2 mm of the chest) no strand moves more than 2.3 mm a frame later than 2.1 s after a turn of the head (nine
+  cases, three heads; locks jumped by up to 31 mm before `96acf54`). Under a nod of ±1° (a head that never stands
+  still): on the body by at most 1.5 mm a frame and in the hood by at most 2.0 mm (with 1.7.0 40 and 111 mm); single
+  strands of an afro in the helmet at most 0.7 mm (2.8 mm with 1.7.0). Regression tests: "a braid in the body-aware
+  hood, head pitched −30° / −20° / rolled 30°", "a strand at rest wakes when the head turns and comes to rest again"
+  and "a head that sways a little" (`tests/character-detail-dynamics.test.ts`), all failing on dynamics 1.7.0, and
+  `tests/character-detail-hair-hood-rest.test.ts` (hair that never came to rest in the hood the commands build after a
+  motion of the head) and `tests/character-detail-hair-trunk.test.ts` ("hair under a figure that is never quite
+  still").
 - **Production reach.** None: the hair engine is validation-only (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL = false`),
   and no production renderer runs hair dynamics. The Three.js runtime parents a hair cap to the head (`buildHair`,
   `src/engines/character/runtime/body.ts`; not built under headgear that covers the hair) and the Cycles adapter has no
   hair code (its one secondary motion is the belt-pouch swing).
-- **Gate.** The character-detail gate: every style at rest under every item on the e2e exports at the production
-  guide count.
+- **Gate.** The character-detail gate: the renderer integration and the owner's approval. It also asked for hair at
+  rest under every item on the e2e exports; the matrix above and long hair meet that since hair dynamics 1.8.0.
 
 ## 5. The hood is a container, not a garment
 
@@ -269,11 +288,14 @@ C10 was measured or changed here.
   --scenario hood`: still head, hood up at frame 10 and down at frame 40, 60 frames, default guides), every frame's
   largest guide step measured by a session script with the CLI's construction: long 4.075 mm (f10–24) / 0.062 mm
   (f25–39), afro 29.102 / 3.511 mm, Part V's numbers. The hood holds 830 of 9600 long guide points and 5946 of 12 800
-  afro points. Not reported by Part V: hood down is instantaneous (by design the strands restart from the item's
-  contained rest state and settle back towards the groom), and the largest guide step is 52.7 mm (long) and 36.2 mm
-  (afro) in that frame, then 39.6 and 13.5 mm; the long hair still moves 0.6 mm a frame at frame 59. Against the full container (not the eased one the hair follows), 3.5–3.9 % of the
-  long strand points are outside the wall over frames 11–19 (up to 20.5 mm), none from frame 22; for the afro 45.6 %
-  (up to 37.5 mm) over frames 11–22, none from frame 25. Both CLI runs 14 s and 33 s, load 1.86 → 1.34.
+  afro points. Not reported by Part V, and fixed at the close-out (hair dynamics 1.8.0): hood down was instantaneous,
+  the strands restarted from the item's contained rest state and the largest guide step was 52.7 mm (long) and 36.2 mm
+  (afro) in that frame. The wall now moves out over 15 frames from the hair as it is: at most 0.6 mm (long) and 4.1 mm
+  (afro) a frame, less than going up (0.9 and 11.1 mm; also at 60 and 100 guides and in the helmet). Where another
+  item goes on while the hair is let go, the hair moves 0.5 to 0.6 mm in the frame of the change. The hem of the hood
+  stays on the body since. With 1.7.0, against the full container (not the eased one the hair follows), 3.5–3.9 % of
+  the long strand points are outside the wall over frames 11–19 (up to 20.5 mm), none from frame 22; for the afro 45.6
+  % (up to 37.5 mm) over frames 11–22, none from frame 25. Both CLI runs 14 s and 33 s, load 1.86 → 1.34.
 - **What it looks like** ([character-hood-sequence.jpg](character-hood-sequence.jpg); `detail -- views` on the e2e-01
   dressed blend, back three-quarter, 320 px, 8 samples, the drawn hood being the container's own mesh in every frame,
   as rounds G, M and S drew it; 16 frames in 44 s, load 1.66 → 4.09). Ten of the 16 frames were opened at full size and
@@ -303,6 +325,10 @@ C10 was measured or changed here.
   the agent that rendered them (row 5). That is an automated agent's inspection, not human acceptance; no person has
   accepted any animated character-detail render. What the agent saw is itself a reason not to accept: hair drawn
   outside the hood shell for most of the transition, and a shell that does not read as a hood.
+  At the close-out frames of two more sequences of long hair were rendered with dynamics 1.7.0 and 1.8.0 (a head turn,
+  5 frames from the front and 3 from the back; a hood up and down, 7 frames) and the pictures were opened by the agent
+  that rendered them ([VISUAL_VALIDATION.md](../character-detail/VISUAL_VALIDATION.md#close-out-hair-dynamics-180));
+  that is not human acceptance either.
 - **Classification.** `STILL_OPEN`; it needs the owner (or a person the owner names) to look at the sheets and say
   yes or no.
 - **Production reach.** None of the character-detail output is drawn by a production.
@@ -330,17 +356,22 @@ C10 was measured or changed here.
   176.4 mm: hair on the shoulders before the hood goes up, not a contained point.) On the fixture the committed test
   pins the same picture: the five grooms against the head (538–3566 points in the band, afro 0) and the torso (long
   hair 25), and a 50-frame head turn (40 037 point-frames), none inside. 96 s, load 6.36 → 5.47. The torso surface's
-  own jump (225.5 mm) is reached only by a groom: the hair dynamics does not collide with the torso
-  (`src/engines/character-detail/hair/dynamics.ts` has no torso solid), so its exposure is the fixture's groom measure
-  above (pinned), not measured on an e2e torso export.
+  own jump (225.5 mm) was reached only by a groom: the hair dynamics did not collide with the torso
+  (`src/engines/character-detail/hair/dynamics.ts` has a torso solid since 1.8.0), so its exposure is the fixture's
+  groom measure above (pinned), not measured on an e2e torso export.
 - **Rule applied.** Points of the e2e sequences do lie within one grid cell of `elMin`, so by the pre-registered rule
   the item is recorded **open**, with the count (1 568 249 point-frames in the band) and the largest displacement
-  (0 mm: none of them is inside the lowest row, so the jump moves none of them). The jump is pinned by the new test.
-- **Proposed fix (separate change, not made here).** Continue each surface below `elMin` instead of dropping the
-  radius to 0 (for example, let a column without data take the drape row the hood container already uses since
-  collision 1.5.0), as a new collision version with its own digests. No measured sequence needs it: it matters only to
-  a point that comes inside the lowest row's radius next to `elMin`, and none of the 105 sequences has one.
-- **Classification.** `STILL_OPEN` (the jump exists at head), with no measured effect.
+  (0 mm: none of them is inside the lowest row, so the jump moves none of them). The new test pinned the jump.
+- **Fixed (close-out, collision 1.6.0, `d0cb265`).** Below its lowest grid row a radial solid's radius goes from the
+  row's value to 0 straight down, so the largest step over 0.1° of elevation is under 1 mm on the head and the torso
+  (158.0 and 225.5 mm before). A container's wall still ends at the row (`edge: 'cut'`). No groom changes: the seven
+  styles on the five e2e heads and with the fixture torso are bit-identical. `tests/character-detail-elmin.test.ts`
+  now asserts the continuity (its three new tests fail on collision 1.5.1).
+- **Effect.** None on the 105 sequences above. The close-out found one still case that the jump kept moving: long hair
+  on the fixture, head rolled −30°, shoulder radius 0.075, both `frictionDepth: 'push'` and `gravityInBody:
+  'relative'` (opt-in) moved 4.07 mm a frame with collision 1.5.1 and rests (1.3 µm) with 1.6.0 on the same solver
+  (`tests/character-detail-dynamics.test.ts`).
+- **Classification.** `FIXED_LATER` (collision 1.6.0).
 - **Production reach.** None (validation-only hair engine, `PRODUCTION_STAGES_USE_CHARACTER_DETAIL = false`).
 - **Gate.** The character-detail gate.
 
@@ -598,7 +629,7 @@ changed by X10.
 | --- | --- | --- | --- |
 | deformation (correctives; H1, H2, H3, C5 corrected skin) | `PRODUCTION_STAGES_USE_DEFORMATION`, `src/engines/deformation/modes.ts` | `tests/deformation-engine.test.ts` ('is disabled by default and refuses production use', 'no production code reaches the deformation engine …'); `tests/character-detail-boundary.test.ts` ('uses no deforming function of the deformation engine (H1 safe boundary)') | H1 PASS on the real tracks for the default stack (reached with engine 0.7.0 on the three tracks of its rule), C10 at 72 of 72 in Blender on the three e2e bodies (reached), the C5 gate not worse than the uncorrected skin (reached: 91 of 91 with garment fit 1.1.0), a production stage that consumes it, and the owner's approval |
 | garment physics (C5) | `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`, `src/engines/physics/garment/modes.ts` | `tests/physics-garment-pipeline.test.ts` ('refuses production use …', 'no production code reaches the garment engine') | C5 at 91 of 91 on the dressed exports (reached with garment fit 1.1.0), a consuming stage, owner approval |
-| character detail (hair, hood, elMin, torso groom, containers) | `PRODUCTION_STAGES_USE_CHARACTER_DETAIL`, `src/engines/character-detail/modes.ts` | `tests/character-detail-boundary.test.ts` ('is opt-in: optional, disabled by default, refused in protected productions and in production', 'is not reached from the render runtime or the Cycles engine') | the hair at rest on every style and item in complete sequences (row 4), a hood that is a garment (row 5), human visual acceptance of animated renders (row 6), a renderer integration, owner approval |
+| character detail (hair, hood, elMin, torso groom, containers) | `PRODUCTION_STAGES_USE_CHARACTER_DETAIL`, `src/engines/character-detail/modes.ts` | `tests/character-detail-boundary.test.ts` ('is opt-in: optional, disabled by default, refused in protected productions and in production', 'is not reached from the render runtime or the Cycles engine') | the hair at rest on every style and item in complete sequences (row 4; reached for the braid, the afro and long hair on a still head with hair dynamics 1.8.0), a hood that is a garment (row 5), human visual acceptance of animated renders (row 6), a renderer integration, owner approval |
 | generated appearance in renderers (`items[].covers`) | `PRODUCTION_RENDERERS_DRAW_APPEARANCE`, `src/engines/character/look-approval.ts` | `tests/look-approval.test.ts` ('an approved look is still refused while the production renderers do not draw it …') | the renderer integration and per-look approval (D7/D8) |
 
 What a production draws of a character today is the cinematic identity of the Three.js runtime

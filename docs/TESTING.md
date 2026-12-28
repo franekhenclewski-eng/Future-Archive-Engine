@@ -260,8 +260,9 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
 and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts`,
 `tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`, the physics row with
-`tests/physics-garment-projection.test.ts` and `tests/physics-garment-diagnostics.test.ts`, and the deformation row with
-`tests/deformation-track.test.ts` and `tests/path-envelope.test.ts`). All files: `npm test`.
+`tests/physics-garment-projection.test.ts` and `tests/physics-garment-diagnostics.test.ts`, the deformation row with
+`tests/deformation-track.test.ts` and `tests/path-envelope.test.ts`, and the character detail row with
+`tests/character-detail-hair-trunk.test.ts`). All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
@@ -269,7 +270,7 @@ and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`
 | Deformation (skinning, correctives, contact, rig export, tracks) | `npx vitest run deformation path-envelope` | 13 |
 | Motion (rig, locomotion, blending, QC, reference scenario); the filter also matches `locomotion-*` | `npx vitest run motion` | 17 |
 | Locomotion plan and foot contact (gait, steps, runs, dunes, metrics, the QC check, the measured foot, the floor, the furniture and the shadows of the sets) | `npx vitest run gait locomotion foot-contact contact-metrics floor- ground.test measured-foot identity-sole identity-knee character-purity character-takeover cast-clear sole-rule boot-shaft set-shadows open-ground` | 36 |
-| Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |
+| Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 18 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 35 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 7 |
 | Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 28 |
@@ -354,7 +355,9 @@ What some of these files check:
 | `run-mode.test.ts` | run modes of the four validation-only engines (ADR-048): a characterisation table of every combination of requested mode, environment value, project id and opt-in, pinned by a digest; the one resolver in `src/core/run-mode.ts` that all four use |
 | `physics-jolt.test.ts` | the optional Jolt adapter (docs/physics/JOLT_ADAPTER.md): loading and recovery, the capability refusals, the benchmark scenarios it admits with the analytic tolerances of the Rapier tests, exact determinism, snapshot/restore and reset |
 | `audit-signatures.test.ts` | the registry signature gate (`scripts/audit-signatures.mjs`): which first-pass results lead to the pinned npm's second pass, the pin and its integrity check, the second pass's verdict |
-| `character-detail-elmin.test.ts` | Part V carryover 7 (X10), characterisation only: how far the jump of `radialRadius` at a radial surface's lowest grid row would push the groom and dynamics points near it (docs/production/CHARACTER_CARRYOVER.md) |
+| `character-detail-elmin.test.ts` | Part V carryover 7 (CF6): `radialRadius` is continuous across a radial surface's lowest grid row, and how near the groom and dynamics points come to it (docs/production/CHARACTER_CARRYOVER.md) |
+| `character-detail-hair-trunk.test.ts` | hair dynamics 1.8.0 with the torso and the upper arms as colliders: the surfaces that carry the hair, no strand faster than a fall, a quiet head, a figure that breathes, a head that moves after a still time, long hair after a motion of the neck and where the hold stops it, segment lengths, and a hood that goes up over an afro |
+| `character-detail-hair-hood-rest.test.ts` | hair in the hood the commands build (from the head surface, the hem on the torso) comes to rest after a motion of the head |
 | Helpers and fixtures of Part VI (not test files) | `tests/film-fixtures.ts`: small real films (a two-shot spec at 72x128, composed by the production compose) for the encode, compose, catalogue and QC tests; `tests/delivery-fixtures.ts`: that film registered as a catalogue version, for the delivery tests; `tests/frame-helpers.ts`: kept-frame bytes, real PNGs, a fake runtime session and `HAS_CHROMIUM`; `tests/runtime-test-session.ts`: a runtime session of one test's own, closed when vitest aborts the test; `tests/camera-rig-fixture.ts`: the six-rig matrix, built in memory (camera-rigs, continuity-runtime); `tests/cycles-stand-in.ts`: an executable that speaks the protocol of `render_contract.py` in place of Blender; `tests/helpers/source-graph.ts` and `tests/helpers/source-files.ts`: the source graph and the source files the architecture guards read; `tests/blender/character_sequence_probe.py` and `tests/blender/character_sequence_probe_selftest.py`: the Blender side of `src/cli/character-sequence.ts` and of `character-sequence-blender.test.ts`. Fixtures: `tests/fixtures/camera/testbed-camera-samples.json` (camera-continuity), `tests/fixtures/character-plan/hybrid-control-s03.json` (character-plan, character-qc), `tests/fixtures/ffmpeg-6.1.1` (the encoder, filter and muxer lists of the Ubuntu 24.04 ffmpeg, for capabilities and preflight), `tests/fixtures/engine-surface.json` (engine-surface) |
 
 Tests must never be skipped, disabled or loosened to get green. Fix the cause, or report it.

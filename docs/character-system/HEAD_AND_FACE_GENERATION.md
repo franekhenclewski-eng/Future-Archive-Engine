@@ -288,8 +288,11 @@ of the lining vertices within 45° of the nasal direction, at rest, min / median
 - **Three.js.** A body GLB whose mesh has a second primitive with the `fae_skin_socket` material loads as two
   SkinnedMeshes on the same skeleton, and `convertAppearanceMaterials` gives both the skin preset (roughness,
   metalness, specular, double-sided) while the socket primitive keeps its own base colour
-  (`tests/appearance-socket-primitive.test.ts`, an in-memory GLB; no code change was needed). e2e-03 was not rebuilt
-  with 1.4.0.
+  (`tests/appearance-socket-primitive.test.ts`, an in-memory GLB; no code change was needed).
+- **e2e-03** was rebuilt with 1.4.0 at the close-out of global stage 4 (80 PASS; the eye width stays FAIL, 21.33 mm).
+  A diagonal gaze brings up to 26 skin triangles into the eye at the lids (PARTIAL on all three e2e heads,
+  [ADR-031](../character-detail/adr/ADR-031-face-eye-oral-checks-and-rig-contracts.md)): `lidLining.sweep` poses yaw
+  and pitch alone.
 
 **What the pull does not change.** The recess in the side views is the lining seen through the aperture past the
 eyeball's edge. Its width on screen is set by where the inner corner of the lids sits relative to the eye. The pull
@@ -411,7 +414,8 @@ tooth, crown or gum crosses the skin in any jaw state. `appearance.json` reports
   to e2e-01, e2e-03's eye radius is 0.928 and its aperture 0.924, and aperture / eyeball radius is 1.48, 1.46 and 1.48.
   So neither the eye fit nor the senior target causes it.
 - **Lid follow outside Blender** (above): the GLB carries the rule as data only.
-- **Combined gaze.** The sweep poses yaw and pitch alone. Diagonal gazes (both at once) are NOT TESTED.
+- **Combined gaze.** The sweep poses yaw and pitch alone. Diagonal gazes (both at once) are checked since
+  `head_export.py` 1.4.0: with the profile 1.4.0, 10 of the 12 on the three e2e heads are PARTIAL (above, at 1.4.0).
 - **Rigid lids.** The lid bones turn the whole region rigidly, so the fractions stay below the anatomical 1:1. A
   higher upper fraction swung the lashes up to the brow in lookUp.
 - **The lining is moved, not remodelled.** At rest it now sits 0.8–1.0 mm off the eye (the `eyes.lid-clearance`

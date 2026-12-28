@@ -589,6 +589,66 @@ Changed and fixed besides:
   count triangle pairs deeper than 0.01 mm: on their mirror-symmetric fixture a part of the raw pairs only graze and
   appear or vanish with the last bit of a position, with the old skinning too.
 
+### Character detail engine 0.4.0: hair at rest on the body, no jolt spike, smooth hood release
+
+Validation only: no film, approval or production cache key changes. The contract goes to 2.3.0 (new exports only:
+`AIR_DRAG`, `ARM_RULES`, `ArmJoints`, `GROOVE`, `IN_BODY`, `PACE`, `PULL_SPEED`, `REST`, `armCapsules`,
+`armJointsFromRest`, `HairRelease`, `BodyCollider`, `CarriedCollider`, `colliderToLocal`, `hemHeight`, `hemOn`,
+`openBottom`, `radialAxes`, `sequenceBody`, `trunkSurface`).
+
+- **Hair dynamics 1.8.0** mends the defects below at their causes; `rest`, `grooves`, `fallSpeed`, `pullSpeed`,
+  `ftlVelocity` and `release` select the old way one by one, 1.7.0 as a whole cannot be selected any more. The 1.2.0
+  and 1.3.0 presets give the same results as before on the same collision version; collision 1.6.0 changes them where a
+  one-frame jolt puts points into a head or torso below its lowest grid row.
+  - A strand at rest is held while the head and the body stay within a small tolerance. Before, an afro strand in a
+    helmet crept for 104 frames and then slipped 4.0 mm in one, and a braid in a hood cycled at up to 0.97 mm a frame
+    for ever. Every still case of the carry-over matrix now moves 0, also under a head that sways by 0.2 mm, and two
+    seconds after the head has stopped all hair is held, in the hood of the commands too. Under a figure that breathes
+    and looks about, and when a still head moves again, the hair moves at a share of its pace (`PACE`): no lock jumps.
+  - The hair of a moving head lies on the measured torso, on the upper arms and on the foot of the neck; it moved
+    through the chest, the back and the shoulders before. `npm run detail -- hair-sequence` therefore needs the body
+    export (`--body`).
+  - Worn equipment is a body the hair lies on: `body_export.py` 1.1.0 exports a pack whole (1.0.0 cut it to its lid,
+    and long hair that lay on the lid dropped by 146 mm in a frame). A body export of a character with a pack has to be
+    made again. The trunk follows the body down to where the export ends.
+  - Hair that lies on the body no longer trembles under a head that is never quite still: the pull towards a rest place
+    in the body fades over 20 mm of depth instead of switching.
+  - The hem of a hood stays on the body when the head turns. A head pitched back 40° swept it through the back and
+    pulled long hair up to 391 mm in a frame; now at most 45 mm. Under a nod hair near that hem slides: at most 2.0 mm
+    a frame under ±1°.
+  - A point caught between two colliders is solved on the line where they meet, and stays where it was if there is no
+    room. After a jolt of 30° to 90° in one frame the segment error is at most 0.1 % without an item and in the hood of
+    the CLI and 0.5 % in a hood that presses into the head (100 guides, 1.7.0: up to 67, 35 and 129 %).
+  - The air brakes fast hair, the pull towards the rest has a speed limit and the length correction no longer puts
+    energy in (estimates: loose hair falls and goes back at 1 m/s). The same 1 m/s bounds what contacts and segment
+    lengths make of a move; without it a lock went 79 mm in one frame of a nod of 6.5° and 82 mm in one of 22° (now 12
+    and 15). Over 24 motions of the head on the neck (long hair, three heads) the largest move after the head has
+    stopped falls from 231 to 33 mm a frame. Single locks still slip off the shoulder late, and after the 70°
+    `head-turn` long hair still moves 25 to 33 mm a frame at frame 49 (the criterion was 5 mm).
+  - A hood that goes up takes the hair in front of its opening in through that opening. The tail of an afro strand at
+    the front hairline went through the front of the hood in one frame (e2e-03, 100 guides: 36.9 mm with 1.7.0, now
+    8.0), and what the closing wall puts inside goes at 0.2 m/s where it can (`TAKE_IN.speed`).
+  - The axes of the head frames are made orthonormal first. With the rounded axes of an export every carry of a held
+    strand stretched it a little; the results of the 1.2.0 and 1.3.0 presets change with such frames, by rounding.
+  - A hood that goes down and a helmet that comes off release the hair over 15 frames instead of restarting it: at most
+    0.6 mm a frame for long hair and 4.1 mm for an afro, less than going up (52.7 and 36.2 mm before); one item can be
+    changed for another without a jump.
+- **Collision 1.6.0**: a radial surface is continuous at its lowest grid row (it jumped by up to 173 mm on the head and
+  225.5 mm on the torso). Every groom measured is bit-identical (groom 1.4.2).
+- **Representations 1.5.1**: a child strand that has to leave the body leaves it beside its guide. The projection along
+  the ray from the trunk's centre threw children up to 95 mm away from their guides along the chest and back again (84
+  mm in a frame in which no guide moved more than 47; now 49). The two ways are mixed by a continuous share, so that a
+  child does not jump from one to the other while its guide stands.
+- **`--hood ellipsoid` is retired** (`hair-sequence`, `hair-export`): that hood cut into the head (skin up to 38.5 mm
+  outside it). `--contain hood` builds the hood from the head surface and the body.
+- **Diagonal gazes**: `head_export.py` 1.4.0 poses the four of them, and the check `eyes.diagonal-gaze` says NOT TESTED
+  for an export without them. The three e2e heads were rebuilt with `face-eye-oral@1.4.0`: every diagonal reaches its
+  angles, new skin contacts at the lids make 10 of the 12 PARTIAL, and the eye width of e2e-03 stays FAIL (21.33 mm,
+  provisional 22–38 mm).
+- `detail_views.py` 1.8.0 can turn the head on the neck; a head turn and a hood going up and down were rendered and
+  looked at by an agent (docs/character-detail/VISUAL_VALIDATION.md, close-out). No person has judged the moving hair.
+- The gated glTF test on a dressed body works for a character without hair (`tests/gltf-import.test.ts`).
+
 ### Queue and run options: leftovers of the deep review of pull request 7
 
 - **`fae queue run` names the jobs it cannot settle.** A job recorded running by a queue runner of another PID namespace

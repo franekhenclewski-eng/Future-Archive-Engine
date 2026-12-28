@@ -359,9 +359,11 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
   check skipped (W29, `bd2e375`). The stop stages listed twice (W18) were fixed by the Part VI
   clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
   W30, and the environment registry (W8), FIXED since 2026-12-20, after the WP11 merge (`2392be8`).
-- **Open findings that are defects, not architecture** (CF1–CF16). Two of them are fixed since, in engines that no
-  production uses: the H1 temporal instability of the default deformation stack (CF1) in deformation engine 0.7.0, on
-  the three tracks of its rule, and C5's garment checks (CF2) in the garment engine of physics engine 0.3.0.
+- **Open findings that are defects, not architecture** (CF1–CF16). Fixed since, in engines that no production uses:
+  the H1 temporal instability of the default deformation stack (CF1) in deformation engine 0.7.0, on the three tracks
+  of its rule; C5's garment checks (CF2) in the garment engine of physics engine 0.3.0; and in character detail engine
+  0.4.0 the hair that did not rest under a helmet or a hood (CF3), the step of the hair when a hood goes down (CF4;
+  the hood itself stays a container, not a garment) and the jump at the lowest row of a radial surface (CF6).
 
 ## Known risks and unresolved dependencies
 
