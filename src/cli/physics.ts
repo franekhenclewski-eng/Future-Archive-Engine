@@ -29,7 +29,8 @@
  * garment-bench  the nine garment benchmarks (one garment, layers, equipment, combined, several characters, four
  *            motions) on the exports e2e-01, e2e-01-field, e2e-01-helmet, e2e-02, e2e-03 of the given directory.
  * feet       simulates the pose-holding ragdoll of generated bodies as it is and with foot anchors and reports P02
- *            and P10 for both; also the loaded-foot and the release cases.
+ *            and P10 for both; also the loaded-foot and the release cases, and, on a body with a rig fixture
+ *            (tests/fixtures/motion), a 1.2 m walk of the motion engine on its ragdoll with a part on the belt.
  * --write    stores a compact JSON (no per-sample data) for docs; output/ is never committed.
  */
 import fs from 'node:fs';
@@ -38,6 +39,19 @@ import { paths } from '../core/paths.js';
 import { loadRenderConfig } from '../core/config.js';
 import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { writeRgbPng } from '../lib/media/image.js';
+import {
+  GAITS,
+  MAKEHUMAN_MAPPING,
+  buildSkeleton,
+  footSoles,
+  neutralStance,
+  partDrift,
+  planFootsteps,
+  ragdollWalk,
+  stanceParams,
+  synthesizeLocomotion,
+  type MotionRig,
+} from '../engines/motion/index.js';
 import {
   GARMENT_QC_THRESHOLDS,
   LOADED_FEET,
@@ -433,6 +447,20 @@ const footRow = (c: FootComparison) =>
     wallMs: r.wallMs,
   }));
 
+/** The motion engine's walk (1.2 m, three or four steps) on a pose-holding ragdoll, when the body has a rig fixture. */
+function walkOn(id: string, hold: ReturnType<typeof ragdollWorld>) {
+  const file = path.join(paths.root, 'tests', 'fixtures', 'motion', `${id === 'e2e-01-standard' ? 'makehuman' : id}-rig.json`);
+  if (!fs.existsSync(file)) return undefined;
+  const rig = JSON.parse(fs.readFileSync(file, 'utf8')) as MotionRig & { ground: number };
+  const skel = buildSkeleton(rig, MAKEHUMAN_MAPPING);
+  const sp = stanceParams(skel, rig.ground);
+  const soles = footSoles(skel, rig.ground);
+  const stand = neutralStance(skel, sp, { x: 0, y: 0, heading: 0 });
+  const plan = planFootsteps(sp, stand.feet, { x: 0, y: -1.2, heading: 0 }, GAITS.walk);
+  const fps = 60;
+  return { steps: plan.steps.length, ...ragdollWalk(skel, rig.ground, soles, synthesizeLocomotion(skel, sp, plan, soles, { fps, base: stand.pose }), hold, { fps, id: `${id}-walk` }) };
+}
+
 async function feet(): Promise<number> {
   const write = opt('write');
   const dump = opt('dump-world');
@@ -460,6 +488,26 @@ async function feet(): Promise<number> {
       fs.writeFileSync(path.join(target, name), svg);
     if (c.anchored.failed.includes('P02') || c.anchored.failed.includes('P10')) failed++;
     out.push({ id: proxies.id, source: 'pose-holding ragdoll of the generated body, 4 s', intervals: c.intervals, runs: footRow(c) });
+
+    const walk = walkOn(proxies.id, world);
+    if (!walk) continue;
+    const w = await footAnchorComparison(walk.world, walk.feet, { tracks: walk.tracks });
+    console.log(`${proxies.id}, ${walk.steps} steps of a walk: planted ${w.intervals.map((i) => `${i.foot} ${i.fromS.toFixed(2)}–${i.untilS?.toFixed(2) ?? 'end'} s`).join(', ')}`);
+    print(w);
+    const runs = footRow(w).map((row, i) => {
+      const run = [w.original, w.anchored][i];
+      const checks = footChecks(w.world, run, walk.feet, walk.tracks);
+      const partDriftM = partDrift(walk.part, run.result.samples);
+      console.log(`   ${run.label.padEnd(9)} ${checks.map((k) => `${k.id} ${k.status} ${k.measured}`).join(' | ')} | part on the belt drifts ${(partDriftM * 1000).toFixed(3)} mm`);
+      if (i === 1 && (checks.some((k) => k.status === 'fail') || run.p02.status === 'fail' || partDriftM > 0.001)) failed++;
+      return { ...row, checks, partDriftM };
+    });
+    out.push({
+      id: `${proxies.id}-walk`,
+      source: `${walk.steps} steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated`,
+      intervals: w.intervals,
+      runs,
+    });
   }
   // the mechanism, isolated: a light foot under a heavy load, and a heavy foot under the same load
   for (const [id, o] of [

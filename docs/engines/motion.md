@@ -33,7 +33,8 @@ the state now, whether a production consumes the engine and that document.
 | `stance.ts`, `balance.ts` | `neutralStance`, `footOffsets`, `centreOfMass` (de Leva), `footSoles`, `supportState`, `balance` |
 | `blend.ts` | `crossfade`, `crossfadeClips`, `sampleClip`, `bakeClip`, masks (`UPPER_BODY`, `LOWER_BODY`, `maskFromSpec`), `blendLayers` (override and additive), `splitBody` |
 | `retarget.ts` | `retargetPose`, `retargetClip`, `retargetReport` (explicit mapping; root motion scaled by leg length) |
-| `locomotion.ts` | `planFootsteps`, `footStateAt`, `rootTrajectory`, `synthesizeLocomotion`, `GAITS`, the planning constants (`LEG_REACH`, `PELVIS_DROP_WINDOW`, `ROLL_WINDOW`, `TOE_RELEASE`, …) |
+| `locomotion.ts` | `planFootsteps`, `footStateAt`, `rootTrajectory`, `synthesizeLocomotion`, `GAITS` (the shared walk with a higher heel at the lift, this engine's own run), `heelOffTransform`, `calmHips`, the planning constants (`LEG_REACH`, `PELVIS_DROP_WINDOW`, `ROLL_WINDOW`, `TOE_RELEASE`, `MAX_STANCE_PIVOT`, `HIP_VERTICAL_SPEED`, …) |
+| `ragdoll-walk.ts` | `ragdollWalk` (a planned walk as a physics world: driven legs, simulated feet, body and belt part, with the plan's foot tracks), `partDrift` |
 | `objects.ts` | `MOTION_CUP`, `Surface`, `surfaceSdf`, `restingOn`, `supportCheck`, `affordanceVariant` |
 | `grasp.ts` | `rigHand`, `placeHand`, `closeOnObject`, `clearOfObject`, `measureHand`, `physicalEstimate`, `GRASP_PHASES`, `graspWindows` |
 | `interaction.ts` | `chooseGrasp`, `PRIMITIVES` (pick, place, carry implemented; pass, push, pull, support, door, drawer, button, lean as foundations) and their path builders |
@@ -54,8 +55,9 @@ also declares the deformation engine: the rig format it reads is the deformation
 
 - `FAE_MOTION`: `disabled` (default), `preview` or `validation`. A `--mode` flag wins. Production use cannot be set
   from the environment.
-- Thresholds of motion QC: `MOTION_QC_THRESHOLDS` in `src/engines/motion/qc.ts`; the ones listed in
-  `MOTION_QC_PROVISIONAL` are engineering estimates, not calibrated against measured human motion.
+- Thresholds of motion QC: `MOTION_QC_THRESHOLDS` in `src/engines/motion/qc.ts`, compared with free motion capture where
+  that can judge them ([docs/motion/README.md](../motion/README.md#thresholds-against-motion-capture)); the ones listed in
+  `MOTION_QC_PROVISIONAL` are engineering estimates.
 - Results: `output/_motion/<scenario id>/` (`track.json`, `report.json`, `sheet-*.jpg`).
 
 ## Command line
@@ -81,6 +83,22 @@ drift and depth equal the formulas motion QC had before it called the shared pri
 
 ## Changelog
 
+- 0.4.0, contract 1.1.0 — close-out of Stage III Part VI (global stage 4); validation only, no production stage affected.
+  - **Walk.** The ball of a planted foot keeps its place while the heel rises (it crept up to 22.9 mm when the body passed
+    obliquely), neither hip rises or falls faster than 0.35 m/s, and the swinging foot travels as evenly as captured feet
+    do, so no knee turns more than 15° in a frame. The swing leaves from and arrives at the place where the foot really
+    stands, so a landing foot does not jump (up to 18 mm in one sample at 240 samples a second) or slap down. The pelvis is
+    midway between the feet at each landing and the heel is 35° up at the lift, both as in 42 recorded walkers, so the
+    planted knee bends at most 47° instead of 53–66°. Every walk track changes; footstep plans do not.
+  - **Run.** `GAITS.run` is this engine's own and is tested on three bodies against 31 recorded runners: cadence, flight,
+    landing place and pelvis range inside theirs, hips and knees not above any of them (and calmer than all).
+  - **Cup scenario 1.2.0.** The reference, moved and left specs complete on all three bodies. A body whose cup would
+    walk into the surface it takes the cup to raises it on the way; before, the cup went into the edge. Every stage
+    measures the hand against both surfaces, and `lift` and `carry-walk` fail when it is inside one.
+  - **Ragdoll.** `ragdollWalk` puts a planned walk on the physics engine's ragdoll.
+  - **Motion QC.** The thresholds were compared with free motion capture (100STYLE); none changed, and all but two stay
+    provisional: a comparison is not a calibration.
+  - Contract minor: new exports only. Details: [docs/motion/README.md](../motion/README.md).
 - 0.3.0, contract 1.0.0 — Stage III Part VI (global stage 4), locomotion 2.0.0 of the character engine
   ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)); no number of this engine changes. The gait parameters
   (`GAITS`, `LEG_REACH`, `ROLL_WINDOW`, …) and the swing and turn timing moved to

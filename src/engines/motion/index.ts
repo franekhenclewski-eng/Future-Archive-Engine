@@ -9,7 +9,8 @@
  * masks and layers; clip transfer between rigs) → locomotion (footstep plans, foot roll, root trajectory, gait
  * synthesis) → objects, grasp and interaction (surfaces and props, the grasp lifecycle, interaction primitives) →
  * track, qc and recovery (the fae.motion.track/1 contract, deterministic motion QC, conservative repair) → scenario
- * (the reference cup sequence) → fingerprint (cache keys and track hashes).
+ * (the reference cup sequence) → fingerprint (cache keys and track hashes); ragdoll-walk (a walk on the physics
+ * engine's ragdoll).
  */
 export { manifest } from './manifest.js';
 export * from './modes.js';
@@ -30,3 +31,4 @@ export * from './qc.js';
 export * from './recovery.js';
 export * from './scenario.js';
 export * from './fingerprint.js';
+export * from './ragdoll-walk.js';

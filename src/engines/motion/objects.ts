@@ -170,7 +170,7 @@ export function nearestTopPoint(s: Surface, p: readonly number[], margin: number
 export interface SupportCheck {
   /** the object's footprint lies inside the top (with its radius), and it stands upright on it */
   supported: boolean;
-  /** gap between the object's base and the top (negative: sunk in), metres */
+  /** gap between the lowest point of the object's base and the top (negative: sunk in), metres */
   gap: number;
   /** tilt of the object's up axis from vertical, degrees */
   tiltDeg: number;
@@ -184,7 +184,7 @@ export function supportCheck(s: Surface, pose: Xform, radius: number, halfHeight
   const up = qRotate(pose.q, [0, 1, 0]);
   const tiltDeg = Math.acos(clamp(up[2], -1, 1)) / DEG;
   const base = sub(pose.t, scale(up, halfHeight));
-  const gap = base[2] - s.height;
+  const gap = base[2] - radius * Math.hypot(up[0], up[1]) - s.height;
   const [lx, ly] = surfaceLocal(s, base);
   const edgeMargin = Math.min(s.size[0] / 2 - Math.abs(lx), s.size[1] / 2 - Math.abs(ly)) - radius;
   const supported = Math.abs(gap) <= tolerance && tiltDeg <= 5 && edgeMargin >= 0;

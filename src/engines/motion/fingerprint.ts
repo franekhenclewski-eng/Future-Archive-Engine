@@ -19,7 +19,31 @@ import { sha256Hex } from '../../core/canonical.js';
 import { manifest } from './manifest.js';
 import { MOTION_TRACK_SCHEMA, type MotionTrack } from './track.js';
 import { CUP_SCENARIO_GENERATOR, CUP_SCENARIO_GENERATOR_1_1, CUP_SCENARIO_RATIOS, CUP_TIMING, MOTION_SCENARIO_VERSION, type CupScenarioSpec } from './scenario.js';
-import { EXTRA_ROLL_ITERATIONS, GAITS, LEG_REACH, PELVIS_DROP_WINDOW, ROLL_WINDOW, SWING_REACH_SOFTNESS, TOE_RELEASE } from './locomotion.js';
+import {
+  EXTRA_ROLL_ITERATIONS,
+  GAITS,
+  HEEL_RISE,
+  HIP_CREST,
+  HIP_PLAN_RATE,
+  HIP_TURN,
+  HIP_VERTICAL_SPEED,
+  LEG_REACH,
+  MAX_STANCE_PIVOT,
+  PELVIS_DROP_WINDOW,
+  PIVOT_HOLD_ITERATIONS,
+  ROLL_WINDOW,
+  RUN_FLAT_SOFTNESS,
+  RUN_FLIGHT_RISE,
+  RUN_HEEL_SOFTNESS,
+  RUN_LANDING_AHEAD,
+  RUN_STANCE_DORSIFLEXION,
+  RUN_TURN_FIRST,
+  STANCE_PIVOT_PITCH,
+  SWING_REACH_SOFTNESS,
+  TOE_RELEASE,
+  WALK_LEGS,
+} from './locomotion.js';
+import { STANDING_KNEE } from './stance.js';
 import { MOTION_QC_THRESHOLDS } from './qc.js';
 import { MOTION_CUP } from './objects.js';
 import { GRASP_TOLERANCES, MOTION_GRASP_VERSION, OPEN_HAND, SUPPORT_ADDUCTION_MAX_DEG } from './grasp.js';
@@ -43,7 +67,30 @@ export function cupScenarioConstants(): Record<string, unknown> {
     timing: CUP_TIMING,
     ratios: CUP_SCENARIO_RATIOS,
     gaits: GAITS,
-    locomotion: { LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS },
+    locomotion: {
+      STANDING_KNEE,
+      LEG_REACH,
+      SWING_REACH_SOFTNESS,
+      PELVIS_DROP_WINDOW,
+      ROLL_WINDOW,
+      TOE_RELEASE,
+      EXTRA_ROLL_ITERATIONS,
+      MAX_STANCE_PIVOT,
+      STANCE_PIVOT_PITCH,
+      PIVOT_HOLD_ITERATIONS,
+      HIP_VERTICAL_SPEED,
+      HIP_TURN,
+      HIP_CREST,
+      HIP_PLAN_RATE,
+      HEEL_RISE,
+      WALK_LEGS,
+      RUN_LANDING_AHEAD,
+      RUN_FLIGHT_RISE,
+      RUN_TURN_FIRST,
+      RUN_STANCE_DORSIFLEXION,
+      RUN_HEEL_SOFTNESS,
+      RUN_FLAT_SOFTNESS,
+    },
     qc: MOTION_QC_THRESHOLDS,
     cup: MOTION_CUP,
     grasp: { version: MOTION_GRASP_VERSION, tolerances: GRASP_TOLERANCES, openHand: OPEN_HAND, supportAdductionMaxDeg: SUPPORT_ADDUCTION_MAX_DEG },

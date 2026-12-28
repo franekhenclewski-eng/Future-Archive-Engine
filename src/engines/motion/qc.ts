@@ -43,7 +43,7 @@
  * - Object poses are compared through the corners of the object's box (a cylinder's bounding box): the largest
  *   corner displacement, so a rotation error counts at the object's extremities.
  * - Support: an object rests when its lowest point is within `supportToleranceMm` of the floor or of the `supportTop`
- *   (world height and axis-aligned rectangle; static surfaces) of another object under its centre. A hand holding an
+ *   (world height and a rectangle turned with the object; static surfaces) of another object under its centre. A hand holding an
  *   object without an attachment does not support it: a geometric contact holds nothing (docs/motion/INTERACTION.md).
  * - An object counts as simulated while a `physically-simulated` contact span targets it, or for the whole track when
  *   listed in `opts.simulatedObjects`. Objects in `opts.fixedObjects` (set pieces fixed to the world: a wall shelf) are
@@ -144,25 +144,58 @@ export const MOTION_QC_THRESHOLDS: Readonly<MotionQcThresholds> = {
   supportToleranceMm: 5,
 };
 
-/** What each threshold rests on, and whether it is provisional (a starting value not yet calibrated on reference motion). */
+/**
+ * What each threshold rests on, and whether it is provisional (a starting value not yet calibrated on reference motion).
+ * A note that says "compared" was held against plain walking and running of one person from 100STYLE
+ * (docs/motion/README.md, "Thresholds against motion capture": the data, the method and the full table). A comparison is
+ * not a calibration: where captured motion itself crosses a value, the value would have to be relaxed to fit it, and it
+ * was not. So those values stay starting values, now known to be stricter than a capture.
+ */
 export const MOTION_QC_THRESHOLD_NOTES: Readonly<Record<keyof MotionQcThresholds, { provisional: boolean; note: string }>> = {
-  slideWarnMm: { provisional: true, note: 'starting value: 2 mm/frame (6 cm/s at 30 fps) of a loaded pivot is the first visible skate' },
-  slideErrorMm: { provisional: true, note: 'starting value: 5 mm/frame (15 cm/s at 30 fps) reads as a foot skating' },
-  driftWarnMm: { provisional: true, note: 'starting value: a planted pivot 1 cm from its lock' },
-  driftErrorMm: { provisional: true, note: 'starting value: 2.5 cm, a visibly moved or lifted planted foot' },
-  penetrationWarnMm: { provisional: true, note: 'starting value: about the sole thickness a shoe hides' },
-  penetrationErrorMm: { provisional: true, note: 'starting value: a foot visibly in the floor' },
+  slideWarnMm: {
+    provisional: true,
+    note: 'starting value: 2 mm/frame (6 cm/s at 30 fps) of a loaded pivot is the first visible skate; compared, captured walking: median 0.2, 21 % of the contact frames above 2',
+  },
+  slideErrorMm: {
+    provisional: true,
+    note: 'starting value: 5 mm/frame (15 cm/s at 30 fps) reads as a foot skating; compared, captured walking: 95th percentile 5.9, 8 % of the contact frames above 5',
+  },
+  driftWarnMm: { provisional: true, note: 'starting value: a planted pivot 1 cm from its lock; compared, captured walking: 95th percentile 13.7 mm, 11 % of the contact frames above 10' },
+  driftErrorMm: {
+    provisional: true,
+    note: 'starting value: 2.5 cm, a visibly moved or lifted planted foot; compared, captured walking: 99th percentile 29.0 mm, 1.2 % of the contact frames above 25',
+  },
+  penetrationWarnMm: {
+    provisional: true,
+    note: 'starting value: about the sole thickness a shoe hides; a capture cannot judge it (a real foot does not enter the floor: the depth it shows is its own error)',
+  },
+  penetrationErrorMm: { provisional: true, note: 'starting value: a foot visibly in the floor; not judged by a capture, as above' },
   limitWarnDeg: { provisional: false, note: 'the anatomy model tolerance (anatomy.ts LIMIT_TOLERANCE_DEG) over the AAOS ranges' },
-  limitErrorDeg: { provisional: true, note: 'starting value: 8° beyond a healthy adult range of motion' },
-  popRatio: { provisional: true, note: 'starting value: a change three times its neighbourhood is a spike, not motion' },
-  popMinDeg: { provisional: true, note: 'starting value: below 12° per frame a spike is too small to read as a pop' },
-  popNeighbours: { provisional: true, note: 'two changes on each side: a single-frame spike shows as two large changes, so the median of four stays robust' },
-  rootSpeedErrorMps: { provisional: true, note: 'starting value: above the engine’s run (Froude 0.6 ≈ 2.3 m/s for a 0.9 m leg) with margin; a sprint is faster' },
-  contactToleranceMm: { provisional: true, note: 'the default gap of a geometric contact when its span gives no tolerance' },
-  contactSkinMm: { provisional: true, note: 'estimates of the flesh between the skeletal point and the skin: palm ≈ 15 mm, fingertip ≈ 6 mm; sole points are on the skin' },
+  limitErrorDeg: {
+    provisional: true,
+    note: 'starting value: 8° beyond a healthy adult range of motion; compared, captured walking keeps knee and ankle inside the ranges, captured running passes the ankle one by 14.5°',
+  },
+  popRatio: {
+    provisional: true,
+    note: 'starting value: a change three times its neighbourhood is a spike, not motion; compared, with popMinDeg it still fires 67 times in 119 s of captured walking, mostly on the toes',
+  },
+  popMinDeg: {
+    provisional: true,
+    note: 'starting value: below 12° per frame a spike is too small to read as a pop; compared, the largest change in captured walking is 12.5° at the knee, 12.8° at the ankle and 27.6° at the toes',
+  },
+  popNeighbours: {
+    provisional: true,
+    note: 'two changes on each side: a single-frame spike shows as two large changes, so the median of four stays robust; compared with popRatio and popMinDeg, whose captured pops were counted with it',
+  },
+  rootSpeedErrorMps: {
+    provisional: true,
+    note: 'starting value: above the engine’s run (Froude 0.6 ≈ 2.3 m/s for a 0.9 m leg) with margin; compared, captured running reaches 2.24 m/s; a sprint is faster',
+  },
+  contactToleranceMm: { provisional: true, note: 'the default gap of a geometric contact when its span gives no tolerance; the captures hold no reach or touch' },
+  contactSkinMm: { provisional: true, note: 'estimates of the flesh between the skeletal point and the skin: palm ≈ 15 mm, fingertip ≈ 6 mm; sole points are on the skin; not measured on people' },
   attachmentErrorMm: { provisional: false, note: 'a kinematic attachment is exact up to floating point; 1 mm leaves room for exported precision' },
-  objectStillMm: { provisional: true, note: 'below this a corner displacement is numerical noise, not motion' },
-  supportToleranceMm: { provisional: true, note: 'starting value: a resting object within 5 mm of its support' },
+  objectStillMm: { provisional: true, note: 'below this a corner displacement is numerical noise, not motion; the captures hold no objects' },
+  supportToleranceMm: { provisional: true, note: 'starting value: a resting object within 5 mm of its support; the captures hold no objects' },
 };
 
 export const MOTION_QC_PROVISIONAL: readonly (keyof MotionQcThresholds)[] = (Object.keys(MOTION_QC_THRESHOLD_NOTES) as Array<keyof MotionQcThresholds>).filter(
@@ -755,7 +788,14 @@ export function motionQc(skel: Skeleton, track: MotionTrack, opts: MotionQcOptio
       for (const s of supports) {
         if (s === o) continue;
         const top = s.supportTop!;
-        if (Math.abs(c[0] - top.centre[0]) <= top.halfSize[0] && Math.abs(c[1] - top.centre[1]) <= top.halfSize[1]) gap = Math.min(gap, Math.abs(low - top.height));
+        // the top is turned with the object: along and across its own x axis
+        const x = qRotate(s.poses[f].q, [1, 0, 0]);
+        const yaw = Math.atan2(x[1], x[0]),
+          dx = c[0] - top.centre[0],
+          dy = c[1] - top.centre[1];
+        const along = Math.cos(yaw) * dx + Math.sin(yaw) * dy,
+          across = Math.cos(yaw) * dy - Math.sin(yaw) * dx;
+        if (Math.abs(along) <= top.halfSize[0] && Math.abs(across) <= top.halfSize[1]) gap = Math.min(gap, Math.abs(low - top.height));
       }
       unsupported[f] = gap * 1000;
       if (gap * 1000 > th.supportToleranceMm) unsupportedFrames++;

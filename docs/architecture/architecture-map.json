@@ -715,7 +715,8 @@
       "from": "engines/motion",
       "to": "engines/physics",
       "kinds": [
-        "value"
+        "value",
+        "type"
       ]
     },
     {
@@ -1308,7 +1309,7 @@
       "stages": [
         "III"
       ],
-      "contract": "1.0.0",
+      "contract": "1.1.0",
       "required": false,
       "dependsOn": {
         "character": "^2.0.0",

@@ -57,7 +57,7 @@ export interface ObjectTrack {
   mass?: number;
   /** world pose per frame (same length as the track's frames) */
   poses: Xform[];
-  /** static surfaces only: the top face the object offers as support */
+  /** static surfaces only: the top face the object offers as support; `centre` in the world, `halfSize` along the object's own x axis and across it */
   supportTop?: { height: number; halfSize: [number, number]; centre: [number, number] };
 }
 

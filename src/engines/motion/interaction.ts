@@ -467,7 +467,10 @@ export function preGraspSlide(
   return { poses, wristErrorDeg, wristErrorMm };
 }
 
-/** Deepest penetration of the hand's digit bones and wrist into any obstacle (signed distance functions, world), metres. */
+/**
+ * Deepest penetration of the hand's digits (capsules of their model radius) into any obstacle (signed distance functions,
+ * world), metres. The palm, the wrist and the rest of the arm are not in it: clearance.ts measures them.
+ */
 export function handObstaclePenetration(skel: Skeleton, world: readonly Xform[], hand: RigHand, obstacles: ReadonlyArray<(p: V3) => number>): number {
   if (!obstacles.length) return 0;
   let deepest = 0;
