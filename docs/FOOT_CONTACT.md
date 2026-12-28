@@ -164,14 +164,17 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   target turns the body (every clip except `look`, `look-around`, `walk` and `sit`): up to 20° in the hips, beyond that with
   pairs of turn steps, 50° in a second. The body turns to one thing at a time, the one that counts (`goalsOf` in
   `gait/standing.ts`): an action from its start until it lets go of the body, 0.4 s before its end; in a gap of at most
-  0.4 s the next action, at once; otherwise the way home, to its own heading. The body stays with a target that it has
-  reached for as long as the action counts, and what no longer counts never leads it on: it comes to rest within about 5°
+  0.4 s the next action, at once; otherwise the way home, to its own heading. Two actions at one place, or in one
+  direction (less than 0.5° apart), are one thing to the body: a figure that looks at a panel and presses it twice turns
+  to it once. The body stays with a target that it has reached for as long as the action counts, and what no longer
+  counts never leads it on: it comes to rest within about 5°
   (8° in the short time that the end of a walk leaves). So an action that lets go before the whole turn could be made is
   turned to as far as fits into its time: as far as the pairs of steps take it that land by then (a target 120° to the side:
   50° in 1.25 s, 69° in 2 s, 100° in 2.5 s, all of it in 3 s), or as far as the hips turn alone (a target 90° to the side:
-  not at all in 0.3 s, 8° in 0.6 s, 20° in 0.8 to 1.2 s). The hips turn back over 0.4 s up to 25° and over up to 1.1 s for
-  180°, the feet with turn steps. Facing a target that begins within 0.5 s after the walk begins before the walk ends, so
-  the closing step already turns. An action that begins during the walk waits with its turn until then. One that is over
+  not at all in 0.3 s, 8° in 0.6 s, 20° in 0.8 to 1.2 s). Fewer pairs are taken where more of them would leave the hips no
+  time to lead and so turn the body less. The hips turn back over 0.4 s up to 25° and over up to 1.1 s for 180°, the feet
+  with turn steps. Facing a target that begins within 0.5 s after the walk begins before the walk ends, so the closing
+  step already turns. An action that begins during the walk waits with its turn until then. One that is over
   less than 0.2 s after the walk has come to rest does not turn the body at all if it had to wait for longer than it then
   has left before its last 0.4 s: it would be over before the body had turned. Every turn goes the shorter way round from
   where the body is as it sets off (not from the target of the action before, which it may not have reached), and so does
@@ -179,13 +182,16 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   on, or back, the way it has begun.) The head looks at a target behind the body over the shoulder where that first lies;
   when the face would come to look away from it there, because the body turns on through its back to it, it looks over the
   other one from the start (`gaze.ts`). A turn takes its time whatever is asked for: for a second target on the other side,
-  120° further round, the body needs three pairs of steps, about 3 s, and one that is looked at for 1.5 s it comes 45 to 80°
-  nearer, when it had come round to the first one. Steps to something are made while it counts, and what the hips make of a
-  turn alone, they make as evenly as a turn without steps, or less of it. The hips go as far toward the next target as they
-  can stop within their range, and the feet follow with turn steps when no kneel or crouch keeps them. The hips never twist
-  more than 35° against a planted foot; the validator reports a plan that would. Where the turn steps take over hips that
-  already turn fast (a walk whose closing steps open toward the target), the rate fades in proportion to it instead of
-  stopping and setting off again (`gait/standing.ts`).
+  120° further round, the body needs three pairs of steps, about 3 s, and one that is looked at for 1.5 s it comes 70 to 100°
+  nearer, when it had come round to the first one. Steps to something are made while it counts, or go on to what counts after
+  it when that is on the same way round (`stepsAhead`): a figure that works at one thing after the other in about one
+  direction comes round to them as to one that lasts as long, and does not stand half way until the next one begins. Such
+  steps never pass a target that still counts, and are at most 10° less far round to it when it lets go of the body than those
+  that fit into its own time. What the hips make of a turn alone, they make as evenly as a turn without steps, or less of
+  it. The hips go as far toward the next target as they can stop within their range, and the feet follow with turn steps
+  when no kneel or crouch keeps them. The hips never twist more than 35° against a planted foot; the validator reports a
+  plan that would. Where the turn steps take over hips that already turn fast (a walk whose closing steps open toward the
+  target), the rate fades in proportion to it instead of stopping and setting off again (`gait/standing.ts`).
 - **Speed band.** Each character has one, from 0.3 m/s to the fastest walk its legs reach (at most 1.8 m/s). A faster
   speed is a run and has to say so: [Runs](#runs).
 - **Straight legs.** No height of the hips is authored. The pitch of the foot, its place under the hip and the bend of the loaded
@@ -333,9 +339,11 @@ feet by IK. When an action takes the body off its feet, the feet answer (`gait/a
 - **Kneel.** The right foot steps back onto its toes, the knee rests on the floor, the left foot stays flat. The foot stands
   on its toes 0.02 s before the knee is down: the heel, still on its way up, took a knee that came down with it up to 1.3 mm
   along the floor, and up to 10 mm in a plan without the acting of the body, which no shot has. The rear footprint follows from
-  the leg. The pelvis is as high as the knee of each drawer needs, at every moment, also while the body turns to a target at the
-  side. The knee rests on what is drawn: the cap, the folds and ribs of the trousers
-  and the knee pads of a procedural body, the knee guard or the trousers of an identity model (`leg.knee`).
+  the leg. It points to what the character kneels to, or as near to that as lets the hips turn from it to everything that
+  the body turns to while the foot stands there: the hands may work on the other side of the kneel. The pelvis is as high
+  as the knee of each drawer needs, at every moment, also while the body turns to a target at the side. The knee rests on
+  what is drawn: the cap, the folds and ribs of the trousers and the knee pads of a procedural body, the knee guard or
+  the trousers of an identity model (`leg.knee`).
 - **Crouch.** Both heels rise about the toe joint, as far as the ankles need to stay within 35° over the whole crouch,
   the turn to a target at the side included.
 
@@ -343,7 +351,7 @@ While a foot steps, and during a whole kneel or crouch, the body turns only as f
 a turn step then. A turn to its target that would be too fast for the hips takes up to 1.5 s instead of 0.8, and still comes
 as far as they reach. The body stays with its target until the kneel or crouch lets go of it, 0.4 s before its end, as with
 every other action. Before a kneel or crouch the feet do what they can: the body sets off for the new target as the action
-before lets go of it, and takes no steps that would land later than that. Between two things that the hands do during the
+before lets go of it, and takes no steps that would land once it has begun. Between two things that the hands do during the
 kneel the hips come back, so the arms pass the raised thigh and the helmet. The feet carry one of these at a time: a kneel
 or crouch cannot overlap a walk, a sit or another kneel or crouch (one that ends before the closing foot is down, up to
 0.18 s after the arrival, would not be drawn at all and is refused), a recoil cannot begin during a kneel, and a kneel lasts
@@ -420,8 +428,9 @@ and drifted 54 to 63 mm, and the planted sole stood 18 mm too high.
 | warning | an arrival moved by more than one frame; for a walk over steps or with a run in it also how much later than its speeds alone it arrives, with the reason: the slowest speed at a corner, or how long the character stands between two parts of the way; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; at a tight corner or steps, a `pace` speed without room, with the one that the walk has there; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set; a walk whose path has no length (the character stays where it stands) |
 | note | a cruise speed changed by more than 2 % |
 
-The message of a refused sit, kneel or crouch names what it needs: the earliest `end`, the earliest start of the next
-walk, the time at which the character has stood up, or the place to stand.
+The message of a refused sit, kneel or crouch names what it needs: the earliest `end`, the earliest start of a sit whose
+character has not yet turned back from what it faced before, the earliest start of the next walk, the time at which the
+character has stood up, or the place to stand.
 
 Schema and story rules refuse a `pace` that is not on a walk, whose points do not increase, or that starts at the last point.
 The ground rules apply to every production: every point of a path has to be on the floor there, a tread included.
@@ -796,6 +805,9 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   the warning begins at 35°. Leave a kneel after such looks its time.
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
   to it.
+- A sit soon after a look to the side needs the time in which the body turns back, and no `turn` makes that shorter: after a
+  look of 2 s at 70 or 120° leave 0.6 s before the sit, after one of 3 s at 120° leave 1.8 s. Too early, the sit is refused,
+  and the message names the first start that works.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
   under its seat draws its legs through the chair until it has stepped out; a crouch closer than about half a metre to the
   riser of a higher floor puts a knee into it (27 mm in one random shot), and the hem of a coat goes into the edge of the

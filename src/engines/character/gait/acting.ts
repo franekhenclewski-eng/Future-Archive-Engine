@@ -15,8 +15,8 @@
  *
  * This is for a character on its feet: a sit (sitting.ts) holds the body, and no action moves the feet then.
  */
-import { DEG, clamp, fwd, leftOf, onPrint, originAboutPivot, pitchPoint, worldOf } from './frame.js';
-import { headingAt, type HeadingPiece } from './heading.js';
+import { DEG, GRID_DT, clamp, fwd, leftOf, onPrint, originAboutPivot, pitchPoint, worldOf } from './frame.js';
+import { HIP_TWIST_PLAN, headingAt, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, STEP_CLEARANCE, actionWeight } from './params.js';
 import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
 import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand, type Authored } from './standing.js';
@@ -258,6 +258,16 @@ function balance(s: Standing, h: Balance, t1: number): void {
   b.windows.push({ t0: home, t1: s.t, kind: 'acting', reason: 'authored-step' });
 }
 
+/** The yaw of a print that carries a foot over [from, until]: `want`, or the nearest to it from which the hip can turn to every heading of that time. */
+function yawToStand(pieces: readonly HeadingPiece[], want: number, from: number, until: number): number {
+  let [least, most] = [want, want];
+  for (let t = from; t <= until; t += GRID_DT) {
+    const h = headingAt(pieces, t);
+    [least, most] = [Math.min(least, h), Math.max(most, h)];
+  }
+  return Math.min(Math.max(want, most - HIP_TWIST_PLAN), least + HIP_TWIST_PLAN);
+}
+
 /** The rear foot back onto its toes, the knee down, and up again before the action ends (`kneel-room` when it has no time for that). */
 function kneel(s: Standing, h: Posture, end: number): void {
   const { b, input, pieces, pos } = s;
@@ -275,12 +285,14 @@ function kneel(s: Standing, h: Posture, end: number): void {
       value: need - end,
     });
   }
+  const up = rise + TURN_ROLL / 2;
   s.held(end);
-  const { print, pitch } = kneelPrint(b, input, pos, headingAt(pieces, Math.min(full + 0.5, rise)), full);
+  // (toward what the character kneels to; the hands may turn it to the other side once it is down)
+  const yaw = yawToStand(pieces, headingAt(pieces, Math.min(full + 0.5, rise)), down - KNEE_AFTER, Math.min(up, end));
+  const { print, pitch } = kneelPrint(b, input, pos, yaw, full);
   step(b, REAR, print, lift, down - KNEE_AFTER, 'kneel', 'kneel-transition', pitch);
   b.kneels.push({ side: REAR, full, until: Math.max(full, rise), back: KNEEL_BACK * input.body.height, weight: (x) => actionWeight(h.action, x) });
   if (h.t1 > end || end > b.horizon) return;
-  const up = rise + TURN_ROLL / 2;
   step(b, REAR, footprintAt(b, REAR, pos, headingAt(pieces, end)), up, up + KNEEL_SWING, 'balance', 'kneel-transition');
 }
 

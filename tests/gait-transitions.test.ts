@@ -713,7 +713,7 @@ describe('starting off the heading', () => {
       -1,
       () => [0, 0, 0],
     );
-    for (const h of [asked, asked.steps!]) {
+    for (const h of [asked, asked.ahead![0].to]) {
       let most = 0;
       for (let t = 0; t < 10; t += GRID_DT) most = Math.max(most, Math.abs(h(t + GRID_DT) - h(t)) / DEG);
       // (a look of 180° that ends in 0.4 s passes 3° in a grid instant)

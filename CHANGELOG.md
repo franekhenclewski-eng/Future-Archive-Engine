@@ -73,11 +73,12 @@ The plan:
   they go down by up to 12 cm, as in the run (up to 14 cm in 2 of 270 such walks; a run
   that has only just room for its two flights can still go deeper, see [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md)).
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
-  the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
+  the knee on the floor, a crouch raises the heels and keeps both ankles within 35°. The rear foot of a kneel stands so that the
+  hips reach what the hands do on its other side as well.
 - **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
-  in one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a
-  validator error that names the fix. Seated feet are planned, held and measured (they were up to 35 mm off in Three.js
-  and 10 mm in the floor in Cycles).
+  in one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a validator
+  error that names the fix (for one too soon after a look to the side: the first start that works). Seated feet are planned,
+  held and measured (they were up to 35 mm off in Three.js and 10 mm in the floor in Cycles).
 - **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in one frame),
   the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
   after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at
@@ -88,7 +89,8 @@ The plan:
   than 25° takes longer, up to 1.1 s. After a walk, their rate jumped by up to 95°/s in one frame with actions of 1.2 to 4 s, now by up
   to 41°/s (more: docs/FOOT_CONTACT.md, "Known limits"). An action that ends before its turn steps could was often not turned to
   at all (142 of 864 looks of 60 to 180° after a walk); now the body turns to it as far as the pairs of steps take it that fit into
-  its time, and the hips where not one does.
+  its time, and the hips where not one does. As many pairs as fit are not always the farthest: a look of 3.35 s at 150° after a
+  walk turned the body by 72°, one of 3.2 s by 130°; both turn it by 130° now.
 - **Several looks in a row.** A second look the same way, before the feet had stepped back from the first one, twisted the
   hips by up to 40° against the feet, which the validator refuses, and could leave the body 65° off for the rest of the shot
   (1900 random scenes: 41 refused, 24 never came back; now none). Three looks or more could ask for a heading that jumped by
@@ -99,7 +101,8 @@ The plan:
   kneel or a crouch right after a look faces its target as far as the hips turn (it stopped up to 11° short of that). The
   body stays with a target until the action lets go of it (it could turn back up to a second early, by more than 20° in 27
   of 700 single looks), and turns to one thing at a time: what is over does not lead it on, it comes to rest within about
-  5°. The face looks at a second target behind the body over the other shoulder when the body turns on through its back to
+  5°. Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way. The
+  face looks at a second target behind the body over the other shoulder when the body turns on through its back to
   it (it could look the other way for up to a second, 180° off). An action that is over as its walk ends no longer turns the
   body after its own end (up to 34°).
 - **An arm of the procedural Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or
