@@ -185,6 +185,28 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     t = Math.max(x, pieces[pieces.length - 1].t0, ...SIDES.map((side) => b.stances[b.last[side]].ff));
   };
 
+  /**
+   * The first tenth of a second after `from` at which a character that stands until then has a heading that `fits`, and at the starts of the second
+   * after it as well; null when there is none before `until`. `undo` takes it back to where it stood before it stands.
+   */
+  const standsBack = (from: number, until: number, undo: () => void, fits: (h: number) => boolean): number | null => {
+    const first = Math.floor(from * 10 + 1e-6) + 1;
+    // (as it stands without the sit: one that begins ends the last turn a little sooner or later)
+    undo();
+    standTo(until, false);
+    let n = first;
+    while (n / 10 < until && !fits(headingAt(pieces, n / 10))) n++;
+    let [once, since]: Array<number | null> = [null, null];
+    for (n = Math.max(first, n - 5); n / 10 < until && (since === null || n < since + 10); n++) {
+      undo();
+      standTo(n / 10, false);
+      if (t <= n / 10 + 1e-9 && fits(headingAt(pieces, n / 10))) [once, since] = [once ?? n, since ?? n];
+      else since = null;
+    }
+    const back = since ?? once;
+    return back === null ? null : back / 10;
+  };
+
   sits.forEach((s, k) => {
     if (s.done || s.start >= t1 || s.end <= t) return;
     s.done = true;
@@ -196,11 +218,14 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     }
     // (a sit that is refused leaves the character standing as if there were none)
     const before = { ...snapshot(b), kneels: [...b.kneels], behind: [...b.behind], pieces: pieces.length, t };
-    const refuse = (why: string, value: number) => {
+    const undo = () => {
       restore(b, before);
-      Object.assign(b, { kneels: before.kneels, behind: before.behind });
+      Object.assign(b, { kneels: [...before.kneels], behind: [...before.behind] });
       pieces.length = before.pieces;
       t = before.t;
+    };
+    const refuse = (why: string, value: number) => {
+      undo();
       issue(b, { code: 'sit-room', t: s.start, detail: `sit at ${s.start}s: ${why}`, value });
     };
     if (!away()) standTo(s.start, false);
@@ -211,14 +236,21 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     const yaw = headingAt(pieces, from);
     const [f, l] = [fwd(yaw), leftOf(yaw)];
     const seat: XZ = [s.seat[0] - pos[0], s.seat[2] - pos[2]];
-    const ahead = -(seat[0] * f[0] + seat[1] * f[2]);
-    const aside = Math.abs(seat[0] * l[0] + seat[1] * l[2]);
     const { hipY, footForward } = seatedLegs(chain, s.seat[1] - pos[1], height);
-    if (ahead < -REACH.behind || ahead > footForward + REACH.beyond || aside > REACH.side) {
+    /** how far the seat is behind a character with this heading, and whether it can sit down on it */
+    const behind = (h: number) => -(seat[0] * fwd(h)[0] + seat[1] * fwd(h)[2]);
+    const sitsBack = (h: number) => behind(h) >= -REACH.behind && behind(h) <= footForward + REACH.beyond && Math.abs(seat[0] * leftOf(h)[0] + seat[1] * leftOf(h)[2]) <= REACH.side;
+    // when it has to be up again: by its own end, the next sit on another seat, or in time for the next walk
+    const next = sits.slice(k + 1).find((x) => !x.done && x.start < t1);
+    if (!sitsBack(yaw)) {
       const far = Math.hypot(...seat);
-      const off = Math.acos(Math.max(-1, Math.min(1, ahead / far))) / DEG;
+      const off = Math.acos(Math.max(-1, Math.min(1, behind(yaw) / far))) / DEG;
+      const is = `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it`;
+      const back = away() ? null : standsBack(s.start, Math.min(next?.start ?? Infinity, t1, b.horizon), undo, sitsBack);
       return refuse(
-        `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it; let it stand (its \`at\`, or the end of its walk) ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`,
+        back === null
+          ? `${is}; let it stand (its \`at\`, or the end of its walk) ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`
+          : `${is}: it has not turned back yet from what it faced before; start the sit at ${s2(back)} or later`,
         far,
       );
     }
@@ -235,8 +267,6 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     const steps = atStart ? [] : stepsTo(b, prints, from);
     const down0 = atStart ? -1 : (span(steps)?.[1] ?? from);
 
-    // when it has to be up again: by its own end, the next sit on another seat, or in time for the next walk
-    const next = sits.slice(k + 1).find((x) => !x.done && x.start < t1);
     const back = Math.hypot(...over) > SAME ? stepTime(b, homePrints(yaw, Object.fromEntries(prints.map((p) => [p.side, p]))).length) : 0;
     const limit = next ? next.start : open ? Infinity : t1 - back;
     const end = Math.min(s.end, limit);

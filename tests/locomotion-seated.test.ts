@@ -15,6 +15,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type CharacterPlacement } from '../src/core/schema.js';
 import { projectDir } from '../src/core/paths.js';
+import { prng } from '../src/core/math.js';
 import { FOOT_CONTACT_LIMITS, measureFootContact } from '../src/engines/character/contact-metrics.js';
 import { characters } from '../src/engines/character/characters.js';
 import { contactSchedule, footstepEvents, planCharacter, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
@@ -284,6 +285,47 @@ describe('seated characters: the plan', () => {
       actions: [{ clip: 'walk', start: 0, path: [[SEAT[0], 0, SEAT[2]]] } as never, { clip: 'sit', start: 1, end: 2, target: SEAT } as never],
     });
     expect(detail(walked)).toEqual([expect.stringMatching(/is over before the character stands: it walks until \d\.\d\ds/)]);
+  });
+
+  // regression: the message advised a `turn`, which turns back no sooner; only a later sit helps
+  it('a sit too soon after a look to the side names the first start at which the character has turned back', () => {
+    const plan = (actions: Array<{ clip: string; start: number; end?: number; target?: V3 }>) => synthetic({ height: H, at: [0, 0, 0], horizon: 16, actions: actions as never });
+    const to = (deg: number): V3 => [1.5 * Math.sin((deg * Math.PI) / 180), 1.3, 1.5 * Math.cos((deg * Math.PI) / 180)];
+    const sitAt = (start: number) => ({ clip: 'sit', start, target: [0, SEAT[1], -0.42] as V3 });
+    const refused = (p: CharacterPlan) => p.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail);
+    const rnd = prng(4122);
+    const tenth = (x: number) => Math.round(x * 10) / 10;
+    const looks = [
+      [{ clip: 'stare', start: 1, end: 4, target: to(120) }],
+      ...Array.from({ length: 10 }, (_, i) => {
+        const first = { clip: 'stare', start: 1, end: tenth(2.5 + 2 * rnd()), target: to(360 * rnd()) };
+        const start = tenth(first.end + 0.5 * rnd());
+        return i % 2 ? [first] : [first, { clip: 'point', start, end: tenth(start + 1.5 + 2 * rnd()), target: to(360 * rnd()) }];
+      }),
+    ];
+    let named = 0;
+    for (const seen of looks) {
+      const last = Math.max(...seen.map((x) => x.end));
+      const start = tenth(last + 0.1);
+      const why = refused(plan([...seen, sitAt(start)]));
+      if (!why.length) continue;
+      const [, first] = /start the sit at (\d+\.\d\d)s or later$/.exec(why[0]) ?? [];
+      expect(first, why[0]).toBeDefined();
+      named++;
+      for (const later of [0, 0.1, 0.5, 1.3]) expect(refused(plan([...seen, sitAt(tenth(Number(first) + later))])), `${why[0]}, ${later} s later`).toEqual([]);
+      if (Number(first) - 0.1 > start) expect(refused(plan([...seen, sitAt(tenth(Number(first) - 0.1))]))).toHaveLength(1);
+    }
+    expect(named).toBeGreaterThan(5);
+    expect(refused(plan([...looks[0], sitAt(5)]))).toEqual([
+      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 50° off it: it has not turned back yet from what it faced before; start the sit at 5\.80s or later$/),
+    ]);
+    // the times that docs/FOOT_CONTACT.md gives: how long after a look (its side, its length) the sit can begin
+    for (const [deg, lasts, gap] of [
+      [70, 2, 0.6],
+      [120, 2, 0.6],
+      [120, 3, 1.8],
+    ])
+      expect(refused(plan([{ clip: 'stare', start: 1, end: 1 + lasts, target: to(deg) }, sitAt(tenth(1 + lasts + gap))])), `${deg}° for ${lasts} s`).toEqual([]);
   });
 
   // the join of the seat (sitting.ts) and the feet that answer an action (acting.ts): neither lane tested both in one shot
