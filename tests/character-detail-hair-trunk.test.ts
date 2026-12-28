@@ -253,6 +253,21 @@ describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
       },
       TIMEOUT,
     );
+
+  it(
+    'a nod of 22° in the hood does not throw a lock over: no point goes faster than hair falls, during the nod or after it (52 and 81 mm in a frame before)',
+    () => {
+      const fps = 24;
+      const head = Array.from({ length: 40 }, (_, f) => {
+        const t = Math.min(1, Math.max(0, (f / fps - 0.3) / 0.5));
+        return posed(0, -22.3 * t * t * (3 - 2 * t));
+      });
+      const m = moves(new HairDynamics(sequence('small-nod', groomOf('long', 100), head, fps, worn(HOOD))));
+      measure('small-nod', { turningMm: mm(most(m, 1, 21)), afterMm: mm(most(m, 21)) });
+      expect(most(m, 1)).toBeLessThanOrEqual(1.001 / fps);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('the upper arms beside the trunk (torso 1.2.0, armCapsules)', () => {
