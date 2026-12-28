@@ -13,7 +13,9 @@ plan.json:
   { "samples": int, "width": int, "height": int,
     "shots": [{
       "id": str,
-      "state": {"jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)},   (optional)
+      "state": {"jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up),
+                "headYaw": deg (+ = character's left)},   (optional; headYaw turns the head on the neck about the head
+                bone's long axis, as `hair-sequence --scenario head-turn` does: strands and shells follow the head bone)
       "target": "head" | "eyes" | "mouth" | "eye.L" | "eye.R" | [x, y, z],
       "azimuth": deg (0 = in front), "elevation": deg, "distance": m, "lens": mm,
       "light": "key" | "rim" | "top" | "flat",
@@ -62,7 +64,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.7.0'
+DETAIL_VIEWS_VERSION = '1.8.0'
 
 
 def log(*a):
@@ -122,7 +124,13 @@ def pose_state(rig, st, axes):
         if st.get('eyePitch') and axes.get('eyePitch'):
             ax, sgn = axes['eyePitch']
             e['XYZ'.index(ax)] += math.radians(st['eyePitch'] * sgn)
-        rig.pose.bones[b].rotation_euler = e
+        # a combined gaze as head_export.py 1.4.0 poses it: the pitch turns first, then the yaw
+        if axes.get('eyeYaw') and axes.get('eyePitch') and axes['eyeYaw'][0] != axes['eyePitch'][0]:
+            rig.pose.bones[b].rotation_mode = axes['eyePitch'][0] + 'Y' + axes['eyeYaw'][0]
+        rig.pose.bones[b].rotation_euler = tuple(e)
+    if st.get('headYaw'):
+        # the bone's y runs up the head: a turn about it is the hair frame's turn about its z (scalp.ts headFrameFromBone)
+        rig.pose.bones['head'].rotation_euler = Euler((0, math.radians(st['headYaw']), 0))
     bpy.context.view_layer.update()
 
 
@@ -677,7 +685,7 @@ def main():
             bpy.data.objects.remove(ob, do_unlink=True)
         for name in hidden:
             bpy.data.objects[name].hide_render = False
-        records.append({'id': shot['id'], 'file': os.path.basename(path), 'target': [round(x, 5) for x in target], 'camera': [round(x, 5) for x in cam.location],
+        records.append({'id': shot['id'], 'file': os.path.basename(path), 'head': [[round(v, 5) for v in row] for row in list(M)[:3]], 'target': [round(x, 5) for x in target], 'camera': [round(x, 5) for x in cam.location],
                         'strands': counts, 'hidden': hidden, 'seconds': round(time.time() - t0, 2)})
         log(shot['id'], f"{records[-1]['seconds']} s")
     with open(os.path.join(out_dir, 'views.json'), 'w') as f:
