@@ -157,7 +157,7 @@ Status table. What matters when staging:
   steps does not work.
 - The dunes of `station-exterior` (outside the flat pad, 15 m around the station) carry a character, standing, walking,
   turning or kneeling, up to 8° steep. Keep `at` and the path points at height 0 there: the ground is drawn from the
-  shot's seed, and the plan puts the feet and the body on it. The slope of the first 90 m is below 6°.
+  seed of the scene (all its shots have one ground), and the plan puts the feet and the body on it. The slope of the first 90 m is below 6°.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
   the second point of `path` on (`from` counts the listed points from 0). The change is a ramp of 0.5 to 0.9 s around
   that point, so leave about 0.6 m on both sides. Between two corners, or between a corner and an end of the walk, a speed without that room is

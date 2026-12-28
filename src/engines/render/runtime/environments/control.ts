@@ -18,13 +18,13 @@ import { particleField } from '../atmosphere.js';
 import { ceilingRig, doorway, practicalLamp, railing, room, stairs } from '../kit/architecture.js';
 import { controlDesk, drawMonitors, ledField, monitor, monitorWall, place, serverRack, sign, stool, toWorld, type MonitorHandle } from '../kit/equipment.js';
 import { createScreen } from '../screens.js';
-import { CONTROL_DESKS, CONTROL_EDGES, CONTROL_TIERS, CONTROL_TIER_LEAD, controlSteps } from '../../library/floors.js';
+import { CONTROL_DESKS, CONTROL_DOOR, CONTROL_EDGES, CONTROL_TIERS, CONTROL_TIER_LEAD, controlSteps } from '../../library/floors.js';
 
 const X: [number, number] = [-8, 8];
-const Z: [number, number] = [-10, 6];
+const Z: [number, number] = [-10, CONTROL_DOOR.z];
 const H = 4.5;
 /** The entrance in the south wall, on the top tier, and behind it the passage people come from (floors.ts, "entrance landing"). */
-const DOOR = { x: 2, y: CONTROL_TIERS[CONTROL_TIERS.length - 1].y, width: 1.6, height: 2.1 };
+const DOOR = { x: CONTROL_DOOR.x, y: CONTROL_TIERS[CONTROL_TIERS.length - 1].y, width: 1.6, height: 2.1 };
 // the tiers are floor data shared with the validator (library/floors.ts)
 export { CONTROL_TIERS };
 
@@ -39,7 +39,7 @@ export function buildControlCenter(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.operations;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`ctl.${k}`, v);
-  const rand = prng(ctx.payload.seed + 404);
+  const rand = prng(ctx.payload.setSeed + 404);
   const params = ctx.shot.environment.params;
   const centre = String(params.centre ?? 'Northern Array Control');
   const target = String(params.target ?? 'SECTOR 7 / LIVE');
@@ -64,7 +64,7 @@ export function buildControlCenter(ctx: BuildContext) {
   // the entrance on the top tier; it stands open in a shot in which someone comes through it
   const leaf = M.surface('paintedMetal', { key: 'ctlDoor', color: '#4a5258' });
   const door = doorway(ctx, M.surface('brushedSteel'), leaf, new THREE.Vector3(DOOR.x, DOOR.y, Z[1]), Math.PI, DOOR.width, DOOR.height, { sliding: true });
-  door.set(ctx.action.some((p) => Math.abs(p.x - DOOR.x) < 1 && p.z > Z[1] - 1) ? 1 : 0);
+  door.set(ctx.entranceOpen ? 1 : 0);
   for (const [pos, rot, w, h] of [
     [[0, 0, 2.1], [-Math.PI / 2, 0, 0], DOOR.width, 3.8],
     [[0, DOOR.height, 2.1], [Math.PI / 2, 0, 0], DOOR.width, 3.8],
@@ -159,7 +159,7 @@ export function buildControlCenter(ctx: BuildContext) {
     place(ctx, r.group, [X[0] + 0.45, 0, -8.6 + i * 0.65], Math.PI / 2);
     rackLeds.push(...toWorld(r.group, r.leds));
   }
-  const leds = ledField(ctx, rackLeds, [palette.phosphorGreen, '#7d9bc4', palette.sodiumAmber], ctx.payload.seed + 41);
+  const leds = ledField(ctx, rackLeds, [palette.phosphorGreen, '#7d9bc4', palette.sodiumAmber], ctx.payload.setSeed + 41);
   const eastMon = monitor(ctx, 'radar', 0.9, 0.9, text, { depth: 0.08 });
   place(ctx, eastMon.group, [X[1] - 0.06, 1.3, -6.5], -Math.PI / 2);
   monitors.push(eastMon.handle);

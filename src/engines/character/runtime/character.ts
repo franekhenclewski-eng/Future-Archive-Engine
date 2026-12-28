@@ -29,6 +29,7 @@ import { gazeOver, gazeTurn } from '../gaze.js';
 import { CastStage, type CastReads } from './cast-stage.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
+import { Wardrobe } from './garment.js';
 import * as C from './clips.js';
 import { PROPORTIONS, girth, hipShare } from '../body-geometry.js';
 import { JOINTS, type JointName, type Pose } from './clips.js';
@@ -134,6 +135,7 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
     thigh: P.thigh * H,
     shin: P.shin * H,
     headR: 0.059 * H,
+    wardrobe: new Wardrobe(J, H),
     mat: makeTailorMat(ctx, def),
   };
   const M = ctx.materials;

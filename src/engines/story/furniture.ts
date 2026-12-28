@@ -9,10 +9,10 @@
  * Regression: the guard of testbed-hybrid-control S01 stood in the star of an operator's stool.
  */
 import type { ProductionSpec } from '../../core/schema.js';
-import { shotSeed } from '../../core/math.js';
+import { setSeedOf } from '../../core/scenes.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { footOutline, planShot, sampleAt, type CharacterPlan } from '../character/index.js';
-import { floorAt, inShape, objectsIn, resolveTarget, type SetObject } from '../render/index.js';
+import { fixedPoint, floorAt, inShape, objectsIn, type SetObject } from '../render/index.js';
 import type { Issue } from './text.js';
 
 /** Height of a shoe over the floor (m): a foot that swings higher passes over a crate's edge, not through it. */
@@ -47,12 +47,8 @@ export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOption
   spec.shots.forEach((shot, i) => {
     const envId = shot.environment.template;
     if (opts.skip?.has(shot.id) || !shot.characters.length) return;
-    const seed = shotSeed(spec.seed, i);
-    const objects = objectsIn(envId, shot.characters, (ref) => {
-      if (typeof ref !== 'string') return ref;
-      const target = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters, seed });
-      return target.kind === 'static' ? target.position : null;
-    });
+    const seed = setSeedOf(spec, i);
+    const objects = objectsIn(envId, shot.characters, fixedPoint(envId, { props: shot.props, cast: shot.characters, seed }));
     if (!objects.length) return;
     let plans: Record<string, CharacterPlan>;
     try {

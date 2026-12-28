@@ -93,6 +93,11 @@ character changes are not in it.
 
 ## Changelog
 
+- 3.1.0 — close-out of global stage 4 (Part VI). Contract unchanged. **The clothes of the procedural figure bend with its
+  trunk** (`runtime/garment.ts`): the cloth of the trunk is one surface from the hem to the neck, skinned to bones of its own that
+  follow the joints; zip, harness, lanyard, pockets, badges, tool and radio take their place from the cloth under them. Before, a
+  bent back opened a ragged band between a stiff jacket and its stiff skirt. The locomotion plan takes the slope of open
+  ground from the seed of the scene. Every Three.js picture with a procedural figure changes.
 - 3.0.0 + contract 2.0.0 — Stage III Part VI (global stage 4), P0 locomotion ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)).
   The versions 2.9.0 and 2.10.0 and the contracts 1.6.0 and 1.7.0 named steps of this work and were never released.
   **Breaking:** `measureFootContact` and its types, the joint measurement of contact models 1–3 (`foot-contact.ts`), are gone;
@@ -122,7 +127,7 @@ character changes are not in it.
     upward no faster than recorded. A leg may reach 0.999 of its length in a walk (`PLAN_REACH`, knee 5°) and 0.9962 standing
     (`STAND_REACH`, knee 10°). `LEG_REACH` 0.985 is the motion engine's own.
   - **Open ground** (`gait/ground.ts`): `Footprint.tilt`, `PlannedWalk.ground`, `FloorSample.slope`, the issue `steep`.
-    `floorSampler(envId, seed)` and the memo of the plans know the shot's seed; a set without open ground ignores it, so the plan of
+    `floorSampler(envId, seed)` and the memo of the plans know the seed of the scene (`src/core/scenes.ts`; the shot's until the close-out of Part VI); a set without open ground ignores it, so the plan of
     such a shot does not depend on the seed.
   - **The body:** `body-geometry.ts` owns the proportions and boot dimensions and what `runtime/outfits.ts` draws around the
     knee (`KNEE`: cap, folds, ribs, pad) and the leg looseness; `kneeOutline` and `kneelingKnee` turn it into `leg.knee`, the

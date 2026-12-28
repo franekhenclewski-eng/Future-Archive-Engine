@@ -220,6 +220,29 @@ Changed and fixed besides:
 - Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.7.0), cycles 0.10.0 (1.2.0; scene contract 2.1.0),
   story 2.7.0 (1.2.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
 
+### Part VI close-out: clothes that bend, the laboratory's terminal, one set for a scene
+
+- **The clothes of a procedural figure bend with its trunk.** The jacket was a stiff body on the waist, its skirt a stiff
+  cylinder on the pelvis: a bent back opened a dark, ragged band between them. The cloth of the trunk is one surface from
+  its hem to the neck now, skinned to the joints by where it lies. Zip, harness, lanyard, pockets, badges, tool and radio
+  follow the cloth they lie on instead of standing free in front of it or beside the neck. In a walk the front thigh still
+  comes through the hem of a jacket or a coat in most frames, by 14 to 25 mm (was 51 to 120 mm).
+- **The laboratory's terminal stands 22 cm further back, behind the keyboard of its console** (lab layout 1.1.0). The
+  keyboard stood inside its housing, and so did the hands of whoever typed there.
+- **One set for a scene** (render engine 2.8.0). The dressing, the props, the materials and the open ground take the seed of
+  the first shot of their scene, so a cut inside a scene no longer turns the chairs, changes the stains or moves the dunes.
+  The camera, the particles and the sampling noise keep the seed of their shot. The later shots of a scene have new keys.
+  The continuity check counts what the cast changes in the control room (a stool pushed aside, the open entrance) as an
+  input of the set, so such a cut is listed and does not fail the film.
+- **Checks before a render say more.** The validator warns of a film whose picture changes with its renderer (Cycles shots
+  without a graded look beside Three.js shots). The preflight and the first stage of a run name what `fae validate` names:
+  arm reach, seat heights and backends that fall back, before the warnings about the story; `fae validate` also names a
+  check that a faulty spec stopped. The camera's floor fact looks at the way between two end points too, judged by the
+  heights that the plan names (a camera a hundredth of a millimetre under the floor was reported as below it, at no place).
+- **The reference library knows the seed of the scene.** The hash of a reference scene has the shot that gives its set the
+  seed, so a shot that joins or leaves the scene before it is reported as a change of the reference.
+- Engine versions: character 3.1.0, render 2.8.0 (contract 1.8.0), cycles 0.10.1, story 2.7.1.
+
 ### Part VI close-out: generated bodies and their keys
 
 - **A production no longer uses an outdated generated body** (W12). A body is used only by the generator's own rule: the
@@ -406,7 +429,8 @@ Changed and fixed besides:
   programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
   heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
   the whole machine. A value the system does not give is "not measured", never zero
-  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine"). `--wait` ends in time and with its
+  exit code also while nobody reads what it prints: until now a full pipe or a paused terminal held it.
 - **Not tested on a Mac:** the tests only imitate the output of the macOS tools. `.github/workflows/load-macos.yml` would run
   it on one, by hand; GitHub had no free runner. Windows (`load-windows.yml`): there the reading asks PowerShell once, in numbers that
   do not depend on the language of the system, and has a queue of waiting threads in place of a load. The Windows run is green.

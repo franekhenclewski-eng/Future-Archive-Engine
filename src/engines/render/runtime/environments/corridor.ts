@@ -35,7 +35,7 @@ export function buildCorridor(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.normal;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`cor.${k}`, v);
-  const rand = prng(ctx.payload.seed + 505);
+  const rand = prng(ctx.payload.setSeed + 505);
   const params = ctx.shot.environment.params;
   const level = String(params.level ?? 'LEVEL -2');
   const facility = String(params.facility ?? 'Meridian');

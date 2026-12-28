@@ -174,7 +174,7 @@ const unit7: PropBuilder = (ctx, p) => {
   scorch.receiveShadow = true;
   root.add(scorch);
 
-  const jitterRand = prng(ctx.payload.seed + 77);
+  const jitterRand = prng(ctx.payload.setSeed + 77);
   void jitterRand;
   ctx.onUpdate((t) => {
     const I = c.get(`${id}.intensity`);
@@ -361,12 +361,12 @@ const droppedFlashlight: PropBuilder = (ctx, p) => {
 
 // ------------------------------------------------------------------ kit props (asset library, src/engines/render/runtime/kit)
 const kitProps: Record<string, PropBuilder> = {
-  'lab-bench': (ctx, p) => K.labBench(ctx, Number(p.params.length ?? 2.4), prng(ctx.payload.seed + p.id.length)),
-  workbench: (ctx, p) => K.workbench(ctx, Number(p.params.length ?? 1.8), prng(ctx.payload.seed + p.id.length)),
+  'lab-bench': (ctx, p) => K.labBench(ctx, Number(p.params.length ?? 2.4), prng(ctx.payload.setSeed + p.id.length)),
+  workbench: (ctx, p) => K.workbench(ctx, Number(p.params.length ?? 1.8), prng(ctx.payload.setSeed + p.id.length)),
   'server-rack': (ctx, p) => K.serverRack(ctx, Number(p.params.variant ?? 0)).group,
   crate: (ctx, p) => K.crate(ctx, [Number(p.params.w ?? 1), Number(p.params.h ?? 0.7), Number(p.params.d ?? 0.7)], p.params.stencil ? String(p.params.stencil) : undefined),
   'gas-cylinders': (ctx, p) => K.gasCylinders(ctx, Number(p.params.count ?? 3)),
-  'tool-cart': (ctx, p) => K.toolCart(ctx, prng(ctx.payload.seed + p.id.length)),
+  'tool-cart': (ctx, p) => K.toolCart(ctx, prng(ctx.payload.setSeed + p.id.length)),
   stool: (ctx) => K.stool(ctx),
   microscope: (ctx) => K.microscope(ctx),
   centrifuge: (ctx) => K.centrifuge(ctx),

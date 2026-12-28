@@ -39,7 +39,6 @@ import { encoderInfo, run, type EncoderInfo } from '../lib/media/ffmpeg.js';
 import { ffmpegCapabilities, hasCapability, type CapabilityKind, type FfmpegCapabilities } from '../lib/media/capabilities.js';
 import { WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
 import { runtimeBuildCurrent } from '../engines/render/host/index.js';
-import { validateSpec } from '../engines/story/index.js';
 import { castCharacter, PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../engines/character/index.js';
 import { findBlender, identityAsset, identityAssetReady, type BlenderRole } from '../engines/cycles/index.js';
 import { KOKORO_VOICES, getProvider, voiceRecordings } from '../engines/audio/index.js';
@@ -50,6 +49,7 @@ import { ENGINES, engineStatus } from './engines.js';
 import { runModeActivation } from '../core/engine.js';
 import { inspectCharacters, type CharacterPreparation, type CharacterPreparationOptions } from './character-production.js';
 import { cyclesCandidates, planBackends } from './backends.js';
+import { specIssues } from './spec-issues.js';
 import { availableMemoryMB, planWorkers } from './cache.js';
 import { inspectGeneratedBody, type GeneratedBodyInspection } from './generated-bodies.js';
 import { makehumanRoot } from './makehuman.js';
@@ -133,7 +133,7 @@ export const BRIEF_COVERAGE: readonly BriefCoverage[] = Object.freeze([
     status: 'checked',
     note: 'pinned Blender per role; the MakeHuman assets a body to generate needs; the generated bodies’ C1/C4 gates',
   },
-  { item: 'animation data', checks: ['spec.valid'], status: 'checked', note: 'catalog actions and controls, through the validator' },
+  { item: 'animation data', checks: ['spec.valid'], status: 'checked', note: 'catalog actions and controls, arm reach and seat heights, through the validator' },
   { item: 'materials', checks: ['spec.valid', 'renderer.backends'], status: 'checked', note: 'looks and material presets through the validator; what Cycles cannot draw through the backend plan' },
   { item: 'textures', checks: [], status: 'n/a', note: 'n/a (procedural): the content is procedural, there are no texture files to resolve' },
   { item: 'simulation data', checks: ['characters.flags'], status: 'n/a', note: 'no production stage uses simulation data: a production run does not load the validation-only engines that make it' },
@@ -438,7 +438,7 @@ const statSize = (f: string) => {
 
 /** The probes of this machine. */
 export const defaultProbes: PreflightProbes = {
-  validate: (spec) => validateSpec(spec),
+  validate: specIssues,
   engines: () => engineStatus().problems.map((p) => `${p.engine}: ${p.message}`),
   encoder: async () => {
     try {
@@ -656,20 +656,27 @@ export async function preflight(
   await guard('spec.valid', 'spec', () => {
     issues = probes.validate(spec);
     const errors = issues.filter((i) => i.severity === 'error' && !isFormat(i) && !isProtection(i));
-    const warnings = issues.filter((i) => i.severity === 'warning').length;
+    const warnings = issues.filter((i) => i.severity === 'warning');
+    const lines = (list: NonNullable<typeof issues>) => list.map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`);
+    const named = (list: NonNullable<typeof issues>) => `${lines(list.slice(0, 5)).join('; ')}${list.length > 5 ? '; …' : ''}`;
     if (errors.length)
       add({
         id: 'spec.valid',
         area: 'spec',
         severity: 'error',
-        detail: `${errors.length} validation error(s): ${errors
-          .slice(0, 5)
-          .map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`)
-          .join('; ')}${errors.length > 5 ? '; …' : ''}`,
+        detail: `${errors.length} validation error(s): ${named(errors)}`,
         remedy: `fix the spec (npm run fae -- validate ${projectId})`,
-        data: { errors: errors.map((i) => i.message), warnings },
+        data: { errors: errors.map((i) => i.message), warnings: lines(warnings) },
       });
-    else add({ id: 'spec.valid', area: 'spec', severity: 'info', detail: `valid (${warnings} warning(s), see npm run fae -- validate ${projectId})` });
+    else if (warnings.length)
+      add({
+        id: 'spec.valid',
+        area: 'spec',
+        severity: 'info',
+        detail: `valid, with ${warnings.length} warning(s) (npm run fae -- validate ${projectId}): ${named(warnings)}`,
+        data: { warnings: lines(warnings) },
+      });
+    else add({ id: 'spec.valid', area: 'spec', severity: 'info', detail: 'valid, no warning' });
   });
   await guard('spec.format', 'spec', () => {
     const { width, height, fps } = spec.format;

@@ -400,7 +400,7 @@ on another step.
 ### Floor and targets
 
 - Footprints stand on the floor of the set (`floorAt`), raised levels included. A walk over steps: [Steps](#steps).
-- **Open ground** (`ground` of a floor entry; the dunes of `station-exterior`) is a pure function of the shot's seed
+- **Open ground** (`ground` of a floor entry; the dunes of `station-exterior`) is a pure function of the scene's seed
   (`src/engines/render/library/terrain.ts`), read on the drawn triangles; the mesh is built from the same numbers. A
   footprint there carries the plane of the ground under the whole sole (`Footprint.tilt`, pitch and roll, at most 8
   degrees), and `gait/ground.ts` lays it so that the worst point of the sole is as near to the ground as a flat sole can

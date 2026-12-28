@@ -88,8 +88,7 @@ describe('measureCyclesFeet: what Blender drew against the plan', () => {
   let out: string;
   beforeAll(() => (out = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cycles-feet-'))));
   afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
-  const measure = (raw: Record<string, FootContactSample[]>) =>
-    measureCyclesFeet({ raw, plans, envId: shot.environment.template, fps: spec.format.fps, frames, workDir: path.join(out, 'cycles', 'draft', shot.id), outputDir: out });
+  const measure = (raw: Record<string, FootContactSample[]>) => measureCyclesFeet({ spec, shotIndex: i, raw, plans, frames, workDir: path.join(out, 'cycles', 'draft', shot.id), outputDir: out });
   const all = Array.from({ length: frames }, (_, f) => f);
 
   it('passes a shot drawn on the plan and names its report relative to the output folder', () => {

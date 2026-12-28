@@ -39,7 +39,7 @@
       }
     },
     "render": {
-      "contract": "1.7.0",
+      "contract": "1.8.0",
       "entries": {
         "src/engines/render/host/index.ts": [
           "CHROMIUM_ARGS",
@@ -90,12 +90,14 @@
           "WORKER_MEMORY_MB",
           "assertDeliveryProfile",
           "environments",
+          "fixedPoint",
           "floorAt",
           "inShape",
           "isQualityName",
           "labSurfaces",
           "ladderIssues",
           "manifest",
+          "movedBy",
           "objectAt",
           "objectsIn",
           "profileHash",

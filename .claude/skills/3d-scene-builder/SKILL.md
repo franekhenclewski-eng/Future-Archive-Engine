@@ -63,13 +63,13 @@ What must match between the renderers and what may differ: docs/production/RENDE
 
 ## The set across a cut (continuity)
 
-Each shot is built with its own seed (`spec.seed × 1000 + shot index + 1`), and the runtime draws set dressing,
-procedural material textures and particle fields from it: two shots of one scene export different sets today (in the
-control room the stools turn, and some textures differ). The look's spot and directional light targets aim at the
-look's subject, else at the first-listed cast member, and are set inputs too. `npx tsx src/cli/continuity.ts <id>
---resolve` lists each such pair for review (`sets`); only a set that changes when the same shot is loaded again fails
-(invariant `environment`). Seeding the dressing by the scene instead would change every Three.js film's frames: a
-decision of its own (docs/production/CONTINUITY.md, "The set across a cut").
+A set is drawn from the seed of its scene (`ctx.payload.setSeed`, the shot seed of the first shot of the scene:
+`setSeedOf`, `src/core/scenes.ts`): use it for set dressing, props, procedural materials and open ground, so that every shot
+of a scene shows one room. What moves in the air (particles, haze) and the camera's drift take the shot's own seed
+(`ctx.payload.seed`). The look's spot and directional light targets aim at the look's subject, else at the first-listed cast
+member, and are set inputs too. `npx tsx src/cli/continuity.ts <id> --resolve` exports the sets: it fails when a shot
+loaded again, or the next shot of the scene with the same set inputs, exports another one (invariant `environment`,
+docs/production/CONTINUITY.md, "The set across a cut"). `tests/scenes.test.ts` checks every environment without a browser.
 
 ## Look-dev loop (mandatory for visual changes)
 

@@ -16,16 +16,16 @@
  *            inside a scene, a held object that appears, disappears or is swapped inside a sequence, a track whose value
  *            jumps across a cut.
  *  resolved  resolvedContinuity(facts, records): from what the renderer was given or built per shot (an identity hash
- *            per cast member, the runtime seed, the content hash of the exported set, each cast member's root on the
+ *            per cast member, the seed of the set, the content hash of the exported set, each cast member's root on the
  *            first and the last frame), the invariants and the measurements across cuts:
  *              identity     one identity hash per cast member over the whole run;
  *              environment  a shot's set is reproducible: exported again after the shot is loaded anew (same inputs,
- *                           same seed), it has the same content hash;
+ *                           same seed), it has the same content hash; and consecutive shots of one scene with equal set
+ *                           inputs export one set (its dressing, props and materials are drawn from the seed of the
+ *                           scene, core/scenes.ts setSeedOf);
  *              sets         the set hashes of consecutive shots of one scene, both values listed, a difference marked
- *                           for review. Not an invariant: the runtime seeds every shot on its own (the seed of
- *                           buildPayload), and seeded set dressing and procedural materials are built from that seed, so
- *                           two shots of one scene export different sets today even with equal set inputs
- *                           (CONTINUITY.md, "The set across a cut");
+ *                           for review: with other set inputs (another light target, a prop that is gone) it is a change
+ *                           and no violation (CONTINUITY.md, "The set across a cut");
  *              state        distance (m) and heading difference (°) of each cast member across each cut of a sequence;
  *                           above CONTINUITY_LIMITS an entry is marked for review (a measurement, not an invariant).
  *            resolveShots(session, spec, facts) makes the records of a Three.js resolution with the existing runtime
@@ -43,12 +43,13 @@
 import type { ProductionSpec, ShotSpec } from '../core/schema.js';
 import { sampleTrack } from '../core/math.js';
 import { hashOf } from '../core/canonical.js';
+import { setSeedOf } from '../core/scenes.js';
 import { resolveLook, resolveRig } from '../core/look/index.js';
 import { buildTimeline } from '../core/timeline.js';
 import { castCharacter, identityHash, planShot, rootAt } from '../engines/character/index.js';
 import { cameraContinuity, type CameraContinuityResult, type CameraPose, type CheckResult } from '../engines/qc/index.js';
 import { buildPayload } from '../engines/render/host/index.js';
-import { QUALITY, resolveAnchor, type QualityProfile } from '../engines/render/index.js';
+import { QUALITY, fixedPoint, movedBy, resolveAnchor, type QualityProfile } from '../engines/render/index.js';
 import { glbContentHash } from '../lib/media/frames.js';
 import type { BackendShotRecord } from './backends.js';
 import type { ProductionPlan } from './production-plan.js';
@@ -143,9 +144,10 @@ export interface ShotFacts {
   /**
    * Content hash of what the spec gives the runtime to build the exported set from: the environment (template, params,
    * set version), the props, the lighting preset, the value of every set track (every track but `post.*`) on the frame
-   * the set is exported from (frame 0), and the look's light targets (lightTargets: where the light rig's spot and
+   * the set is exported from (frame 0), what the cast changes in the set (movedBy: a stool pushed aside, an entrance that
+   * stands open), and the look's light targets (lightTargets: where the light rig's spot and
    * directional lights aim, at the first-listed cast member unless the look names a subject). The runtime adds one
-   * input of its own, the shot's seed, so equal set inputs do not make equal sets today (ResolvedContinuity.sets).
+   * input of its own, the scene's seed (core/scenes.ts), so equal set inputs of one scene make one set.
    */
   setInputs: string;
   lighting: { preset: string; exposure: number; intent: string; rig: string | null };
@@ -217,7 +219,7 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
       scene: p.scene.value,
       sequence: p.sequence.value,
       environment: { template: shot.environment.template, version: p.environment.value.version },
-      setInputs: setInputsKey(spec, shot, p.environment.value.version),
+      setInputs: setInputsKey(spec, index, p.environment.value.version),
       lighting: { preset: shot.lighting.preset, exposure: shot.lighting.exposure, intent: p.lighting.value.intent.value, rig: look?.lighting ?? null },
       look: { preset: look?.preset ?? null, atmosphere: look?.atmosphere ?? null, grade: look?.grade ?? null, falloff: look?.falloff ?? null, bloomClamp: look?.bloomClamp ?? null },
       cameraProfile: p.camera.value.profile.value,
@@ -263,7 +265,9 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
 }
 
 /** See ShotFacts.setInputs. */
-function setInputsKey(spec: ProductionSpec, shot: ShotSpec, version: string): string {
+function setInputsKey(spec: ProductionSpec, index: number, version: string): string {
+  const shot = spec.shots[index];
+  const env = shot.environment.template;
   const tracks = Object.fromEntries(
     Object.keys(shot.tracks)
       .filter(isSetTrack)
@@ -277,6 +281,8 @@ function setInputsKey(spec: ProductionSpec, shot: ShotSpec, version: string): st
       props: shot.props,
       lightingPreset: shot.lighting.preset,
       tracks,
+      // the furniture people have pushed aside and the entrance they come through (library/floors.ts)
+      moved: movedBy(env, shot.characters, fixedPoint(env, { props: shot.props, cast: shot.characters, seed: setSeedOf(spec, index) })),
       lightTargets: lightTargets(spec, shot),
     },
     16,
@@ -431,7 +437,7 @@ export interface ResolvedShotRecord {
   backend: 'threejs' | 'cycles';
   /** identity hash per cast member of the shot, as the renderer received (Three.js) or built (Cycles) it */
   identities: Record<string, string>;
-  /** the seed the runtime built the shot with (buildPayload) */
+  /** the seed the runtime built the set with: the scene's (core/scenes.ts setSeedOf, buildPayload) */
   seed?: number;
   /** content hash (glbContentHash) of the set the runtime exported on frame 0, when it was exported */
   setSha256?: string;
@@ -447,11 +453,11 @@ export interface InvariantViolation {
   invariant: InvariantId;
   /** the shot whose value differs */
   shot: string;
-  /** the first shot with the value it differs from (environment: the shot itself, exported twice) */
+  /** the first shot with the value it differs from (environment: the shot before it in the scene, or the shot itself, exported twice) */
   firstShot: string;
   cast?: string;
   scene?: string;
-  /** [the first shot's value, this shot's value] (environment: [the first export, the repeated export]) */
+  /** [the first shot's value, this shot's value] (one shot's set twice: [the first export, the repeated export]) */
   hashes: [string, string];
 }
 
@@ -547,7 +553,7 @@ export function resolvedContinuity(facts: ContinuityFacts, records: readonly Res
       else if (ref.hash !== h) identity.violations.push({ invariant: 'identity', shot: s.shot, firstShot: ref.shot, cast: c.cast, hashes: [ref.hash, h] });
     }
 
-  // environment: a shot's set, exported twice from two loads of the shot, is one set
+  // environment: a shot's set, exported twice from two loads of the shot, is one set; the pairs of shots follow below
   const environment: InvariantResult = { id: 'environment', tested: 0, untested: [], violations: [] };
   for (const scene of facts.scenes) {
     let tested = false;
@@ -572,15 +578,22 @@ export function resolvedContinuity(facts: ContinuityFacts, records: readonly Res
         unmeasuredSets.push(`${scene.shots[i - 1]}→${scene.shots[i]}`);
         continue;
       }
+      const sameSetInputs = byId.get(scene.shots[i - 1])!.setInputs === byId.get(scene.shots[i])!.setInputs;
+      const differ = a.setSha256 !== b.setSha256;
       sets.push({
         scene: scene.id,
         shot: scene.shots[i],
         previousShot: scene.shots[i - 1],
         from: { set: a.setSha256, seed: a.seed ?? null },
         to: { set: b.setSha256, seed: b.seed ?? null },
-        sameSetInputs: byId.get(scene.shots[i - 1])!.setInputs === byId.get(scene.shots[i])!.setInputs,
-        review: a.setSha256 !== b.setSha256,
+        sameSetInputs,
+        review: differ,
       });
+      // the scene has one seed, so two shots that give the runtime the same set inputs show one set
+      if (sameSetInputs) {
+        environment.tested++;
+        if (differ) environment.violations.push({ invariant: 'environment', shot: b.shot, firstShot: a.shot, scene: scene.id, hashes: [a.setSha256, b.setSha256] });
+      }
     }
 
   // state: each cast member across each cut of a sequence
@@ -636,7 +649,9 @@ function plannedViolations(facts: ContinuityFacts): InvariantViolation[] {
 const describeViolation = (v: InvariantViolation) =>
   v.invariant === 'identity'
     ? `identity: ${v.cast} is ${v.hashes[1]} in ${v.shot} but ${v.hashes[0]} in ${v.firstShot}`
-    : `environment: ${v.shot} (scene ${v.scene}) exports set ${v.hashes[0]}, then ${v.hashes[1]} when loaded again with the same inputs and seed`;
+    : v.shot === v.firstShot
+      ? `environment: ${v.shot} (scene ${v.scene}) exports set ${v.hashes[0]}, then ${v.hashes[1]} when loaded again with the same inputs and seed`
+      : `environment: ${v.shot} (scene ${v.scene}) exports set ${v.hashes[1]}, but ${v.firstShot} exports ${v.hashes[0]} from the same set inputs`;
 
 export const CONTINUITY_CHECK_ID = 'continuity';
 
@@ -675,7 +690,9 @@ export function continuityCheck(facts: ContinuityFacts, resolved?: ResolvedConti
     resolved
       ? `identity: one hash per cast member (${members} member(s), ${inv('identity')!.tested} resolved, ${inv('identity')!.untested.length} not)`
       : `identity: one hash per cast member in the spec (${members} member(s); not resolved)`,
-    resolved ? `environment: ${inv('environment')!.tested} set(s) exported twice, each one set; ${inv('environment')!.untested.length} scene(s) not tested` : 'environment: not resolved',
+    resolved
+      ? `environment: ${inv('environment')!.tested} set(s) equal to one of the same inputs (the shot loaded again, or the shot before it in the scene); ${inv('environment')!.untested.length} scene(s) with no set exported twice`
+      : 'environment: not resolved',
     resolved ? `sets: ${resolved.sets.length} pair(s) of shots of one scene compared, ${setsDiffer} differ, ${resolved.unmeasuredSets.length} not compared` : 'sets: not resolved',
     resolved ? `state: ${resolved.state.length} cut(s) measured, ${stateReview} for review, ${resolved.unmeasured.length} not measured` : 'state: not resolved',
   ].join('; ');
@@ -798,7 +815,7 @@ export async function resolveShots(session: ContinuitySession, spec: ProductionS
       setSha256 = glbContentHash((await session.exportSet(0)).glb);
       ms.set = Date.now() - t;
     }
-    out.push({ record: { shot: f.shot, backend: 'threejs', identities, seed: payload.seed, ...(setSha256 ? { setSha256 } : {}), poses }, ...(camera ? { camera } : {}), ms });
+    out.push({ record: { shot: f.shot, backend: 'threejs', identities, seed: payload.setSeed, ...(setSha256 ? { setSha256 } : {}), poses }, ...(camera ? { camera } : {}), ms });
     opts.onShot?.(f.shot, ms);
   }
   // the environment invariant: the first exported shot of each scene, loaded anew after other shots, exports its set again

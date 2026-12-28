@@ -98,7 +98,7 @@ async function measureOnce(src: FeetSource, payload: RuntimeShot, frames: number
     // without this character's plan there is no window to hold, so the metrics report it as not measured
     else schedules[cast] = { cast, version: loco.version, windows: [] };
   }
-  const floor = floorSampler(payload.shot.environment.template, payload.seed);
+  const floor = floorSampler(payload.shot.environment.template, payload.setSeed);
   let subFrames = 0;
   const counted: FeetSource['feet'] = (f) => {
     subFrames += f.length;

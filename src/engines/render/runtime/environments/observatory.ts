@@ -70,7 +70,7 @@ export function buildObservatory(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.observing;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`obs.${k}`, v);
-  const rand = prng(ctx.payload.seed + 606);
+  const rand = prng(ctx.payload.setSeed + 606);
   const params = ctx.shot.environment.params;
   const name = String(params.observatory ?? 'Cerro Alto 2.1 m');
   const coords = String(params.coordinates ?? 'RA 17h42m  DEC -28°');
@@ -172,7 +172,7 @@ export function buildObservatory(ctx: BuildContext) {
     place(ctx, r.group, [Math.sin(a) * (R - 0.5), 0, Math.cos(a) * (R - 0.5)], a + Math.PI);
     rackLeds.push(...toWorld(r.group, r.leds));
   }
-  const leds = ledField(ctx, rackLeds, [palette.alarmRed, '#7d9bc4', palette.sodiumAmber], ctx.payload.seed + 61);
+  const leds = ledField(ctx, rackLeds, [palette.alarmRed, '#7d9bc4', palette.sodiumAmber], ctx.payload.setSeed + 61);
   place(ctx, toolCart(ctx, rand), [4.6, 0, 3.6], -2.3);
   place(ctx, gasCylinders(ctx, 2, ['#4a5a6a', '#6b6e70']), [5.4, 0, -3.4], -1.0);
   const door = doorway(

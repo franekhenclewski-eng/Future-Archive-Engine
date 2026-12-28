@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import type { ProductionSpec } from '../core/schema.js';
+import { firstOfScene } from '../core/scenes.js';
 import { buildTimeline } from '../core/timeline.js';
 import { castCharacter, planShot } from '../engines/character/index.js';
 import { run } from '../lib/media/ffmpeg.js';
@@ -45,9 +46,13 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   const loco = { v: plan.version, plans: hashJson(plan.plans) };
   // the quality profile's version only once it is not 1.0.0 (a changed tier re-renders; existing keys unchanged)
   const profile = QUALITY_VERSIONS[quality] !== '1.0.0' ? { profile: QUALITY_VERSIONS[quality] } : {};
+  // the set is drawn from the seed of its scene (core/scenes.ts): the shot that gives it, where that is another one (the
+  // first shot of a scene keeps its key)
+  const first = firstOfScene(spec, idx);
+  const scene = first === idx ? {} : { setOf: first };
   // the look of the whole production, which a shot does not carry (absent: existing keys unchanged)
   const look = spec.look ? { look: spec.look } : {};
-  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, loco, ...profile, ...look };
+  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, loco, ...scene, ...profile, ...look };
   return hashJson(backend ? { ...base, backend } : base);
 }
 

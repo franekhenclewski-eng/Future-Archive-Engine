@@ -2,7 +2,7 @@
  * Continuity resolved in the Three.js runtime (src/pipeline/continuity.ts resolveShots, docs/production/CONTINUITY.md):
  * testbed-production-film loaded shot by shot at draft quality (no frame rendered, nothing written), with the runtime
  * calls the scene contract already uses. One identity per cast member over S01–S05, a set that is the same when a shot
- * is loaded again, the sets of S01–S04 listed with both hashes (today each shot's own seed makes S01 and S02 differ:
+ * is loaded again and in S01, S02 and S03, whose set inputs are equal (regression: each shot's own seed made them differ,
  * CONTINUITY.md, "The set across a cut"), the researcher's end of S02 equals her start of S03 within 5 cm and 5°, and a
  * copy with S03's `at` moved by 1 m reports 1.00 m ± 0.05 (negative control). Camera continuity is clean on every rig
  * of the camera-rig matrix fixture (tests/camera-rig-fixture.ts). Needs Chromium: skipped without it (static-and-unit
@@ -66,18 +66,16 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
     expect(identity).toMatchObject({ tested: 9, untested: [], violations: [] });
     expect(new Set(shots.map((s) => s.record.identities.researcher))).toEqual(new Set([identityHash(characters['researcher-hb04'])]));
     expect(new Set(shots.filter((s) => s.record.identities.operator).map((s) => s.record.identities.operator))).toEqual(new Set([identityHash(characters['operator-ops11'])]));
-    // the set of S01, loaded again after S05, is the same set; S05 is alone in its scene and not exported
-    expect(environment).toEqual({ id: 'environment', tested: 1, untested: ['lab-interior#1: no set exported twice'], violations: [] });
+    // the set of S01, loaded again after S05, is the same set, and S02 and S03 show it too; S05 is alone in its scene and
+    // not exported
+    expect(environment).toEqual({ id: 'environment', tested: 3, untested: ['lab-interior#1: no set exported twice'], violations: [] });
     expect(shots.map((s) => !!s.record.setSha256)).toEqual([true, true, true, true, false]);
     expect(shots[0].record.setSha256Repeat).toBe(shots[0].record.setSha256);
-    // S01–S03 have equal set inputs, but every shot has its own seed: the sets are listed with both hashes, and S01 and
-    // S02 differ (seeded set dressing; the measured cause is in CONTINUITY.md). When the runtime seeds a scene's set once,
-    // this pin turns: re-pin it with that change.
     // S04 lists the researcher first, and the look aims its light targets at the first-listed cast member: S03→S04 has
-    // other set inputs as well as another seed
+    // other set inputs and is a listed change
     expect(resolved.sets.map((s) => `${s.previousShot}→${s.shot} ${s.sameSetInputs}`)).toEqual(['S01→S02 true', 'S02→S03 true', 'S03→S04 false']);
-    expect(resolved.sets.every((s) => s.from.seed !== s.to.seed)).toBe(true);
-    expect(resolved.sets[0].review).toBe(true);
+    expect(resolved.sets.every((s) => s.from.seed === s.to.seed)).toBe(true);
+    expect(resolved.sets.map((s) => s.review)).toEqual([false, false, true]);
     // the testbed is authored so the researcher stops in S02 where S03 has her stand
     expect(s0203.distanceM).toBeLessThanOrEqual(0.05);
     expect(s0203.headingDeg).toBeLessThanOrEqual(5);

@@ -85,6 +85,12 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
 
 ## Changelog
 
+- 2.8.0 + contract 1.8.0 — Stage III Part VI (global stage 4), close-out: sets. Contract 1.8.0 adds `fixedPoint` (a point of the spec
+  before the shot runs) and `movedBy` (what the characters of a shot change in its set).
+  - One set for a scene: `RuntimeShot.setSeed`, the seed of the first shot of the scene (`setSeedOf`, `src/core/scenes.ts`),
+    draws the dressing of the set, the props, the materials and the open ground. The camera, the particles in the air and
+    the noise of the passes keep `seed`. Before, a cut inside a scene turned the stools, changed the textures and moved
+    the dunes ([CONTINUITY.md](../production/CONTINUITY.md#the-set-across-a-cut)).
 - 2.7.0 + contract 1.7.0 — locomotion 2.0.0 (design D1–D10, ADR-050). Contract 1.7.0 adds `objectsIn`.
   - The runtime payload carries `locomotion: { version, plans }` (`shotLocomotion`, from `planShot` of the
     character engine, with the measured legs of identity models). `runtime/character.ts` draws each
@@ -130,10 +136,10 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     the laboratory's platform and the control centre's tiers, and the ring around the observatory's dome slot. Beyond
     its area a set has no floor: `floorAt` gives null, and the foot metrics report such a foot as not measured.
     `tests/floor-parity.test.ts` casts rays down on every built set and holds the table to 2 mm.
-  - The ground of the station exterior is a pure function of the shot's seed (`library/terrain.ts`); the mesh is built from it
+  - The ground of the station exterior is a pure function of the seed (since 2.8.0 the scene's) (`library/terrain.ts`); the mesh is built from it
     (the same vertices as before, bit for bit) and `floorAt(env, x, z, seed)` reads it on the drawn triangles, with its
     slope. Without a seed the set has its pad only. `shotSeed` (`src/core/math.ts`) is the one formula for the seed of a
-    shot; `noiseField` moved there from `runtime/textures.ts`, which still exports it.
+    shot (and through it of a scene); `noiseField` moved there from `runtime/textures.ts`, which still exports it.
   - The floor table also has the outlines of what stands on the floor (`objects`, `objectAt`): desks, stools, racks,
     crates, railings, stilts. The same test holds them to the drawn sets both ways. `fae validate` warns about a foot in
     one of them (`story/furniture.ts`), the story generator stages nobody there, and

@@ -50,7 +50,7 @@ renders nothing and changes no film's output.
   | Id | What | Error when |
   |---|---|---|
   | `spec.id` | the id is a project id (the spec schema's rule) and the spec's own | a path id, or another spec's id |
-  | `spec.valid` | `validateSpec`, minus the format and protection issues | a validation error |
+  | `spec.valid` | `specIssues` (what `fae validate` prints: the story validator, the backend each shot falls back from, arm reach and seat heights), minus the format and protection issues. Its warnings are named in the detail (the first five) and in `data.warnings` (all); they stay `info`, since the first stage of the run logs each of them | a validation error |
   | `spec.format` | the validator's format rules and `fpsLevelOk` (H.264 level 4.2) | a format error |
   | `policy.script` | `decideRun`, and again as if the script were approved | the quality refuses an unapproved script, and (a second finding) the narration provider it refuses even once the script is approved (warn when it labels the run) |
   | `policy.options` | the frames and audio guards, `--shot` and `--stop-after` | an option the run refuses; `--shot` without a stop point (warn: a `--stop-after` stage the runner does not stop at, other than the last stage) |

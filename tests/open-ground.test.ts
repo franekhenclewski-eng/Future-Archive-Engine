@@ -1,5 +1,5 @@
 /**
- * Characters on open ground: the dunes of station-exterior, which are drawn from the shot's seed (library/terrain.ts).
+ * Characters on open ground: the dunes of station-exterior, which are drawn from the scene's seed (library/terrain.ts).
  *
  *   - the height function is the drawn mesh: the same vertices as before it was one, and the triangles between them;
  *   - a footprint lies in the plane of the ground under its sole, up to 8 degrees, and is refused where it cannot;
@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { shotSeed } from '../src/core/math.js';
+import { setSeedOf } from '../src/core/scenes.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type CharacterPlacement, type PropPlacement } from '../src/core/schema.js';
 import { FOOT_CONTACT_LIMITS, measureFootContact, type FootContactSample } from '../src/engines/character/contact-metrics.js';
@@ -325,7 +325,7 @@ describe('a prop on open ground', () => {
 });
 
 describe('a production with a character in the dunes', () => {
-  /** Shots of the material testbed's operator on the plateau, each with its own ground. */
+  /** Two shots of the material testbed's operator on the plateau. */
   const production = (at: V3 | string, actions: Actions = [], id = 'testbed-dunes') => {
     const raw = JSON.parse(fs.readFileSync(path.join(paths.testbeds, 'testbed-material-parity', 'project.json'), 'utf8'));
     const shot = { ...raw.shots[1], environment: { template: SET, params: {} }, lighting: { preset: 'night' } };
@@ -338,14 +338,23 @@ describe('a production with a character in the dunes', () => {
     return parseProductionSpec(raw);
   };
 
-  it('is accepted, and each shot stands on its own ground', () => {
+  // regression: every shot had its own dunes, so the ground under a character changed at a cut
+  it('is accepted, and the shots of a scene stand on one ground, those of another scene on their own', () => {
     const spec = production('ridge', [{ clip: 'walk', start: 0.1, path: [[-3.8, 0, 12.7]] }]);
     expect(groundIssues(spec)).toEqual([]);
     expect(locomotionIssues(spec).filter((i) => i.severity === 'error')).toEqual([]);
+    const height = (s: typeof spec) =>
+      [0, 1].map((i) => {
+        const h = Object.values(planShot(s, i).plans)[0].stances[0].footprint.origin[1];
+        expect(Math.abs(h - floorAt(SET, RIDGE[0], RIDGE[2], setSeedOf(s, i)).y!)).toBeLessThan(0.01);
+        return h;
+      });
+    const [first, second] = height(spec);
+    expect(second).toBe(first);
     // the inputs of the two shots are the same but for the ground: the kept plan of one is not that of the other
-    const y = [0, 1].map((i) => Object.values(planShot(spec, i).plans)[0].stances[0].footprint.origin[1]);
-    y.forEach((h, i) => expect(Math.abs(h - floorAt(SET, RIDGE[0], RIDGE[2], shotSeed(spec.seed, i)).y!)).toBeLessThan(0.01));
-    expect(Math.abs(y[0] - y[1])).toBeGreaterThan(0.02);
+    const [here, there] = height({ ...spec, shots: [spec.shots[0], { ...spec.shots[1], environment: { template: SET, params: { place: 'elsewhere' } } }] });
+    expect(here).toBe(first);
+    expect(Math.abs(here - there)).toBeGreaterThan(0.02);
   });
 
   it('is refused above or inside the ground, and where the ground is too steep for a foot', () => {
@@ -354,7 +363,7 @@ describe('a production with a character in the dunes', () => {
     // the ridges at the edge of the plateau
     const spec = production([0, 0, 0]);
     const steep = Array.from({ length: 400 }, (_, k): V3 => [100 + (k % 20) * 3, 0, -60 + Math.floor(k / 20) * 6]).find(
-      ([x, , z]) => Math.hypot(...floorAt(SET, x, z, shotSeed(spec.seed, 0)).slope!) > Math.tan(12 * DEG),
+      ([x, , z]) => Math.hypot(...floorAt(SET, x, z, setSeedOf(spec, 0)).slope!) > Math.tan(12 * DEG),
     )!;
     const far = production(steep);
     const said = locomotionIssues(far).filter((i) => i.severity === 'error' && i.shot === 'S01');

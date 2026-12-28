@@ -111,7 +111,7 @@ export function buildPlatform(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.night;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`rig.${k}`, v);
-  const rand = prng(ctx.payload.seed + 707);
+  const rand = prng(ctx.payload.setSeed + 707);
   const params = ctx.shot.environment.params;
   const platform = String(params.platform ?? 'Halvard Deep');
 

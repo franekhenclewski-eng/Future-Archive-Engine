@@ -58,7 +58,7 @@ export interface HarnessOpts {
   /** the identity model that draws a character, by cast id (helpers/skinned-rig.ts, or a loaded GLB); a function when
    *  more than one rig is built from the options (runRuntime): a rig takes its model over */
   models?: Record<string, THREE.Group | (() => THREE.Group)>;
-  /** the shot's seed: a set with open ground has the ground of that seed (floors.ts) */
+  /** the scene's seed (core/scenes.ts): a set with open ground has the ground of that seed (floors.ts) */
   seed?: number;
   /** plans built before (harnessPlans of the same characters and options): reused instead of planning again */
   plans?: Record<string, CharacterPlan>;
@@ -125,7 +125,8 @@ export function buildShot(chars: HarnessCharacter[], o: HarnessOpts = {}) {
   const updaters: Array<(t: number) => void> = [];
   const targets = new Map<string, () => THREE.Vector3>();
   for (const [k, v] of Object.entries(o.targets ?? {})) targets.set(k.replace(/^@/, ''), () => new THREE.Vector3(v[0], v[1], v[2]));
-  const mat = () => new THREE.MeshStandardMaterial();
+  // a material is only its name here: what it is made for (character.ts makeTailorMat)
+  const mat = (name = '', of?: { key?: string }) => Object.assign(new THREE.MeshStandardMaterial(), { name: typeof of?.key === 'string' ? of.key : name });
   const cast: Record<string, CharacterDef> = {};
   for (const c of chars) cast[c.placement.cast] = typeof c.character === 'string' ? characters[c.character] : c.character;
   const ctx = {

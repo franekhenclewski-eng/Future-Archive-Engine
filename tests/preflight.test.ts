@@ -44,6 +44,8 @@ import {
   type PreflightReport,
 } from '../src/pipeline/preflight.js';
 import { preflightDetail, preflightStage } from '../src/pipeline/stages/preflight.js';
+import { checkSpec } from '../src/pipeline/stages/prepare.js';
+import { specIssues } from '../src/pipeline/spec-issues.js';
 import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
 import type { GenerationReport } from '../src/pipeline/body-generation.js';
 import { DISK_BOUNDS, frameSummary, type KeptFrameSet } from '../src/pipeline/resources.js';
@@ -238,6 +240,71 @@ describe('preflight report', () => {
     expect(one(v, 'spec.format')).toMatchObject({ severity: 'warn' });
     expect(one(v, 'spec.format').detail).toContain('the validator’s format rules were not checked');
     expect(one(v, 'protection.optins')).toMatchObject({ severity: 'warn', detail: 'the check could not run: the validator could not run (spec.valid)' });
+  });
+});
+
+describe('the spec', () => {
+  /** What the preflight says about a spec with the machine's own validator. */
+  const valid = async (spec: ProductionSpec) => one(await run(spec, draft, { validate: defaultProbes.validate }), 'spec.valid');
+
+  it('names what fae validate warns about: a seat beside its chair’s height (regression: the preflight asked the story validator alone)', async () => {
+    const spec = loadSpec('testbed-seated-posture');
+    expect((await valid(spec)).detail).not.toMatch(/sit target height/);
+    const low = clone(spec);
+    const sit = low.shots[0].characters[0].actions.find((a) => a.clip === 'sit')!;
+    sit.target = [(sit.target as number[])[0], 0.35, (sit.target as number[])[2]]; // the stool's seat is at 0.65 m
+    const row = await valid(low);
+    expect(row.severity).toBe('info');
+    expect(row.detail).toMatch(/^valid, with \d+ warning\(s\) \(npm run fae -- validate testbed-seated-posture\): /);
+    const seat = 'S01 operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65';
+    expect((row.data as { warnings: string[] }).warnings).toContain(seat);
+    // it writes out five of them: what the picture will show comes before what the story validator says
+    const beats = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'] as const;
+    const wordy = clone(low);
+    wordy.shots = beats.map((beat, k) => ({ ...clone(low.shots[0]), id: `S0${k + 1}`, beat }));
+    for (const shot of wordy.shots.slice(1)) shot.characters[0].actions = [];
+    expect(specIssues(wordy).filter((i) => !/ sit target height /.test(i.message)).length).toBeGreaterThan(5);
+    expect((await valid(wordy)).detail).toContain(seat);
+    // beside an error it is the same list (regression: a number there)
+    const both = clone(low);
+    both.look = { preset: 'no-such-look@1.0.0' };
+    const refused = await valid(both);
+    expect(refused.severity).toBe('error');
+    expect((refused.data as { warnings: string[] }).warnings).toContain(seat);
+    // the same list, and no second one: every reader asks one function
+    expect((row.data as { warnings: string[] }).warnings).toEqual(specIssues(low).map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`));
+    // ARCHIVE 001 types at a keyboard that the arms do not quite reach (S04, S08): without those targets it has no warning
+    const quiet = clone(loadArchive001());
+    for (const typing of quiet.shots.flatMap((s) => s.characters.flatMap((c) => c.actions.filter((x) => x.clip === 'type')))) delete typing.target;
+    expect((await valid(quiet)).detail).toBe('valid, no warning');
+  });
+
+  it('names every error of a spec whose Cycles shot has a character file that cannot be read (regression: that file alone, as a check that could not run)', async () => {
+    const broken = clone(loadSpec('testbed-generated-body'));
+    broken.cast[1].body = 'config/characters/testbed/no-such-body.json';
+    broken.shots[2].props.push({ id: 'thing', asset: 'no-such-asset', at: [0, 0, 0], rotationY: 0, scale: 1, params: {} });
+    const r = await run(broken, draft, { validate: defaultProbes.validate });
+    const row = one(r, 'spec.valid');
+    expect(row.severity).toBe('error');
+    expect(row.detail).toMatch(/cast "operator" body "config\/characters\/testbed\/no-such-body\.json"/);
+    expect(row.detail).toMatch(/S03 unknown prop asset "no-such-asset"/);
+    // and the check that the file stopped is named, not left out without a word
+    expect((row.data as { warnings: string[] }).warnings.filter((w) => /could not run/.test(w))).toEqual([expect.stringMatching(/^the check of the render backends could not run: .*no-such-body/)]);
+    expect(one(r, 'spec.format').severity).toBe('info');
+    const log = new Logger('test', { quiet: true });
+    const said = vi.spyOn(log, 'error');
+    expect(() => checkSpec(broken, log)).toThrow(/^2 story validation error\(s\)$/);
+    expect(said.mock.calls.map(([m]) => m).join(' ')).toMatch(/no-such-body.*no-such-asset/);
+  });
+
+  it('the first stage of a run logs the same warnings', async () => {
+    const log = new Logger('test', { quiet: true });
+    const warned = vi.spyOn(log, 'warn');
+    const spec = loadSpec('testbed-seated-posture');
+    const sit = spec.shots[0].characters[0].actions.find((a) => a.clip === 'sit')!;
+    sit.target = [(sit.target as number[])[0], 0.35, (sit.target as number[])[2]];
+    checkSpec(spec, log);
+    expect(warned).toHaveBeenCalledWith('story: operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65', { shot: 'S01' });
   });
 });
 

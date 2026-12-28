@@ -1200,7 +1200,7 @@
       "stages": [
         "I"
       ],
-      "contract": "1.7.0",
+      "contract": "1.8.0",
       "required": true,
       "dependsOn": {
         "character": "^2.0.0"
@@ -1666,6 +1666,10 @@
       },
       {
         "module": "shot-render",
+        "production": "loaded"
+      },
+      {
+        "module": "spec-issues",
         "production": "loaded"
       },
       {

@@ -9,7 +9,8 @@ Brief §5.5 asks that nothing about a character or a scene is reset silently bet
 is one of two things:
 
 - an **invariant**, which fails loudly when it is violated: the same cast member is drawn with one identity over the
-  whole run, and a shot's set is the same set each time the shot is built;
+  whole run, a shot's set is the same set each time the shot is built, and the shots of a scene with equal set inputs
+  show one set;
 - a **change**, which is listed with both values (and, when the brief's rules call for it, marked for a person to look
   at): a held object, a grip, an expression, the light, the look, the camera profile, the place, an animation track,
   where each cast member stands across a cut, and the set of consecutive shots of one scene.
@@ -63,18 +64,21 @@ Details that follow from the code:
   default there, which the spec does not state) and is not marked for review.
 - **Set inputs** (`ShotFacts.setInputs`) are what the spec gives the runtime to build the set from: the environment
   (template, params, set version), the props, the lighting preset, the value of every track except `post.*` on
-  frame 0, and the places the look's spot and directional lights aim at. The exported set holds those light targets
+  frame 0, what the cast changes in the set, and the places the look's spot and directional lights aim at. The cast
+  changes two things, both in the control room: a stool that someone stands in is pushed aside, and the entrance stands
+  open for someone who comes through it or is within a metre of its inner side (`movedBy`,
+  `src/engines/render/library/floors.ts`, the rule that the set is built with). The exported set holds the light targets
   (empty nodes at `subject + (0, aimHeight, 0)`, `resolveRig` in `src/core/look/lighting.ts`); their subject is the
   look's `subject`, else the first-listed cast member's place on frame 0, else the static camera's target on the
-  floor, so the cast's order and place are set inputs when the look has an aimed light. The look's light rig counts
+  floor, so the cast's order and place are set inputs of their own when the look has an aimed light. The look's light rig counts
   only through those targets (how many it aims and at which height): two rigs that aim alike give equal set inputs,
   and a rig without a spot or directional light adds none. A subject named by a runtime target is kept by its name; for
   a part of a cast member other than the feet (the chest, the head, a hand) with the whole placement, as that part
   follows the pose. This errs towards calling equal sets other inputs; it is meant never to call other sets equal
   inputs, which was read from the runtime's set builders (environments, props, `applyLook`) and measured on
   testbed-production-film, not proven for every environment. Exposure, grade, the camera and the atmosphere are not
-  set inputs (light shafts and particles are not exported). The runtime adds one input of its own, the shot's seed, so
-  equal set inputs do not make equal sets today (next section). Sets are compared by `glbContentHash`, the hash the
+  set inputs (light shafts and particles are not exported). The runtime adds one input of its own, the scene's seed, so
+  equal set inputs of one scene make one set (next section). Sets are compared by `glbContentHash`, the hash the
   Cycles scene contract records as `setSha256`.
 - **State** is measured with the runtime's own root and heading of each character (`RuntimeSession.feet`, the call the
   foot-contact measurement uses), so a turn towards an action target is included. The resolution uses only existing
@@ -92,38 +96,44 @@ Details that follow from the code:
 
 ## The set across a cut
 
-The plan for this package expected one set hash for the shots of a scene with equal set inputs. Measured, that is not
-what the runtime builds. On testbed-production-film, S01–S04 (one scene) export four different sets; S01, S02 and S03
-have equal set inputs, S04 lists the researcher first and so aims the look's lights at another place. The causes were
-found by exporting variants of the shots (Three.js runtime, draft):
+The shots of one scene show one set, but for what the spec changes in it (below). `buildPayload` gives the runtime two
+seeds:
 
-- S01 built with S02's seed exports exactly S02's set. `buildPayload` gives every shot its own seed
-  (`spec.seed × 1000 + shot index + 1`, "per-shot seeded randomness" in `docs/ROADMAP.md`), and the runtime draws set
-  dressing, procedural material textures (`MaterialLibrary`, seeded by the shot) and particle fields from it. Between
-  S01 and S02 the eighteen stools of the control room's three desk rows turn about their vertical axis (29.5° at most)
-  (`Math.PI + (rand() - 0.5) * 0.6` with `rand = prng(seed + 404)` in
-  `src/engines/render/runtime/environments/control.ts`), and 23 of the 72 textures differ. Props draw their clutter
-  the same way (`prng(seed + …)` in `src/engines/render/runtime/props.ts`).
-- S01 without the operator moves two empty nodes from the operator's place to the researcher's: the look's spot and
-  directional light targets (at 1.35 m above the subject) aim at the first-listed cast member. They are set inputs
-  (previous section). S04 built with S03's seed and look still differs from S03; with S03's cast order as well it
-  exports exactly S03's set, so S03→S04 differs by the seed and by the light targets.
+- `seed`, the shot's own (`spec.seed × 1000 + shot index + 1`, `shotSeed` in `src/core/math.ts`): the drift of a handheld
+  camera, the particles in the air (dust, haze, snow, rain) and the noise of the render passes;
+- `setSeed`, the seed of the first shot of the scene (`setSeedOf` in `src/core/scenes.ts`): the dressing of the set, the
+  clutter of its props, its procedural materials (`MaterialLibrary`, `pbr.ts`) and the dunes of its open ground. Every
+  reader of the ground takes it: the drawn terrain, the locomotion plan, the validator, the foot metrics of both
+  renderers and the camera facts of the production plan.
 
-So the environment invariant is narrower than planned, and the rest is listed:
+A scene is what the production plan derives: the shots with one environment template and equal params, adjacent or not. A
+film that goes back to a room after two shots elsewhere finds it as it was. Another place of the same kind needs other
+params. The key of a shot that takes its set from another one names that shot (`setOf` in `visualShotKey`), so an edit
+that gives the scene another first shot renders its other shots again.
+
+Until the close-out of Part VI every shot had one seed for everything, and a cut inside a scene redrew the room. Measured
+then on testbed-production-film (Three.js runtime, draft, by exporting variants of the shots): S01, S02 and S03 have equal
+set inputs and exported three different sets; S01 built with S02's seed exported exactly S02's set. Between S01 and S02
+the eighteen stools of the control room's three desk rows turned about their vertical axis by up to 29.5°, and 23 of the
+72 textures differed. Outdoors the ground itself changed: the same place of the station's dunes was up to 0.35 m higher or
+lower in the next shot.
+
+What still differs between two shots of a scene is what the spec changes. S01 without the operator moves two empty nodes
+from the operator's place to the researcher's: the look's spot and directional light targets (at 1.35 m above the subject)
+aim at the first-listed cast member. They are set inputs (previous section). S04 lists the researcher first, so S03→S04
+is a change of the light targets, and it is listed. In the control room a stool is 65 cm further along in the shot in which
+someone stands in its place, and back in the next one without them: a change that is listed too, and that a viewer can see
+when both shots show that desk. Give the person another place, or both shots the same people.
 
 - **invariant `environment`**: the first exported shot of each scene is loaded again after the other shots and its set
-  exported a second time; the two hashes must be equal (same inputs, same seed: the set is reproducible). A scene
-  without such a pair is named as not tested.
-- **`sets`** (resolved, not an invariant): each pair of consecutive shots of one scene whose sets were both exported,
-  with both hashes, both seeds and whether their set inputs are equal; a difference is marked for review. Today every
-  pair differs; a pair with other set inputs (S03→S04) would differ with any runtime.
+  exported a second time, and the two hashes must be equal (the set is reproducible); and two consecutive shots of a scene
+  with equal set inputs must export one set. A scene without a set exported twice is named as not tested.
+- **`sets`** (resolved): each pair of consecutive shots of one scene whose sets were both exported, with both hashes, the
+  seed and whether their set inputs are equal. A difference is marked for review; with equal set inputs it violates the
+  invariant as well.
 
-A runtime that keeps a scene's set from shot to shot (the set dressing and materials seeded by the scene, not the shot)
-is a change of the runtime bundle and of every Three.js film's frames: it is outside this package and needs its own
-decision. When it lands, `sets` shows equal hashes for the pairs with equal set inputs, and the environment invariant
-can be widened to "one set for the shots of a scene with equal set inputs" (not to every shot of a scene: the light
-targets follow the subject). The runtime test pins `sameSetInputs` of every pair and the difference of S01 and S02,
-so it turns with that change.
+`tests/scenes.test.ts` holds every environment to it without a browser; `tests/continuity-runtime.test.ts` compares the
+exported sets of testbed-production-film, textures included.
 
 ## The check
 

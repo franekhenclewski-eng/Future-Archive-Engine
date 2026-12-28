@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { ProductionSpec, Vec3 } from '../../src/core/schema.js';
+import { setSeedOf } from '../../src/core/scenes.js';
 import { shotEndSeconds } from '../../src/core/timeline.js';
 import { castCharacter } from '../../src/engines/character/cast.js';
 import { DRAWERS, footOutline, sampleAt } from '../../src/engines/character/gait/index.js';
@@ -109,7 +110,7 @@ export async function castInSet(spec: ProductionSpec, index: number): Promise<{ 
   const shot = spec.shots[index];
   const envId = shot.environment.template;
   const { plans } = planShot(spec, index);
-  const set = await drawnSet(envId, spec.seed * 1000 + index + 1, { props: shot.props, characters: shot.characters });
+  const set = await drawnSet(envId, setSeedOf(spec, index), { props: shot.props, characters: shot.characters });
   const targets: Record<string, Vec3> = {};
   for (const ref of shot.characters.flatMap((c) => c.actions.flatMap((a) => [a.target, ...(a.path ?? [])]))) {
     if (typeof ref !== 'string' || !ref.startsWith('@')) continue;

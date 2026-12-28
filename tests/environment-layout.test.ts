@@ -16,6 +16,12 @@ describe('environment foundation: versions and surfaces from layout data', () =>
     expect(environments['lab-interior'].surfaces).toEqual(s);
   });
 
+  it('has the terminal behind the keyboard of its console', () => {
+    // regression: the housing (its front is the anchor) stood over the back 18 of the keyboard's 20 cm, and the hands of who typed were in it
+    const { centre, size } = LAB_CONSOLE.keyboard;
+    expect(resolveAnchor('lab-interior', 'terminal')[0]).toBeLessThan(centre[0] - size[0] / 2);
+  });
+
   it('resolves a surface wherever an anchor is accepted, anchors first', () => {
     expect(resolveAnchor('lab-interior', 'consoleKeyboard')).toEqual(labSurfaces().consoleKeyboard.point);
     expect(resolveAnchor('lab-interior', 'console')).toEqual([-3.75, 0, -0.6]);

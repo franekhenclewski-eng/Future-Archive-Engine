@@ -49,7 +49,7 @@ export function buildBiotech(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.clean;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`bio.${k}`, v);
-  const rand = prng(ctx.payload.seed + 303);
+  const rand = prng(ctx.payload.setSeed + 303);
   const params = ctx.shot.environment.params;
   const facility = String(params.facility ?? 'Halden Biosciences');
   const sample = String(params.sample ?? 'SAMPLE 04-B');
@@ -113,7 +113,7 @@ export function buildBiotech(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ containment zone (z < PZ)
   const tanks = [-3.2, 0, 3.2].map((x, i) => {
-    const tk = specimenTank(ctx, 0.42, 1.75, i + 1 + (ctx.payload.seed % 7));
+    const tk = specimenTank(ctx, 0.42, 1.75, i + 1 + (ctx.payload.setSeed % 7));
     place(ctx, tk.group, [x, 0, -6.8]);
     return tk;
   });
@@ -165,7 +165,7 @@ export function buildBiotech(ctx: BuildContext) {
     place(ctx, r.group, [5.55, 0, z], -Math.PI / 2);
     rackLeds.push(...toWorld(r.group, r.leds));
   }
-  const leds = ledField(ctx, rackLeds, [palette.phosphorGreen, palette.sodiumAmber, '#7d9bc4'], ctx.payload.seed + 31);
+  const leds = ledField(ctx, rackLeds, [palette.phosphorGreen, palette.sodiumAmber, '#7d9bc4'], ctx.payload.setSeed + 31);
   // gowning lockers + suits on hooks (south-west)
   const lockerMat = M.surface('cleanPanel', { key: 'locker', color: '#9aa4a6' });
   for (let i = 0; i < 4; i++) {

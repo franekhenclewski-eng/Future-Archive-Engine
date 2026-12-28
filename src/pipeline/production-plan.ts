@@ -27,7 +27,7 @@ import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { hashOf, sortedJson } from '../core/canonical.js';
-import { shotSeed } from '../core/math.js';
+import { sceneKeyOf, setSeedOf } from '../core/scenes.js';
 import { lensGrammar } from '../core/style.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
@@ -132,9 +132,11 @@ export interface CameraPlan {
   profile: Planned<string | null>;
   lensGrammar: Planned<{ range: [number, number]; within: boolean }>;
   /**
-   * report-only fact: a fixed camera end point below the local floor (floorAt). `below` covers the tested points only;
-   * `untested` names the end points with no floor to compare with (on a runtime target, outside the set's walkable area).
-   * Null, with the reason, when no end point can be tested.
+   * report-only fact: a fixed camera end point, or a place on the way between two of them, below the local floor
+   * (floorAt). `points` has the end points and the deepest place of the way that is below; `below` covers the tested
+   * places only; `untested` names what has no floor to compare with (an end point on a runtime target, anything outside
+   * the set's walkable area). Null, with the reason, when both end points are among those and no place on the way
+   * between them is below its floor.
    */
   belowFloor: Planned<{ below: boolean; points: Array<{ at: string; point: V3; floor: number; surface: string }>; untested: string[] } | null>;
 }
@@ -319,8 +321,6 @@ function shotLook(spec: ProductionSpec, shot: ShotSpec): ResolvedLook | undefine
   }
 }
 
-const envKey = (shot: ShotSpec) => JSON.stringify(sortedCopy({ template: shot.environment.template, params: shot.environment.params }));
-
 /** The visual configuration of a shot: the shot without the fields that never reach its pixels (cache.ts NON_VISUAL_SHOT_FIELDS). */
 function visualShot(shot: ShotSpec): Record<string, unknown> {
   const v: Record<string, unknown> = { ...shot };
@@ -338,7 +338,7 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
   const groups = new Map<string, ShotSpec[]>();
   for (const shot of spec.shots) {
     requireEnvironment(shot);
-    const k = envKey(shot);
+    const k = sceneKeyOf(shot);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(shot);
   }
@@ -420,12 +420,16 @@ function point(shot: ShotSpec, field: string, ref: PointRef, seed: number): V3 |
   }
 }
 
+/** Distance between two looks at the floor under a camera's path (m). */
+const PATH_STEP = 0.05;
+
 /**
- * The fixed end points of the camera (static position, dolly/crane from and to, orbit at both angles), and the names of
- * those that sit on a runtime target (`@cast…`, known only per frame in the runtime). Null for a camera that follows a
- * character (track, pov).
+ * The fixed end points of the camera (static position, dolly/crane from and to, orbit at both angles), the names of
+ * those that sit on a runtime target (`@cast…`, known only per frame in the runtime) and, for a camera that moves
+ * between two fixed ones, its path as a function of the share of the way (the easing changes only when it is where).
+ * Null for a camera that follows a character (track, pov).
  */
-function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
+function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: string; point: V3 }>; runtime: string[]; path?: { length: number; along: (share: number) => V3 } } | null {
   const rig = shot.camera.rig;
   const points: Array<{ at: string; point: V3 }> = [];
   const runtime: string[] = [];
@@ -442,6 +446,11 @@ function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: st
     case 'crane':
       at('from.position', rig.from.position);
       at('to.position', rig.to.position);
+      if (points.length === 2) {
+        const [a, b] = points.map((p) => p.point);
+        const along = (share: number) => a.map((v, i) => v + (b[i] - v) * share) as V3;
+        return { points, runtime, path: { length: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), along } };
+      }
       break;
     case 'orbit': {
       const c = point(shot, 'camera.rig.center', rig.center, seed);
@@ -452,7 +461,8 @@ function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: st
       // the runtime's orbit (src/engines/render/runtime/camera.ts): centre + (sin a · r, height, cos a · r)
       const end = (deg: number): V3 => [c[0] + Math.sin((deg * Math.PI) / 180) * rig.radius, c[1] + rig.height, c[2] + Math.cos((deg * Math.PI) / 180) * rig.radius];
       points.push({ at: 'fromAngle', point: end(rig.fromAngle) }, { at: 'toAngle', point: end(rig.toAngle) });
-      break;
+      const turn = rig.toAngle - rig.fromAngle;
+      return { points, runtime, path: { length: (Math.abs(turn) * Math.PI * rig.radius) / 180, along: (share) => end(rig.fromAngle + turn * share) } };
     }
     default:
       return null; // track, pov: the camera follows a character
@@ -473,17 +483,43 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
   else {
     const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
     const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
+    // judged by the heights that the plan hands out: a reader who compares them finds the same places
+    const under = (y: number, floor: number) => r4(floor) - r4(y);
+    let depth = 0; // of the deepest place so far under its floor
     for (const { at, point: p } of ends.points) {
       const f = floorAt(shot.environment.template, p[0], p[2], seed);
       // outside the walkable area there is no floor to compare with: the point is named, not judged
       if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
-      else points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: p[1] < f.range[0] });
+      else {
+        points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: under(p[1], f.y) > 0 });
+        depth = Math.max(depth, under(p[1], f.y));
+      }
     }
+    // the way between them: its deepest place is named when it is deeper than both ends
+    const steps = ends.path ? Math.ceil(ends.path.length / PATH_STEP) : 0;
+    let deepest: { at: string; point: V3; floor: number; surface: string; below: boolean } | undefined;
+    let outside = 0;
+    for (let i = 1; i < steps; i++) {
+      const p = ends.path!.along(i / steps);
+      const f = floorAt(shot.environment.template, p[0], p[2], seed);
+      if (f.range === null || f.y === null) outside++;
+      else if (under(p[1], f.y) > depth) {
+        depth = under(p[1], f.y);
+        // never 0 or 100: those are the end points, and this is a place between them
+        deepest = { at: `${Math.min(99, Math.max(1, Math.round((i / steps) * 100)))} % of the way`, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: true };
+      }
+    }
+    if (deepest) points.push(deepest);
+    if (outside) untested.push(`${Math.max(1, Math.round((outside / steps) * 100))} % of the way: outside the set's walkable area`);
     belowFloor = points.length
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
-          note: 'end points only; report-only, never a QC verdict',
+          note: 'the end points, and the way between two fixed ones every 5 cm; report-only, never a QC verdict',
         })
-      : none('derived', 'floorAt (src/engines/render/library/floors.ts)', `no fixed end point to test against a floor (${untested.join('; ')})`);
+      : none(
+          'derived',
+          'floorAt (src/engines/render/library/floors.ts)',
+          `no end point to test against a floor${steps - 1 > outside ? ', and nothing below it on the way' : ''} (${untested.join('; ')})`,
+        );
   }
   return {
     rig: planned(sortedCopy(cam.rig), 'spec', `${S}.rig`),
@@ -650,7 +686,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
           note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
         },
       ),
-      camera: planned(cameraPlan(shot, quality, look, shotSeed(spec.seed, index)), 'spec', `${S}.camera`),
+      camera: planned(cameraPlan(shot, quality, look, setSeedOf(spec, index)), 'spec', `${S}.camera`),
       lighting: planned(
         {
           preset: shot.lighting.preset,

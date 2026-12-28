@@ -59,7 +59,7 @@ export function prng(seed: number): () => number {
   };
 }
 
-/** The seed of shot `index` (0-based) of a film: its set (the dunes too), materials, flicker and camera noise draw from it in both renderers. */
+/** The seed of shot `index` (0-based) of a film: the drift of its camera, the particles in its air and the noise of its render passes; its set takes the seed of its scene (scenes.ts setSeedOf). */
 export const shotSeed = (filmSeed: number, index: number): number => filmSeed * 1000 + index + 1;
 
 /** Tileable fractal value noise field in [0,1]. */

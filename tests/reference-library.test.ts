@@ -27,6 +27,10 @@ describe('master reference library', () => {
     const described = structuredClone(spec);
     described.shots[0].description += ' (edited)';
     expect(shotConfigHash(described, 'S01')).toBe(shotConfigHash(spec, 'S01'));
+    // the set has the seed of its scene's first shot: a shot that joins or leaves the scene before it changes what stands in it
+    const alone = structuredClone(spec);
+    alone.shots[1].environment.params = { ...alone.shots[1].environment.params, place: 9 }; // S02, the first of the control centre
+    expect(shotConfigHash(alone, 'S07')).not.toBe(shotConfigHash(spec, 'S07'));
     const issues = libraryIssues(lib, (id) => (id === 'testbed-cinematic-reference' ? moved : loadTestbed(id)));
     expect(issues.some((i) => i.startsWith('lab:') && i.includes('changed'))).toBe(true);
   });

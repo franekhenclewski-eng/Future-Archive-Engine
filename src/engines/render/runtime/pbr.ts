@@ -91,7 +91,7 @@ export function pbrMaterial(ctx: BuildContext, preset: PbrPreset, repeat = 1): T
   const hit = cache.get(key);
   if (hit) return hit;
   const size = Math.max(256, Math.min(1024, ctx.payload.quality.textureSize / 2));
-  const seed = ctx.payload.seed * 13 + preset.id.length * 101 + preset.id.charCodeAt(0);
+  const seed = ctx.payload.setSeed * 13 + preset.id.length * 101 + preset.id.charCodeAt(0);
   const m = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 1,

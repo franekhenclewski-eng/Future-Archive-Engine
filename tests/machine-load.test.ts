@@ -416,6 +416,38 @@ describe('machine load: the command', () => {
     expect([(await once(child, 'close'))[0], err]).toEqual([3, 'no room after 0.0001 min\n']);
   });
 
+  // regression: its line stopped it until somebody read there, beyond its time and with the exit code still to give
+  it.skipIf(process.platform === 'win32').each([
+    ['its time is over', null, 3],
+    ['SIGTERM', 'SIGTERM', 143],
+  ] as const)('ends as it should while nobody reads what --wait says: %s', { timeout: 60_000 }, async (_how, signal, code) => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'load-test-'));
+    const name = path.join(folder, 'pipe');
+    spawnSync('mkfifo', [name]);
+    const reader = fs.openSync(name, fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
+    const writer = fs.openSync(name, 'w');
+    for (const size of [4096, 1])
+      try {
+        for (;;) fs.writeSync(reader, Buffer.alloc(size));
+      } catch (e) {
+        expect(e).toMatchObject({ code: 'EAGAIN' });
+      }
+    const child = spawn(process.execPath, ['scripts/load.mjs', '--wait', signal ? '30' : '0.0001'], { stdio: ['ignore', writer, writer], timeout: 40_000, killSignal: 'SIGKILL', detached: true });
+    const closed = once(child, 'close');
+    if (signal) {
+      // its first line waits for a reader by now
+      const told = () =>
+        spawnSync('ps', ['-A', '-o', 'pgid=,args='], { encoding: 'utf8' })
+          .stdout.split('\n')
+          .some((l) => l.trim().startsWith(`${child.pid} /bin/sh`));
+      await vi.waitUntil(told, { timeout: 30_000, interval: 100 });
+      child.kill(signal);
+    }
+    expect((await closed)[0]).toBe(code);
+    for (const fd of [reader, writer]) fs.closeSync(fd);
+    fs.rmSync(folder, { recursive: true });
+  });
+
   it('waits for two readings in a row with room, and gives up in time', async () => {
     const run = async (levels: Level[], minutes: number) => {
       let [t, i] = [0, 0];

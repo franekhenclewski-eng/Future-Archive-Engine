@@ -19,6 +19,7 @@ import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, resolveTarget, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
 import { shotSeed } from '../../core/math.js';
+import { setSeedOf } from '../../core/scenes.js';
 import { castCharacter, identityHash, planShot, sampleAt, type CharacterPlan, type ShotPlans } from '../character/index.js';
 import { glbContentHash } from './resume.js';
 import { lookPost } from '../../core/look/index.js';
@@ -124,7 +125,7 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
   if (plans.unresolved.length) throw new UnsupportedShotError(plans.unresolved.map((u) => `${u.cast}: "${u.ref}": ${u.reason}`).join('; '));
   opts.plans?.(plans);
   const spf = Math.max(1, Math.round(opts.samplesPerFrame ?? 1));
-  const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: shotSeed(spec.seed, shotIndex) };
+  const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: setSeedOf(spec, shotIndex) };
   return shot.characters.map((c) => {
     const def = castCharacter(spec, c.cast)!;
     const plan = plans.plans[c.cast];

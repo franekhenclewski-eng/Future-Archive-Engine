@@ -59,7 +59,8 @@ never reported as a fallback. With `"default": "cycles"`, every such shot asks f
 reason, wherever Cycles cannot draw it. The other readers follow the same rule:
 - `fae validate` warns about each shot that asks for Cycles but has blockers, and names `render.backend` or
   `backends.default` as the source of the request (the flag and Blender belong to the session and are not checked
-  there);
+  there); it warns too when Cycles, once it is on, would draw some shots without a graded look beside shots of Three.js,
+  because the picture then changes at the cut;
 - `fae estimate` takes the same default when it picks the backend each shot is costed for;
 - production shot QC judges a shot as Cycles or Three.js output by the backend that drew it, from the shot's record
   in `output/<id>/state.json`, so a shot that fell back is judged as Three.js output; the shot-qc CLI does the same,

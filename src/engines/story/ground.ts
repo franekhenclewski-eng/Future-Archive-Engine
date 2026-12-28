@@ -9,7 +9,7 @@
  * The points of a walk are checked like places. Between two of them the plan steps from level to level by itself, and says
  * which steps it cannot walk (story/locomotion.ts); here the way only has to have a floor.
  *
- * The open ground of a set (floors.ts `ground`: the dunes of station-exterior) is drawn from the shot's seed. Anchors on it keep
+ * The open ground of a set (floors.ts `ground`: the dunes of station-exterior) is drawn from the scene's seed (core/scenes.ts). Anchors on it keep
  * the nominal height 0, and the plan stands a character on the ground whatever height its point has, so every height from the
  * nominal one to the ground is accepted there; the plan refuses footprints that the ground does not allow (story/locomotion.ts).
  *
@@ -21,7 +21,7 @@
  * (docs/RENDER_BASELINE.md); nothing caught it.
  */
 import type { PointRef, ProductionSpec } from '../../core/schema.js';
-import { shotSeed } from '../../core/math.js';
+import { setSeedOf } from '../../core/scenes.js';
 import { floorAt, resolveAnchor, resolveTarget } from '../render/index.js';
 import type { Issue } from './text.js';
 
@@ -47,7 +47,7 @@ export function groundIssues(spec: ProductionSpec): Issue[] {
   const out: Issue[] = [];
   spec.shots.forEach((shot, index) => {
     const envId = shot.environment.template;
-    const seed = shotSeed(spec.seed, index);
+    const seed = setSeedOf(spec, index);
     const pos = (ref: PointRef): V3 | null => {
       try {
         if (typeof ref === 'string' && ref.startsWith('@')) {

@@ -13,7 +13,8 @@
 import crypto from 'node:crypto';
 import type { CharacterPlacement, ProductionSpec, Vec3 } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
-import { hashString, shotSeed } from '../../core/math.js';
+import { hashString } from '../../core/math.js';
+import { setSeedOf } from '../../core/scenes.js';
 import { FLOORS, floorAt } from '../render/library/floors.js';
 import { resolveAnchor, resolveTarget, type TargetContext, type TargetResolution } from '../render/library/catalog.js';
 import { castCharacter } from './cast.js';
@@ -43,7 +44,7 @@ export interface ShotPlans {
 
 /**
  * The floor of a set as the plan reads it: height, level name, false at the edge between two levels (a range of heights), and the
- * slope of open ground. `seed` of the shot (core/math.ts shotSeed): open ground is drawn from it; without one a set has only what is
+ * slope of open ground. `seed` of the scene (core/scenes.ts setSeedOf): open ground is drawn from it; without one a set has only what is
  * the same in every shot.
  */
 export function floorSampler(envId: string, seed?: number): FloorSampler {
@@ -92,7 +93,7 @@ export const planCacheStats = (): { built: number; kept: number } => ({ built, k
 /**
  * The plans of one shot, built once per different input. The key is the hash of everything the first pass of the plan
  * reads: the inputs of every character (placement, body, drawers with the measured foot, points, targets, acting,
- * heading, horizon) and the set, whose floor is a function of its name and, where it has open ground, of the shot's seed. Later passes only extend the horizon, from the
+ * heading, horizon) and the set, whose floor is a function of its name and, where it has open ground, of the scene's seed. Later passes only extend the horizon, from the
  * same values. The plan is shared by every caller, so its inputs are copies (inputsUntil: a spec edited afterwards does
  * not reach it) and it is frozen (a caller that writes to it throws instead of changing another's feet).
  */
@@ -100,7 +101,7 @@ function plansOf(spec: ProductionSpec, shotIndex: number): PlannedShot {
   const horizon = shotEndSeconds(spec, shotIndex) + HORIZON_MARGIN;
   const first = inputsUntil(spec, shotIndex, horizon);
   const set = spec.shots[shotIndex].environment.template;
-  const ground = FLOORS[set]?.ground ? [shotSeed(spec.seed, shotIndex)] : [];
+  const ground = FLOORS[set]?.ground ? [setSeedOf(spec, shotIndex)] : [];
   const text = JSON.stringify([set, ...ground, first]); // (a function has no JSON: the floor is left out)
   const key = crypto.createHash('sha256').update(text).digest('hex');
   let found = kept.get(key);
@@ -131,9 +132,9 @@ export function planInputs(spec: ProductionSpec, shotIndex: number): ShotInputs 
 function inputsUntil(spec: ProductionSpec, shotIndex: number, horizon: number): ShotInputs {
   const shot = spec.shots[shotIndex];
   const envId = shot.environment.template;
-  const floor = floorSampler(envId, shotSeed(spec.seed, shotIndex));
+  const floor = floorSampler(envId, setSeedOf(spec, shotIndex));
   const unresolved: ShotPlans['unresolved'] = [];
-  const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: shotSeed(spec.seed, shotIndex) };
+  const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: setSeedOf(spec, shotIndex) };
   const inputs = shot.characters.map((c) => {
     const placement = c as CharacterPlacement;
     // the character as it is drawn: a generated body (cast[].body) has its own legs and foot
