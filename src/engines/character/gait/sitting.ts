@@ -294,12 +294,13 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
         return need > limit + 1e-9 ? null : Math.max(need, least);
       };
       const until = Math.min(next?.start ?? Infinity, t1, b.horizon);
+      const since = Math.max(0, before.t, sits[k - 1]?.end ?? 0);
       /** what would begin before the sit if that began at x, and takes the body with it */
       const withIt = (x: number) => turningActions(input).filter((a) => a !== its.by && a.start > s.start - PAUSE && a.start < x && (a.end ?? Infinity) > s.start);
       /** the first start on this side of its own at which it works, in tenths of a second, and for how many tenths it goes on to for later ones (at most ten) */
       const firstStart = (side: 1 | -1, moves: boolean) => {
         const n0 = side > 0 ? Math.floor(Math.max(s.start, before.t) * 10 + 1e-6) : Math.ceil(s.start * 10 - 1e-6);
-        for (let n = n0 + side; side > 0 ? n / 10 < until : n / 10 > Math.max(0, before.t); n += side) {
+        for (let n = n0 + side; side > 0 ? n / 10 < until : n / 10 > since; n += side) {
           const along = moves ? withIt(n / 10) : [];
           const end = moves && !along.length ? null : tryAt(n / 10, along);
           if (end === null) continue;

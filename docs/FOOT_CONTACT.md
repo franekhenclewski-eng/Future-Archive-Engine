@@ -175,8 +175,9 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   not turn, and the pause to the next action counts from the moment at which it is up again (at the end of the sit, or as it
   walks off or sits down on another seat): a figure that gets up and works on at its place within 1.2 s does not turn away
   from it, and after a longer pause it goes home. An action that
-  begins as the character sits down, or after that, or less than 0.4 s before, does not turn it away either (one that begins
-  up to 1 s before the sit and goes on through it does: end it 0.4 s or more before). The body also goes home when a `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
+  begins as the character sits down, or after that, or up to 1.2 s before the sit and goes on through it, does not turn it away
+  either: the hands take that up as it sits down. (Exceptions are a `turn` that says which way it sits, and what brings it
+  nearer to its way; one that ends within the first 0.4 s of the sit turns it when it begins more than 0.4 s before.) The body also goes home when a `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
   nearer to the body's own heading. (An action far to the side after such a look then needs the time of its whole turn again:
   about 2 s at 90°, 3 s at 120 to 150°.) In the pause before a sit it does not: there the face stops short of such a target,
   and no warning says so. Look at it before the work, or let it lie within 70° of the place. In a short pause the body therefore turns before the next action begins, up to 1.6 s
@@ -394,8 +395,8 @@ on another step.
   In front of a seat that is its back to the seat. On the floor point under the seat, or less than 0.2 m from it, its place
   does not say which way the chair looks, so it is what the character faces as it sits down: a `turn` that begins before the
   sit, however shortly, and goes on through it (one without an end does); without one, another action that goes on through
-  the sit and began more than 1.2 s before it; else its own heading. What begins later is what its hands take up as it sits
-  down. A `turn` counts before any other action: a character that has one running and still faces something more than 28°
+  the sit and began more than 1.2 s before it; else its own heading. What begins later than that is what its hands take up as it sits down: the body does not turn to it, unless
+  it brings the character nearer to that heading. A `turn` counts before any other action: a character that has one running and still faces something more than 28°
   beside it as the sit begins is refused. A `turn` to the place that a look has just had goes on when the look is over, as
   if there were no look. A sit that is written for before its walk comes to rest begins as the closing feet
   are flat, 0.18 s after that, and is judged then, by what was asked of the character until then.

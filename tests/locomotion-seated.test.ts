@@ -700,6 +700,67 @@ describe('seated characters: the plan', () => {
     expect(off(first.heading, 90)).toBeLessThan(28.5);
   });
 
+  // regression: work beside the chair that began 0.45 to 1 s before the sit and went on through it turned the figure, which sat down up to 20° askew or was
+  // refused, although it sits facing its own way when the same work begins with the sit
+  it('what the hands take up in the last 1.2 s before a sit leaves the figure as it sits', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    type Act = { clip: string; start: number; end?: number; target: V3 };
+    const sits = (seat: V3, start: number, ...before: Act[]) => {
+      const actions = [...before, { clip: 'sit', start, target: seat }].sort((x, y) => x.start - y.start);
+      const plan = synthetic({ figure: characters['operator-ops11'], at: [0, 0, 0], horizon: 12, actions: actions as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail), heading: (rootAt(plan, start + 1.5).heading * 180) / Math.PI };
+    };
+    const [over, front]: V3[] = [[0, 0.47, 0], at(180, 0.42, 0.47)];
+    for (const beside of [50, -75, 150])
+      for (const lead of [0.45, 0.6, 0.8, 1, 1.2]) {
+        const name = `work at ${beside}° from ${lead} s before the sit on`;
+        const start = Math.round((3 + lead) * 100) / 100;
+        const work: Act = { clip: 'type', start: 3, target: at(beside, 0.7, 1.1), ...(beside > 100 ? {} : { end: 7 }) };
+        for (const seat of [over, front]) {
+          const { why, heading } = sits(seat, start, work);
+          expect(why, name).toEqual([]);
+          expect(off(heading, 0), name).toBeLessThan(0.5);
+        }
+        // turned to its chair's side by a `turn`, it stays so
+        const turned = sits(over, start, { clip: 'turn', start: 0.5, target: at(-60, 2, 1.4) }, work);
+        expect(turned.why, name).toEqual([]);
+        expect(off(turned.heading, -60), name).toBeLessThan(1.5);
+      }
+    // what brings it nearer to its seat may use the time that there is: the chair stands at 180° from 90°, the key is at 80°
+    const nearer = sits(at(270, 0.42, 0.47), 3.5, { clip: 'press', start: 2.5, end: 6, target: at(80, 0.7, 1.1) });
+    const without = sits(at(270, 0.42, 0.47), 3.5);
+    expect(without.why.join()).toMatch(/with its back 90° off it/);
+    expect(nearer.why.join()).toMatch(/with its back [2-7]\d° off it/);
+    // so does what brings it back from something that is over too late for the turn back
+    const back = sits(over, 4.7, { clip: 'examine', start: 3.5, end: 4.7, target: at(65, 1.8, 1.4) }, { clip: 'stare', start: 3.8, end: 7.8, target: at(0, 1.8, 1.4) });
+    expect(back.why).toEqual([]);
+    expect(off(back.heading, 0)).toBeLessThan(0.5);
+    // begun on the chair, it counts from the moment at which the figure is up, not from its start
+    const again = sits(front, 6.8, { clip: 'sit', start: 1, end: 6, target: front } as Act, { clip: 'type', start: 4, target: at(60, 0.7, 1.1) });
+    expect(again.why).toEqual([]);
+    expect(off(again.heading, 0)).toBeLessThan(0.5);
+  });
+
+  // regression: the start that was named for the second of two sits on one chair lay inside the first one, where the two are one sit
+  it('a refused sit names no start before the sit that comes before it is over', () => {
+    const [chair, away]: V3[] = [
+      [0, 0.47, -0.42],
+      [-0.6, 1.1, -0.36],
+    ];
+    const actions = [
+      { clip: 'reach', start: 1, target: away },
+      { clip: 'sit', start: 4.1, end: 8.1, target: chair },
+      { clip: 'type', start: 4.6, end: 7.1, target: [-0.1, 1.1, 0.69] },
+      { clip: 'sit', start: 8.9, target: chair },
+    ];
+    const plan = synthetic({ figure: characters['mira-solberg'], at: [0, 0, 0], horizon: 14, actions: actions as never });
+    const second = plan.issues.filter((i) => i.code === 'sit-room' && i.t === 8.9).map((i) => i.detail);
+    expect(second).toHaveLength(1);
+    expect(second[0]).toMatch(/the `reach` at 1s goes on through the sit and turns it away; end that earlier/);
+    expect(second[0]).not.toMatch(/start the sit at/);
+  });
+
   // regression: a sit that no later start mends, as something without an end begins with it and then turns the figure away, was refused with "leave it more
   // time", and one that something held away with nothing but the advice to end that
   it('a refused sit names the nearest start that works: with what begins with it, before what holds the figure away, or with a later end', () => {
