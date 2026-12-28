@@ -7,7 +7,7 @@
  * A program goes by the name of its file, never by its command line, its title or its account: the output can be pasted
  * anywhere.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -447,10 +447,30 @@ export async function waitForRoom({ minutes, read, sleep, now, onReading = () =>
   const end = now() + minutes * 60_000;
   for (let inRow = 0; ;) {
     const r = await read();
-    onReading(r);
+    await onReading(r);
     inRow = r.verdict.level === 'room' ? inRow + 1 : 0;
     if (inRow === 2) return true;
     if (now() >= end) return false;
     await sleep(Math.min(10_000, Math.max(0, end - now())));
   }
 }
+
+/**
+ * Says something on `fd` (1 or 2) through a small program of its own. The system stops whoever writes into a full pipe or a paused
+ * terminal until somebody reads there, and whoever waits has a time to keep and signals to hear. When nobody reads for `ms`, or
+ * `during` stops the message, it is lost. `during` gets the function that stops it and returns the one that ends this. Resolves
+ * when it is over.
+ */
+export const tell = (fd, line, ms, during = () => () => {}) =>
+  new Promise((done) => {
+    const [file, ...args] = process.platform === 'win32' ? [process.execPath, '-e', 'console.log(process.argv[1])', '--', line] : ['/bin/sh', '-c', 'printf "%s\\n" "$1"', 'sh', line];
+    let teller;
+    try {
+      teller = spawn(file, args, { stdio: ['ignore', fd, 'ignore'], timeout: ms, killSignal: 'SIGKILL' });
+    } catch {
+      return done(); // without the memory for another program it throws
+    }
+    const off = during(() => teller.kill('SIGKILL'));
+    const over = () => done(off());
+    teller.on('error', over).on('exit', over);
+  });

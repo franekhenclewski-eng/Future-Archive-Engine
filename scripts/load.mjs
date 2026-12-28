@@ -12,7 +12,7 @@
  * It starts, stops and changes nothing. Exit 2: an option it does not know.
  */
 import { setTimeout as sleep } from 'node:timers/promises';
-import { format, formatLine, parseArgs, readLoad, waitForRoom } from './lib/machine-load.mjs';
+import { format, formatLine, parseArgs, readLoad, tell, waitForRoom } from './lib/machine-load.mjs';
 
 let o;
 try {
@@ -21,21 +21,29 @@ try {
   console.error(`${e.message}. Use: npm run -s load -- [--watch [seconds] | --wait [minutes]] [--json]`);
   process.exit(2);
 }
-// the reader went away (`| head`): nothing is wrong, there is only nobody left to tell. --wait still has its exit code to give
+// the reader went away (`| head`): nothing is wrong, there is only nobody left to tell
 process.stdout.on('error', (e) => {
   if (e.code !== 'EPIPE') throw e;
-  if (o.mode !== 'wait') process.exit(0);
+  process.exit(0);
 });
-const print = (r, text) => console.log(o.json ? JSON.stringify(r) : text(r));
+const text = (r, how) => (o.json ? JSON.stringify(r) : how(r));
 
 if (o.mode === 'watch') {
   for (;;) {
     const t0 = performance.now();
-    print(await readLoad(), formatLine);
+    console.log(text(await readLoad(), formatLine));
     await sleep(Math.max(0, o.seconds * 1000 - (performance.now() - t0)));
   }
 } else if (o.mode === 'wait') {
-  const room = await waitForRoom({ minutes: o.minutes, read: readLoad, sleep, now: Date.now, onReading: (r) => print(r, formatLine) });
-  if (!room) console.error(`no room after ${o.minutes} min`);
+  // it has its time to keep and its exit code to give, also when its reader has stopped or gone away: a message that nobody reads for 5 s is lost
+  const ends = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+  const say = (fd, line) =>
+    tell(fd, line, 5000, (stop) => {
+      const heard = (signal) => process.exit((stop(), ends[signal]));
+      Object.keys(ends).forEach((s) => process.on(s, heard));
+      return () => Object.keys(ends).forEach((s) => process.off(s, heard));
+    });
+  const room = await waitForRoom({ minutes: o.minutes, read: readLoad, sleep, now: Date.now, onReading: (r) => say(1, text(r, formatLine)) });
+  if (!room) await say(2, `no room after ${o.minutes} min`);
   process.exitCode = room ? 0 : 3;
-} else print(await readLoad(), format);
+} else console.log(text(await readLoad(), format));

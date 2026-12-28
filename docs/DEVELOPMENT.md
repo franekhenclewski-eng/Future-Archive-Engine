@@ -71,7 +71,8 @@ The limits are in one place, `LIMITS` in `scripts/lib/machine-load.mjs`. They ar
 `MemAvailable`, or what the memory limit of the container leaves when that is less (a cloud session has such a limit, and
 a program that passes it is killed while the machine itself still has memory); on macOS all but what Activity Monitor
 calls "Memory Used", since macOS keeps almost no empty pages; on Windows the free and the standby pages. A value the system
-does not give is printed as "not measured". A line of `--wait` ends with the reasons: a full disk does not go away by waiting.
+does not give is printed as "not measured". A line of `--wait` ends with the reasons: a full disk does not go away by waiting. When
+nobody reads such a line for 5 s (a paused terminal, a full pipe) it is lost, and `--wait` keeps to its time and its exit code.
 
 The tool only reads: it stops, starts and sends nothing. It prints the names of program files, never paths, arguments,
 accounts or the titles that programs give themselves. It does not measure the graphics processor or the temperature:

@@ -95,6 +95,8 @@ export function readLoad(o?: { dir?: string; ms?: number; programs?: boolean; sy
 export function format(r: Reading): string;
 export function formatLine(r: Reading): string;
 export function parseArgs(argv: string[]): Options;
+/** says it on `fd` through a program of its own; `during` gets the function that stops the message and returns the one that ends this */
+export function tell(fd: number, line: string, ms: number, during?: (stop: () => void) => () => void): Promise<void>;
 export function waitForRoom(o: {
   minutes: number;
   read: () => Promise<Pick<Reading, 'verdict'>>;

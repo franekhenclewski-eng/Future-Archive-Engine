@@ -406,7 +406,8 @@ Changed and fixed besides:
   programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
   heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
   the whole machine. A value the system does not give is "not measured", never zero
-  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine"). `--wait` ends in time and with its
+  exit code also while nobody reads what it prints: until now a full pipe or a paused terminal held it.
 - **Not tested on a Mac:** the tests only imitate the output of the macOS tools. `.github/workflows/load-macos.yml` would run
   it on one, by hand; GitHub had no free runner. Windows (`load-windows.yml`): there the reading asks PowerShell once, in numbers that
   do not depend on the language of the system, and has a queue of waiting threads in place of a load. The Windows run is green.

@@ -15,7 +15,22 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { between, GB, LIMITS, parseStatSeconds, parseWindows, POWERSHELL, powershell, readLoad, SYSTEM as LOAD_SYSTEM, toolOptions, verdict, WINDOWS_TOOLS, windowsQuery } from './machine-load.mjs';
+import {
+  between,
+  GB,
+  LIMITS,
+  parseStatSeconds,
+  parseWindows,
+  POWERSHELL,
+  powershell,
+  readLoad,
+  SYSTEM as LOAD_SYSTEM,
+  tell as tellOn,
+  toolOptions,
+  verdict,
+  WINDOWS_TOOLS,
+  windowsQuery,
+} from './machine-load.mjs';
 
 /** From the least to the most important. */
 export const PRIORITIES = ['low', 'normal', 'high', 'critical'];
@@ -73,21 +88,8 @@ function print(line) {
     }
 }
 
-/**
- * Says something on 2, through a small program of its own. The system stops whoever writes into a full pipe or a paused terminal until
- * somebody reads there, and this one has signals to hear and a time to keep. When a signal comes, or nobody reads for `ms`, the message
- * is lost. Resolves when it is over. For the same reason as above, process.stderr stays closed.
- */
-const tell = (line, ms = TIMES.patience) =>
-  new Promise((done) => {
-    const [file, ...args] = process.platform === 'win32' ? [process.execPath, '-e', 'console.log(process.argv[1])', '--', line] : ['/bin/sh', '-c', 'printf "%s\\n" "$1"', 'sh', line];
-    // without the memory for another program it throws
-    const teller = quiet(() => spawn(file, args, { stdio: ['ignore', 2, 'ignore'], timeout: ms, killSignal: 'SIGKILL' }));
-    if (!teller) return done();
-    const off = onSignals(() => teller.kill('SIGKILL'));
-    const over = () => done(off());
-    teller.on('error', over).on('exit', over);
-  });
+/** Says something on 2 (`tell` of machine-load.mjs), or not at all once a signal comes. For the same reason as above, process.stderr stays closed. */
+const tell = (line, ms = TIMES.patience) => tellOn(2, line, ms, onSignals);
 
 const rest = (ms) => new Promise((done) => setTimeout(done, ms));
 /** The same for all of this program. */
