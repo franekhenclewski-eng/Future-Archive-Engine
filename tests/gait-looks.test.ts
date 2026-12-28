@@ -270,12 +270,29 @@ describe('looks in a row', () => {
         return seen;
       }),
     ];
-    const plan = (seen: Seen[], horizon: number) => synthetic({ height: 1.75, actions: seen as unknown as SyntheticOpts['actions'], horizon });
-    const bad = scenes.flatMap((seen) => {
+    // the same soon after a walk, whose last steps begin the turn. Regression: a second thing a few degrees beside the first that began before the body had
+    // come round to that one started the turn again: it came round to them up to 1.2 s later than to one look
+    const walk = { clip: 'walk', start: 0.3, speed: 1, path: [[0, 0, 2]] };
+    const ahead = (seen: Seen[]) => seen.map((x): Seen => ({ ...x, target: [x.target[0], x.target[1], round(x.target[2] + 2)] }));
+    const soon: Seen[][] = [
+      ahead([look('examine', 2.7, 10, [-0.698, 1.1, 0.049]), look('reach', 3, 3.8, [-0.689, 1.1, 0.122]), look('type', 4, 6, [-0.7, 1.1, -0.012])]),
+      ahead([look('operate', 1.61, 7.11, to(-140, 0.8)), look('reach', 2.41, 3.21, to(-145, 0.8))]),
+      ...Array.from({ length: 24 }, (_, i): Seen[] => {
+        const way = pick(rnd, [-1, 1]) * (50 + 100 * rnd());
+        const at = 2.3 + 0.7 * rnd();
+        const one = (start: number, end: number, beside: number) => look(pick(rnd, ['press', 'type', 'reach', 'examine', 'operate']), start, end, to(way + beside, 0.8));
+        const seen = [one(at, at + 4 + 2 * rnd(), 0)];
+        for (let [k, x] = [i % 2, at + 0.3 + 0.7 * rnd()]; k >= 0; k--, x += 1.3) seen.push(one(x, x + 0.6 + 0.5 * rnd(), pick(rnd, [2, 5, 10]) * (2 * rnd() - 1)));
+        return ahead(seen);
+      }),
+    ];
+    const plan = (seen: Seen[], horizon: number, walks: boolean) => synthetic({ height: 1.75, actions: [...(walks ? [walk] : []), ...seen] as unknown as SyntheticOpts['actions'], horizon });
+    const bad = [...scenes, ...soon].flatMap((seen) => {
+      const walks = soon.includes(seen);
       const end = Math.max(...seen.map((x) => x.end));
-      const deg = seen.map((x) => Math.atan2(x.target[0], x.target[2]) / DEG).map((x, _, all) => all[0] + short(all[0], x));
+      const deg = seen.map((x) => Math.atan2(x.target[0], x.target[2] - (walks ? 2 : 0)) / DEG).map((x, _, all) => all[0] + short(all[0], x));
       const farthest = deg.reduce((most, x) => (Math.abs(x) > Math.abs(most) ? x : most));
-      const [row, one] = [plan(seen, end + 5), plan([{ ...seen[0], end, target: seen[deg.indexOf(farthest)].target }], end + 5)];
+      const [row, one] = [plan(seen, end + 5, walks), plan([{ ...seen[0], end, target: seen[deg.indexOf(farthest)].target }], end + 5, walks)];
       const apart = Math.max(...deg) - Math.min(...deg);
       let [behind, when] = [0, 0];
       for (let t = seen[0].start; t < end - 0.4; t += 1 / 30) {
@@ -288,11 +305,123 @@ describe('looks in a row', () => {
       // (things that are apart are on the way at other times, and a turn that goes on may be 10° less far round when one of them is over)
       return behind <= (apart < 0.5 ? 1 : apart + 10)
         ? []
-        : [`${JSON.stringify(seen.map((x) => [x.clip, x.start, x.end]))} at ${deg.map(Math.round).join('/')}°: ${behind.toFixed(0)}° behind one look at ${when.toFixed(1)} s`];
+        : [
+            `${walks ? 'after a walk ' : ''}${JSON.stringify(seen.map((x) => [x.clip, x.start, x.end]))} at ${deg.map(Math.round).join('/')}°: ${behind.toFixed(0)}° behind one look at ${when.toFixed(1)} s`,
+          ];
     });
     expect(bad).toEqual([]);
-    const h = plan(scenes[0], 12);
+    const h = plan(scenes[0], 12, false);
     expect([2.2, 2.8, 3.4, 4].map((t) => Math.round(heading(h, t)))).toEqual([40, 63, 86, 100]);
+  });
+
+  // regression: in a pause of 0.5 to 1.2 s between two things that are done at one place the body stepped half way home and back, 50 to 70° there and
+  // 50 to 70° back; or, with the next one on the other side, turned the long way round to home and came back all the way
+  it('in a short pause the body does not turn away from what comes next', () => {
+    const rnd = prng(4121);
+    const scenes: Scene[] = [
+      { seen: looks('90@1-3 90@3.6-5.6'), clip: 'press' },
+      { seen: looks('169@6-9.46 -115@9.96-12.5'), clip: 'point' },
+      { seen: looks('80@2.6-5 80@5.9-8'), walk: [1, 2], clip: 'type' },
+      ...Array.from({ length: 36 }, (_, i): Scene => {
+        const start = i % 3 ? 1 : 2.4 + 0.6 * rnd();
+        const end = start + 1.6 + 2.4 * rnd();
+        const next = end + 0.45 + 0.75 * rnd();
+        const deg = Math.round(pick(rnd, [-1, 1]) * (30 + 140 * rnd()));
+        // at the same place, or up to 165° from it on either side
+        const then = i % 2 ? deg : Math.round(short(0, deg + 330 * (rnd() - 0.5)));
+        const seen: Look[] = [
+          [deg, round(start), round(end)],
+          [then, round(next), round(next + 2)],
+        ];
+        return { seen, clip: pick(rnd, ['press', 'type', 'point', 'examine']), height: round(1.5 + 0.5 * rnd()), ...(i % 3 ? {} : { walk: [1, 2] as [number, number] }) };
+      }),
+    ];
+    const away = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const [[deg, , end], [then, next]] = s.seen as [[number, number, number], Look];
+      const found: string[] = [];
+      let [near, most, when] = [Infinity, 0, 0];
+      // how far it is from the next thing, the way from the last one; (a turn that is not over yet comes to rest first)
+      const to = heading(plan, end - 0.4) + short(heading(plan, end - 0.4), deg) + short(deg, then);
+      for (let t = end - 0.4; t < next + 1.5; t += 1 / 30) {
+        const off = Math.abs(heading(plan, t) - to);
+        near = Math.min(near, off);
+        if (off - near > most) [most, when] = [off - near, t];
+      }
+      if (most > 5.5) found.push(`${name(s)}: ${most.toFixed(0)}° away from the next one again at ${when.toFixed(2)} s`);
+      const steps = plan.stances.filter((x) => x.reason === 'turn-step' && x.hs > end && x.hs < next + 1).length;
+      if (deg === then && steps && Math.abs(short(heading(plan, end - 0.4), deg)) < 1) found.push(`${name(s)}: ${steps} steps in between at one place`);
+      return found;
+    });
+    expect(away).toEqual([]);
+    // home is where it waits when that lies on the way, when the pause is longer, and when it sits down or kneels in between
+    const waits = (s: Scene, t: number) => Math.round(Math.abs(heading(planOf(s), t)));
+    expect(waits({ seen: looks('60@1-4 -80@5.1-7') }, 5.1)).toBe(0);
+    expect(waits({ seen: looks('60@1-4 60@6.8-9') }, 6.6)).toBe(0);
+    expect(waits({ seen: looks('0@1-4 90@5.1-7') }, 5.1)).toBe(0);
+    // (187° by its own heading is no detour to 173° round its back)
+    expect(Math.round(heading(planOf({ seen: looks('-81@1-4 106@4.7-8') }), 7.5))).toBe(106);
+    const press = (start: number, end: number) => ({ clip: 'press', start, end, target: [0.69, 1.3, 0.4] });
+    const kneels = synthetic({ height: 1.75, actions: [press(1, 3), { clip: 'kneel', start: 3.1, end: 4.1 }, press(4.15, 6)] as unknown as SyntheticOpts['actions'], horizon: 12 });
+    expect([2.6, 3.7].map((t) => Math.round(heading(kneels, t)))).toEqual([60, 30]);
+  });
+
+  // regression: right after a walk the hips alone made turns of almost 50° within half a second, at up to 170° a second, where something new began to
+  // count before the feet could step
+  it('hips that turn without a step do so no faster than 75° a second', () => {
+    const rnd = prng(4122);
+    const scenes: Scene[] = [
+      { seen: looks('-53@3.1-4.1 -72@4.5-6.5 -124@6.5-7.3'), walk: [1.12, 2.4] },
+      ...Array.from({ length: 40 }, (): Scene => {
+        const speed = 0.7 + 0.6 * rnd();
+        const length = 1.4 + 1.6 * rnd();
+        const way = pick(rnd, [-1, 1]);
+        const start = 0.4 + length / speed + 0.8 * rnd();
+        const end = start + 0.8 + 0.7 * rnd();
+        const next = end + pick(rnd, [0, 0.2, 0.4]);
+        const deg = way * (30 + 40 * rnd());
+        const seen: Look[] = [
+          [Math.round(deg), round(start), round(end)],
+          [Math.round(deg + way * 40 * rnd()), round(next), round(next + 1.5 + 2 * rnd())],
+        ];
+        return { seen, walk: [round(speed), round(length)], clip: pick(rnd, ['stare', 'examine', 'press']) };
+      }),
+    ];
+    const fast = scenes.flatMap((s) => {
+      const plan = planOf(s);
+      const steps = plan.windows.filter((w) => w.reason === 'turn-step');
+      // (hips that the walk's last steps have set going, or turn steps, may go on at that rate, but no faster)
+      const flat = Math.max(...plan.stances.filter((x) => x.kind === 'closing').map((x) => x.ff));
+      const found: string[] = [];
+      let may = Infinity;
+      for (let t = flat; t < after(s) - 3; t += 1 / 60) {
+        const rate = Math.abs(heading(plan, t + 1 / 60) - heading(plan, t)) * 60;
+        if (steps.some((w) => t > w.t0 - 1 / 60 && t < w.t1 + 1 / 60)) may = Infinity;
+        else if (rate > may) found.push(`${name(s)}: ${rate.toFixed(0)}° a second at ${t.toFixed(2)} s`);
+        if (may === Infinity || rate < may) may = Math.max(76, 1.03 * rate);
+      }
+      return found.slice(0, 1);
+    });
+    expect(fast).toEqual([]);
+  });
+
+  // regression: a first thing that is over as a walk ends set the body off at the pace of its whole turn, or cut that short for the next one, nearer or
+  // beside it: the turning rate of the hips changed by up to 44°/s in one frame, after one look by 31°/s at most
+  it('a thing that is over as a walk ends does not throw the body round to the next one', () => {
+    const rnd = prng(4123);
+    const scenes = Array.from({ length: 40 }, (_, i): Scene => {
+      const walk: [number, number] = [round(0.6 + 0.7 * rnd()), round(1.5 + 2 * rnd())];
+      const gate = planOf({ seen: looks('0@9-10'), walk }).walks[0].tArrive - 0.6;
+      const side = pick(rnd, [-1, 1]);
+      const deg = 70 + 80 * rnd();
+      const over = gate + 0.15 + 0.1 * rnd();
+      const seen: Look[] = [
+        [Math.round(side * deg), round(gate - 0.4 * rnd()), round(over + 0.4)],
+        [Math.round(side * (i % 2 ? deg - 3 : 30 + 50 * rnd())), round(over + 0.4), round(over + 3.5)],
+      ];
+      return { seen, walk, clip: pick(rnd, ['type', 'examine', 'press']) };
+    });
+    expect(uneven(scenes)).toEqual([]);
   });
 
   // regression: the heading jumped by up to 16° as the last of three looks let go of it, where the one before it was over within half a second
@@ -402,10 +531,20 @@ describe('looks in a row', () => {
       const rest = plan.walks[0]?.tArrive ?? 0;
       // (a look turns the body until 0.4 s before its end, from 0.6 s before the walk is over at the earliest)
       const turns = s.seen.map(([deg, start, end]) => ({ deg, from: Math.max(start, plan.walks.length ? rest - 0.6 : 0), until: end! - 0.4 })).filter((x) => x.until > x.from);
-      // what counts at t: the last look that began, in a gap the next one when it begins within 0.4 s, else the way home
+      // what counts at t: the last look that began; in a pause the next one, when it begins within 0.4 s, or within 1.2 s and the way home is not the
+      // first part of the way to it; else the way home
       const counts = (t: number) => {
-        const over = Math.max(-1, ...turns.filter((x) => x.until <= t).map((x) => x.until));
-        return turns.filter((x) => x.from <= t && t < x.until).at(-1) ?? turns.find((x) => x.from > t && x.from <= over + 0.8 + 1e-6);
+        const runs = turns.filter((x) => x.from <= t && t < x.until).at(-1);
+        const last = turns
+          .filter((x) => x.until <= t)
+          .sort((x, y) => x.until - y.until)
+          .at(-1);
+        const next = turns.find((x) => x.from > t);
+        if (runs || !last || !next) return runs;
+        const pause = next.from - last.until - 0.4 - 1e-6;
+        const [back, on] = [short(last.deg, 0), short(0, next.deg)];
+        const homeFirst = Math.abs(short(last.deg, next.deg)) > 0.5 && (Math.min(Math.abs(back), Math.abs(on)) <= 0.5 || (back * on > 0 && Math.abs(back + on) <= 190));
+        return pause <= 0.4 || (pause <= 1.2 && !homeFirst) ? next : undefined;
       };
       const found: string[] = [];
       for (let t = rest; t < after(s);) {
