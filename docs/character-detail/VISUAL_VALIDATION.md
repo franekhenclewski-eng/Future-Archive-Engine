@@ -1057,7 +1057,7 @@ slide. A head that has stood still and then moves by 1° in half a second sets n
 
 Long hair, a braid and a ponytail with 100 guides, the head nodding for seven seconds without a stop. Each cell holds 1.7.0 → 1.8.0:
 the largest over the three e2e heads and, in brackets, the largest number of the 100 strands whose tip moves more than
-1 mm in a frame.
+1 mm in a frame. Measured at e49b7e3, before the bound of the next paragraph, which these slow moves do not reach.
 
 - *Without the hood* the mean of the largest moves over the 36 cases falls from 10.9 to 0.5 mm and the largest from 40.3
   to 1.7, and none of the cases that got worse moves 1 mm. What is left is a slow slide: a nod of 1° gives the hair a
@@ -1198,13 +1198,16 @@ the head skin up to 38.5 mm outside).
 | fixture grown without the shoulders, 400 guides, 1.8.0 (7 turns) | 0.083 | 0.067 | 0.50 |
 | e2e-01, 400 guides (7 turns) | 0.001 | 0.006 | |
 
-The rows with 400 guides were measured at 24d1d6f, before the last changes of 1.8.0 (`PACE`, `SLOWED_SPEED`, `TAKE_IN`),
-and not again; the rows with 100 guides are of the final 1.8.0.
+The rows with 400 guides were measured at 24d1d6f, before the last changes of 1.8.0 (`PACE`, `SLOWED_SPEED`, `TAKE_IN`,
+the bound of `fallSpeed`), and those with 100 guides at e49b7e3, before the bound; not again as a whole. The turns that
+gave the largest errors of the rows with 100 guides give with the final 1.8.0, in the order of the columns: fixture
+0.000, 0.000 (pitch 75° and 90°) and 0.070 (roll −45°, yaw 90°); fixture grown without the shoulders 0.046, 0.042 (pitch
+60°) and 0.493 (pitch 75° and 90°); e2e-01 0.098 and 0.001 (pitch 90°).
 
 The error of 1.7.0 came from a point between two contact planes and is gone. After such a jolt the hair needs its time
-to fall back: at the end of the sequence, 0.97 s after the jolt, single locks still slip by up to 52 mm in a frame.
-Hair in the hood from the cranium pitched 60° and 90° (60 and 100 guides) still comes free by 0.3, 4.8, 18.0 and 40.2 mm in a
-frame later than a second after the jolt, at its segment lengths.
+to fall back: at the end of the sequence, 0.97 s after the jolt, single locks still slip by up to 33 mm in a frame (52 at
+e49b7e3). Hair in the hood from the cranium pitched 60° and 90° (60 and 100 guides) still comes free by 0.3, 4.8, 18.0 and
+40.2 mm in a frame later than a second after the jolt, at its segment lengths (e49b7e3).
 
 **Hood up at frame 10, down at frame 40** (e2e-01; largest guide step, mm a frame):
 
