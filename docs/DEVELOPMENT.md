@@ -94,7 +94,8 @@ npm run -s power -- manage --rules <file>    # the same shares for programs that
 ```
 
 `run` waits until it is the command's turn, starts it, looks at it every 2 seconds and ends with its exit code; the output
-is the command's own. What it does with a task:
+is the command's own. While it waits it says why, on stderr. A message that nobody reads for 5 seconds (a full pipe, a terminal
+paused with Ctrl+S) is lost, so that Ctrl+C and `--wait` work there too; `status` says it as well. What it does with a task:
 
 | | |
 |---|---|
