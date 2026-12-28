@@ -121,7 +121,7 @@
  * 0.055 and 0.075, and a braid pitched 0° and 20° (1.2.0 started from the groom: long hair moved up to 7.8 mm a frame
  * with a head pitched 30°). By the solve alone (`rest` 'creep') not every style, container and groom comes to rest (1.8.0
  * below holds a strand that is at rest: every case listed here is then still); the list of what was measured not to
- * with the 1.7.0 defaults on collision 1.5.0 (round T below; docs/KNOWN_LIMITATIONS.md) is all braid apart from the
+ * with the 1.7.0 defaults on collision 1.5.0 (round T below; docs/character-detail/CARRYOVER.md) is all braid apart from the
  * CLI's still hood: a braid in the body-aware hood rolled 30° or pitched −20° or −30° (100 guides, 30–69 µm a frame,
  * decaying) or tilted −25° about (1, ±1, 0)/√2 (193 / 139 µm a frame; every version measured), at 400 guides also level
  * or pitched −10° or rolled −30° (up to about 1 mm a frame), a braid pitched −20° or −30° or rolled 30° in a hood built
@@ -193,7 +193,7 @@
  * long, 400 guides) unchanged: frames 26–35 / 36–49 / 40–49 / 45–49 / 49 173.6 / 143.9 / 58.7 / 31.9 / 24.5 mm a
  * frame. Not fixed: the CLI's own static hood (e2e-01 export, 400 guides, head level and still, hood worn from frame 0)
  * still does not come to rest: long hair 0.68 → 0.27 mm a frame, an afro 3.66 → 3.55 mm a frame (points on the hood
- * wall and at the collar plane; docs/KNOWN_LIMITATIONS.md); with a hood that does not rest on the body (no `body`)
+ * wall and at the collar plane; VISUAL_VALIDATION.md, round R); with a hood that does not rest on the body (no `body`)
  * over shoulders that stay while the head pitches −20°, long hair flips 0.26 mm every frame (1.6.0: the 0.52 mm cycle;
  * 'last' settles it, so points there touch a shoulder and the wall in one substep; without the shoulders, with them
  * carried, or with the body-aware hood it settles too); after the e2e-01 hood goes up some frames
@@ -246,7 +246,7 @@
  * opt-in ftlVelocity 0.8: with 'full' the CLI head-turn moves 145.7 / 26.9 / 6.9 mm a frame in frames 36–49 / 40–49 /
  * 49 (58.1 / 16.4 / 1.9 with 'relative', as before) and the test fixture's neck turn 72.4 mm at most in frames 28–47
  * instead of 18.1 (at rest by frame 89); ftlVelocity 0.8 together with gravityInBody 'relative' gives the old result
- * (docs/KNOWN_LIMITATIONS.md).
+ * (docs/character-detail/VISUAL_VALIDATION.md, round R2).
  *
  * Round T (1.7.0 defaults on collision 1.5.0; the version stays 1.7.0, unreleased): `frictionDepth` 'normal' is the
  * default again and 'push' is opt-in; `gravityInBody` 'full' stays the default; every value stays selectable, both

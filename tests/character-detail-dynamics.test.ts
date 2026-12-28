@@ -1302,7 +1302,7 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
     // (gravityInBody 'full', the hair whose rest lies in a still shoulder falls onto it):
     // defaults 107.3 mm, last frame 3.6 mm; ftlVelocity 1 15.6 / 0.5 mm; ftlVelocity 0.8 72.4 / 1.7 mm instead of
     // 18.1 / 0.6 mm with 'relative' (frames 48–89 at most 1.45 mm a frame, at rest at frame 89): with ftlVelocity 0.8
-    // the late motion is worse, a known regression of that opt-in setting (docs/KNOWN_LIMITATIONS.md). Round T (default
+    // the late motion is worse, a known regression of that opt-in setting (VISUAL_VALIDATION.md, round R2). Round T (default
     // frictionDepth 'normal'; 'pull' now runs with 'normal' too): the same numbers to 0.01 mm (skip 107.3 / 3.6, pull 158.8
     // / 15.0, 0.8 'relative' 18.1 / 0.6, 0.8 'full' 72.4 / 1.7, 1 15.4 / 0.5 mm)
     expect(HAIR_DYNAMICS_DEFAULTS.bendingInBody).toBe('skip');
