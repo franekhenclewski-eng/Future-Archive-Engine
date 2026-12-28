@@ -2728,6 +2728,42 @@ describe('machine power: `power manage`', () => {
     expect([await code, nice(), said]).toEqual([0, [19, 0], ['"lanes" (low) keeps a smaller share: a larger share again needs administrator rights']]);
   });
 
+  // regression: with the time of --for over by then, a signal that ended a message was forgotten
+  it.each([
+    ['a share that stays', /^the programs of the rules keep the share they have/],
+    ['a look that failed', /^one look failed \(ENOSPC\)$/],
+  ])('ends with the signal that ends its message about %s, also when its time is over', async (about, line) => {
+    const { world, deps, registry, said, file } = onlyNice();
+    const { write } = registry;
+    let writes = 0;
+    if (about.includes('failed'))
+      registry.write = (t) => {
+        // the first two say that it is there, the third is of its first look
+        if (++writes === 3) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+        write(t);
+      };
+    // nobody reads it
+    const say = async (text: string) => {
+      said.push(text);
+      await new Promise((done) => setTimeout(done, 10_000));
+      process.emit('SIGTERM', 'SIGTERM');
+    };
+    const code = manage({ rules: file, minutes: 0.1 }, { ...deps, say });
+    await pass(world, 15);
+    expect([await code, said, registry.read().tasks]).toEqual([143, [expect.stringMatching(line)], []]);
+  });
+
+  // regression: each of them had a message of its own, and a signal ended only the first of those that nobody read
+  it('says in one message which programs of two rules keep a smaller share', async () => {
+    const { world, deps, said, file } = onlyNice((pid) => pid === 50);
+    fs.writeFileSync(file, text.replace('critical', 'high'));
+    world.add({ cwd: '/work/loco' });
+    const code = manage({ rules: file, minutes: 0.1 }, deps);
+    await pass(world, 10);
+    const why = 'keeps a smaller share: a larger share again needs administrator rights';
+    expect([await code, said]).toEqual([0, [`"walk" (high) ${why}\npower: "lanes" (low) ${why}`]]);
+  });
+
   it.each(['with autogroup', 'without it'])('gives a program its share back that works somewhere else by now, or for another rule: %s', async (how) => {
     const { world, deps, registry } = simulated();
     const file = path.join(folder(), 'rules.json');
@@ -3282,6 +3318,7 @@ describe('machine power: with real programs', () => {
   elsewhere.each([
     ['SIGTERM', '30', 143],
     ['SIGINT', '30', 130],
+    ['SIGTERM after its time', '0.01', 143],
     ['its time is over', '0.01', 3],
     ['it cannot start', '30', 127],
   ])('ends as it should also while nobody reads what it says: %s', async (how, minutes, code) => {
@@ -3299,7 +3336,9 @@ describe('machine power: with real programs', () => {
     if (how.startsWith('SIG')) {
       // it writes its task, and at once says that it waits
       await until('the task', () => registry().read().tasks.length);
-      child.kill(how as NodeJS.Signals);
+      // its time began before that
+      if (how.includes('after')) await sleep(Number(minutes) * 60_000);
+      child.kill(how.split(' ')[0] as NodeJS.Signals);
     }
     expect(await end(child)).toBe(code);
     expect(registry().read().tasks).toEqual([]);
