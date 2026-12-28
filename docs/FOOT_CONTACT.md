@@ -777,10 +777,12 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   The walk of the last row takes the hips over in the middle of their way back. Measured the same way over 2400 random
   scenes (1200 each of the seeds 901 and 902: one to five actions of 0.4 to 6.5 s to a target at any angle, which touch,
   overlap by up to 0.8 s or lie up to 2 s apart, alone or before, between and after walks of 0.42 to 1.3 m/s, some with a
-  kneel, a crouch, a recoil or a startle), the change passes 40°/s in 1 (41°/s; a walk that starts 0.1 s after an action) and
-  35°/s in 5, each within 0.3 s of the end or the start of a walk. An action of 0.5 s lets go before the hips have turned far
-  (at most 3° in these 192 looks). Let an action that turns the body last 1 s or more, and leave a walk after it the time of
-  the return.
+  kneel, a crouch, a recoil or a startle), the change passes 40°/s in 1 (41°/s; a walk that starts 0.1 s after an action)
+  and 35°/s in 5, each within 0.3 s of the end or the start of a walk. The heading of the closing steps follows the target
+  until 0.18 s after the walk has come to rest: an action that lets go of the body right then, one of 0.8 to 0.9 s that
+  begins 0.1 to 0.3 s before it does, leaves the hips no time to slow down (over 40°/s in 2 of 1386 such scenes, at most 44°/s,
+  and 57°/s in one random scene). An action of 0.5 s lets go before the hips have turned far (at most 3° in these 192
+  looks). Let an action that turns the body last 1 s or more, and leave a walk after it the time of the return.
 - A walk that starts as an action ends finds the body still turned to it, and first turns from there. After a look of 4 s at 150°
   the body stands 150° round and its walk leaves 1.9 s late; the validator says so (`arrival-shift`). Since the body turns to an
   action as far as the pairs of steps take it (before, by the hips alone when not all of them fitted into its time), and does
