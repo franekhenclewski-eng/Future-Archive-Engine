@@ -137,8 +137,10 @@ parser both use.
   comment on that pull request uses them. P18-n are the findings of pull request 18, numbered by this ledger in the
   order of Graphify's reviews and of each review's list; our comment on that pull request uses them. P19-n are the
   findings of pull request 19, numbered the same way; our comment on that pull request uses them. P23-n are the
-  findings of pull request 23, numbered the same way; our replies in their threads use them. P25-n are the findings of
-  pull request 25, numbered the same way; our replies in their threads use them.
+  findings of pull request 23, numbered the same way; our replies in their threads use them. P24-n are the findings of
+  pull request 24, numbered the same way; our comments on that pull request and our
+  replies in its threads use them. P25-n are the findings of pull request 25, numbered the same way; our replies in
+  their threads use them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -205,31 +207,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 68; coverage complete 12, partial 28, unknown 28; status completed 51, unfinished 17 |
+| Reviews recorded | 90; coverage complete 12, partial 50, unknown 28; status completed 71, unfinished 19 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 257 = 241 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 220 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 172: 118 real defects, 48 false claims, 6 unconfirmed |
-| Decided claims that held | 118 of 166 (71 %) |
-| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 83, ACCEPTED_RISK 8, FALSE_POSITIVE 48 |
-| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 90, ACCEPTED_RISK 8, FALSE_POSITIVE 85 |
-| Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
-| New in pull request 25 | 6 claims (7 rows) |
+| Findings as Graphify counted them | 278 = 262 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 241 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 191: 130 real defects, 55 false claims, 6 unconfirmed |
+| Decided claims that held | 130 of 185 (70 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 55 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 94 |
+| Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
+| New in pull request 25 | 5 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 83 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 14 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 15 claims, and 10 cleanup claims with no test that fails before the cleanup |
-| False positives | 48 claims (85 rows) |
-| Repeat rows, not counted again | 48 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 32, SIMILAR_DIFFERENT_CAUSE 6 |
+| Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| False positives | 55 claims (94 rows) |
+| Repeat rows, not counted again | 50 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 11 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1121 of 5585 (20 %) in 42 reviews |
-| Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 7 |
-| Evidence of rows | test 125, test-missing 0, test-file 30, typecheck 4, probe 26, none 35 |
+| Files inspected, where a review gives both counts | 1358 of 6069 (22 %) in 64 reviews |
+| Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
+| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 45 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P25-5, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -278,6 +280,17 @@ with it.
 The small package before pull request 24: the owner's standing rules, the load monitor, and look-dev commands that draw the
 newest figures or stop.
 
+### Review 3 of `065fecc`
+
+Reviewed SHA `065fecce413598ede53d011c605e68e37910a0fe`, the head that carried the ledger of review 2, requested in our comment
+8129035986 on 2026-12-27 at 19:51 UTC; the check run ended before 19:57 UTC. Summary review 6523290812; check run 161298653158
+("Graphify", success): 5/5, "Looks safe to merge", high impact, "the investigation completed and reported no issues". No findings.
+No source file had changed since review 2, so it looked at the open review comments only; 2 earlier findings were not checked
+again. The source files of this pull request were inspected in reviews 1 (11 of 11) and 2 (14 of 14). Tests were not run by
+Graphify.
+
+Coverage: status completed; scope incremental since `e899f40`; changed 0; inspected 0; not inspected 0; non-source 13; complete no; findings 0; re-checked unknown; not re-checked 2; re-raised none; source check run 161298653158, summary review 6523290812.
+
 ### Review 2 of `e899f40`
 
 Reviewed SHA `e899f40f40c4b8642391c2f9c3b7c45e85f40804`, requested in our comment 8128859767 on 2026-12-27 at 19:42 UTC; the
@@ -293,8 +306,8 @@ Severity: P25-6 P2, P25-7 P3.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P25-6 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The warning of a trial render says that a cast member is drawn by an old figure, although that person never had a newer one | FALSE_POSITIVE; DUPLICATE of P25-2 | The list is meant to hold exactly these cast members, see P25-2. The same log line gives the reason "the library has no identity model of" that character, so it does not claim that a newer figure was passed over. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
-| P25-7 | `src/pipeline/identity-models.ts`:94, `trialFigures` | The refusal says that an old figure would be drawn, although the newest one only could not be built | FALSE_POSITIVE; SIMILAR to P25-2 | Both are true at once, and the message says both: the old figure would be drawn in place of the newest one, and then for each cast member why the newest one could not be built. That is the case the rule on trial renders is about, so the tool stops. `tests/trial-figures.test.ts` pins the refusal and its reason | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
+| P25-6 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The warning of a trial render says that a cast member is drawn by an old figure, although that person never had a newer one | FALSE_POSITIVE; DUPLICATE of P25-2 Later: FALSE_POSITIVE at `4fdf8b6`; DUPLICATE of P25-2; SIMILAR to P24-10 | The list is meant to hold exactly these cast members, see P25-2. The same log line gives the reason "the library has no identity model of" that character, so it does not claim that a newer figure was passed over. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
+| P25-7 | `src/pipeline/identity-models.ts`:94, `trialFigures` | The refusal says that an old figure would be drawn, although the newest one only could not be built | FALSE_POSITIVE; SIMILAR to P25-2 Later: FALSE_POSITIVE at `4fdf8b6`; SIMILAR to P25-2, P24-11 | Both are true at once, and the message says both: the old figure would be drawn in place of the newest one, and then for each cast member why the newest one could not be built. That is the case the rule on trial renders is about, so the tool stops. `tests/trial-figures.test.ts` pins the refusal and its reason | [r5068157177](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068157177) | yes |
 
 ### Review 1 of `c0a925e`
 
@@ -317,10 +330,359 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 | P25-4 | `scripts/lib/machine-load.mjs`:416, `parseArgs` | `--watch` or `--wait` given twice is refused with "use --watch or --wait, not both" | STILL_OPEN State: VERIFIED at `3b5561a` (`tests/machine-load.test.ts` "knows its options and refuses the rest" fails at `c0a925e`) | Confirmed; the refusal is right, its words were not. It now reads "use one of --watch and --wait, and only once". Fixed in `58e6102`. `tests/machine-load.test.ts` "knows its options and refuses the rest" fails on the old code Later, at `3b5561a`: that test, run by `npm run graphify -- verify`, fails at `c0a925e` (the old words) and passes here | [r5068069130](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069130) | yes |
 | P25-5 | `tests/machine-load.test.ts`:209, the test of the PowerShell options | The test deletes `PSModulePath` afterwards instead of putting its value back | STILL_OPEN | Confirmed by reading; on Windows the variable is set. No test of that file reads it later, so no result was wrong. Fixed in `58e6102` with `vi.stubEnv` and `vi.unstubAllEnvs`, which put the old value back | [r5068069132](https://github.com/franekhenclewski-eng/future-archive-engine/pull/25#discussion_r5068069132) | yes |
 
+## Pull request 24
+
+Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
+both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
+two jobs.
+
+### Review 20 of `c0b95da`
+
+Reviewed SHA `c0b95da99969f8a3bb1cc890cedf14165cafcfb5`, requested in our comment 8145902091 on 2026-12-28 at 09:33 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161634974366 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`dfe6fbc`, the fourteenth repair of the turns: 3 of 3 changed files inspected; 303 changed files unchanged since then were not
+reviewed again, and 104 files that are not source code were not reviewed. One earlier finding was not re-checked. Tests were not
+run by Graphify. It ended at 09:42 UTC.
+
+Coverage: status completed; scope incremental since `dfe6fbc`; changed 3; inspected 3; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 1; re-raised none; source check run 161634974366, summary review 6521981317.
+
+### Review 19 of `dfe6fbc`
+
+Reviewed SHA `dfe6fbc3dc8435af23866ca14b6a18054cc1fc4e`, requested in our comment 8145049819 on 2026-12-28 at 09:00 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161617227367 ("Graphify",
+success): 3/5, "Review before merging", high impact. Graphify reported 1 finding (P24-20, without a rank), without an inline
+comment. It looked for new problems only in what was pushed since `92477eb`, the thirteenth repair of the turns: 2 of 2 changed
+files inspected; 304 changed files unchanged since then were not reviewed again, and 104 files that are not source code were not
+reviewed. One earlier finding was not re-checked. Tests were not run by Graphify. It ended at 09:08 UTC.
+
+Coverage: status completed; scope incremental since `92477eb`; changed 2; inspected 2; not inspected 0; non-source 104; complete no; findings 1 (1 unranked bug); re-checked unknown; not re-checked 1; re-raised none; source check run 161617227367, summary review 6521981317.
+
+Severity: P24-20 unknown.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-20 | `src/engines/character/gait/standing.ts`:204, `goalsOf` | A sit whose seat is out of reach is refused, but still counts for the turns: in the pause before it the body turns its back to that seat, and it stays so | STILL_OPEN; SIMILAR to P24-18, P24-19 | True for the plan, and run at `dfe6fbc`: after work at 60°, with a sit whose seat is 0.7, 1 or 2 m away, the heading goes to -30° or 90° and stays there; without the sit it goes home. New in the repairs after `bdde3be`. No film shows it: such a sit (`sit-room`) is an error of the validator, and `validateStage` stops the run before anything is drawn. Fixed in `6bb9678`: `goalsOf` counts a sit only when the character reaches its seat from where it stands. Regression test: tests/locomotion-seated.test.ts, `a sit whose seat is out of reach, which is refused, turns nobody toward it`, red at `dfe6fbc` | summary only | n/a |
+
+### Review 18 of `92477eb`
+
+Reviewed SHA `92477eb21018f6cba3bf12b7911a86b6a3bf542f`, requested in our comment 8144279926 on 2026-12-28 at 08:28 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161601083390 ("Graphify",
+success): 3/5, "Review before merging", high impact. Graphify reported 1 finding (P24-19, without a rank, asked as a question about
+the intent), without an inline comment. It looked for new problems only in what was pushed since `bdde3be`, the twelfth repair of
+the turns: 2 of 2 changed files inspected; 304 changed files unchanged since then were not reviewed again, and 104 files that are
+not source code were not reviewed. Tests were not run by Graphify. It ended at 08:38 UTC.
+
+Coverage: status completed; scope incremental since `bdde3be`; changed 2; inspected 2; not inspected 0; non-source 104; complete no; findings 1 (1 unranked bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161601083390, summary review 6521981317.
+
+Severity: P24-19 unknown.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-19 | `src/engines/character/gait/standing.ts`:253, `goalsOf` (`beforeSit`) | Asked as a question: a sit that is refused can leave the character facing what it did last, in the pause before the sit, instead of turning home | FALSE_POSITIVE; SIMILAR to P24-18 Later: FALSE_POSITIVE at `6bb9678`; SIMILAR to P24-20 | True for the plan, and meant so; no film shows it. Whether there is room for a sit is known only once the way to it is planned, so the plan first does what the author asked for, and the message of the refusal describes that stand ("stands 2.00 m from the seat with its back 0° off it"). Such a sit (`sit-room`) is an error of the validator (`src/engines/story/locomotion.ts`), and `validateStage` (`src/pipeline/stages/prepare.ts`) stops the run before anything is drawn. Run at `92477eb` with a sit 2 m from its seat, 3 s after the work: `sit-room`, and the heading stays at 60° until the sit; without the sit it goes home. P24-18 was about a sit without a seat, which is never planned at all. Later, at `6bb9678`: a sit whose seat is out of reach no longer counts for the turns (P24-20), so the body goes home before it | summary only | n/a |
+
+### Review 17 of `bdde3be`
+
+Reviewed SHA `bdde3bed6c7906160a21d418d1aba55c0ce31359`, requested in our comment 8143395555 on 2026-12-28 at 07:51 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161583141270 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`5d76df5`, the eleventh repair of the turns, the fix of P24-18 and this ledger: 4 of 4 changed files inspected; 302 changed files
+unchanged since then were not reviewed again, and 104 files that are not source code were not reviewed. Tests were not run by
+Graphify. It ended at 07:59 UTC.
+
+Coverage: status completed; scope incremental since `5d76df5`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 2; re-raised none; source check run 161583141270, summary review 6521981317.
+
+### Review 16 of `5d76df5`
+
+Reviewed SHA `5d76df5d4c61f70fba0c9667e59eb1f30a5d2457`, requested in our comment 8142229896 on 2026-12-28 at 06:59 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161559807602 ("Graphify",
+neutral): 3/5, "Review before merging", high impact. Graphify reported 1 finding (P24-18, at two lines), without an inline comment.
+It says that it stopped before it finished, although it counts 4 of 4 changed files as inspected. It looked for new problems only in
+what was pushed since `4edc694`, the tenth repair of the turns and the fixes of P24-16 and P24-17: 302 changed files unchanged since
+then were not reviewed again, and 104 files that are not source code were not reviewed. Tests were not run by Graphify. It ended at
+07:07 UTC.
+
+Coverage: status unfinished; scope incremental since `4edc694`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 2; re-raised none; source check run 161559807602, summary review 6521981317.
+
+Severity: P24-18 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-18 | `src/engines/character/gait/standing.ts`:191 and 237, `goalsOf` | A sit without a seat, which is refused and not planned, still changes what the body turns to: the turn to an action beside it is lost, or the body goes home in the pause | STILL_OPEN Later: FIXED_LATER in `4dc0226`; SIMILAR to P24-19 Later: FIXED_LATER in `4dc0226`; SIMILAR to P24-20 | True for the plan, also at a third place that the finding does not name (`homeFirst`, a posture between two actions), without an effect on a film: such a sit (without a target, or with one that moves) is an error of the validator (`sit-room`, `moving-target`), so the shot is refused before it is drawn. Fixed in `4dc0226`: `goalsOf` leaves such a sit out at the one place where it reads the actions. Regression test: tests/locomotion-seated.test.ts, `a sit without a seat, which is refused, leaves the turns to other actions as they are`, red at `5d76df5` | summary only | n/a |
+
+### Review 15 of `4edc694`
+
+Reviewed SHA `4edc694be2564482d23e05f174ce711988ba05b8`, requested in our comment 8141526481 on 2026-12-28 at 06:28 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161545954590 ("Graphify",
+success): 3/5, "Review before merging", high impact. Graphify reported 2 findings (P24-16, P24-17), without an inline comment. It
+looked for new problems only in what was pushed since `b491e30`, the repair for a slow package mirror and the ninth one of the
+turns: 10 of 10 changed files inspected; 296 changed files unchanged since then were not reviewed again, and 104 files that are not
+source code were not reviewed. Tests were not run by Graphify. It ended at 06:33 UTC.
+
+Coverage: status completed; scope incremental since `b491e30`; changed 10; inspected 10; not inspected 0; non-source 104; complete no; findings 2 (2 P2 bugs); re-checked unknown; not re-checked 1; re-raised none; source check run 161545954590, summary review 6521981317.
+
+Severity: P24-16 P2, P24-17 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-16 | `scripts/ci-packages.sh`:30, `most` | The time for all attempts together is looked at only before each of them, so the download can go on well after the ten minutes that the comment gives | STILL_OPEN | True: the last attempt could run to about 705 s. No job was harmed by it, because the step has 13 minutes. Fixed in `e523c22`: an attempt gets at most what is left of the whole time. Regression test: tests/ci-packages.test.ts, `a mirror that stays slow is given up at the end of the whole time, also in the middle of an attempt`, red without that bound | summary only | n/a |
+| P24-17 | `tests/ci-packages.test.ts`:60, `install` | The test of an attempt that is stopped while it still downloads never stops one: its stand-in fails at once | STILL_OPEN | True for that test; the limit itself was tested, with a mirror that hangs and brings nothing, but not together with a download that goes on. Fixed in `e523c22`: four attempts that brought something are cut off at their limit. Regression test: tests/ci-packages.test.ts, `an attempt that is stopped while it still downloads does not count: the next one goes on` | summary only | n/a |
+
+### Review 14 of `b491e30`
+
+Reviewed SHA `b491e3037e12ae14697fadfcac370c47a2c990e4`, requested in our comment 8140947097 on 2026-12-28 at 06:01 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161534485442 ("Graphify",
+success): 4/5, "Review before merging", high impact. Graphify reported 1 finding (P24-15), without an inline comment. It looked
+for new problems only in what was pushed since `5695b14`, the seventh repair of `npm run power` and the eighth one of the turns:
+4 of 4 changed files inspected, two of them with a diff too long to show in full (`scripts/lib/machine-power.mjs`,
+`tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not reviewed again, and 104 files that are not
+source code were not reviewed. Tests were not run by Graphify. It ended at 06:06 UTC.
+
+Coverage: status completed; scope incremental since `5695b14`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161534485442, summary review 6521981317.
+
+Severity: P24-15 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-15 | `src/engines/character/gait/standing.ts`:344, `mostOf` | When a turn's share no longer changes as its goal ceases to count, its rate of 0 becomes 1e-9, the turn that comes to rest gets as good as no limit, and so the limit does nothing | FALSE_POSITIVE | No limit is the right answer there. `mostOf` looks for the largest turn that still comes to rest soon after its goal has ceased to count; a share that no longer changes means that the body has done its whole turn and stands, whatever the size. The turn stays limited by what is left to the target (`top`). Counted at `b491e30` in 360 random scenes of six kinds, 3784 limits: in 3013 the rate was exactly 0, and in every one of these the share was exactly 1, the goal had counted for at least 0.845 s, and what the body carried on from the goal before no longer turned either. 1e-9 only keeps the division from being one by 0 | summary only | n/a |
+
+### Review 13 of `5695b14`
+
+Reviewed SHA `5695b142928c81edcab047dc4ca68c04b2d85c67`, requested in our comment 8140038592 on 2026-12-28 at 05:16 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161516353376 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`444ce66`, the sixth repair of `npm run power`: 4 of 4 changed files inspected, two of them with a diff too long to show in full
+(`scripts/lib/machine-power.mjs`, `tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not
+reviewed again, and 104 files that are not source code were not reviewed. Tests were not run by Graphify. It ended at 05:23 UTC.
+
+Coverage: status completed; scope incremental since `444ce66`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 0; re-raised none; source check run 161516353376, summary review 6521981317.
+
+### Review 12 of `444ce66`
+
+Reviewed SHA `444ce6633f23aa9ccc7ab8a8883d19111b4e882b`, requested in our comment 8138609759 on 2026-12-28 at 04:03 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161487817756 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`fc85803`, the fix of P24-14: 2 of 2 changed files inspected, both with a diff too long to show in full
+(`scripts/lib/machine-power.mjs`, `tests/machine-power-system.test.ts`); 302 changed files unchanged since then were not
+reviewed again, and 104 files that are not source code were not reviewed. It says that one earlier finding was not checked
+again. Tests were not run by Graphify. It ended at 04:08 UTC.
+
+Coverage: status completed; scope incremental since `fc85803`; changed 2; inspected 2; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 1; re-raised none; source check run 161487817756, summary review 6521981317.
+
+### Review 11 of `fc85803`
+
+Reviewed SHA `fc8580372899bb80b5ad0ded1de939a9f933c218`, requested in our comment 8138398321 on 2026-12-28 at 03:53 UTC; the
+check run ended at 03:58 UTC. No inline thread: the finding is in the summary only (summary review 6521981317, rewritten for
+this commit; its `commit_id` still names `a388754`); check run 161483689361 ("Graphify", success): 3/5, "Review before merging",
+high impact. Graphify reported 1 finding (1 P2 bug). It looked for new problems only in what was pushed since `f380953`: 11 of
+11 changed files inspected, three of them with a diff too long to show in full (`scripts/lib/machine-power.mjs`,
+`tests/gait-transitions.test.ts`, `tests/machine-power-system.test.ts`); 293 changed files unchanged since then were not reviewed
+again, and 104 files that are not source code were not reviewed. It says that one earlier finding was not checked again. Tests
+were not run by Graphify.
+
+Coverage: status completed; scope incremental since `f380953`; changed 11; inspected 11; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 1; re-raised none; source check run 161483689361, summary review 6521981317.
+
+Severity: P24-14 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-14 | `scripts/lib/machine-power.mjs`:619, `standStill` | A program that went into another process group while a hold stopped it is told to go on at every look until the hold stands, not once, so that it cannot stop itself meanwhile | STILL_OPEN | True for the ten seconds that a hold may take to stand: 34 SIGCONT in place of one in the regression test. Fixed in `c0cf230`: the program is forgotten with the first one. Regression test: tests/machine-power-system.test.ts, `tells such a program once to go on: what it stops itself after that stays stopped, though the hold takes a while longer`, red on `fc85803` | summary only | n/a |
+
+### Review 10 of `f380953`
+
+Reviewed SHA `f380953840a2b98ffd850256f7b9b0377ea70a58`, requested in our comment 8136571290 on 2026-12-28 at 02:20 UTC; the
+check run ended at 02:27 UTC. No inline thread: the finding is in the summary only (summary review 6521981317, rewritten for
+this commit; its `commit_id` still names `a388754`); check run 161447165922 ("Graphify", success): 4/5, "Review before merging",
+high impact. Graphify reported 1 finding (1 P2 bug). It looked for new problems only in what was pushed since `85597b5`: 4 of 4
+changed files inspected, two of them with a diff too long to show in full (`scripts/lib/machine-power.mjs`,
+`tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not reviewed again, and 104 files that are not
+source code were not reviewed. Tests were not run by Graphify.
+
+Coverage: status completed; scope incremental since `85597b5`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161447165922, summary review 6521981317.
+
+Severity: P24-13 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-13 | `scripts/lib/machine-power.mjs`:336, `readsOf` | A program with a signalfd for SIGCHLD that it never reads counts as one that has not read of the hold yet, so the time in which a held command is told to go on never ends, and what somebody stops in that command does not stay stopped | STILL_OPEN | True, for the whole command and as long as the program does not read. Seen with the real `script` whose output nobody reads: 40 s after a hold a shell in it, stopped by hand, went on within 8 s. Fixed in `b086833`, in `again` in `run`: each program has its own time, and only the one that has read of the hold and those that started it get half a minute more, once. The same trial then leaves the shell stopped, and `script` in `script` still ends with its command. Regression test: tests/machine-power-system.test.ts, `leaves what somebody stops long after a hold as it is, though a program never reads of the hold: also that program, half a minute after it stood still`, red on `f380953`. Later, at `3576950`: the time after a hold is gone altogether (`02662d2`): a program that would hear of a hold is not held any more, nor what is below it, so nothing is told to go on later. The test that stands for the finding now: `leaves what somebody stops after a hold as it is` in the same file | summary only | n/a |
+
+### Review 9 of `85597b5`
+
+Reviewed SHA `85597b580678a9363d9730358ac6f5c09328bd4c`, requested in our comment 8135751375 on 2026-12-28 at 01:38 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161431102448 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`efe6cff`: 5 of 5 changed files inspected; 299 changed files unchanged since then were not reviewed again, and 104 files that
+are not source code were not reviewed. It says that one earlier finding was not checked again (P24-12, a false positive).
+Tests were not run by Graphify, and there was no formal proof of the changed code. It ended at 01:44 UTC.
+
+Coverage: status completed; scope incremental since `efe6cff`; changed 5; inspected 5; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 1; re-raised none; source check run 161431102448, summary review 6521981317.
+
+### Review 8 of `efe6cff`
+
+Reviewed SHA `efe6cff8bc38467f36aecffe06895f3f5d099e31`, requested in our comment 8135038868 on 2026-12-28 at 01:03 UTC; the
+check run ended at 01:12 UTC. No inline thread: the finding is in the summary only (summary review 6521981317, rewritten for
+this commit; its `commit_id` still names `a388754`); check run 161417361386 ("Graphify", success): 3/5, "Review before merging",
+high impact. Graphify reported 1 finding (1 P2 bug). It looked for new problems only in what was pushed since `8d8812b`: 15 of
+15 changed files inspected; 289 changed files unchanged since then were not reviewed again, and 104 files that are not source
+code were not reviewed. Tests were not run by Graphify.
+
+Coverage: status completed; scope incremental since `8d8812b`; changed 15; inspected 15; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161417361386, summary review 6521981317.
+
+Severity: P24-12 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-12 | `src/engines/character/gait/heading.ts`:45, `rateToRest` | Negative turns above about 2.5 degrees get a wrong rest rate, so the heading overshoots by several radians | FALSE_POSITIVE | No turn below 0 ever gets there. `rateToRest` has one caller, `rateAtEnd` in `src/engines/character/gait/standing.ts`, and its two callers pass the constants `REST_TURN` (5°) and `SHORT_REST` (8°): how far a body may still turn, to either side, which has no sign. For those `carryOf(rateToRest(x))` gives x back (tried at `efe6cff` from 0.01 to 2.5 rad). The review names this doubt itself (it could not see the callers). The comment of the function now says that the turn is 0 or more | summary only | n/a |
+
+### Review 7 of `8d8812b`
+
+Reviewed SHA `8d8812b597bd833017697331141ca3d85191a881`, requested in our comment 8133879518 on 2026-12-28 at 00:05 UTC; the
+check run ended at 00:11 UTC. Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`);
+check run 161394925773 ("Graphify", success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new
+problems only in what was pushed since `1b73f25`: 3 of 3 changed files inspected, two of them with a diff too long to show in
+full (`scripts/lib/machine-power.mjs`, `tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not
+reviewed again, and 104 files that are not source code were not reviewed. Tests were not run by Graphify, and there was no
+formal proof of the changed code.
+
+Coverage: status completed; scope incremental since `1b73f25`; changed 3; inspected 3; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked unknown; re-raised none; source check run 161394925773, summary review 6521981317.
+
+### Review 6 of `1b73f25`
+
+Reviewed SHA `1b73f25f6cfd43d4621507822e291ca330322294`, requested in our comment 8131555495 on 2026-12-27 at 22:02 UTC; the
+check run ended at 22:09 UTC. Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`);
+check run 161349118787 ("Graphify", success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new
+problems only in what was pushed since `4fdf8b6`: 17 of 17 changed files inspected, three of them with a diff too long to show
+in full (`scripts/lib/machine-power.mjs`, `tests/gait-transitions.test.ts`, `tests/machine-power-system.test.ts`); 286 changed
+files unchanged since then were not reviewed again, and 104 files that are not source code were not reviewed. Tests were not
+run by Graphify. Its formal verification covers 1 of 37 changed functions.
+
+Coverage: status completed; scope incremental since `4fdf8b6`; changed 17; inspected 17; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 2; re-raised none; source check run 161349118787, summary review 6521981317.
+
+### Review 5 of `4fdf8b6`
+
+Reviewed SHA `4fdf8b6dadf299af9d54678df6797dfcaf4dddac`, requested in our comment 8129672867 on 2026-12-27 at 20:24 UTC; the
+check run ended at 20:30 UTC. No inline thread: both findings are in the summary only (summary review 6521981317, rewritten for
+this commit; its `commit_id` still names `a388754`); check run 161311445512 ("Graphify", success): 4/5, "Review before
+merging", high impact. Graphify reported 2 findings (1 P2 bug, 1 P3 bug), both in code that came with pull request 25. It
+looked for new problems only in what was pushed since `c752df8`: 23 of 23 changed files inspected, three of them with a diff
+too long to show in full (`scripts/lib/machine-power.mjs`, `tests/machine-power-system.test.ts`,
+`tests/gait-transitions.test.ts`); 292 changed files unchanged since then were not reviewed again, and 107 files that are not
+source code were not reviewed. Tests were not run by Graphify. Its formal verification covers 1 of 38 changed functions.
+
+Coverage: status completed; scope incremental since `c752df8`; changed 23; inspected 23; not inspected 0; non-source 107; complete no; findings 2 (1 P2 bug, 1 P3 bug); re-checked unknown; not re-checked 2; re-raised none; source check run 161311445512, summary review 6521981317.
+
+Severity: P24-10 P2, P24-11 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-10 | `src/pipeline/identity-models.ts`:105, `trialIdentityModels` | The builds of a trial render or a look-dev still get no abort signal, so cancelling one does not stop its Blender | FALSE_POSITIVE | Only a run has an abort signal (`src/pipeline/runner.ts`), and it reaches `prepareIdentityModels` through `character-production.ts`. The callers of `trialIdentityModels` and `lookdevModels` are look-dev commands: they have no `AbortController`, and the only way to cancel one is to end its process. `runBlender` (`src/engines/cycles/blender.ts`) kills its Blender then. Probe at `4fdf8b6` with a stand-in for Blender: after SIGINT the command ended with 130, after SIGTERM with 143, and the stand-in had ended both times. After SIGKILL the parent-death signal ends it: `tests/cycles-abort.test.ts` "the character-detail command killed with SIGKILL takes its Blender with it" | summary only | n/a |
+| P24-11 | `src/pipeline/identity-models.ts`:98, `trialFigures` | Every cast member without a cinematic identity is reported as an old figure, for a reason that misleads | FALSE_POSITIVE; DUPLICATE of P25-2 | The list is meant to hold exactly these cast members, see P25-2; the reason in the same log line, "the library has no identity model of" that character, is what is so. `tests/trial-figures.test.ts` "names the cast members that the library has no newer figure of" pins it | summary only | n/a |
+
+### Review 4 of `c752df8`
+
+Reviewed SHA `c752df8d9f355c3bb2ec3de94fa829ff61261540`, requested in our comment 8127749804 on 2026-12-27 at 18:45 UTC;
+the check run ended at 18:53 UTC. One new inline thread (review 6523142812); summary review 6521981317, rewritten for this
+commit (its `commit_id` still names `a388754`); check run 161273065685 ("Graphify", failure): 2/5, "Fix before merging",
+high impact. Graphify reported 2 findings (1 P1 bug, 1 P2 bug), both in the part for macOS, which has not been tried on a
+Mac. The check failed because of the P1. It looked for new problems only in what was pushed since `e023929`: 17 of 17
+changed files inspected, `.github/workflows/load-macos.yml` without the sweep per file; 290 changed files unchanged since
+then were not reviewed again, and 106 files that are not source code were not reviewed. Tests were not run by Graphify.
+Its formal verification covers 1 of 38 changed functions.
+
+Coverage: status completed; scope incremental since `e023929`; changed 17; inspected 17; not inspected 0; non-source 106; complete no; findings 2 (1 P1 bug, 1 P2 bug); re-checked unknown; not re-checked 1; re-raised none; source check run 161273065685, summary review 6521981317.
+
+Severity: P24-8 P1, P24-9 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-8 | `.github/workflows/load-macos.yml`:90, `until_background` | The script that the step gives to `node -p` uses `fs` without a definition, so Node throws and the step ends before it looks at the priority | FALSE_POSITIVE | In a script given with `-p` or `-e` Node makes its built-in modules available as globals, `fs` among them, so the script runs as it is written. Run with Node 22.23.5 on a `status.json` with a task `slow`: it prints the process id, or `false`, and exits 0. `tests/ci-workflow.test.ts` "load-macos.yml: the scripts that its steps give to `node -p` run as they are written, and say what the step asks" takes the script out of the workflow and runs it in `bash -e` as the step does | [r5067930583](https://github.com/franekhenclewski-eng/future-archive-engine/pull/24#discussion_r5067930583) | yes |
+| P24-9 | `scripts/lib/machine-power.mjs`:527, `backgroundOf` | A program that somebody else puts into the background after `power` saw it outside is taken out of it with the rest of its task | FALSE_POSITIVE | It does so, and has to: `ps` shows only a priority, and one busy thread that misses its core sinks as low by itself. To leave such a program there would leave it behind for good after the task has its share back, the worse of the two errors: `tests/machine-power-system.test.ts` "puts a program there also when its priority has sunk as low by itself" fails if `power` takes every program that low for one that somebody put there (that test did not make the priority sink until this change). The promise is only for what was there when `power` first saw it. `docs/DEVELOPMENT.md` now says so, and "takes out with the rest a program that somebody else put there after it was seen outside: it looks like one that sank by itself" in the same file pins it. In a simulated Mac, not on a real one | summary only | n/a |
+
+### Review 3 of `e023929`
+
+Reviewed SHA `e02392906a13f018f7276920c7ac50f46a53d2d3`, requested in our comment 8127210735 on 2026-12-27 at 18:17 UTC;
+the check run ended at 18:23 UTC. No new inline thread; summary review 6521981317, rewritten for this commit (its
+`commit_id` still names `a388754`); check run 161262344043 ("Graphify", success): 4/5, "Review before merging", high
+impact. Graphify reported 1 finding (1 P2 bug), in the fix of P24-6. It looked for new problems only in what was pushed
+since `fd466af`: 7 of 7 changed files inspected, with the diffs of `scripts/lib/machine-power.mjs` and
+`tests/machine-power-system.test.ts` cut short; 299 changed files unchanged since then were not reviewed again, and 106
+files that are not source code were not reviewed. Tests were not run by Graphify. Its formal verification covers 1 of 40
+changed functions.
+
+Coverage: status completed; scope incremental since `fd466af`; changed 7; inspected 7; not inspected 0; non-source 106; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 4; re-raised none; source check run 161262344043, summary review 6521981317.
+
+Severity: P24-7 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-7 | `scripts/lib/machine-power.mjs`:958, `manage` | Two `power manage` that both write their claims before either looks again see each other and both end, so the rules are applied by none | STILL_OPEN; SIMILAR to P24-6 State: VERIFIED at `fbaaa6b` (`tests/machine-power-system.test.ts` "goes on in one of two that see each other, instead of ending in both" fails at `e023929`) | Confirmed; the fix of P24-6 promised at most one, not one. Of those that claimed at the same moment each now takes its claim back and tries again after a random 50 to 500 ms; one that finds a claim before its own ends, and that claim belongs to one that goes on or tries again. So one goes on. Fixed in `1b60089`. `tests/machine-power-system.test.ts` "goes on in one of two that see each other, instead of ending in both" builds that order of writes and fails on the old code; 12 rounds of three real ones started at once left exactly one each time (a probe, not committed). `power run` has no such end: after a meeting it goes back to waiting Later, at `fbaaa6b`: that test, run by `npm run graphify -- verify`, fails at `e023929` (no task of a rule is left there, and nothing has its share) and passes here | summary only | n/a |
+
+### Review 2 of `fd466af`
+
+Reviewed SHA `fd466afb55b26618af9f4fcbca6c0e876e1727c1`, requested in our comment 8126827840 on 2026-12-27 at 17:58 UTC;
+the check run ended at 18:05 UTC. Two inline threads (review 6522912184); summary review 6521981317, rewritten for this
+commit (its `commit_id` still names `a388754`); check run 161254698668 ("Graphify", success): 3/5, "Review before merging",
+high impact. Graphify reported 4 findings (4 P2 bugs). It looked for new problems only in what was pushed since `a388754`:
+13 of 13 changed files inspected, among them `npm run power` and the reading of Windows, with the diffs of
+`scripts/lib/machine-power.mjs` and `tests/machine-power-system.test.ts` cut short; 293 changed files unchanged since then
+were not reviewed again, so the 247 files that review 1 did not open still have no Graphify review. 106 files that are not
+source code were not reviewed. Tests were not run by Graphify. Its formal verification covers 1 of 37 changed functions.
+
+Coverage: status completed; scope incremental since `a388754`; changed 13; inspected 13; not inspected 0; non-source 106; complete no; findings 4 (4 P2 bugs); re-checked unknown; not re-checked 2; re-raised none; source check run 161254698668, summary review 6521981317.
+
+Severity: P24-3 P2, P24-4 P2, P24-5 P2, P24-6 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-3 | `scripts/lib/machine-load.mjs`:337, `readLoad` | On Linux a program that starts during the reading is shown with 0 cores, because its time at the second look is also taken as its time at the first | STILL_OPEN State: VERIFIED at `4ee98b3` (`tests/machine-load.test.ts` "counts what a program used during the reading, of one that starts in it from its beginning" fails at `fd466af`) | Confirmed by reading: the missing first time fell back to the second one, and the figure of `ps` is replaced by the difference. Only the list of programs was wrong; the verdict does not read it. A program that is new in the second look now counts from its beginning, as `between` does it for Windows; one whose time could not be read at first still counts as 0. Fixed in `b43e352`. `tests/machine-load.test.ts` "counts what a program used during the reading, of one that starts in it from its beginning" fails on the old code, which leaves such a program out of the list Later, at `4ee98b3`: that test, run by `npm run graphify -- verify`, fails at `fd466af` (the program that started during the reading is missing from the list there) and passes here | summary only | n/a |
+| P24-4 | `.github/workflows/load-windows.yml`:109, `on.push.paths` | A push that changes only `tests/machine-load.test.ts` or `tests/machine-power.test.ts` does not start the workflow that runs them | STILL_OPEN State: VERIFIED at `4ee98b3` (`tests/ci-workflow.test.ts` "ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-macos.yml and load-windows.yml follow the files they are about" fails at `fd466af`) | Confirmed: the list named one of the three test files of the last step. Fixed in `b43e352`: it names all three. `scripts/deps-report.mjs`, which the finding also asks for, stays out: here it only guards `npm ci`, and ci.yml runs it on every push. `tests/ci-workflow.test.ts` "ci.yml: no job needs a macOS or a Windows runner (a shortage would cancel the whole run); load-macos.yml and load-windows.yml follow the files they are about" compares the list with the tests that each of the two workflows runs, and fails on the old one Later, at `4ee98b3`: that test, run by `npm run graphify -- verify`, fails at `fd466af` (the list there names one of the three test files) and passes here | [r5067725290](https://github.com/franekhenclewski-eng/future-archive-engine/pull/24#discussion_r5067725290) | yes |
+| P24-5 | `.github/workflows/load-windows.yml`:97, the step with two tasks | When one of the two `grep` fails, the step ends and leaves its two spinning programs running | STILL_OPEN State: VERIFIED at `4ee98b3` (`tests/ci-workflow.test.ts` "a step that starts programs in the background waits for them, also when it fails: they would run on beside the next steps" fails at `fd466af`) | Confirmed: they end by themselves after 60 s, but the next steps, which since `925403a` also run after a failure, would share the processor with them for that long. Fixed in `b43e352`: the step waits for them however it ends (`trap wait EXIT`). `tests/ci-workflow.test.ts` "a step that starts programs in the background waits for them, also when it fails: they would run on beside the next steps" holds it for every workflow and fails on the old file Later, at `4ee98b3`: that test, run by `npm run graphify -- verify`, fails at `fd466af` (the step there has no `trap wait EXIT`) and passes here | [r5067725293](https://github.com/franekhenclewski-eng/future-archive-engine/pull/24#discussion_r5067725293) | yes |
+| P24-6 | `scripts/lib/machine-power.mjs`:946, `manage` | Two `power manage` started at the same moment both find no other one and then give the same programs different shares in turn | STILL_OPEN State: VERIFIED at `4ee98b3` (`tests/machine-power-system.test.ts` "runs once, also when two are started together" fails at `fd466af`) | Reproduced in the simulated machine: a second one that starts between the look and the first write of the first one goes on beside it (4 tasks of rules instead of 2). Each now writes its tasks and looks once more before it gives anything, as `power run` does it, so of two at most one goes on. Fixed in `b43e352`. `tests/machine-power-system.test.ts` "runs once, also when two are started together" fails on the old code Later, at `4ee98b3`: that test, run by `npm run graphify -- verify`, fails at `fd466af` (four tasks of rules there instead of two) and passes here | summary only | n/a |
+
+### Review 1 of `a388754`
+
+Reviewed SHA `a3887543a65856011eaa20ad835c23b79bb03dc4`, requested in our comment 8123074729 on 2026-12-27 at 14:51 UTC;
+the check run ended at 14:58 UTC. No inline thread; summary review 6521981317; check run 161180478318 ("Graphify",
+neutral): 3/5, "Review before merging", high impact. Graphify reported 2 findings (2 P2 bugs). **The review stopped before
+it finished**: it inspected 53 of 300 changed files, and says that no reviewer opened the other 247, because the pull
+request changes more files than one review can show; 106 files that are not source code were not reviewed. So it says
+nothing about most of the change, the gait plan and the Blender locomotion among it, which rest on our own reviews and
+tests. Tests were not run by Graphify. Its formal verification tried 36 changed functions and proved none (1 sampled
+without a difference, 24 it could not run, 11 beyond its cap).
+
+Coverage: status unfinished; scope whole; changed 300; inspected 53; not inspected 247; non-source 106; complete no; findings 2 (2 P2 bugs); re-checked 0; not re-checked 0; re-raised none; source check run 161180478318, summary review 6521981317.
+
+Severity: P24-1 P2, P24-2 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-1 | `src/engines/character/index.ts`:7, exports of the entry | The entry of the character engine no longer exports the names of locomotion 1.0.0 (`evaluateLocomotion`, `footstepTimes`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED`) nor `measureFootContact` and its types, so an import of them fails | FALSE_POSITIVE | The exports are gone, on purpose, and no import of them exists. The package is `private` and has no `main` or `exports`, so nothing outside the repository can import the entry; at `a388754` `git grep` finds the removed names in documents only (`measureFootContact` in `contact-metrics.ts` is the new function), and `npm run typecheck` passes over the sources and the tests. The engine's contract went from 1.5.0 to 2.0.0 for it, every engine that uses it asks for `^2.0.0`, and `docs/engines/character.md` ("3.0.0 + contract 2.0.0", "Breaking") names what replaces each name. An alias would bring back the code that let the feet slide (ADR-050, decision 26). The claim is of the kind of S11-5 (an exported type of this private package) | summary only | n/a |
+| P24-2 | `src/engines/character/index.ts`:32, `measureFootContact` | The entry exports the new measurement as `measureContact` and has no `measureFootContact(samples, fps, tolerance)` any more | FALSE_POSITIVE; DUPLICATE of P24-1 | The same removal, named for one function; checked at `a388754` with the same `git grep` and typecheck. The old function took samples of the ankle and toe joints; the new one takes the drawn soles, the contact plan and the floor, so an alias with the old signature could not call it | summary only | n/a |
+
 ## Pull request 23
 
 Stage III Part VI (global stage 4), close-out batch 1: records and versions, media and Blender processes, light rigs that
 stay inside the room, the skinning functions of the deformation engine written again, and the CI package installs.
+
+### Review 3 of `bbf1064`
+
+Reviewed SHA `bbf106461258a59c3d103fe976dba70306353f14`, requested in our comment 7966033048 on 2026-12-22 at 20:12 UTC
+and complete at 20:19 UTC. No inline review; summary review 6463440591, rewritten for this commit (its `commit_id` still
+names `e67657f`): "Nothing blocking", 4/5, one optional nit; check run 157997400449 ("Graphify", success): 4/5, "Looks
+safe to merge", high impact. Graphify reported 1 finding (1 cleanup suggestion). It looked for new problems only in what
+was pushed since `94140eb`: 34 of 34 changed files inspected, 55 changed files that were unchanged since then not
+reviewed again, 69 non-source files not reviewed. Tests were not run by Graphify. Its formal verification tried 3 changed functions and
+proved none: two could not be compared, and for `ffmpegNeeds` it found an input with another answer than before, which is
+the change this pull request makes on purpose (a missing ProRes encoder leaves out the master instead of refusing the
+film; `tests/preflight.test.ts`). CI on this head passed in both runs.
+
+Coverage: status completed; scope incremental since `94140eb`; changed 34; inspected 34; not inspected 0; non-source 69; complete no; findings 1 (1 cleanup suggestion); re-checked unknown; not re-checked unknown; re-raised none; source check run 157997400449, summary review 6463440591.
+
+Severity: P23-6 cleanup.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P23-6 | `src/pipeline/identity.ts`:77, `ranFor` | Two doc comments stand above `ranFor`; the first one describes `cataloguesOf`, which has none | STILL_OPEN (cleanup) | It holds: `b88d723` put `ranFor` between the comment and its function. Only a comment is misplaced and nothing behaves differently, so no test can fail on it. Fixed in `6678a9e`: the comment stands on `cataloguesOf` again | summary only | n/a |
 
 ### Review 2 of `94140eb`
 
@@ -1446,7 +1808,7 @@ Coverage: status unfinished; scope unknown; changed 443; inspected 26; not inspe
 |---|---|---|---|---|---|---|
 | C-24 item 14 | `src/engines/character-detail/hair/collision.ts`:989, `rayExit` | `rayExit` counts points outside a container as hits, not only points inside solids | not recorded (no classification posted) Later: FALSE_POSITIVE at `1ec0dc8` | None on record; no classification posted. Later, at `1ec0dc8`: `rayExit` is unchanged since `7ebce4a` and documents the last point inside any of the solids. Its only caller (`collision.ts`:1137) passes `opts.over`, and every caller that sets `over` passes solids (the neck and torso in `detail-hair.ts`:164, and the tests). A probe with the neck returns the last point inside it (0.226 m). A point outside a container would count only if a container were passed, which no caller does. No pinning test (probe only). | summary only | n/a |
 | C-24 item 15 | `src/engines/character-detail/hair/representations.ts`:337, `buildClumps` | Level L1 pushes guide strands out of the colliders but L0 does not, so guides differ between levels | not recorded (no classification posted) Later: FALSE_POSITIVE at `1ec0dc8` | Related test: `tests/character-detail-hair.test.ts` "L1 clumps do not cut into the head or body where L0 does not". no classification posted. Later, at `1ec0dc8`: the premise holds (L0 resolves only the children, L1 resolves from strand 0, guides included; `representations.ts` is unchanged since `7ebce4a`), the effect does not. A probe on six styles finds no L0 guide point inside a collider; the L1 pass moves 5 of the 1440 guide points of `long`, by at most 0.035 mm, and none in the other five. The L1 pass is intended: it repairs resampled chords. Correction: the test's full title is "L1 clumps do not cut into the head or body where L0 does not (resampled chords dipped inside before the fix)"; it passes at HEAD. The count that the same pass reports is PR1-1. | summary only | n/a |
-| C-24 item 16 | `src/engines/character/system/appearance.ts`:834, `appearanceLayers` | Changing equipment leaves the geometry fingerprint unchanged | not recorded (no classification posted) Later: STILL_OPEN at `1ec0dc8` | Related test: `tests/appearance-equipment.test.ts` "its look layer moves, its geometry layer not". no classification posted. Later, at `1ec0dc8`: reproduced at HEAD; fix pending. A probe test in a scratch copy of `1ec0dc8` (not committed) fails: three requests that differ only in an equipment part's size or socket get different `requestHash` and fingerprint values but the same `layer:geometry` and `layer:look`. The layers leave out an equipment part's shape, size and socket (`appearance.ts`:838-858), which the Blender build uses, although `docs/ARTIFACT_INDEX.md` says the layers tell a recolour from a refit. Staleness is still caught through `requestHash`; only that split is wrong. Which layer holds these is the owner's decision: `tests/appearance-equipment.test.ts` "puts the presets and both conversions in the request, only when there is equipment" asserts that adding equipment leaves the geometry layer unchanged. Correction: "its look layer moves, its geometry layer not" is a code comment in that test (line 51), not a test title. | summary only | n/a |
+| C-24 item 16 | `src/engines/character/system/appearance.ts`:834, `appearanceLayers` | Changing equipment leaves the geometry fingerprint unchanged | not recorded (no classification posted) Later: STILL_OPEN at `1ec0dc8` Later: FIXED_LATER in `d9426ea` State: VERIFIED at `581eff1` (`tests/appearance-equipment.test.ts` "a part of another shape, size or socket is another geometry with the same look; another preset is the reverse" fails at `35add86`) | Related test: `tests/appearance-equipment.test.ts` "its look layer moves, its geometry layer not". no classification posted. Later, at `1ec0dc8`: reproduced at HEAD; fix pending. A probe test in a scratch copy of `1ec0dc8` (not committed) fails: three requests that differ only in an equipment part's size or socket get different `requestHash` and fingerprint values but the same `layer:geometry` and `layer:look`. The layers leave out an equipment part's shape, size and socket (`appearance.ts`:838-858), which the Blender build uses, although `docs/ARTIFACT_INDEX.md` says the layers tell a recolour from a refit. Staleness is still caught through `requestHash`; only that split is wrong. Which layer holds these is the owner's decision: `tests/appearance-equipment.test.ts` "puts the presets and both conversions in the request, only when there is equipment" asserts that adding equipment leaves the geometry layer unchanged. Correction: "its look layer moves, its geometry layer not" is a code comment in that test (line 51), not a test title. Later, at `d9426ea`: fixed in `d9426ea`, after the owner decided for the geometry layer (OD-14): it holds each part's id, shape, socket and size, and only when there is equipment, so an appearance without equipment keeps its layer hashes; appearance 0.5.1. Test `tests/appearance-equipment.test.ts` "a part of another shape, size or socket is another geometry with the same look; another preset is the reverse" (at `35add86` it fails with "expected '40df78467d06e9cd' not to be '40df78467d06e9cd'"). | summary only | n/a |
 | C-24 item 17 | `src/engines/character/system/gltf-import.ts`:143, `uriKind` | Malformed escaped asset references make the glTF reader throw (the claim of H1-6) | not recorded (no classification posted) Later: FIXED_LATER at `1ec0dc8`; DUPLICATE of H1-6 | fixed in `431be15` (see H1-6). Also raised at f4f8f9c, fdbcf98 and cbfff51. no classification posted. Later, at `1ec0dc8`: `431be15` (refined in `41f272e`) is an ancestor of HEAD and of none of `f4f8f9c`, `fdbcf98`, `7ebce4a` and `cbfff51`. The test `tests/gltf-import.test.ts` "refuses a malformed percent-escaped URI with a finding instead of throwing (review of PR #1)" passes at HEAD and, with `uriKind` put back to its body before `431be15`, fails: "URIError: URI malformed" is thrown. | summary only | n/a |
 | PR1-1 | `src/engines/character-detail/hair/representations.ts`:343, `buildClumps` | L1 clumps report the L0 count of points moved by collision, leaving out the points the L1 pass moves | NEEDS_REPRODUCTION (as one of the findings of C-24 item 22, whose text was not known) Later: STILL_OPEN at `1ec0dc8` | Text from Graphify's review status for PR #1 at `7ebce4a` (an unfinished investigation, 7 bugs). Not reproduced; the file is unchanged since `7ebce4a`. Later, at `1ec0dc8`: reproduced at HEAD; fix pending (diagnostics only: the geometry is right). `buildClumps` drops the count its own collision pass returns (`representations.ts`:338) and returns the L0 `resolvedPoints` (line 343), which `detail-hair.ts`:268 writes into each level's stats. A probe test in a scratch copy of `1ec0dc8` (not committed) fails for all six styles, reported against moved: long 4600 against 563, bob 1070 against 120, braid 1797 against 262, short 168 against 4, afro 6 against 0, ponytail 1002 against 124. Fixed in `d6e14f3`: `buildClumps` returns the count of its own collision pass; positions, widths and tints are unchanged. Test "L1 resolvedPoints counts the points L1's own collision pass moved, not those of L0" in `tests/character-detail-hair.test.ts` (fails on `d5012b6`: "expected 4600 to be +0"). | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
 | PR1-2 | `src/pipeline/appearance.ts`:116 (Graphify's line; the claim concerns `dressBody`) | A changed asset file at the same request path can leave the cached outfit unchanged (the claim of PR3#5) | NEEDS_REPRODUCTION (as one of the findings of C-24 item 22, whose text was not known) Later: FIXED_LATER at `1ec0dc8`; DUPLICATE of PR3#5 | Text from Graphify's review status for PR #1 at `7ebce4a`, as for PR1-1. Raised again at 431be15 as PR3#5, fixed in `968d544` and completed in `75c8e04`. Later, at `1ec0dc8`: `968d544` and `75c8e04` are ancestors of HEAD and not of `7ebce4a`. HEAD's `reusableAppearance` (`appearance.ts`:159-171) also compares `assets.key`; with that check removed, `tests/appearance-cache.test.ts` "reuses a result only with the same request, version, Blender and asset key" and "builds again when the asset key changes, writes the key only after a successful build, and keeps no key after a failed one" fail. Both pass at HEAD. | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
@@ -1541,13 +1903,13 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false
-positives (2026-12-27).
+positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15 and P24-19 are
+false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
+Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
 | C-24 item 22 | 1 | `fdbcf98` | NEEDS_REPRODUCTION; the text of 9 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
-| C-24 item 16 | 1 | `7ebce4a` | STILL_OPEN: reproduced at HEAD; fix pending. An equipment part's shape, size and socket are in neither fingerprint layer; which layer holds them is the owner's decision | The owner's decision, then a fix with a regression test that fails on `1ec0dc8` |
 | C-23 | 7 | `9a29626` | NEEDS_REPRODUCTION; the text of 3 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | PR7-5 | 7 | `71e9801` | NEEDS_REPRODUCTION; the text of 6 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | R8-P1-production-447 | 7 | `ded77a4` | STILL_OPEN: reproduced at HEAD; fix pending. Writers with different temporary directories, or two OS users, lose each other's record updates; sharing the record lock between OS users loosens `assertPrivateDir`, which is the owner's decision | The owner's decision, then a fix with a regression test that fails on `1ec0dc8` |

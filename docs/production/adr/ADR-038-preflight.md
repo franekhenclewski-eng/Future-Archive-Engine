@@ -201,7 +201,7 @@ most of either loading the modules.
 - **`output.writable`** removes the directories it had to create, and returns the reason instead of throwing when the
   output path runs through a file.
 - **`characters.contract`** is absent (no `prepareCharacter` yet), and the `resume.*` checks moved to the lifecycle work.
-- **`characters.bodies`** also checks, for a body the render stage must generate, the MakeHuman CC0 assets the
+- **`characters.bodies`** also checks, for a body the run must generate, the MakeHuman CC0 assets the
   generator reads on every generation (base mesh, shape targets, skeleton, weights; the head proxies are left out because
   a request may leave them out). Without them the check said "will be generated" and the generation failed at the start
   of the render stage, after the runtime build and the framing; it is now an error naming the directory, with

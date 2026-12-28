@@ -43,11 +43,14 @@ export * from './props.js';
 export * from './gate.js';
 export * from './assets.js';
 export * from './generation.js';
+export * from './generation-inputs.js';
 export * from './describe.js';
 // internal Stage 2 Part III (experimental, opt-in): appearance, safe asset import, object interaction
 export * as appearance from './appearance.js';
 export * as assetImport from './asset-import.js';
 export * as gltfImport from './gltf-import.js';
+/** Which vertices of a boot are its sole, for whoever measures or records a foot (gait/sole.ts). */
+export * as footSole from '../gait/sole.js';
 export * as surfaces from './surfaces.js';
 export * as graspScene from './grasp-scene.js';
 export * as assetRegistry from './asset-registry.js';

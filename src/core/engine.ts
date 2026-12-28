@@ -14,7 +14,7 @@
 export type EngineKind = 'engine' | 'integration';
 
 /**
- * How an engine is switched (ADR-048). The five mechanisms of the repository are these four switches plus a feature
+ * How an engine is switched (ADR-048). The five mechanisms of the repository are these four switches and a feature
  * constant inside an engine (`EngineFeature`).
  */
 export type EngineActivation =

@@ -12,8 +12,9 @@
 import * as THREE from 'three';
 import type { BuildContext } from '../context.js';
 import { clamp, fbm1 } from '../../../../core/math.js';
-import { bbox, mesh, tube, worldPlane } from '../geometry.js';
+import { bbox, levelFloor, mesh, tube, worldPlane, type FloorPatch } from '../geometry.js';
 import { lightCone, setConeOpacity } from '../atmosphere.js';
+import { flightLength, flightSteps, STRINGER, type Flight } from '../../library/stairs.js';
 
 export type Wall = 'n' | 's' | 'e' | 'w';
 export interface Opening {
@@ -40,6 +41,8 @@ export interface RoomSpec {
   omit?: Wall[];
   skirting?: THREE.Material;
   floorTile?: number;
+  /** paint and openings flush in the floor (geometry.ts levelFloor) */
+  floorPatches?: FloorPatch[];
   wallTile?: number;
 }
 
@@ -68,9 +71,12 @@ export function room(ctx: BuildContext, r: RoomSpec) {
   const [z0, z1] = r.z;
   const W = x1 - x0;
   const D = z1 - z0;
-  const floor = mesh(worldPlane(W, D, r.floorTile ?? 2.4), r.floor, [(x0 + x1) / 2, 0, (z0 + z1) / 2], [-Math.PI / 2, 0, 0]);
-  floor.receiveShadow = true;
-  g.add(floor);
+  if (r.floorPatches?.length) g.add(levelFloor({ x: r.x, z: r.z, tile: r.floorTile ?? 2.4, material: r.floor, patches: r.floorPatches }));
+  else {
+    const floor = mesh(worldPlane(W, D, r.floorTile ?? 2.4), r.floor, [(x0 + x1) / 2, 0, (z0 + z1) / 2], [-Math.PI / 2, 0, 0]);
+    floor.receiveShadow = true;
+    g.add(floor);
+  }
   if (r.ceiling) {
     const c = mesh(worldPlane(W, D, 2.4), r.ceiling, [(x0 + x1) / 2, r.height, (z0 + z1) / 2], [Math.PI / 2, 0, 0]);
     c.receiveShadow = true;
@@ -123,22 +129,6 @@ export function room(ctx: BuildContext, r: RoomSpec) {
   }
   ctx.scene.add(g);
   return g;
-}
-
-/** World position of a point on a wall (same frame convention as room()). */
-export function wallPoint(r: Pick<RoomSpec, 'x' | 'z'>, wall: Wall, along: number, y: number, inset = 0): THREE.Vector3 {
-  const [x0, x1] = r.x;
-  const [z0, z1] = r.z;
-  switch (wall) {
-    case 'n':
-      return new THREE.Vector3(x0 + along, y, z0 + inset);
-    case 's':
-      return new THREE.Vector3(x1 - along, y, z1 - inset);
-    case 'w':
-      return new THREE.Vector3(x0 + inset, y, z1 - along);
-    case 'e':
-      return new THREE.Vector3(x1 - inset, y, z0 + along);
-  }
 }
 
 export function pillar(ctx: BuildContext, mat: THREE.Material, pos: [number, number], h: number, size = 0.4) {
@@ -274,18 +264,17 @@ export function railing(ctx: BuildContext, mat: THREE.Material, points: Array<[n
   return g;
 }
 
-/** Straight stair flight (steps + stringers) from a base point along a heading. */
-export function stairs(ctx: BuildContext, mat: THREE.Material, base: [number, number, number], heading: number, rise: number, width = 1.0) {
-  const steps = Math.round(rise / 0.18);
+/** Straight stair flight (steps + stringers) from its base up: the treads of library/stairs.ts, which feet stand on. */
+export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, rise, width }: Flight) {
   const g = new THREE.Group();
   g.position.set(...base);
   g.rotation.y = heading;
-  const run = 0.27;
-  for (let i = 0; i < steps; i++) g.add(bbox(width, 0.04, run + 0.02, mat, [0, (i + 1) * (rise / steps) - 0.02, (i + 0.5) * run], 0.005));
-  const len = Math.hypot(steps * run, rise);
+  for (const s of flightSteps(rise)) g.add(bbox(width, 0.04, s.to - s.from, mat, [0, s.y - 0.02, (s.from + s.to) / 2], 0.005));
+  const ahead = flightLength(rise);
+  const len = Math.hypot(ahead, rise);
   for (const s of [-1, 1]) {
-    const str = bbox(0.03, 0.22, len, mat, [(s * width) / 2, rise / 2, (steps * run) / 2], 0.004);
-    str.rotation.x = -Math.atan2(rise, steps * run);
+    const str = bbox(STRINGER, 0.22, len, mat, [(s * width) / 2, rise / 2, ahead / 2], 0.004);
+    str.rotation.x = -Math.atan2(rise, ahead);
     g.add(str);
   }
   ctx.shadows(g);
@@ -293,7 +282,10 @@ export function stairs(ctx: BuildContext, mat: THREE.Material, base: [number, nu
   return g;
 }
 
-/** Open steel floor grating panel (instanced bars), lit from below shows through. */
+/**
+ * Open steel floor grating panel (instanced bars) for an opening in the floor, lit from below shows through. The bars' tops
+ * are 15 mm over `center`; the left and right sides of the frame are 3 cm outside `size`.
+ */
 export function grating(ctx: BuildContext, mat: THREE.Material, center: [number, number, number], size: [number, number], pitch = 0.05) {
   const g = new THREE.Group();
   const nx = Math.floor(size[0] / pitch);
@@ -306,6 +298,12 @@ export function grating(ctx: BuildContext, mat: THREE.Material, center: [number,
   for (let i = 0; i < nz; i++) cross.setMatrixAt(i, m.makeTranslation(0, 0.011, -size[1] / 2 + i * 0.1));
   g.add(cross);
   g.add(bbox(size[0], 0.05, 0.06, mat, [0, -0.01, -size[1] / 2], 0.004), bbox(size[0], 0.05, 0.06, mat, [0, -0.01, size[1] / 2], 0.004));
+  // the right side reaches in to where the next bar would be
+  for (const [x0, x1] of [
+    [-size[0] / 2 - 0.03, -size[0] / 2],
+    [-size[0] / 2 + nx * pitch, size[0] / 2 + 0.03],
+  ])
+    g.add(bbox(x1 - x0, 0.05, size[1] + 0.06, mat, [(x0 + x1) / 2, -0.01, 0], 0.004));
   g.position.set(...center);
   ctx.shadows(g, true, true);
   ctx.scene.add(g);
@@ -391,8 +389,6 @@ export function ceilingRig(
   const panels: Array<{ m: THREE.MeshStandardMaterial; seed: number }> = [];
   const lights: THREE.SpotLight[] = [];
   const cones: THREE.Mesh[] = [];
-  const sms = ctx.payload.quality.shadowMapSize;
-  let shadowed = 0;
   positions.forEach(([x, z], i) => {
     ctx.scene.add(bbox(pw + 0.06, 0.08, pl + 0.06, housing, [x, height - 0.04, z], 0.01));
     const m = new THREE.MeshStandardMaterial({ color: '#222', emissive: color, emissiveIntensity: 0 });
@@ -402,14 +398,6 @@ export function ceilingRig(
       const l = new THREE.SpotLight(color, 0, 14, opts.angle ?? 1.2, 0.95, 1.5);
       l.position.set(x, height - 0.15, z);
       l.target.position.set(x * 0.9, 0, z);
-      if (shadowed < (opts.shadows ?? 1)) {
-        shadowed++;
-        l.castShadow = true;
-        l.shadow.mapSize.setScalar(sms);
-        l.shadow.bias = -0.0003;
-        l.shadow.normalBias = 0.02;
-        l.shadow.radius = 4;
-      }
       ctx.scene.add(l, l.target);
       lights.push(l);
     }
@@ -420,6 +408,13 @@ export function ceilingRig(
       cones.push(c);
     }
   });
+  for (const l of ctx.shadowCasters(lights, opts.shadows ?? 1)) {
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
+    l.shadow.bias = -0.0003;
+    l.shadow.normalBias = 0.02;
+    l.shadow.radius = 4;
+  }
   return {
     lights,
     update(t, power, flicker) {

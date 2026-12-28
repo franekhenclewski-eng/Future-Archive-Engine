@@ -17,6 +17,7 @@ import type { RenderBackendName, RenderConfig } from '../../core/config.js';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { RendererSupport } from '../../core/look/manifest.js';
+import type { FootContactSummary } from '../../engines/character/index.js';
 import type { QualityName } from '../../engines/render/index.js';
 import type { RenderShotResult, RuntimeSession } from '../../engines/render/host/index.js';
 import type { CheckResult } from '../../engines/qc/index.js';
@@ -78,6 +79,8 @@ export interface BackendShotRecord {
   backend?: RenderBackendName;
   fallback?: string;
   cycles?: { identities: Record<string, string>; contactMaxMm?: number | null; warnings: string[] };
+  /** the shot's foot-contact measurement (docs/FOOT_CONTACT.md); the film check is the QC engine's `foot-contact` */
+  footContact?: FootContactSummary;
 }
 
 /**
@@ -115,6 +118,9 @@ export interface ShotRenderRequest {
   event: (event: Record<string, unknown>) => void;
 }
 
+/** One finished shot whose feet are measured again (measureFeet). */
+export type FeetRequest = Pick<ShotRenderRequest, 'ctx' | 'shot' | 'timing' | 'key' | 'runTag' | 'models' | 'log'> & { session?: RuntimeSession };
+
 /** The fields of ShotState a backend owns (its own run record, such as `cycles`); every other field is the shot renderer's. */
 export type BackendRecord = Partial<
   Omit<ShotState, 'key' | 'file' | 'frames' | 'seconds' | 'msPerFrame' | 'errors' | 'renderedAt' | 'sha256' | 'width' | 'height' | 'scene' | 'framing' | 'backend' | 'fallback' | 'frameSet'>
@@ -125,6 +131,15 @@ export interface BackendRenderOutput {
   result: RenderShotResult;
   frameSet?: ShotFrameSet;
   record?: BackendRecord;
+}
+
+/** What of a shot a backend's key salt can depend on. */
+export interface KeySaltInput {
+  shot: Pick<ShotSpec, 'look' | 'tracks'>;
+  /** the look of the whole production, which every shot is drawn with */
+  look?: ProductionSpec['look'];
+  /** the shared models that draw its characters (a backend with `models`) */
+  models?: Record<string, string>;
 }
 
 /**
@@ -151,9 +166,17 @@ export interface RenderBackend<P extends ShotPlan = ShotPlan> {
   /** availability on this machine and the backend's part of the plan, once per run, for the shots that asked for it */
   prepare(input: BackendPrepareInput): Promise<BackendPreparation<P>>;
   /** what the backend adds to a shot's render key (visualShotKey); undefined adds nothing, so existing keys stay */
-  keySalt(plan: P, extra: { models?: Record<string, string> }): Record<string, unknown> | undefined;
+  keySalt(plan: P, extra: KeySaltInput): Record<string, unknown> | undefined;
   /** render one shot into `request.outFile` */
   render(request: ShotRenderRequest, plan: P): Promise<BackendRenderOutput>;
+  /**
+   * Measure the feet of a shot whose file is finished, without rendering it (a shot without a record, or with one of
+   * other metrics); undefined: they could not be measured (the backend logs why). A backend that measures only what it
+   * draws has no such call.
+   */
+  measureFeet?(request: FeetRequest): Promise<FootContactSummary | undefined>;
+  /** measureFeet reads what the shot's render kept, not a page: no browser is opened for it (`session` is absent) */
+  readonly feetFromKept?: boolean;
   /** the backend's QC checks over the shots of a film (it picks its own shots from the records) */
   checks(spec: ProductionSpec, shots: Readonly<Record<string, BackendShotRecord | undefined>>): CheckResult[];
 }

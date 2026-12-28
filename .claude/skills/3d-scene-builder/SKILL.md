@@ -24,6 +24,18 @@ vice versa.
    - `materials.ts`: `ctx.materials.surface('concreteWall', {repeat})` etc. Procedural seeded PBR recipes; add a
      recipe rather than loading textures.
    - `screens.ts` animated CRT canvases; `atmosphere.ts` particles, light cones, glow sprites.
+   - What people walk on goes through the floor, never on top of it: a road, a painted line or a hazard zone is a
+     patch of `levelFloor(...)` (or `room({ floorPatches })`), which cuts the floor along its outline. A plane laid
+     2 to 15 mm over the floor is a step: the validator refuses a walk across it, or a shoe sinks into it.
+   - Stairs come from one table: a `Flight` in `library/floors.ts` (base, heading, rise, width), drawn by `stairs()` of
+     `runtime/kit/architecture.ts` and stood on through `stairTreads` (`library/stairs.ts`). The last tread is level with the
+     floor it leads to and ends at its edge: no gap, no lip and no railing in the way. Risers up to 0.2 m, treads 0.3 m deep.
+   - `library/floors.ts` is the set's floor for the validator, the walk planner and the foot metrics. Every raised level
+     goes into `levels`, and every object that stands on the floor into `objects` with its outline and a plain name
+     ("stool", "crate"): the validator then warns when a character is staged in it, and the story generator keeps clear.
+     `tests/floor-parity.test.ts` compares both with the drawn set and names what is missing or misplaced.
+   - Open ground (dunes) is a pure height function in `library/terrain.ts`, `ground(seed)` of the set's floor entry. The
+     mesh is built from the same function, so a foot stands on the drawn triangles (`tests/open-ground.test.ts`).
 3. Drive animation through the control bus: `ctx.controls.define('lab.power', 1)` and read
    `ctx.controls.get(...)` inside `ctx.onUpdate((t) => …)`. Never use wall-clock time or `Math.random()` —
    use `t` and `ctx.rand`.
@@ -33,8 +45,10 @@ vice versa.
 ## Adding a prop
 
 Catalog entry (controls + documented `params`) + builder in `runtime/props.ts`. Register targets
-(`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add their suffixes
-to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
+(`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add each one to
+`PROP_TARGETS` in `src/engines/render/library/catalog.ts` (a set's own targets: `ENV_TARGETS`; a part that moves:
+`{ moving: true }`). `resolveTarget` there is the only resolver: the validator, the locomotion plan and the production plan
+refuse a target that is not in the table.
 
 ## Exporting to the Cycles backend
 

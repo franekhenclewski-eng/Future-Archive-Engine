@@ -83,3 +83,27 @@ describe('cinematic identities', () => {
     expect(new Set(hashes).size).toBe(hashes.length);
   });
 });
+
+describe('the proof-of-concept scripts on the adapter modules', () => {
+  // `bake_key` of acting.py has no caller under src/ or tests/, and was once taken for dead: scenes.py keys its previews with it
+  it('every name that a script takes from a module of src/engines/cycles/blender is defined there', () => {
+    const poc = path.resolve('poc/character-visual/blender');
+    const adapter = path.resolve('src/engines/cycles/blender');
+    const scripts = fs.readdirSync(poc).filter((f) => f.endsWith('.py'));
+    const defined = (mod: string): string => fs.readFileSync(path.join(adapter, `${mod}.py`), 'utf8');
+    const shared = (mod: string): boolean => fs.existsSync(path.join(adapter, `${mod}.py`)) && !scripts.includes(`${mod}.py`);
+    const used = new Set<string>();
+    for (const f of scripts) {
+      const code = fs.readFileSync(path.join(poc, f), 'utf8').replace(/"""[\s\S]*?"""|#.*$/gm, '');
+      for (const [, mod, list] of code.matchAll(/^\s*from (\w+) import (\([^)]*\)|.*)$/gm)) if (shared(mod)) for (const n of list.match(/\w+/g) ?? []) used.add(`${mod}.${n}`);
+      for (const [, mod, as] of code.matchAll(/^\s*import (\w+)(?: as (\w+))?/gm))
+        if (shared(mod)) for (const [, n] of code.matchAll(new RegExp(`(?<![\\w.])${as ?? mod}\\.(\\w+)`, 'g'))) used.add(`${mod}.${n}`);
+    }
+    expect([...used]).toEqual(expect.arrayContaining(['acting.bake_key', 'builder.build', 'costume.ITER']));
+    const missing = [...used].filter((name) => {
+      const [mod, n] = name.split('.');
+      return !new RegExp(`^(?:def|class) ${n}\\b|^\\s*(?:\\w+, )*${n}\\b[^=\\n]*=|\\bimport .*\\b${n}\\b`, 'm').test(defined(mod));
+    });
+    expect(missing).toEqual([]);
+  });
+});

@@ -94,8 +94,8 @@
       },
       "inspectedBy": "agent",
       "inspectedAt": "2026-12-20T23:27:55.309Z",
-      "finding": "Agent inspection. Top left, testbed-tablet-grip S03 f30 carry in Cycles, Three.js and the Three.js shared model: Cycles hangs the tablet about 25 deg from vertical with its lower edge swung in across the front of the thigh, pinched at its top corner, while both Three.js panels hang it vertical beside the thigh as docs/TABLET_GRIP.md describes the carry; the finger metrics equal the documented table, so the difference is the tablet's attachment orientation. Right, testbed-seated-posture S01 f30 and a 2x hips crop: thighs on the stool's seat disc, shins vertical, no gap or deep overlap visible. Bottom left, testbed-generated-body in Cycles, 2x: the library researcher smallest, the generated athletic operator with a V-shaped torso and broad shoulders, the generated heavy officer tallest with a boxy torso; each once, no swap. Owner review for the carry orientation.",
-      "verdict": "needs-owner-review"
+      "finding": "Agent inspection. Top left, testbed-tablet-grip S03 f30 carry in Cycles, Three.js and the Three.js shared model: Cycles hangs the tablet about 25 deg from vertical with its lower edge swung in across the front of the thigh, pinched at its top corner, while both Three.js panels hang it vertical beside the thigh as docs/TABLET_GRIP.md describes the carry; the finger metrics equal the documented table, so the difference is the tablet's attachment orientation. Right, testbed-seated-posture S01 f30 and a 2x hips crop: thighs on the stool's seat disc, shins vertical, no gap or deep overlap visible. Bottom left, testbed-generated-body in Cycles, 2x: the library researcher smallest, the generated athletic operator with a V-shaped torso and broad shoulders, the generated heavy officer tallest with a boxy torso; each once, no swap. Owner review for the carry orientation. Fixed on 2026-12-22 and 23 (244bc26, 1318f61): the Cycles board hangs plumb from a neutral wrist, the drawn fingers and thumb on it.",
+      "verdict": "defect"
     },
     {
       "id": "V006",
@@ -149,7 +149,7 @@
       },
       "inspectedBy": "agent",
       "inspectedAt": "2026-12-20T23:27:56.819Z",
-      "finding": "Agent inspection, re-opened in X19. Rows S01, S02, S03; columns Cycles, Cycles with the specification materials, Three.js and the matte overlay. S01: two helmeted figures from behind at the console under the TESTBED CONTROL screens; S02: the researcher walking in a dark room with the tablet; S03: two figures behind the monitors, one pointing. The overlays are nearly all grey (the silhouettes coincide; IoU 0.97, 0.94, 0.96 recorded) with thin red edges and the S02 tablet green (in the Three.js matte only). Three.js is brighter in every shot and shows more of the S02 room; the S03 suits are greener in Cycles. These are the recorded known gaps; the S02 head gap is classed a regression on Blender 5.0.1.",
+      "finding": "Agent inspection, re-opened in X19. Rows S01, S02, S03; columns Cycles, Cycles with the specification materials, Three.js and the matte overlay. S01: two helmeted figures from behind at the console under the TESTBED CONTROL screens; S02: the researcher walking in a dark room with the tablet; S03: two figures behind the monitors, one pointing. The overlays are nearly all grey (the silhouettes coincide; IoU 0.97, 0.94, 0.96 recorded) with thin red edges and the S02 tablet green (in the Three.js matte only). Three.js is brighter in every shot and shows more of the S02 room; the S03 suits are greener in Cycles. These are the recorded known gaps; the S02 head gap is classed a regression on Blender 5.0.1. Cause found on 2026-12-22: the default sampling pattern differs between the two Blender versions; with one pattern the heads agree within 2 % at three seeds, so noise is the plausible explanation of this frame, which was not repeated with its seed (docs/production/RENDERERS.md §4.1).",
       "verdict": "needs-owner-review"
     },
     {
@@ -168,7 +168,7 @@
       },
       "inspectedBy": "agent",
       "inspectedAt": "2026-12-20T23:27:57.300Z",
-      "finding": "Agent inspection, re-opened in X19. S02 frame 30, head crop x3: Cycles on Blender 4.5.17 (before), Cycles on 5.0.1 (after), their signed luminance difference x20 in red and green, and Three.js. On 5.0.1 the visor's separate bright points merge into a dimmer band and the dome top is darker; the difference map lights up on the visor, the neck ring and the suit edges and is noise elsewhere on the suit. Three.js draws the head much brighter, with an amber visor and two clear highlights. The Blender version is the recorded cause of the S02 head regression; nothing was fixed.",
+      "finding": "Agent inspection, re-opened in X19. S02 frame 30, head crop x3: Cycles on Blender 4.5.17 (before), Cycles on 5.0.1 (after), their signed luminance difference x20 in red and green, and Three.js. On 5.0.1 the visor's separate bright points merge into a dimmer band and the dome top is darker; the difference map lights up on the visor, the neck ring and the suit edges and is noise elsewhere on the suit. Three.js draws the head much brighter, with an amber visor and two clear highlights. The Blender version is the recorded cause of the S02 head regression; nothing was fixed. Cause found on 2026-12-22: the default sampling pattern differs between the two Blender versions; with one pattern the heads agree within 2 % at three seeds, so noise is the plausible explanation of this frame, which was not repeated with its seed (docs/production/RENDERERS.md §4.1).",
       "verdict": "needs-owner-review"
     },
     {

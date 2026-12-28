@@ -9,6 +9,7 @@ import { outDir } from '../core/paths.js';
 import { writeFileAtomic } from '../core/atomic-write.js';
 import type { RenderBackendName } from '../core/config.js';
 import type { RenderShotResult } from '../engines/render/host/index.js';
+import type { FootContactSummary } from '../engines/character/index.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 
 /**
@@ -27,6 +28,11 @@ export interface ShotFrameSet {
    * render report's framesDiscarded; absent in a state written before it was counted
    */
   discarded?: number;
+  /**
+   * selected frames that drew differently from their records (Three.js then renders the whole shot again, M4); QC warns
+   * about them (frames-deterministic). Absent: none
+   */
+  nondeterministic?: number[];
   /** the ffmpeg that encoded the shot from its frames */
   encoder?: EncoderInfo;
 }
@@ -64,6 +70,12 @@ export interface ShotState {
     contactMaxMm: number | null;
     warnings: string[];
   };
+  /**
+   * how the feet of the shot's characters held on the ground, measured on the drawn body by the backend that drew the
+   * shot (docs/FOOT_CONTACT.md; QC `foot-contact` reads it, the full report is the file it names); absent: not
+   * measured, or a shot without characters
+   */
+  footContact?: FootContactSummary;
   /** set when the spec asked for another backend and the shot was drawn by Three.js instead */
   fallback?: string;
   /** the kept frames the shot was encoded from (absent: streamed) */
@@ -75,6 +87,11 @@ export interface PipelineState {
   schema?: 2;
   project: string;
   shots: Record<string, Record<string, ShotState>>; // quality → shot → state
+  /**
+   * `<quality>/<shot>` → the frames that a render of the shot (of this shot key) found to draw differently before it ended
+   * unfinished (render-backends/open-nondeterminism.ts)
+   */
+  unfinishedDifferences?: Record<string, { key: string; frames: number[] }>;
   stages: Record<string, { status: string; key?: string; at: string; detail?: string }>;
 }
 

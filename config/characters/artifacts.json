@@ -129,6 +129,133 @@
    "report": "output/_characters/e2e-01-standard-field/f2d24015a286958d/appearance/e2e-01-field-08b776ad8521b3a4/report.json"
   },
   {
+   "key": "character-appearance/e2e-01-field@220dd0653a43d6b4",
+   "record": {
+    "domain": "character-appearance",
+    "id": "e2e-01-field",
+    "version": "220dd0653a43d6b4",
+    "generator": {
+     "id": "appearance",
+     "version": "0.5.1"
+    },
+    "inputs": {
+     "request": "220dd0653a43d6b4",
+     "layer:geometry": "7e4a61975b741024",
+     "layer:look": "922691e893657b05",
+     "item:male_casualsuit02": "c43b1f93e677fa83",
+     "item:ponytail01": "8e7a534f6a3fc77f",
+     "item:shoes01": "11deab0b18e59520"
+    },
+    "dependencies": [
+     "character-body/e2e-01-standard-field@f2d24015a286958d",
+     "material/eye-wet@1.0.0",
+     "material/fabric-canvas@1.0.0",
+     "material/fabric-cotton@1.0.0",
+     "material/hair-cards@1.0.0",
+     "material/leather-smooth@1.0.0",
+     "material/metal-anodized@1.0.0",
+     "material/organic-specimen@1.0.0",
+     "material/plastic-matte@1.0.0",
+     "material/polymer-glossy@1.0.0",
+     "material/skin-subsurface@1.0.0",
+     "material/teeth-enamel@1.0.0"
+    ],
+    "provenance": {
+     "origin": "generated",
+     "assets": [
+      {
+       "id": "appearance/male_casualsuit02",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/shoes01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/ponytail01",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "values": [
+     {
+      "name": "clearanceHair",
+      "value": 0.001,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "hair cards rest on the scalp"
+     },
+     {
+      "name": "clearanceMid",
+      "value": 0.003,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "woven shirt/trousers ~1-2 mm plus margin"
+     },
+     {
+      "name": "clearanceOuter",
+      "value": 0.004,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "work suit/jacket ~2-3 mm plus margin"
+     },
+     {
+      "name": "subsurfaceRadiusR",
+      "value": 3.67,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+     },
+     {
+      "name": "subsurfaceRadiusG",
+      "value": 1.37,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+     },
+     {
+      "name": "subsurfaceRadiusB",
+      "value": 0.68,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+     },
+     {
+      "name": "ior",
+      "value": 1.4,
+      "unit": "1",
+      "source": "literature",
+      "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+     },
+     {
+      "name": "subsurfaceWeight",
+      "value": 1,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+     },
+     {
+      "name": "roughness",
+      "value": 0.5,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+     }
+    ],
+    "gates": [
+     {
+      "id": "appearance",
+      "verdict": "pass",
+      "detail": "34/34"
+     }
+    ],
+    "lifecycle": "registered",
+    "fingerprint": "76609e4b3c10d40e"
+   },
+   "recordedAt": "2026-12-23T01:43:37.415Z",
+   "report": "$FAE_OUTPUT_DIR/_characters/e2e-01-standard-field/f2d24015a286958d/appearance/e2e-01-field-220dd0653a43d6b4/report.json"
+  },
+  {
    "key": "character-appearance/e2e-01-field@4fa8046887c417e4",
    "record": {
     "domain": "character-appearance",
@@ -249,7 +376,7 @@
       "detail": "34/34"
      }
     ],
-    "lifecycle": "registered",
+    "lifecycle": "retired",
     "fingerprint": "848aedd57e77bbdb"
    },
    "recordedAt": "2026-12-08T04:32:30.075Z",
@@ -745,7 +872,7 @@
       "detail": "24/30"
      }
     ],
-    "lifecycle": "registered",
+    "lifecycle": "retired",
     "fingerprint": "ec3f61124d667c69"
    },
    "recordedAt": "2026-12-08T04:36:15.706Z",
@@ -869,6 +996,125 @@
    },
    "recordedAt": "2026-12-07T15:43:12.804Z",
    "report": "output/_characters/e2e-01-standard/7cd0bee390537942/appearance/e2e-01-helmet-ae15a14620446ecb/report.json"
+  },
+  {
+   "key": "character-appearance/e2e-01-helmet@b52b7170686b3563",
+   "record": {
+    "domain": "character-appearance",
+    "id": "e2e-01-helmet",
+    "version": "b52b7170686b3563",
+    "generator": {
+     "id": "appearance",
+     "version": "0.5.1"
+    },
+    "inputs": {
+     "request": "b52b7170686b3563",
+     "layer:geometry": "30dbc0722c9f5334",
+     "layer:look": "8adeac5090543f19",
+     "item:male_worksuit01": "3b553b9a8d703b5a",
+     "item:shoes02": "72d001a17ef0b302",
+     "item:short02": "6c5f76a874feba09"
+    },
+    "dependencies": [
+     "character-body/e2e-01-standard@9acf6acdc1760cbe",
+     "material/equipment-powdercoat@1.0.0",
+     "material/eye-wet@1.0.0",
+     "material/fabric-technical@1.0.0",
+     "material/glass-visor@1.0.0",
+     "material/hair-cards@1.0.0",
+     "material/metal-anodized@1.0.0",
+     "material/organic-specimen@1.0.0",
+     "material/rubber-matte@1.0.0",
+     "material/skin-subsurface@1.0.0",
+     "material/teeth-enamel@1.0.0"
+    ],
+    "provenance": {
+     "origin": "generated",
+     "assets": [
+      {
+       "id": "appearance/male_worksuit01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/shoes02",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/short02",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "values": [
+     {
+      "name": "clearanceHair",
+      "value": 0.001,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "hair cards rest on the scalp"
+     },
+     {
+      "name": "clearanceOuter",
+      "value": 0.004,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "work suit/jacket ~2-3 mm plus margin"
+     },
+     {
+      "name": "subsurfaceRadiusR",
+      "value": 3.67,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+     },
+     {
+      "name": "subsurfaceRadiusG",
+      "value": 1.37,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+     },
+     {
+      "name": "subsurfaceRadiusB",
+      "value": 0.68,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+     },
+     {
+      "name": "ior",
+      "value": 1.4,
+      "unit": "1",
+      "source": "literature",
+      "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+     },
+     {
+      "name": "subsurfaceWeight",
+      "value": 1,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+     },
+     {
+      "name": "roughness",
+      "value": 0.5,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+     }
+    ],
+    "gates": [
+     {
+      "id": "appearance",
+      "verdict": "fail",
+      "detail": "24/30"
+     }
+    ],
+    "lifecycle": "registered",
+    "fingerprint": "939648f805748738"
+   },
+   "recordedAt": "2026-12-23T02:04:13.013Z",
+   "report": "$FAE_OUTPUT_DIR/_characters/e2e-01-standard/9acf6acdc1760cbe/appearance/e2e-01-helmet-b52b7170686b3563/report.json"
   },
   {
    "key": "character-appearance/e2e-01-helmet@dd4c6e030cc19b46",
@@ -1478,6 +1724,129 @@
    "report": "output/_characters/e2e-01-standard/9acf6acdc1760cbe/appearance/e2e-01-5b844e56656a05e9/report.json"
   },
   {
+   "key": "character-appearance/e2e-01@68093e78cb27e68c",
+   "record": {
+    "domain": "character-appearance",
+    "id": "e2e-01",
+    "version": "68093e78cb27e68c",
+    "generator": {
+     "id": "appearance",
+     "version": "0.5.1"
+    },
+    "inputs": {
+     "request": "68093e78cb27e68c",
+     "layer:geometry": "d1e784cf6529c1c3",
+     "layer:look": "87d3dc2dbe4f5529",
+     "item:male_casualsuit02": "c43b1f93e677fa83",
+     "item:shoes01": "11deab0b18e59520",
+     "item:short02": "6c5f76a874feba09"
+    },
+    "dependencies": [
+     "character-body/e2e-01-standard@9acf6acdc1760cbe",
+     "material/eye-wet@1.0.0",
+     "material/fabric-cotton@1.0.0",
+     "material/hair-cards@1.0.0",
+     "material/leather-smooth@1.0.0",
+     "material/organic-specimen@1.0.0",
+     "material/skin-subsurface@1.0.0",
+     "material/teeth-enamel@1.0.0"
+    ],
+    "provenance": {
+     "origin": "generated",
+     "assets": [
+      {
+       "id": "appearance/male_casualsuit02",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/shoes01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/short02",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "values": [
+     {
+      "name": "clearanceHair",
+      "value": 0.001,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "hair cards rest on the scalp"
+     },
+     {
+      "name": "clearanceMid",
+      "value": 0.003,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "woven shirt/trousers ~1-2 mm plus margin"
+     },
+     {
+      "name": "clearanceOuter",
+      "value": 0.004,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "work suit/jacket ~2-3 mm plus margin"
+     },
+     {
+      "name": "subsurfaceRadiusR",
+      "value": 3.67,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+     },
+     {
+      "name": "subsurfaceRadiusG",
+      "value": 1.37,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+     },
+     {
+      "name": "subsurfaceRadiusB",
+      "value": 0.68,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+     },
+     {
+      "name": "ior",
+      "value": 1.4,
+      "unit": "1",
+      "source": "literature",
+      "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+     },
+     {
+      "name": "subsurfaceWeight",
+      "value": 1,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+     },
+     {
+      "name": "roughness",
+      "value": 0.5,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+     }
+    ],
+    "gates": [
+     {
+      "id": "appearance",
+      "verdict": "pass",
+      "detail": "26/26"
+     }
+    ],
+    "lifecycle": "registered",
+    "fingerprint": "2d7c6123c51bf9d0"
+   },
+   "recordedAt": "2026-12-23T01:25:23.811Z",
+   "report": "$FAE_OUTPUT_DIR/_characters/e2e-01-standard/9acf6acdc1760cbe/appearance/e2e-01-68093e78cb27e68c/report.json"
+  },
+  {
    "key": "character-appearance/e2e-01@707769406be402a8",
    "record": {
     "domain": "character-appearance",
@@ -1717,7 +2086,7 @@
       "detail": "26/26"
      }
     ],
-    "lifecycle": "registered",
+    "lifecycle": "retired",
     "fingerprint": "677a9cdc1f41c8af"
    },
    "recordedAt": "2026-12-08T04:28:09.406Z",
@@ -2363,6 +2732,135 @@
    "report": "output/_characters/e2e-02-tall-heavy/abb5eb8c8b2b7558/appearance/e2e-02-79da26aff2b32055/report.json"
   },
   {
+   "key": "character-appearance/e2e-02@8d18b8855c6e2bcd",
+   "record": {
+    "domain": "character-appearance",
+    "id": "e2e-02",
+    "version": "8d18b8855c6e2bcd",
+    "generator": {
+     "id": "appearance",
+     "version": "0.5.1"
+    },
+    "inputs": {
+     "request": "8d18b8855c6e2bcd",
+     "layer:geometry": "a37da6a741f9ff57",
+     "layer:look": "25fd6fc475a13ab3",
+     "item:female_sportsuit01": "20841354a4b6da02",
+     "item:male_worksuit01": "c4cb157462589dd5",
+     "item:shoes02": "5d5ec66b3ce2e56d",
+     "item:short02": "9ac2717a5890a574"
+    },
+    "dependencies": [
+     "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
+     "material/eye-wet@1.0.0",
+     "material/fabric-knit@1.0.0",
+     "material/fabric-technical@1.0.0",
+     "material/hair-cards@1.0.0",
+     "material/organic-specimen@1.0.0",
+     "material/rubber-matte@1.0.0",
+     "material/skin-subsurface@1.0.0",
+     "material/teeth-enamel@1.0.0"
+    ],
+    "provenance": {
+     "origin": "generated",
+     "assets": [
+      {
+       "id": "appearance/female_sportsuit01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/male_worksuit01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/shoes02",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/short02",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "values": [
+     {
+      "name": "clearanceBase",
+      "value": 0.0015,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "knit fabric ~1 mm thick plus 0.5 mm margin"
+     },
+     {
+      "name": "clearanceHair",
+      "value": 0.001,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "hair cards rest on the scalp"
+     },
+     {
+      "name": "clearanceOuter",
+      "value": 0.004,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "work suit/jacket ~2-3 mm plus margin"
+     },
+     {
+      "name": "subsurfaceRadiusR",
+      "value": 3.67,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+     },
+     {
+      "name": "subsurfaceRadiusG",
+      "value": 1.37,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+     },
+     {
+      "name": "subsurfaceRadiusB",
+      "value": 0.68,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+     },
+     {
+      "name": "ior",
+      "value": 1.4,
+      "unit": "1",
+      "source": "literature",
+      "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+     },
+     {
+      "name": "subsurfaceWeight",
+      "value": 1,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+     },
+     {
+      "name": "roughness",
+      "value": 0.5,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+     }
+    ],
+    "gates": [
+     {
+      "id": "appearance",
+      "verdict": "fail",
+      "detail": "33/48"
+     }
+    ],
+    "lifecycle": "registered",
+    "fingerprint": "4675bbe3a9793814"
+   },
+   "recordedAt": "2026-12-23T02:24:55.763Z",
+   "report": "$FAE_OUTPUT_DIR/_characters/e2e-02-tall-heavy/5447aa750a8690c1/appearance/e2e-02-8d18b8855c6e2bcd/report.json"
+  },
+  {
    "key": "character-appearance/e2e-02@de77c96eab3e0e46",
    "record": {
     "domain": "character-appearance",
@@ -2485,7 +2983,7 @@
       "detail": "33/48"
      }
     ],
-    "lifecycle": "registered",
+    "lifecycle": "retired",
     "fingerprint": "d93cbf29005ef400"
    },
    "recordedAt": "2026-12-08T04:39:59.039Z",
@@ -2854,7 +3352,7 @@
       "detail": "20/26"
      }
     ],
-    "lifecycle": "registered",
+    "lifecycle": "retired",
     "fingerprint": "4554982f03038254"
    },
    "recordedAt": "2026-12-08T04:43:35.784Z",
@@ -3105,6 +3603,129 @@
    },
    "recordedAt": "2026-12-07T20:01:16.965Z",
    "report": "output/_characters/e2e-03-senior-petite/6e3157821739d8bd/appearance/e2e-03-bf3fa4ab17ef78b2/report.json"
+  },
+  {
+   "key": "character-appearance/e2e-03@cc8774f01d1cdef3",
+   "record": {
+    "domain": "character-appearance",
+    "id": "e2e-03",
+    "version": "cc8774f01d1cdef3",
+    "generator": {
+     "id": "appearance",
+     "version": "0.5.1"
+    },
+    "inputs": {
+     "request": "cc8774f01d1cdef3",
+     "layer:geometry": "5b5720c215443069",
+     "layer:look": "1a3411158dbb9f80",
+     "item:female_casualsuit01": "b9de54e7d133c54b",
+     "item:shoes06": "ed1dcb973079c730",
+     "item:short02": "d5cf2551cff1c4f8"
+    },
+    "dependencies": [
+     "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+     "material/eye-wet@1.0.0",
+     "material/fabric-cotton@1.0.0",
+     "material/hair-cards@1.0.0",
+     "material/leather-smooth@1.0.0",
+     "material/organic-specimen@1.0.0",
+     "material/skin-subsurface@1.0.0",
+     "material/teeth-enamel@1.0.0"
+    ],
+    "provenance": {
+     "origin": "generated",
+     "assets": [
+      {
+       "id": "appearance/female_casualsuit01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/shoes06",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/short02",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "values": [
+     {
+      "name": "clearanceHair",
+      "value": 0.001,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "hair cards rest on the scalp"
+     },
+     {
+      "name": "clearanceMid",
+      "value": 0.003,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "woven shirt/trousers ~1-2 mm plus margin"
+     },
+     {
+      "name": "clearanceOuter",
+      "value": 0.004,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "work suit/jacket ~2-3 mm plus margin"
+     },
+     {
+      "name": "subsurfaceRadiusR",
+      "value": 3.67,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+     },
+     {
+      "name": "subsurfaceRadiusG",
+      "value": 1.37,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+     },
+     {
+      "name": "subsurfaceRadiusB",
+      "value": 0.68,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+     },
+     {
+      "name": "ior",
+      "value": 1.4,
+      "unit": "1",
+      "source": "literature",
+      "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+     },
+     {
+      "name": "subsurfaceWeight",
+      "value": 1,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+     },
+     {
+      "name": "roughness",
+      "value": 0.5,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+     }
+    ],
+    "gates": [
+     {
+      "id": "appearance",
+      "verdict": "fail",
+      "detail": "20/26"
+     }
+    ],
+    "lifecycle": "registered",
+    "fingerprint": "caf1299f5552deda"
+   },
+   "recordedAt": "2026-12-23T02:55:05.138Z",
+   "report": "$FAE_OUTPUT_DIR/_characters/e2e-03-senior-petite/6e3157821739d8bd/appearance/e2e-03-cc8774f01d1cdef3/report.json"
   },
   {
    "key": "character-body/bench-01-athletic-tall@4f4ee314a8cc3c65",
@@ -6879,6 +7500,384 @@
    "key": "character-appearance/e2e-03@3a6bf166d5005bfd",
    "event": "recorded",
    "fingerprint": "4554982f03038254"
+  },
+  {
+   "at": "2026-12-23T01:23:59.988Z",
+   "key": "character-body/e2e-01-standard@9acf6acdc1760cbe",
+   "event": "unchanged",
+   "fingerprint": "198f9498d07a2c35"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/eye-wet@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "812941e35db5bbf5"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/fabric-cotton@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "656e0cd191cc1a0c"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/hair-cards@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e0f765cdcb30ee1f"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/leather-smooth@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "badb73599ec98446"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/organic-specimen@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "16f17b2a75ae5d37"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/skin-subsurface@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "63efac21d294857a"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "material/teeth-enamel@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "ceecf047f7561c93"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "character-body/e2e-01-standard@9acf6acdc1760cbe",
+   "event": "unchanged",
+   "fingerprint": "198f9498d07a2c35"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "character-appearance/e2e-01@bee77ffb9fff6d90",
+   "event": "retired",
+   "fingerprint": "677a9cdc1f41c8af"
+  },
+  {
+   "at": "2026-12-23T01:25:23.811Z",
+   "key": "character-appearance/e2e-01@68093e78cb27e68c",
+   "event": "recorded",
+   "fingerprint": "2d7c6123c51bf9d0"
+  },
+  {
+   "at": "2026-12-23T01:42:04.233Z",
+   "key": "character-body/e2e-01-standard-field@f2d24015a286958d",
+   "event": "unchanged",
+   "fingerprint": "bc2d261b81f14801"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/eye-wet@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "812941e35db5bbf5"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/fabric-canvas@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "8367bc1316ab6e20"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/fabric-cotton@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "656e0cd191cc1a0c"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/hair-cards@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e0f765cdcb30ee1f"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/leather-smooth@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "badb73599ec98446"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/metal-anodized@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "b21b385d30688fa0"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/organic-specimen@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "16f17b2a75ae5d37"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/plastic-matte@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "7478af86ced00f49"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/polymer-glossy@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "7cdf1280752b46d4"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/skin-subsurface@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "63efac21d294857a"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "material/teeth-enamel@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "ceecf047f7561c93"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "character-body/e2e-01-standard-field@f2d24015a286958d",
+   "event": "unchanged",
+   "fingerprint": "bc2d261b81f14801"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "character-appearance/e2e-01-field@4fa8046887c417e4",
+   "event": "retired",
+   "fingerprint": "848aedd57e77bbdb"
+  },
+  {
+   "at": "2026-12-23T01:43:37.415Z",
+   "key": "character-appearance/e2e-01-field@220dd0653a43d6b4",
+   "event": "recorded",
+   "fingerprint": "76609e4b3c10d40e"
+  },
+  {
+   "at": "2026-12-23T02:02:24.490Z",
+   "key": "character-body/e2e-01-standard@9acf6acdc1760cbe",
+   "event": "unchanged",
+   "fingerprint": "198f9498d07a2c35"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/equipment-powdercoat@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "0362bb8236a59d48"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/eye-wet@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "812941e35db5bbf5"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/fabric-technical@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e003f2f4f989d0f2"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/glass-visor@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "1aad5f8b75b21621"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/hair-cards@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e0f765cdcb30ee1f"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/metal-anodized@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "b21b385d30688fa0"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/organic-specimen@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "16f17b2a75ae5d37"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/rubber-matte@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "890ea92f626e5791"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/skin-subsurface@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "63efac21d294857a"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "material/teeth-enamel@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "ceecf047f7561c93"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "character-body/e2e-01-standard@9acf6acdc1760cbe",
+   "event": "unchanged",
+   "fingerprint": "198f9498d07a2c35"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "character-appearance/e2e-01-helmet@343196bac1705044",
+   "event": "retired",
+   "fingerprint": "ec3f61124d667c69"
+  },
+  {
+   "at": "2026-12-23T02:04:13.013Z",
+   "key": "character-appearance/e2e-01-helmet@b52b7170686b3563",
+   "event": "recorded",
+   "fingerprint": "939648f805748738"
+  },
+  {
+   "at": "2026-12-23T02:23:11.144Z",
+   "key": "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
+   "event": "unchanged",
+   "fingerprint": "a4ebb9545a43f1ff"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/eye-wet@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "812941e35db5bbf5"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/fabric-knit@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "d2827ffadbd51aef"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/fabric-technical@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e003f2f4f989d0f2"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/hair-cards@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e0f765cdcb30ee1f"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/organic-specimen@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "16f17b2a75ae5d37"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/rubber-matte@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "890ea92f626e5791"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/skin-subsurface@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "63efac21d294857a"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "material/teeth-enamel@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "ceecf047f7561c93"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
+   "event": "unchanged",
+   "fingerprint": "a4ebb9545a43f1ff"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "character-appearance/e2e-02@de77c96eab3e0e46",
+   "event": "retired",
+   "fingerprint": "d93cbf29005ef400"
+  },
+  {
+   "at": "2026-12-23T02:24:55.763Z",
+   "key": "character-appearance/e2e-02@8d18b8855c6e2bcd",
+   "event": "recorded",
+   "fingerprint": "4675bbe3a9793814"
+  },
+  {
+   "at": "2026-12-23T02:54:04.320Z",
+   "key": "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+   "event": "unchanged",
+   "fingerprint": "cc80f03d41efdfcf"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/eye-wet@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "812941e35db5bbf5"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/fabric-cotton@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "656e0cd191cc1a0c"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/hair-cards@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e0f765cdcb30ee1f"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/leather-smooth@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "badb73599ec98446"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/organic-specimen@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "16f17b2a75ae5d37"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/skin-subsurface@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "63efac21d294857a"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "material/teeth-enamel@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "ceecf047f7561c93"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+   "event": "unchanged",
+   "fingerprint": "cc80f03d41efdfcf"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "character-appearance/e2e-03@3a6bf166d5005bfd",
+   "event": "retired",
+   "fingerprint": "4554982f03038254"
+  },
+  {
+   "at": "2026-12-23T02:55:05.138Z",
+   "key": "character-appearance/e2e-03@cc8774f01d1cdef3",
+   "event": "recorded",
+   "fingerprint": "caf1299f5552deda"
   }
  ]
 }

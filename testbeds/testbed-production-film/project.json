@@ -66,11 +66,16 @@
       "characters": [
         {
           "cast": "operator",
-          "at": [0.8, 0, -4.5],
+          "at": [0.8, 0, -4.19],
           "rotationY": 3.141592653589793,
           "holding": "none",
           "expression": "focus",
           "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [0.8, 0.65, -4.19]
+            },
             {
               "clip": "operate",
               "start": 0,
@@ -80,7 +85,7 @@
         },
         {
           "cast": "researcher",
-          "at": [3.4, 0, -3.65],
+          "at": [3.7, 0, -3.65],
           "rotationY": -1.8019,
           "holding": "tablet",
           "grip": "carry",
@@ -144,11 +149,16 @@
       "characters": [
         {
           "cast": "operator",
-          "at": [0.8, 0, -4.5],
+          "at": [0.8, 0, -4.19],
           "rotationY": 3.141592653589793,
           "holding": "none",
           "expression": "focus",
           "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [0.8, 0.65, -4.19]
+            },
             {
               "clip": "operate",
               "start": 0,
@@ -158,7 +168,7 @@
         },
         {
           "cast": "researcher",
-          "at": [3.4, 0, -3.65],
+          "at": [3.7, 0, -3.65],
           "rotationY": -1.8019,
           "holding": "tablet",
           "grip": "carry",
@@ -167,7 +177,7 @@
             {
               "clip": "walk",
               "start": 0,
-              "path": [[1.7, 0, -4.05]],
+              "path": [[2, 0, -4.05]],
               "speed": 1
             }
           ]
@@ -226,11 +236,16 @@
       "characters": [
         {
           "cast": "operator",
-          "at": [0.8, 0, -4.5],
+          "at": [0.8, 0, -4.19],
           "rotationY": 3.141592653589793,
           "holding": "none",
           "expression": "focus",
           "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [0.8, 0.65, -4.19]
+            },
             {
               "clip": "press",
               "start": 0.4,
@@ -240,7 +255,7 @@
         },
         {
           "cast": "researcher",
-          "at": [1.7, 0, -4.05],
+          "at": [2, 0, -4.05],
           "rotationY": -1.8019,
           "holding": "tablet",
           "grip": "carry",
@@ -298,7 +313,7 @@
       "id": "S04",
       "beat": "climax",
       "duration": 1.6,
-      "description": "Close, static, f/2: the researcher raises the tablet and reads it (the operator is behind the camera); dissolve to the lab.",
+      "description": "Close, static, f/2: the researcher raises the tablet and reads it (past the shoulder of the seated operator, who stays outside the frame); dissolve to the lab.",
       "environment": {
         "template": "control-center",
         "params": {
@@ -312,7 +327,7 @@
       "characters": [
         {
           "cast": "researcher",
-          "at": [1.7, 0, -4.05],
+          "at": [2, 0, -4.05],
           "rotationY": -1.8019,
           "holding": "tablet",
           "grip": "read",
@@ -326,11 +341,17 @@
         },
         {
           "cast": "operator",
-          "at": [0.8, 0, -4.5],
+          "at": [0.8, 0, -4.19],
           "rotationY": 3.141592653589793,
           "holding": "none",
           "expression": "focus",
-          "actions": [],
+          "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [0.8, 0.65, -4.19]
+            }
+          ],
           "framing": "offscreen"
         }
       ],
@@ -339,8 +360,8 @@
         "lens": 40,
         "rig": {
           "type": "static",
-          "position": [0.36, 1.45, -3.89],
-          "target": [1.46, 1.25, -4.11]
+          "position": [0.65, 1.5, -3.8],
+          "target": [1.69, 1.3, -4.09]
         },
         "handheld": 0,
         "roll": 0,

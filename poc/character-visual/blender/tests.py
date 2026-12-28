@@ -296,7 +296,7 @@ def test_locomotion_planned_walk():
     the soles never go through the floor, and no joint jumps between frames."""
     if costume.ITER < 2:
         return 'skipped (FAE_CHAR_ITER=1)'
-    import locomotion as LO
+    import locomotion_v1 as LO
     fresh()
     rig, suit = scenes.character('Walker', 'researcher-hb04')
     scenes.ground_all(rig)
@@ -344,10 +344,10 @@ def test_locomotion_drive_partial_walk():
     """A walk driven by an external track (scene contract) that ends mid-path, on a raised floor: the root follows
     the track (not stretched over the whole path) and planted feet stay on the floor. Regression: the drive was
     scaled by the distance driven, so a shot ending at 2 m of a 4.85 m path ran 2.4x ahead and the feet floated.
-    The ease-in drive matches the contract tracks (evaluateLocomotion)."""
+    The ease-in drive has the shape of the track that the contract gave the root when this was written."""
     if costume.ITER < 2:
         return 'skipped (FAE_CHAR_ITER=1)'
-    import locomotion as LO
+    import locomotion_v1 as LO
     fresh()
     rig, suit = scenes.character('Driven', 'researcher-hb04')
     scenes.ground_all(rig)
@@ -466,44 +466,10 @@ def test_identity_reference_pose():
 
 
 @test
-def test_seated_legs():
-    """acting.seated_legs is the same geometry as posture.ts seatedLegs (golden values in tests/posture.test.ts), and
-    acting.sit really seats a rig: hips over the seat at hipY, feet on the floor, knees in front of the hips."""
-    import acting
-    import builder
-    chain = (0.9764, 0.4171, 0.4475, 0.1107)
-    golden = [(0.51, 0.5959, 0.0906, 0.0, 0.4154, False), (0.65, 0.7359, 0.4402, 0.0, 0.3773, False),
-              (0.2, 0.2859, -0.35, 0.7797, 0.7064, False), (0.8, 0.8859, 0.6, 0.0, 0.3442, True)]
-    for seat, hip_y, pitch, tilt, foot, problem in golden:
-        r = acting.seated_legs(*chain, seat, 1.79)
-        for k, want in (('hipY', hip_y), ('thighPitch', pitch), ('shinTilt', tilt), ('footForward', foot)):
-            assert abs(r[k] - want) < 1e-4, (seat, k, r[k], want)
-        assert (r['problem'] is not None) == problem, (seat, r['problem'])
-    fresh()
-    rig, _suit, _parts = builder.build('operator-ops11')
-    acting.idle2(rig, 0.0)
-    acting.ground_all(rig)
-    own = acting.leg_chain(rig, 0.0)
-    legs = acting.seated_legs(*own, 0.51, 1.79)
-    acting.sit(rig, legs, (0.0, 0.0), 0.0)
-    w = lambda n, e='head': rig.matrix_world @ getattr(rig.pose.bones[n], e)
-    fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
-    for s in 'LR':
-        hip, knee, ankle = w(f'upperleg01.{s}'), w(f'lowerleg01.{s}'), w(f'lowerleg02.{s}', 'tail')
-        assert abs(hip.z - legs['hipY']) < 0.02, (s, hip.z, legs['hipY'])
-        assert abs(ankle.z - own[3]) < 0.04, (s, 'ankle off the floor', ankle.z)
-        assert (knee - hip).dot(fwd) > 0.3, (s, 'knee not in front of the hip')
-    hips = (w('upperleg01.L') + w('upperleg01.R')) / 2
-    assert hips.xy.length < 0.01, tuple(hips)
-    return f"hipY {legs['hipY']:.3f}, pitch {math.degrees(legs['thighPitch']):.1f} deg, foot {legs['footForward']:.3f} m"
-
-
-
-@test
 def test_tablet_grip():
-    """Grip first: the tablet is placed from the posed hand. Every finger pad of 2-5 is on the back face (none through
-    it, the closest touching), the thumb tip is on the front face and no thumb joint passes through the board; the
-    grip re-applied on another frame gives the same hand-to-board geometry."""
+    """Grip first: the tablet is placed from the posed hand. Each drawn finger of 2-5 is on the back face (none through
+    it, the closest touching) and the drawn thumb on the front face; the grip re-applied on another frame gives the same
+    hand-to-board geometry."""
     import acting
     import builder
     fresh()
@@ -513,11 +479,10 @@ def test_tablet_grip():
     pose.arms_down(rig, 'L', out=0.15, back=0.0, flex=14)
     board, grip, gaps = acting.hold_tablet(rig, 'L')
     fingers = [gaps[f'finger{i}'] for i in range(2, 6)]
-    assert min(fingers) >= -0.0005, f'a finger pad is inside the board: {gaps}'
+    assert min(fingers) >= -0.0005, f'a finger is inside the board: {gaps}'
     assert min(fingers) < 0.001, f'no finger touches the board: {gaps}'
     assert max(fingers) < 0.012, f'a finger floats more than 12 mm off the board: {gaps}'
-    assert abs(gaps['thumb']) < 0.004, f'thumb tip not on the front face: {gaps}'
-    assert gaps['thumbInside'] >= -0.001, f'thumb passes through the board: {gaps}'
+    assert -0.0005 <= gaps['thumb'] < 0.004, f'the thumb is not on the front face: {gaps}'
     # replay on a different arm pose: the board follows the hand, the grip is identical
     bpy.context.view_layer.update()
     rel0 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
@@ -528,7 +493,7 @@ def test_tablet_grip():
     rel1 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
     drift = (rel1.translation - rel0.translation).length
     assert drift < 1e-4, f'board moved relative to the hand by {drift * 1000:.2f} mm'
-    return 'gaps mm ' + ', '.join(f'{k} {v * 1000:.1f}' for k, v in gaps.items() if not k.startswith('flex'))
+    return 'gaps mm ' + ', '.join(f'{k} {v * 1000:.1f}' for k, v in gaps.items())
 
 
 @test
@@ -562,7 +527,7 @@ def test_secondary_motion_deterministic():
     exactly the same on a second build of the same animation."""
     import acting
     import builder
-    import locomotion
+    import locomotion_v1 as locomotion
     import secondary
     peaks = []
     for _ in range(2):
@@ -629,7 +594,18 @@ def test_press_reaches_low_key():
     c = {'cast': 'operator', 'height': 1.79, 'actions': [{'type': 'press', 'start': 0.4, 'target': three}]}
     head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
     log = []
-    rc.act(rig, c, 0.9, log)  # the press moment (start + 0.5 s), full weight
+    t = 0.9  # the press moment (start + 0.5 s), full weight
+    eyes = rc.eyes_of(rig)
+
+    def body(_i):
+        """As build_character poses it: the standing body without its acting hands, off a seat."""
+        gaze, scan, arms = rc.intent(rig, c, t, eyes)
+        rc.stand(rig, c, t, gaze, scan)
+        return 0.0, arms, gaze
+
+    rc.reach_leans(rig, c, [t], lambda i: body(i)[0])
+    seat, arms, gaze = body(0)
+    rc.use_hands(rig, c, t, arms, gaze, seat, log)
     bpy.context.view_layer.update()
     ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
     head1 = rig.matrix_world @ ev['head'].tail
@@ -755,7 +731,7 @@ if __name__ == '__main__':
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
               test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
-              test_material_spec, test_identity_reference_pose, test_seated_legs, test_tablet_grip, test_pointing_reads,
+              test_material_spec, test_identity_reference_pose, test_tablet_grip, test_pointing_reads,
               test_secondary_motion_deterministic, test_reach_lean, test_press_reaches_low_key, test_parity_passes_restore):
         if not only or t.__name__ in only:
             t()

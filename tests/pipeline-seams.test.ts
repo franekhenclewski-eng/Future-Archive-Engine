@@ -32,7 +32,7 @@ describe('pipeline seams', () => {
   });
 
   it('runs preflight after script approval and register after QC', () => {
-    expect([...runContext.STAGES]).toEqual(['validate', 'script-approval', 'preflight', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval']);
+    expect([...runContext.STAGES]).toEqual(['validate', 'script-approval', 'preflight', 'bodies', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval']);
   });
 
   // WP4 (ADR-037) implemented kept frames and frame ranges: the guard now refuses only what cannot be honoured

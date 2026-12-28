@@ -11,7 +11,7 @@ for a film is a creative decision, so Part 2 makes the grip **explicit and selec
 | hand | left (the right hand stays free for press, point, type) | left |
 | object placement | palm support: fingers 2–5 and the palm under the back face, thumb free | edge pinch: fingers 2–5 on the back face, the top edge in the crease of the knuckles, the thumb over the edge on the front face |
 | board orientation | screen up, top edge away from the body | upright beside the thigh, screen towards the body |
-| arm | upper arm slightly forward, elbow 65–90°, wrist supinated (palm up) | hanging, slightly out, elbow 10–20°, palm towards the thigh |
+| arm | upper arm slightly forward, elbow 65–90°, wrist supinated (palm up) | hanging, slightly out, elbow 10–20°, wrist neutral, palm towards the thigh |
 | walking | the arm keeps its posture (no swing) | the arm swings at 0.3 of the free arm |
 | version | 1.0.0 | 1.0.0 |
 
@@ -35,14 +35,18 @@ A spec selects it per character and shot:
   hangs (elbow 0.22 rad) and the walk keeps its own reduced swing.
 
 **Cycles**:
-- `carry` (legacy): `acting.py` `hold_tablet`, the grip-first pinch solver (pads fitted to the board, thumb CCD over the edge,
-  measured gaps per finger).
+- `carry` (legacy): `acting.py` `hold_tablet`, a grip-first pinch solver on the drawn hand, solved in the hanging arm: the
+  wrist stays neutral, each finger turns at its base until it hangs straight down and then on until its drawn surface
+  touches the back face, the top edge lies just below the knuckles and clear of the palm, and the thumb bends over it onto
+  the front face (Part VI). While the character stands, the carrying arm keeps that hang (`hang_arm`), so the breath and
+  the idle's elbow do not swing the board.
 - `read` (new): `grip.py` `read_tablet` (kept out of `acting.py`, an identity-model source, so adding it does not
-  rebuild the identity models; `tests/interaction.test.ts`) solves the arm once with the analytic two-bone IK (`pose.two_bone`) to a wrist point in
-  front of the shoulder, twists the forearm until the palm faces up (measured palmar direction, not a bone axis),
-  lays the fingers nearly flat and fits the board to the highest pad or palm point from above. The arm and hand
-  rotations are re-applied every frame (`apply_grip`), also during walks (`Gait.prop_pose`). Gaps per finger and the
-  palm, and how far the palm faces up (`palmUp`), are printed (`FAE_GRIP … read …`) and stored in the shot report.
+  rebuild the identity models; `tests/interaction.test.ts`) solves the arm once with the analytic two-bone IK
+  (`pose.two_bone`) to a wrist point in front of the shoulder, twists the forearm until the palm faces up (measured
+  palmar direction, not a bone axis), lowers the board onto the drawn palm, turns each finger up to its first contact
+  and the thumb down until it is 5 mm clear (Part VI). The arm and hand rotations are re-applied every frame
+  (`apply_grip`), also during walks. Gaps per finger, palm and thumb, and how far the palm faces up (`palmUp`), are
+  printed (`FAE_GRIP … read …`) and stored in the shot report.
 
 ## Reference scenes
 
@@ -68,8 +72,8 @@ Run `output/testbed-tablet-grip/lookref/20261206-063214` (`npx tsx src/cli/lookr
   finger alone with the other fingers 49–91 mm below it. The fingers now lift at their base joint until they touch the
   board (`_lift_finger`). Fitting the board to a least-squares plane through the pads was tried first and rejected:
   it stood the board up 80° from the palm.
-- Remaining: the little finger stays 18.6 mm under the board and the palm 13.6 mm (the board rests on the finger
-  pads); in Three.js the reading board is seen nearly edge-on at this camera height, so it reads less clearly than in
+- Remaining at the time: the little finger stays 18.6 mm under the board and the palm 13.6 mm (the board rests on the
+  finger pads; fixed in [Part VI](#part-vi-the-cycles-grips-on-the-drawn-hand)); in Three.js the reading board is seen nearly edge-on at this camera height, so it reads less clearly than in
   Cycles. The Three.js `carry` thumb stays beside the board rather than over its front face.
 
 ## Part 3: fitted Three.js grips (contact, thumb wrap, palm, wrist)
@@ -141,15 +145,56 @@ procedural hand above, identity model below: [tablet-grip-fit.jpg](reference-sce
 
 The two renderers measure differently: Three.js uses the signed distance of skinned vertices to the board, while
 Blender measures the gaps from finger pads. They agree on what the contract asks. The Three.js fit is now the tighter
-of the two. The Cycles `read` little-finger and palm gaps remain (Cycles adapter not changed in Part 3; see open
-items).
+of the two. The Cycles adapter was not changed in Part 3; its gaps were closed in Part VI (below).
 
 ### Open items
 
-- The Cycles `read` grip still leaves the little finger 18.6 mm and the palm 13.6 mm under the board. The same
-  approach (lowering the board onto the palm, then lifting each finger to first contact) would apply in `grip.py`. It
-  changes Cycles frames of explicit-grip shots only.
 - Which grip a production uses remains a creative decision (owner).
+
+## Part VI: the Cycles grips on the drawn hand
+
+Measured on the glove the character wears (each vertex with its strongest bone) instead of the finger bones, both Cycles
+grips were worse than their recorded gaps: the carried board leaned 41° in the standing idle (38 to 43° in a walk), and
+the board that is read from cut 4.8 mm into the palm and 5.4 mm into the thumb with the little finger 24.9 mm below it.
+Three causes:
+
+1. **The fingers bent sideways.** `mh.py` rolls every finger bone so that its Z axis is the normal of the plane it bends
+   in; the grips turned the fingers about X, which swings them towards the thumb. The palm's normal was measured with the
+   same turn, so the board lay against the thumb's edge of the hand. `FINGER_BEND` (`pose.py`) is now the one axis of
+   both grips and of every other hand.
+2. **The carried board followed the slant of the fingers.** It now hangs plumb. The first repair turned the wrist to it, by 42
+   to 45°, which the contract does not allow (`wrist: 'neutral'`), and left the board up to 5.0 mm inside the glove, because it
+   was fitted to the bones. Now the wrist stays as the arm hangs and the fingers turn at their base instead, fitted to the
+   drawn glove.
+3. **The board that is read from was placed on the finger pads.** It is now lowered onto the drawn palm (with its heel and
+   the ball of the thumb), and the digits come to it, as in the Three.js fit.
+
+| Cycles, drawn hand to board (mm; below 0: inside) | Before | Now | Contract |
+|---|---|---|---|
+| `read` index, middle, ring, little | 0.9, 5.0, 3.9, 24.9 | 0.3, 0.3, 0.3, 0.3 | 0 to 3 |
+| `read` palm: the metacarpals; the heel of the hand | −4.8; — | 2.8; 0.0 | 0 to 3 |
+| `read` thumb | −5.4 | 5.0 (free) | free |
+| `carry` index, middle, ring, little | 0.3, −2.7, 1.2, −1.9 | 0.3, 0.3, 0.3, 0.0 | touch |
+| `carry` palm; thumb on the front face | −3.0; −3.1 | 25.0; 0.3 | outside; touch |
+| `carry` lean of the board, standing | 42.4° | 0.5° | under 5° |
+| `carry` forearm to hand | up to 7.6° | up to 7.6° | neutral: under 15° |
+
+Operator, `tests/blender/acting_selftest.py` (`carry_upright`, `read_contact`; both fail on the old code), run by
+`tests/cycles-acting-blender.test.ts`. The fingers and the thumb of the researcher and the security officer close
+to 0.3 mm in the same way, with the palm 20.9 and 25.6 mm clear. The limit of the wrist is the first class of
+[RULA](https://doi.org/10.1016/0003-6870%2893%2990080-S) after a neutral one, a bend of up to 15°.
+
+Rendered: `npx tsx src/cli/lookdev-cycles.ts testbed-tablet-grip preview S01:1 S02:1 S03:1` (Blender 5.0.1, 2026-12-23);
+sheet: [tablet-grip-p6.jpg](reference-scenes/tablet-grip-p6.jpg) (`read` above, `carry` below; Cycles, its panels
+brightened, beside the Three.js identity model).
+
+- In a walk the carried board swings with the arm, by 3 to 13° from plumb (the arm swings at its reduced share, as the
+  contract asks): the 5° are for the hanging arm.
+- The arms hang wider than they did, by what the character wears
+  ([character-visual/09 §9.8](character-visual/09-shared-identity-models.md)). The board that the researcher carries went 41
+  to 45 mm into the thigh before; on all three identities it now hangs at least 68 mm clear of the body, and the arm 21 mm.
+- The relaxed hand and the hands of `press` and `point` had the same fault as cause 1 and have the same axis now (§9.8
+  as well).
 
 ## Status after Part 4
 

@@ -15,6 +15,7 @@
 import path from 'node:path';
 import type { Logger } from '../core/logger.js';
 import { loadRenderConfig, type FramePersistence, type FrameRetention } from '../core/config.js';
+import { CONTACT_METRICS_VERSION, type FootContactSummary } from '../engines/character/index.js';
 import type { RuntimeSession } from '../engines/render/host/index.js';
 import type { QualityName } from '../engines/render/index.js';
 import { FRAME_RESUME_CAPABLE, FrameFailedError, FrameKeyMismatchError, FrameRangeError, type FrameBackend } from '../lib/media/frames.js';
@@ -102,6 +103,41 @@ export interface ShotRenderAux {
   frames?: Partial<FramePolicy>;
   /** the backends the plan's name is looked up in (default RENDER_BACKENDS) */
   backends?: readonly RenderBackend[];
+}
+
+/**
+ * Whether the feet of a finished shot have to be measured again: it has characters, its record is missing (the
+ * measurement failed twice after the render) or of other metrics, and the backend that drew it can measure without
+ * drawing. The shot's file stays as it is.
+ */
+export function feetToMeasure(spec: RunContext['spec'], shotId: string, st: ShotState | undefined, plan: ShotPlan, backends?: readonly RenderBackend[]): boolean {
+  if (!st || !spec.shots.find((s) => s.id === shotId)?.characters.length) return false;
+  return st.footContact?.version !== CONTACT_METRICS_VERSION && backendOf(plan.backend, backends).measureFeet !== undefined;
+}
+
+/**
+ * Measure the feet of a finished shot (feetToMeasure), in `session` or, for a backend that reads what its render kept
+ * (feetFromKept), without one; undefined: they could not be measured (logged).
+ */
+export async function measureFinishedShot(
+  ctx: RunContext,
+  shotId: string,
+  session: RuntimeSession | undefined,
+  plan: ShotPlan,
+  aux: Pick<ShotRenderAux, 'key' | 'models' | 'log' | 'backends'>,
+): Promise<FootContactSummary | undefined> {
+  const shot = ctx.spec.shots.find((s) => s.id === shotId)!;
+  const timing = ctx.timeline.shots.find((s) => s.id === shotId)!;
+  return backendOf(plan.backend, aux.backends).measureFeet?.({
+    ctx,
+    shot,
+    timing,
+    ...(session ? { session } : {}),
+    key: aux.key,
+    runTag: frameRunTag(ctx.runId),
+    ...(aux.models ? { models: aux.models } : {}),
+    log: aux.log,
+  });
 }
 
 /** Errors of the frames library that fail the same way on every attempt become permanent (not retried). */

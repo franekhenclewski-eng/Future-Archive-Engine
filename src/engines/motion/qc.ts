@@ -49,6 +49,11 @@
  *   listed in `opts.simulatedObjects`. Objects in `opts.fixedObjects` (set pieces fixed to the world: a wall shelf) are
  *   exempt from the support check, not from the motion check.
  *
+ * The foot distances (slide per frame, distance from the lock, depth) are the primitives of the production foot-contact
+ * metrics (character/contact-metrics.ts, docs/FOOT_CONTACT.md), so one definition measures both. What differs is stated
+ * here: this engine's own thresholds, the `either` pivot rule, and the declared phases of a plant instead of the windows
+ * of a locomotion plan.
+ *
  * Deterministic: no randomness, no clocks; findings are sorted by a total order.
  */
 import { DEG, add, clamp, dist, qAngle, qConj, qMul, qRotate, scale, xApply, xInverse, type V3, type Xform } from './math.js';
@@ -56,6 +61,7 @@ import { hasJoint, jointBone, tailPos, worldTransforms, type CanonicalJoint, typ
 import { jointAxes, limitViolations, type JointAxes } from './anatomy.js';
 import { footSoles, solePoints, type FootSole } from './balance.js';
 import { attachedPose, stageVerdict, type FootPlant, type MotionTrack, type ObjectTrack } from './track.js';
+import { penetrationOf, plannedError, skateSeries } from '../character/index.js';
 
 export type QcSeverity = 'info' | 'warning' | 'error';
 
@@ -240,22 +246,19 @@ export function pivotRule(plant: FootPlant, f: number): PivotRule {
 
 const rulePivots = (rule: PivotRule, pv: FootPivots): V3[] => (rule === 'heel' ? [pv.heel] : rule === 'ball' ? [pv.ball] : [pv.heel, pv.ball]);
 
+/** A point of this engine's z-up world in the y-up world of the shared metrics. */
+const yUp = (p: V3): V3 => [p[0], p[2], -p[1]];
+
 /** Drift of a planted foot (metres): 3-D distance of its loaded pivot from where the lock puts it (the smaller of two for `either`). */
 export function plantDrift(foot: Xform, plant: FootPlant, rule: PivotRule, pv: FootPivots): number {
-  let d = Infinity;
-  for (const p of rulePivots(rule, pv)) d = Math.min(d, dist(xApply(foot, p), xApply(plant.lock, p)));
-  return d;
+  const pivots = rulePivots(rule, pv);
+  const at = (x: Xform) => pivots.map((p) => yUp(xApply(x, p)));
+  return Math.min(...plannedError(at(foot), at(plant.lock)));
 }
 
 /** Horizontal slide (metres) of a planted foot's loaded pivot between two foot transforms. */
 export function plantSlide(prev: Xform, cur: Xform, rule: PivotRule, pv: FootPivots): number {
-  let d = Infinity;
-  for (const p of rulePivots(rule, pv)) {
-    const a = xApply(prev, p),
-      b = xApply(cur, p);
-    d = Math.min(d, Math.hypot(b[0] - a[0], b[1] - a[1]));
-  }
-  return d;
+  return Math.min(...rulePivots(rule, pv).map((p) => skateSeries([yUp(xApply(prev, p)), yUp(xApply(cur, p))])[1]));
 }
 
 /** The plant of a side that covers a frame, if any. */
@@ -539,7 +542,7 @@ export function motionQc(skel: Skeleton, track: MotionTrack, opts: MotionQcOptio
     for (let f = 0; f < n; f++) {
       const plant = plantAt(plants, side, f);
       const surface = plant ? plant.ground : floor;
-      const depth = (surface - footLowestZ(skel, worlds[f], side, soles)) * 1000;
+      const depth = penetrationOf([footLowestZ(skel, worlds[f], side, soles)], [surface])[0] * 1000;
       pen[f] = depth;
       maxPen = Math.max(maxPen, depth);
     }

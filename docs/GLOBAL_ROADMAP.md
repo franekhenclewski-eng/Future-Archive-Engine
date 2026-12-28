@@ -380,7 +380,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     calls the engine.
   - Animation baseline outside the physics engine: procedural clips, IK and locomotion
     (`src/engines/character/runtime/clips.ts`, `src/engines/character/runtime/ik.ts`,
-    `src/engines/character/locomotion.ts`, `src/engines/character/foot-contact.ts`).
+    `src/engines/character/gait/`, `src/engines/character/contact-metrics.ts`).
   - Tests: `tests/physics.test.ts`, `tests/physics-sim.test.ts`, `tests/physics-garment.test.ts`,
     `tests/physics-garment-pipeline.test.ts`, `tests/physics-garment-regressions.test.ts`,
     `tests/physics-equipment.test.ts`, `tests/physics-feet.test.ts`, `tests/deformation-engine.test.ts`,
@@ -536,7 +536,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Engine registry and compatibility check: `src/pipeline/engines.ts`.
   - Dependency graph with a regeneration plan: `src/core/generation/graph.ts`; persistent artefact index for
     character artefacts: `src/pipeline/artifact-index.ts` ([ARTIFACT_INDEX.md](ARTIFACT_INDEX.md)).
-  - CI: `.github/workflows/ci.yml` (static-and-unit, integration-render, draft-film).
+  - CI: `.github/workflows/ci.yml` (static-and-unit, unit-heavy, integration-render, draft-film).
   - Not started: a persistent graph across all domains, a scheduler that regenerates from a plan
     ([UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md)), distributed workers,
     monitoring.

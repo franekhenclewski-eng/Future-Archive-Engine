@@ -17,8 +17,9 @@
  *    over the digits the default skeleton has;
  *  - a bare name of a sided bone (`('upperarm01', 'upperarm02')` joined with `.{s}` later) stands for both sides;
  *  - names built entirely at run time (`f'{n}.{s}'`) contribute through the bare literals they are built from.
- * Two tables in costume.py are left out: `ZONE_OF` and `ARM_BONES` hold name prefixes matched with `startswith`
- * (zone of a vertex group, arm exclusion for straps); a missing bone there raises nothing, so the rig needs none of them.
+ * Name prefixes matched with `startswith` are left out: what stands in the call itself (the arms and the trunk that
+ * acting.py keeps apart to find how far out an arm hangs), and two tables in costume.py, `ZONE_OF` and `ARM_BONES` (zone of
+ * a vertex group, arm exclusion for straps). A missing bone there raises nothing, so the rig needs none of them.
  * So are lookups behind a membership test (`OPTIONAL`): identity_asset.py measures the eye height from the first of
  * `eye.L`, `eye01.L`, `eye.R` the rig has.
  */
@@ -35,6 +36,8 @@ const PRODUCTION_ENTRIES = [CYCLES_ENTRY, 'identity_asset.py'];
 export const RIG_MODULES = [...new Set(PRODUCTION_ENTRIES.flatMap((e) => cyclesSourceFiles(BLENDER_DIR, e)).filter((f) => f.endsWith('.py')))].sort();
 /** Bone names looked up behind a membership test (`if name in rig.pose.bones`): a rig without them still builds. */
 const OPTIONAL: Record<string, readonly string[]> = { 'identity_asset.py': ['eye.L', 'eye01.L', 'eye.R'] };
+/** Literals that share a bone's name but are keys of the scene contract's locomotion frames (`e['root']`, `e['pelvis']`). */
+const NOT_BONES: Record<string, readonly string[]> = { 'render_contract.py': ['root', 'pelvis'] };
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'motion', 'makehuman-rig.json'), 'utf8')) as { bones: string[] };
 
 /** The single-line string literals of a Python source; comments and triple-quoted strings (docstrings) are skipped. */
@@ -107,12 +110,15 @@ export function withoutPrefixTables(costume: string): string {
   return costume.replace(zone, '').replace(arm, '');
 }
 
+/** A Python source without the arguments of its `startswith` calls: prefixes, not names. A call in the arguments stays. */
+export const withoutPrefixCalls = (src: string): string => src.replace(/\.startswith\((?:\([^()]*\)|[^()]*)\)/g, '.startswith()');
+
 /** Every bone the given Python sources address (their optional lookups left out). */
 export function addressedBones(sources: Record<string, string>): string[] {
   const out = new Set<string>();
   for (const [file, src] of Object.entries(sources)) {
-    const text = file === 'costume.py' ? withoutPrefixTables(src) : src;
-    for (const lit of pythonStringLiterals(text)) for (const b of boneNamesOf(lit)) if (!OPTIONAL[file]?.includes(b)) out.add(b);
+    const text = withoutPrefixCalls(file === 'costume.py' ? withoutPrefixTables(src) : src);
+    for (const lit of pythonStringLiterals(text)) for (const b of NOT_BONES[file]?.includes(lit) ? [] : boneNamesOf(lit)) if (!OPTIONAL[file]?.includes(b)) out.add(b);
   }
   return [...out].sort();
 }
@@ -121,7 +127,7 @@ const sources = () => Object.fromEntries(RIG_MODULES.map((f) => [f, fs.readFileS
 
 describe('character production: the bones the Blender modules address', () => {
   it('the modules read are every module a Cycles shot or an identity model runs in Blender, not the parity-only ones', () => {
-    for (const m of ['render_contract.py', 'identity_asset.py', 'builder.py', 'mh.py', 'acting.py', 'locomotion.py', 'pose.py', 'grip.py', 'costume.py', 'secondary.py'])
+    for (const m of ['render_contract.py', 'identity_asset.py', 'builder.py', 'mh.py', 'acting.py', 'locomotion.py', 'legs.py', 'pose.py', 'grip.py', 'costume.py', 'secondary.py'])
       expect(RIG_MODULES, m).toContain(m);
     expect(RIG_MODULES).not.toContain('parity.py');
     expect(RIG_MODULES).not.toContain('pose_source.py');
@@ -161,6 +167,11 @@ describe('character production: the bones the Blender modules address', () => {
     for (const notABone of ['Tablet', 'torso', 'helmet-visor', 'finger{i}', 'IK', 'L']) expect(boneNamesOf(notABone), notABone).toEqual([]);
   });
 
+  it('a prefix in a startswith call is no bone, the name the call is made on and one looked up after it are', () => {
+    const module = `if bone.startswith(('root', 'pelvis')) or n.startswith('breast'):\n    b = pb['spine05']\npb['neck01'].name.startswith(pick('head'))`;
+    expect(addressedBones({ 'x.py': module })).toEqual(['head', 'neck01', 'spine05']);
+  });
+
   it('negative control: a bone added to a module is caught, whether it exists in the rig or not', () => {
     const src = sources();
     for (const file of ['acting.py', 'render_contract.py', 'identity_asset.py'])
@@ -182,8 +193,10 @@ describe('character production: rigIssues', () => {
     expect(rigIssues(FIXTURE.bones.filter((b) => b !== 'lowerarm02.L'))).toEqual([{ code: 'missing-bone', bone: 'lowerarm02.L' }]);
     const two = rigIssues(FIXTURE.bones.filter((b) => b !== 'spine05' && b !== 'foot.R'));
     expect(two.map((i) => i.bone)).toEqual(['foot.R', 'spine05']);
-    // bones the modules do not address may be missing (a rig without toes still builds)
-    expect(rigIssues(FIXTURE.bones.filter((b) => !b.startsWith('toe')))).toEqual([]);
+    // bones the modules do not address may be missing: a rig with no toe bones but the MTP one (legs.py's toe3-1, whose
+    // head is the joint the plan bends the toes about) still builds; without that one it is refused
+    expect(rigIssues(FIXTURE.bones.filter((b) => !b.startsWith('toe') || b.startsWith('toe3-1.')))).toEqual([]);
+    expect(rigIssues(FIXTURE.bones.filter((b) => !b.startsWith('toe'))).map((i) => i.bone)).toEqual(['toe3-1.L', 'toe3-1.R']);
     expect(rigIssues([])).toHaveLength(PRODUCTION_RIG_BONES.length);
   });
 });

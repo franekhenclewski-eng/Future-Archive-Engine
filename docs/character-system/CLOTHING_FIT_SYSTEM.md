@@ -18,8 +18,10 @@ npx tsx src/cli/character.ts dress <body-dir> <appearance.json> [--force]
 A dressed result is reused unless `--force` is given, and only for the same request, appearance version and Blender,
 built from the same asset files: `assets.key` beside `appearance.json` holds a key of the sha256 of every validated
 file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue), the eye texture in use
-and the files the body is rebuilt from (base mesh, the body's targets, skeleton, weights). A failed build leaves no key,
-so it is built again. Runs for one directory run one after the other, in one process and across processes: a run
+and the files the body is rebuilt from (base mesh, the body's targets, skeleton, weights). It must also come from the
+same generator sources: `source.key` beside it is the key of `appearance_gen.py` with the modules it imports, by the rule
+of the generated bodies ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md) step 3). A failed build leaves no
+key, so it is built again. Runs for one directory run one after the other, in one process and across processes: a run
 holds `.run.lock` in the directory (`src/pipeline/dir-lock.ts`) and waits while another run holds it. A lock is taken
 over only when its process has certainly ended, by one waiter at a time: same machine and another boot, as the kernel's
 boot id tells on Linux (the machine restarted since; elsewhere boots are not told apart), or same machine and PID

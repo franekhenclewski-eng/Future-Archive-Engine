@@ -29,7 +29,7 @@ def module(name, **attrs):
     sys.modules[name] = m
 module('bpy', context=types.SimpleNamespace(view_layer=types.SimpleNamespace(update=lambda: None)))
 module('mathutils', Vector=object)
-for name in ('acting', 'builder', 'materials', 'mh'):
+for name in ('acting', 'builder', 'legs', 'materials', 'mh'):
     module(name)
 module('pose', reset=lambda rig: None, aim=lambda rig, name, d: None, rot=rot)
 sys.path.insert(0, sys.argv[1])

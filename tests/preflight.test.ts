@@ -52,6 +52,7 @@ import { detailModeEnv } from '../src/pipeline/character-plan.js';
 import { DETAIL_PLAN_MODE as QC_DETAIL_PLAN_MODE } from '../src/pipeline/character-qc.js';
 import type { FrameInspection } from '../src/lib/media/frames.js';
 import { clone, loadArchive001 } from './helpers.js';
+import { writeGeneratedBody } from './helpers/generated-body.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 const FIXTURES = path.join(REPO, 'tests', 'fixtures', 'ffmpeg-6.1.1');
@@ -579,10 +580,9 @@ describe('generated bodies on disk (inspectGeneratedBody)', () => {
       expect(before.report).toBeUndefined();
       expect(before.ref.dir.startsWith(dir)).toBe(true);
       expect(fs.readdirSync(dir)).toEqual([]);
-      // a report without body.blend: still to generate (the render stage regenerates it), its gates already read
-      fs.mkdirSync(before.ref.dir, { recursive: true });
+      // a finished generation without body.blend: still to generate (the render stage regenerates it), its gates already read
       const report = { c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, c10: { pass: false, checks: [] } };
-      fs.writeFileSync(path.join(before.ref.dir, 'report.json'), JSON.stringify(report));
+      writeGeneratedBody(member.body, report, { blend: false });
       expect(inspectGeneratedBody(member)).toMatchObject({ state: 'to-generate', refused: ['C4'], c10Fails: true });
       fs.writeFileSync(before.ref.blend, 'blend');
       expect(inspectGeneratedBody(member)).toMatchObject({ state: 'ready', refused: ['C4'], c10Fails: true, report });
@@ -699,11 +699,11 @@ describe('renderers and characters', () => {
       ['security', 'info'],
     ]);
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'error', subject: 'generation' });
-    expect(one(r, 'renderer.blender').detail).toContain('generated bodies to make (operator, security): the render stage fails');
+    expect(one(r, 'renderer.blender').detail).toContain('generated bodies to make (operator, security): the bodies stage fails');
     const refused = await run(spec, draft, { generatedBody: (m) => ({ ...toGenerate(m), state: 'ready', refused: m.id === 'security' ? ['C4'] : [] }) });
     expect(find(refused, 'characters.bodies').map((c) => c.severity)).toEqual(['info', 'error']);
     expect(find(refused, 'characters.bodies')[1].detail).toContain('fails C4: a production never draws it');
-    // with --shot the bodies are still checked (the render stage makes them, whatever the shots)
+    // with --shot the bodies are still checked (the bodies stage makes them, whatever the shots)
     expect(find(await run(spec, renderS01, { generatedBody: toGenerate, blender: noGeneration }), 'renderer.blender')[0].severity).toBe('error');
   });
 
@@ -719,6 +719,14 @@ describe('renderers and characters', () => {
     });
     let asked = 0;
     const missing: PreflightProbes['makehumanAssets'] = () => (asked++, { dir: '/nowhere/makehuman', missing: ['base.obj', 'targets'] });
+    // what is generated again says why
+    const again: PreflightProbes['generatedBody'] = (m) => ({ ...(toGenerate(m) as GeneratedBodyInspection), because: 'made from other generator sources (key a, now b)' });
+    const why = await run(spec, draft, { generatedBody: again, makehumanAssets: () => ({ dir: '/assets', missing: [] }) });
+    expect(find(why, 'characters.bodies')[0]).toMatchObject({
+      subject: 'operator',
+      severity: 'info',
+      detail: 'will be generated and measured in stage bodies (Blender role generation), then the spec is checked again on its measured foot: made from other generator sources (key a, now b)',
+    });
     const r = await run(spec, draft, { generatedBody: toGenerate, makehumanAssets: missing });
     expect(find(r, 'characters.bodies').map((c) => [c.subject, c.severity])).toEqual([
       ['operator', 'error'],
@@ -729,7 +737,7 @@ describe('renderers and characters', () => {
       remedy: expect.stringContaining('scripts/fetch-makehuman.sh'),
     });
     expect(r.blocking).toBe(true);
-    // a body that exists needs no assets, and a run that stops before the render does not ask
+    // a body that exists needs no assets, and a run that stops before the bodies are made does not ask
     asked = 0;
     await run(spec, draft, { makehumanAssets: missing });
     expect(asked).toBe(0);

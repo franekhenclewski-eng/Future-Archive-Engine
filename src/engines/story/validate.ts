@@ -12,13 +12,15 @@ import { KOKORO_VOICES, SFX, MUSIC_CUES } from '../audio/index.js';
 import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
-import { environments, props as propCatalog, POST_CONTROLS, QUALITY, type QualityName } from '../render/index.js';
-import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
+import { environments, props as propCatalog, resolveTarget, POST_CONTROLS, QUALITY, type QualityName } from '../render/index.js';
+import { castAppearanceIssues, castBodyIssues, castCharacter, characters, cinematicFootSource } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
 import { groundIssues } from './ground.js';
+import { locomotionIssues } from './locomotion.js';
+import { furnitureIssues } from './furniture.js';
 import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 import { defaultsIssues } from '../../core/production-defaults.js';
@@ -29,8 +31,6 @@ import { countWords, type Issue } from './text.js';
 export { countWords, type Issue } from './text.js';
 
 const BEAT_ORDER = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'];
-const CAST_TARGET_SUFFIX = ['', '.head', '.eyes', '.hand', '.feet'];
-const PROP_TARGET_SUFFIX: Record<string, string[]> = { unit7: ['', '.core', '.plate'] };
 /** Local, free providers. Anything else is an external adapter that needs approval. */
 const VOICE_PROVIDERS = ['kokoro', 'file', 'flite', 'silent'];
 
@@ -71,6 +71,22 @@ export function deliveryIssues(spec: Pick<ProductionSpec, 'id' | 'delivery'>, fi
   if (outputs.includes('hevc@1.0.0')) err('delivery.outputs "hevc@1.0.0" is refused, pending owner decision P6-O1');
   if (d.poster && !(d.poster.at < filmSeconds)) err(`delivery.poster.at ${d.poster.at} s is not inside the film (${filmSeconds.toFixed(2)} s long)`);
   return issues;
+}
+
+/**
+ * The cast members whose steps are planned on an estimated foot: the cinematic body they are drawn from was not measured
+ * on its current build. The measured foot can take a walk that passes here out of the rules, so the report says it.
+ */
+function estimatedFeet(spec: ProductionSpec): string[] {
+  return spec.cast.flatMap((m) => {
+    const source = cinematicFootSource(castCharacter(spec, m.id)!);
+    if (!source || source === 'measured' || !spec.shots.some((s) => s.characters.some((c) => c.cast === m.id))) return [];
+    const estimate = source === 'estimated' ? 'measured on another build of the character than the one that is drawn' : 'never measured';
+    const [foot, remedy] = m.body
+      ? [`its generated body ${m.body}`, 'a run makes and measures the body, then checks the steps of this cast member again on its own foot']
+      : [`"${m.character}"`, 'run `npm run fae -- characters measure` (needs Blender); until then no run draws its cinematic body'];
+    return [`cast "${m.id}": the foot of ${foot} is only estimated here (${estimate}): ${remedy}`];
+  });
 }
 
 export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName } = {}): Issue[] {
@@ -169,13 +185,34 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
     const checkRef = (ref: PointRef | undefined, what: string) => {
       if (ref === undefined || Array.isArray(ref)) return;
       if (ref.startsWith('@')) {
-        const name = ref.slice(1);
-        const okCast = [...shotCast].some((c) => CAST_TARGET_SUFFIX.some((s) => name === c + s));
-        const okProp = shot.props.some((p) => (PROP_TARGET_SUFFIX[p.asset] ?? ['']).some((s) => name === p.id + s));
-        if (!okCast && !okProp) err(`${what} targets "${ref}" which is not in this shot`, S);
+        // the targets the runtime registers (render/library/catalog.ts resolveTarget, the shared contract)
+        try {
+          resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters });
+        } catch (e) {
+          err(`${what} targets "${ref}" which is not in this shot: ${(e as Error).message}`, S);
+        }
       } else if (!env.anchors[ref] && !env.surfaces?.[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${[...Object.keys(env.anchors), ...Object.keys(env.surfaces ?? {})].join(', ')})`, S);
     };
-    shot.props.forEach((p) => checkRef(p.at, `prop ${p.id}`));
+    shot.props.forEach((p, k) => {
+      if (typeof p.at !== 'string' || !p.at.startsWith('@')) return checkRef(p.at, `prop ${p.id}`);
+      // a prop is placed when it is built: after the set and the props before it, before the characters
+      try {
+        resolveTarget(shot.environment.template, p.at, { props: shot.props.slice(0, k), cast: [] });
+      } catch {
+        err(`prop ${p.id} is placed at "${p.at}", which is no target of the set or of a prop listed before it`, S);
+      }
+    });
+    // An id that is also a target of the set takes that target over (or, for a prop without target points, looks as if it
+    // did).
+    const inSet = (name: string) => {
+      try {
+        return !!resolveTarget(shot.environment.template, `@${name}`, { props: [], cast: [] });
+      } catch {
+        return false;
+      }
+    };
+    for (const [what, id] of [...shot.props.map((p) => ['prop', p.id]), ...shot.characters.map((c) => ['character', c.cast])])
+      if (inSet(id)) err(`${what} id "${id}" is also the target "@${id}" of the ${env.id} set: rename the ${what}`, S);
 
     for (const c of shot.characters) {
       if (!castIds.has(c.cast)) err(`character "${c.cast}" is not in the cast`, S);
@@ -207,6 +244,14 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
       if (a.start > shot.duration + handle) warn(`${cast} action ${a.clip} starts after the shot ends`, S);
       if (a.end !== undefined && a.end <= a.start) err(`${cast} action ${a.clip} ends before it starts`, S);
       if (a.clip === 'walk' && !a.path?.length) err(`${cast} walk has no path`, S);
+      if (a.gait && a.clip !== 'walk') err(`${cast} ${a.clip} has a "gait" (only a walk has one)`, S);
+      if (a.pace && a.clip !== 'walk') err(`${cast} ${a.clip} has a "pace" (only a walk changes its speed)`, S);
+      if (a.pace && a.clip === 'walk') {
+        const last = (a.path?.length ?? 0) - 1;
+        const beyond = a.pace.find((p) => p.from >= last);
+        if (beyond) err(`${cast} walk at ${a.start}s: "pace" from ${beyond.from}: the path has the points 0 to ${last}, and no speed starts at the last one`, S);
+        if (a.pace.some((p, i) => i > 0 && p.from <= a.pace![i - 1].from)) err(`${cast} walk at ${a.start}s: the path points of "pace" must increase`, S);
+      }
       if (['look', 'operate', 'press', 'point', 'turn'].includes(a.clip) && !a.target) err(`${cast} ${a.clip} needs a target`, S);
       if (a.clip === 'write' && !['clipboard', 'tablet'].includes(placement.holding)) err(`${cast} writes but holds no clipboard/tablet`, S);
       if (a.clip === 'examine' && placement.holding === 'none') warn(`${cast} examines with empty hands (holding: none)`, S);
@@ -264,6 +309,14 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
   // ---------------------------------------------------------------- identity: id, archive number, title (identity.ts)
   issues.push(...identityIssues(spec, loadSeriesConfig()));
   issues.push(...groundIssues(spec));
+  // locomotion 2.0.0: every shot that is otherwise renderable is planned as rendering plans it (notes are for reports)
+  const blocked = new Set(issues.filter((i) => i.severity === 'error').map((i) => i.shot ?? '*'));
+  if (!blocked.has('*')) {
+    const plans = new Map(); // planned once, read by both
+    issues.push(...locomotionIssues(spec, { skip: blocked, plans }).filter((i): i is Issue => i.severity !== 'note'));
+    issues.push(...furnitureIssues(spec, { skip: blocked, plans })); // feet in what stands on the set's floor
+    estimatedFeet(spec).forEach((m) => warn(m));
+  }
 
   // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
   const looks = lookIssues(spec.id, spec.look, spec.shots);

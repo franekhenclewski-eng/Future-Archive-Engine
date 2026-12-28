@@ -41,12 +41,13 @@ src/cli/           `fae` (main.ts, command.ts, commands/) and the tools (look-de
                    architecture map); the only area allowed to import anything
 assets/fonts/      bundled fonts + licence files     assets/cache/  downloaded models (git-ignored)
 scripts/           setup.sh, setup-blender.sh, setup-mpfb.sh, fetch-makehuman.sh, fetch-resources.sh,
-                   fetch-delivery-artifact.sh, ci-packages.sh, verify.mjs, load.mjs, deps-report.mjs,
-                   audit-signatures.mjs, graphify.mjs, resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
+                   fetch-delivery-artifact.sh, ci-packages.sh, verify.mjs, deps-report.mjs, audit-signatures.mjs,
+                   graphify.mjs, load.mjs (load of the machine), power.mjs (its power by priority),
+                   resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
 tests/             vitest: unit, architecture, docs, contracts; blender/ (Blender-side probes), fixtures/, helpers/
 poc/               look-dev labs and Blender-side tests, not production code (poc/README.md)
 .claude/skills/    one skill per production role (eight)
-.github/           CI (workflows/ci.yml), Dependabot, CODEOWNERS, pull request template
+.github/           CI (workflows/ci.yml, load-macos.yml, load-windows.yml), Dependabot, CODEOWNERS, pull request template
 docs/              this file and the rest of the documentation      output/  everything generated (git-ignored)
 ```
 
@@ -192,6 +193,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `library/catalog.ts` — the **contract between story and renderer**: environments (anchors such as `console`,
   `platform`, `door`; animatable controls such as `lab.power`, `lab.alarm`; lighting presets), props and their
   controls, post controls. Shared by the validator (Node) and the runtime (browser).
+- `library/floors.ts` — the floor table of every set: levels, open ground, what stands on it, and `objectsIn`, what stands on the floor
+  of a set in one shot. `library/stairs.ts` and `library/terrain.ts` are the steps and the dunes that are drawn from the same numbers.
 - `runtime/` — browser code bundled by Vite. `main.ts` exposes `window.FAE.load(payload)` and
   `window.FAE.render(frame)`. Per frame: evaluate the **control bus** (every keyframe track `scope.control`
   resolved against preset defaults) → run updaters (lights, screens, particles, characters, props) → camera rig
@@ -213,8 +216,17 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 ### `src/engines/character`
 - `characters.ts` — the character library (proportions, colours, wardrobe, gait). Characters are referenced by
   id from the cast; changing a definition invalidates exactly the shots they appear in.
-- `locomotion.ts` — pure functions for walking along paths (ramped speed, heading, step phase). The same
-  function drives the rig in the browser and the footstep sounds in Node, so steps are frame-accurate.
+- `gait/` — locomotion 2.0.0 (ADR-050): the pure contact-space plan of one character in one shot (`planCharacter`,
+  `sampleAt`, `contactSchedule`, `footstepEvents`, `speedBand`). It imports only itself, `core/math.ts` and the body
+  geometry (`tests/gait-purity.test.ts`). `params.ts` holds the gait parameters the motion engine shares, `run.ts` the
+  run, `flight.ts` the steps, `ground.ts` open ground, `sitting.ts` plans the sits, `acting.ts` what the feet do for a recoil, a kneel
+  or a crouch.
+- `locomotion-shot.ts` — `planShot` resolves a spec into the plan's input in Node (floor, targets, body, acting, shot
+  length) and plans every character. Consumers and limits: [FOOT_CONTACT.md](FOOT_CONTACT.md).
+- `body-geometry.ts` — the leg and foot geometry of a drawn body, without three. `measurements.ts` loads the measured
+  bodies (`measurements.json`); `src/pipeline/reference-measurements.ts` re-exports it.
+- `contact-metrics.ts` — the foot-contact metrics and the owner's limits (`FOOT_CONTACT_LIMITS`), used by motion QC and
+  production QC.
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
 - `system/` — internal Stage 2 (global stage 3) universal character system (spec, proportions, building blocks,
@@ -329,7 +341,9 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
   - black and uniform frames, minus intentional flash/fade windows;
   - per-shot exposure (decoded luma samples; thresholds `imageQc` in style.ts);
   - scene integrity (runtime diagnostics);
-  - character framing (runtime projection + head occlusion ray test, recorded at render time).
+  - character framing (runtime projection + head occlusion ray test, recorded at render time);
+  - `frames-deterministic`, only when a selected-frame re-render drew a frame differently from its record: a warning that
+    names the shot and its frames (not counted below: a film without such a frame has no such line).
 - **Sound:**
   - loudness;
   - structural sync (cue sheet vs. timeline);
@@ -349,11 +363,13 @@ configuration, has no `downgrades`. The QC stage (`src/pipeline/stages/qc.ts`) a
   the backend per shot), then each backend's own checks from the registry (`src/pipeline/render-backends/`): for
   shots Cycles drew, `cycles-identity`, `cycles-adapter` and, when a fingertip error was measured, `cycles-contact`
   (`render-backends/cycles.ts`);
+- `foot-contact` (`src/engines/qc/foot-contact-check.ts`): the feet of every shot with characters, from the measurement
+  the backend recorded; over a limit or not measured is a blocking fail ([FOOT_CONTACT.md](FOOT_CONTACT.md));
 - the character checks of `src/pipeline/character-qc.ts`: `character-contract` and `continuity`, and
   `character-detail-plan` only with `FAE_CHARACTER_DETAIL=validation`;
 - `shot-qc` (`src/pipeline/shot-qc.ts`) and `shot-logs` (no runtime errors while rendering shots).
 
-So a Three.js film made by a production run gets 29 checks (28 without speech recognition), plus 2–3 when Cycles
+So a Three.js film made by a production run gets 30 checks (29 without speech recognition), plus 2–3 when Cycles
 drew a shot.
 
 The pure analysis (luma statistics, exposure verdicts, framing issues, dead air) lives in `analysis.ts` and is
@@ -383,7 +399,9 @@ Every module of the folder has one role (`tests/architecture-production.test.ts`
   "Validation harnesses").
 
 A run goes through the stages of `STAGES` (`run-context.ts`) in this order: validate → script-approval → preflight →
-runtime → framing → render → audio → captions → compose → qc → register → film-approval.
+bodies → runtime → framing → render → audio → captions → compose → qc → register → film-approval. `bodies` is a stage of
+the runs whose cast has a generated body: it makes and measures the bodies before anything is drawn, and when a foot was
+measured in it, `validate` and `preflight` run again on that foot.
 
 **The production run**
 - `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history. Each history
@@ -454,15 +472,16 @@ runtime → framing → render → audio → captions → compose → qc → reg
 - `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
   listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).
 - `body-generation.ts` — runs the body generator in Blender, caches by request hash, generator and Blender
-  version and, since Part VI X9, the provider's script and the Python modules it imports (`source.key` beside
-  `result.json`, `generatorSourceKey`), checks `--repeat` determinism, and writes `report.json` with the C1, C4 and
-  C10 verdicts.
-- `generated-bodies.ts` — before the render stage and the identity models: generates each cast member's body that
-  is missing and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
+  version, the provider's script and the Python modules it imports (`source.key` beside `result.json`,
+  `generatorSourceKey`) and the MakeHuman files and add-on version a body is built from (`assets.key`,
+  `bodyAssetsKey`), checks `--repeat` determinism, and writes `report.json` with the C1, C4 and C10 verdicts.
+- `generated-bodies.ts` — in the stage `bodies` and before the identity models: generates each cast member's body that
+  is missing or was made from something else (the reuse rule of `body-generation.ts`), measures its legs and feet for the locomotion plan and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
 - `run-context.ts` — the run's contracts: `STAGES`, its options, its result and the `RunContext` every stage module
   works on (each stage reads what earlier stages left there and adds its own: `characters` from the render stage,
   `continuity` from QC).
 - `stages/` — one module per stage group (ADR-044): `prepare.ts` (validate, script approval, runtime, framing),
+  `bodies.ts` (generated bodies made and measured before anything is drawn),
   `preflight.ts`, `render.ts`, `audio.ts` (soundtrack and captions), `compose.ts` (encode and `validateVideo`),
   `qc.ts` and `register.ts`; `runner.ts` runs them in order. The render stage plans one job per shot
   (`jobs.ts`), runs them on the scheduler and writes `runs/<runId>/characters.json` (the character preparation).
@@ -510,6 +529,8 @@ runtime → framing → render → audio → captions → compose → qc → reg
   the character production contract (`fae.character.production/1`, `src/engines/character/production-contract.ts`);
   `inspectCharacters` only reads; `prepareCharacters` (one call in the render stage) refuses what the validator and
   the rig check refuse, then generates missing bodies and prepares the identity models with the existing functions.
+  It also refuses a cinematic body whose foot was not measured on its current build. A cast with a generated body has
+  one more call, in the stage `bodies`.
 - `character-plan.ts` — the visibility, level-of-detail and dependency plan of a production's characters (Part VI
   X13), computed by the character-detail engine only with `FAE_CHARACTER_DETAIL=validation` (the one declared
   `import()`); a validation record, never handed to a renderer.

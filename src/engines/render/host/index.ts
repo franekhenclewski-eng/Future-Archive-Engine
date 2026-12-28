@@ -3,6 +3,7 @@ export {
   RuntimeSession,
   renderShot,
   renderShotFrames,
+  measureFeet,
   buildPayload,
   payloadHashOf,
   canaryFrame,
@@ -14,3 +15,4 @@ export {
 } from './render-shot.js';
 export { ensureRuntimeBuilt, runtimeBuildCurrent, runtimeSourceHash, runtimeBundleHash } from './runtime-build.js';
 export { renderStills, type StillRequest } from './stills.js';
+export { measureShotFeet, freshFrames, type FeetSource, type ShotFootContact } from './foot-contact.js';

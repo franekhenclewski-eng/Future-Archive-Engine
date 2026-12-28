@@ -95,12 +95,14 @@ export const BUILD_CACHE_DIR = () => path.join(paths.output, '_cache', 'blender-
 
 /**
  * The environment of every Blender process. Headless Blender needs an EGL platform for Eevee/Workbench on machines
- * without a display (Cycles ignores it); the build cache directory is set unless the caller chose one or "0".
+ * without a display (Cycles ignores it); the build cache directory is set unless the caller chose one or "0"; and
+ * FAE_OUTPUT_DIR is the output directory of this process, where builder.py finds a record's `output/…` file.
  */
 export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   ...env,
   EGL_PLATFORM: env.EGL_PLATFORM ?? 'surfaceless',
   FAE_BUILD_CACHE: env.FAE_BUILD_CACHE ?? BUILD_CACHE_DIR(),
+  FAE_OUTPUT_DIR: paths.output,
 });
 
 export interface BlenderRun {

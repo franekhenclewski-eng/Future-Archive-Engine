@@ -93,7 +93,8 @@ the same with `--quality preview`; the same with `--quality high --frames png`; 
   head.
 - **Foot contact** (`npx tsx src/cli/foot-contact.ts --json <file>`, 3.6 min): 84 rows, 28 cases × 3 models. The cases
   are built from `testbed-material-parity`, **not from this film**. Model 3: every case within the 10 mm drift limit;
-  worst walk 9.1 mm.
+  worst walk 9.1 mm. *Note (2026-12-22):* that limit is the tool's, not the owner's 5 mm, and this film was drawn with
+  model 1; the row is no evidence that its feet hold ([FOOT_CONTACT.md](../FOOT_CONTACT.md)).
 - **Character contract** (`npx tsx src/cli/character.ts contract testbed-production-film`): both members ready;
   procedural stand-ins drawn instead of the identity models.
 - **Kept frames** (high, 315 PNGs): the runner validated each shot's frames before encoding and released them after;
@@ -283,8 +284,9 @@ the built rigs: researcher (library) 1.66 m, shoulder half-width 0.161 m, reach 
 0.227 m, 0.749 m against the library operator's 0.210 m and 0.736 m (+8 % shoulders, +1.8 % reach); security
 generated 1.84 m, 0.222 m, 0.751 m against 0.216 m and 0.756 m. Drawn identity hashes: operator `13965862acf4c922`,
 security `67bb19d60bad06e2`. In this run only the operator's body fails C10 against its reference (reported, not
-refused). A generated body's identity hash depends on the output directory (the same claim as W24 in
-[../architecture/CROSS_STAGE_WEAKNESSES.md](../architecture/CROSS_STAGE_WEAKNESSES.md)).
+refused). At the commit of this run a generated body's identity hash depended on the output directory; it no longer does
+(W24 in [../architecture/CROSS_STAGE_WEAKNESSES.md](../architecture/CROSS_STAGE_WEAKNESSES.md)), so both hashes above
+belong to this record only.
 
 ## 9. R4: motion reference, seated still, tablet grip (scenarios B, D)
 
@@ -300,7 +302,8 @@ refused). A generated body's identity hash depends on the output directory (the 
    3.71 → 7.98): Cycles S01 85.43 s per frame (build 51.5 s), S03 70.17 s (build 45.6 s). The grip contract in Cycles
    (index 0, middle 5.0, ring 7.6, little 0.5 mm, flex 30°) equals the table in [../TABLET_GRIP.md](../TABLET_GRIP.md)
    for the legacy S01 and the explicit carry of S03; the legacy split (Three.js reads, Cycles carries) is the
-   documented one. The carry's orientation differs between the renderers (§10, V005).
+   documented one. The carry's orientation differed between the
+   renderers (§10, V005); fixed on 2026-12-22: the Cycles board hangs plumb.
 4. **Production interactions are kinematic**: IK to a target and a grip contract (`tablet-grip:read@1.0.0`,
    `kinematic:press`, `kinematic:operate` in `characters.json`), a sit posture checked by the validator. Nothing here
    is a physical simulation; the motion engine and garment physics are validation-only and off in production.
@@ -373,10 +376,11 @@ the light rigs moved inside the rooms on 2026-12-22 (V014). X4 committed no shee
   R2 Cycles): security points, the operator leans to the console, each present once; the press itself is hidden by the
   foreground monitor in every frame. The S02 researcher walks toward the camera with the tablet glowing at the hand.
   `needs-owner-review`.
-- **V005** [scenarios/r2g-r4-character-closeups.jpg](scenarios/r2g-r4-character-closeups.jpg) (character close-ups,
-  R4 and R2g): the Cycles carry tablet hangs about 25° from vertical, pinched at a corner, against vertical in both
+- **V005** [scenarios/r2g-r4-character-closeups.jpg](scenarios/r2g-r4-character-closeups.jpg) (character close-ups, R4
+  and R2g): the Cycles carry tablet hangs about 25° from vertical, pinched at a corner, against vertical in both
   Three.js panels; hips on the stool; the three bodies of R2g visibly differ (generated athletic operator broad and
-  V-shaped, generated heavy officer tallest and boxy). `needs-owner-review`.
+  V-shaped, generated heavy officer tallest and boxy). `defect`; fixed on 2026-12-22
+  ([../TABLET_GRIP.md](../TABLET_GRIP.md), Part VI).
 - **V006** [scenarios/r3-lighting-matrix-f20.jpg](scenarios/r3-lighting-matrix-f20.jpg) (lighting comparison, R3):
   laboratory, low-key and backlight-rim agree between the renderers; under the emergency rig the figure is red in
   Three.js and grey in Cycles, and the key alone lights nothing red in Cycles. `defect`; fixed on 2026-12-22 (§10,
@@ -429,6 +433,6 @@ processes". The rows from V001 on are open, except the last one, which X20 close
 | The S04 free hand pinches empty air with one long digit | owner; character runtime | V002 |
 | Suit and body pass through each other on the S01 walk at high | owner; character runtime | V003 |
 | The Cycles press in `testbed-hybrid-control` S03 is hidden by the foreground monitor | owner (staging; the spec was kept so that X14's M1 still holds) | V004 |
-| The Cycles carry hangs the tablet about 25° off vertical | owner decision on the contract, then the Cycles adapter or the interaction contract | V005, §9 |
+| The Cycles carry hangs the tablet about 25° off vertical | Cycles adapter (fixed: the carry follows the contract, wrist and board, `244bc26` and `1318f61`) | V005, §9 |
 | The emergency key sits above the ceiling; Cycles blocks it, Three.js does not (fixed: `emergency@1.1.0`) | look rigs and renderer parity (`src/core/look/lighting.ts`) | §10 |
 | M1–M5 of RENDERERS.md must run again for the new bundle and adapter hashes (done: X20 ran them at a92e2de, suite run `20261221-035706`) | renderer record | §11 |

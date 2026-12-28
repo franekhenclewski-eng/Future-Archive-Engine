@@ -12,7 +12,8 @@ costume, helmet) into `output/_assets/identities/<id>-<identityHash16>-<sourceHa
 - `model.glb`: skinned body, costume and helmet, every material replaced by its **shared material
   specification** (`materials.spec_material`, MATERIAL_SPEC_VERSION 1: base colour × albedoScale, roughness,
   metallic, transmission, IOR, coat, sheen, specular, emission);
-- `measurements.json`: the reference pose P0 (§9.3), bone list, the specification of every material.
+- `measurements.json`: the reference pose P0 (§9.3), bone list, the specification of every material, and the front of the
+  bent knee, which the pipeline reads from the finished model (`identity-knee.ts`).
 
 The source hash covers the Python files the asset depends on (`IDENTITY_SOURCES`), so any change to them rebuilds
 the assets; superseded versions are pruned after a build, **always keeping the one just built**
@@ -394,26 +395,32 @@ P0 = the Three.js rig's rest pose: standing, arms straight down, palms towards t
 straight. `npm run fae -- characters measure` builds (or reuses) the identity assets and writes
 `src/engines/character/measurements.json` (committed): height, shoulder height/half-width/forward offset, upper
 arm, forearm, hand, reach to the index tip, hip height and half-width, thigh, shin, knee and ankle heights, eye
-height. `fae characters check` reports measurements whose asset hash no longer matches (stale). Consumers: the
+height, the foot of the locomotion plan with the sole vertices that its measurement follows and the front of the bent knee.
+`fae characters check` reports measurements whose asset hash no
+longer matches (stale), which any change of an identity source brings, also one that comes in with a merge: measure again
+and commit. Until then the locomotion plan marks these feet `estimated`, the validator warns, and no run draws the
+cinematic bodies. Consumers: the
 staging/reach validator (`measuredBody`, `legChain`), the seated posture (§9.4); animation and composition tools
 can read the same file (`referenceMeasurements(def)`).
 
 ## 9.4 Seated posture (`sit`) — done+verified in both backends (testbed)
 
-Shared geometry, no THREE (`src/engines/character/posture.ts`); the Blender acting library has the same formulas
-(`acting.seated_legs`, `acting.sit`) and both are pinned by the same golden values (`tests/posture.test.ts`,
-`poc/character-visual/blender/tests.py test_seated_legs`):
+Shared geometry, no THREE (`src/engines/character/posture.ts`, golden values in `tests/posture.test.ts`). Since
+locomotion 2.0.0 the locomotion plan rests the pelvis on the seat and puts both feet on seated footprints with it, and
+both renderers draw that plan; Blender has no seated posture of its own any more (it had the same formulas on another
+leg chain, and its soles sank 10 mm into the floor):
 
 - hip joint `HIP_ABOVE_SEAT·H` (0.048 H) above the sitting surface;
 - thigh pitch θ = asin((hipY − ankle − shin)/thigh), clamped to [−0.35, 0.6] rad; shins vertical when that puts the
   feet on the floor, otherwise tilted (β);
 - reported, not drawn: a seat so high that the feet hang, or so low that the shins tilt past 0.9 rad (a squat).
 
-Spec: `{ "clip": "sit", "start": 0, "target": <seat point> }`; `at` is the floor point under the seat. Sitting is a
-**state**, not a transition: sitting down and standing up are not animated (the validator warns when a sit starts or
-ends inside a shot). Seats in the catalog declare their sitting surface (`seatHeight`: stool 0.65 m, office chair
+Spec: `{ "clip": "sit", "start": 0, "target": <seat point> }`; `at` is the floor point under the seat, or in front of
+it. A sit that starts or ends inside a shot is a planned movement since locomotion 2.0.0: both feet keep their footprints
+while the pelvis goes between standing and the seat, and steps to and from the seat are planned steps
+(`src/engines/character/gait/sitting.ts`). Seats in the catalog declare their sitting surface (`seatHeight`: stool 0.65 m, office chair
 0.51 m). Staging (`src/pipeline/staging.ts`) uses the seated shoulder for reach and checks: legs vs seat height,
-sit target vs the seat prop under it, `at` under the seat, sit without target, sit + walk in one shot.
+sit target vs the seat prop under it, sit without target. The plan refuses a sit without the room or the time for it.
 
 Evidence: `docs/character-visual/seated-posture.jpg` — top row Cycles (testbed-seated-posture S01 operator on the
 console stool typing, S02 researcher and S03 security officer on the office chair), bottom row Three.js drawing
@@ -421,8 +428,8 @@ the shared identity model (after the IK fix). The Cycles S01 frame is from the r
 keyboard's z (−0.25); the Three.js frame shows the current staging. Torso stays upright when seated; a forward
 lean for far targets comes from the spine only.
 
-Not done: a leaning posture against a surface (a hip on a desk edge), sitting down/standing up transitions,
-feet on a footrest, seated walking (chairs that roll).
+Not done: a leaning posture against a surface (a hip on a desk edge), feet on a footrest, seated walking
+(chairs that roll).
 
 ## 9.5 Set export audit (Three.js → Cycles) — done+verified
 
@@ -496,8 +503,8 @@ fingers on their own (`relax_hand`). Measured on operator OPS-11 in the carry po
 board's face): index 75.7 mm, middle 44.6, ring 17.8, little −6.2 (through the board), thumb 111 mm. The hand did
 not hold the board at all (sheet: `docs/character-visual/hands-grip-point.jpg`, left column).
 
-Now **grip first** (`acting.hold_tablet`): the fingers take a holding pose; the board's plane is fitted to their
-pads (least squares, then rolled about the finger axis to the support plane with the smallest total gap); each
+Then **grip first** (`acting.hold_tablet`, as it was until Part VI): the fingers take a holding pose; the board's plane is
+fitted to their pads (least squares, then rolled about the finger axis to the support plane with the smallest total gap); each
 finger flexes at its knuckle until its pad touches the back face (never through it); the top edge sits just
 below the knuckle crease; the thumb wraps over the edge onto the front face (cyclic coordinate descent), and if a
 thumb joint would pass through the board the edge moves below it. The board is parented to metacarpal3 in that
@@ -506,10 +513,30 @@ hand and board cannot drift apart. The free hand performs point/press/reach when
 
 Measured (same pose, `test_tablet_grip`): index 0.0 mm, middle 5.0, ring 7.6, little 0.5, thumb tip 0.0 on the
 front face, no thumb joint inside the board, board-to-hand drift after re-applying the grip on another arm pose
-< 0.1 mm. Limits of the result: the middle and ring fingers stay 5–8 mm off the face (their knuckle flexion reaches
-the 30° cap without closing the gap: the MakeHuman finger bones' local X is not the anatomical hinge for every
-finger), and the glove pad thickness is a constant (9 mm), not measured from the mesh. The Cycles report records
-the gaps per cast (`motion.<cast>.grip`).
+< 0.1 mm. Limits of the result at the time: the middle and ring fingers stay 5–8 mm off the face (their knuckle flexion
+reaches the 30° cap without closing the gap), and the glove pad thickness is a constant (9 mm), not measured from the
+mesh. The Cycles report records the gaps per cast (`motion.<cast>.grip`).
+
+**The hinge of the fingers** (Part VI, global stage 4). The two fingers did not close because they were bent about the
+wrong axis: `mh.py` rolls every finger bone so that its **Z** is the normal of the plane the finger bends in, and the
+adapter turned the fingers about **X**, which swings them sideways towards the thumb (the middle finger's tip goes 0.98
+of its way along the line from the little to the index finger and 0.15 out of the palm). `pose.FINGER_BEND` is the hinge
+that every hand uses now: the tablet grips, whose fingers meet the drawn board
+([TABLET_GRIP.md](../TABLET_GRIP.md#part-vi-the-cycles-grips-on-the-drawn-hand)), the relaxed hand (`pose.relax_hand`),
+and the hands of `press` and `point`. The curls of the two gestures were set for the wrong axis and added to whatever
+curl the hand had; they are poses now (`PRESS_FLEX`, `POINT_FLEX`), to which the hand goes by the action's weight. In
+the operator's gloves the pairs of triangles of two digits that cut each other go from 649 to 110 (relaxed), 864 to 350
+(press) and 726 to 408 (point). `finger_hinge` in `tests/blender/acting_selftest.py` holds the axis: no finger leaves
+the plane it bends in by more than 3°. The measured poses of the generated bodies use `relax_hand` too, on a body
+without clothes: with the arms at the 0.13 of `pose.arms_down` the hanging hand lies in the thigh and 68 of the 72 C10
+checks of the three e2e bodies pass, at 0.2 all 72.
+
+**Where the hands hang** (Part VI). Bent about their hinge, the fingers of a hanging hand point at the thigh, and at the
+arms' old 7° from plumb they went 34 to 79 mm into the suits (bent sideways: 0 to 59 mm). `acting.hang_width` measures the
+drawn character once when it is built and holds its arms as far out as leaves 20 mm between the body and every vertex of
+hands and forearms: 14.6° for the operator and the security officer, 18.8° for the researcher, whose hips are wider. The
+idle, the walk and the carried board use it (`rig['hang']`). An arm that acts goes around the body on its way
+(`acting.swing_out`), and the elbow of a press points out the more the lower its key is.
 
 Three.js holds a tablet differently (palm up on the forearm, `character.ts`): the two backends do **not** stage a
 held tablet the same way. Not changed here: the Three.js pose is what the ARCHIVE films show.
@@ -547,7 +574,7 @@ golden values in `tests/posture.test.ts` and `test_reach_lean` in the Blender su
 
 - Three.js uses it with unchanged numbers (same expression order, so the ARCHIVE films do not change);
 - Blender: `acting.reach_lean` + `acting.lean_torso` (standing: spine 0.6, chest 0.25, pelvis 0.35 of the lean;
-  seated: spine 0.95, chest 0.25), applied for point/press/reach/type in `render_contract.act`;
+  seated: spine 0.95, chest 0.25), applied for point/press/reach/type in `render_contract.use_hands`;
 - staging measures from the leaned shoulders (`leanedShoulderOffset`) and says so in the warning ("leaning 14°").
 
 **Calibrated by measurement (2026-12-05).** The first model pitched a rigid torso by the sum of the split
@@ -567,12 +594,21 @@ frames of every such shot, possibly ARCHIVE shots, so it needs the user's go-ahe
 
 testbed-hybrid-control S03: the operator stands 0.38 m from a desk key 0.815 m high. Blender pressed with the arm
 alone from an upright torso: the fingertip stopped 71–75 mm short ("out of reach by 1 cm") and the head looked
-ahead, while Three.js bent over the key and looked at it. Now `render_contract.act`, for press/type/reach:
+ahead, while Three.js bent over the key and looked at it. Now `render_contract.reach_leans` and `use_hands`, for
+press/type/reach:
 
-- bends the torso (`acting.lean_to_reach`, lean_torso in 2° steps, at most 30°) until the shoulder is within
-  0.93 × (arm + hand) of the key — 0.97 left the arm nearly straight and the contact solver 8.4 mm off;
-- turns the head towards the key (+10 cm) with the action's weight when no `look` is active, as the Three.js rig's
-  gaze does.
+- bend the torso (`acting.lean_to_reach`, up to 35° more than the rule above gives) until the shoulder is within
+  0.93 × (arm + hand) of the key. The lean is found once for the action, on the body as it stands, sits, kneels or crouches
+  while the action holds, and comes and goes with the action's weight. (Found anew in every frame, against a crouch that was
+  itself still coming, it went to its limit and back, and the head with it 40 to 89 mm in a frame.) The reach is that of the
+  straight arm with the hand in line with it, in the hand shape of the action (`acting.tip_reach`);
+- put the fingertip on the key in closed form (`acting.put_tip`), with the elbow in one plane: no steps towards the key, so
+  the elbow does not change over from one frame to the next near a straight arm;
+- in a lean deeper than the rule above gives, turn the trunk by up to 15° so that the shoulder of the reaching arm comes
+  forward, and hold its elbow out: the arm passes under the helmet instead of through it, and reaches farther. An arm that
+  cannot reach the key stays 5 % short of straight for the same reason;
+- turn the head towards the key (+10 cm) with the action's weight, as the Three.js rig's gaze does. The neck makes up for
+  the lean, by up to 60°, so the face stays on the key: bent along with the trunk it looked at the floor.
 
 `test_press_reaches_low_key`: 71.1 mm before, 1.4 mm after; head 192 mm lower. The typing test
 (`test_interaction_contact`, 1.1/1.8/1.6 mm) is unchanged. No ARCHIVE shot uses the Cycles backend, so no film

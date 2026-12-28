@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { combinedTransmission, coverOptics, fresnel0, presetOptics } from '../src/engines/character-detail/optics.js';
 
@@ -22,8 +23,16 @@ describe('effective transmission of a cover (Part V §3, §5)', () => {
     expect(v.double).toBeLessThan(v.single);
   });
 
+  it('reads a thin-sheet visor as see-through: all but the share its surface answers for passes, at both surfaces', () => {
+    const v = presetOptics('glass-visor@1.1.0');
+    expect(v.single).toBeCloseTo(0.94, 6);
+    expect(v.double).toBeCloseTo(0.8836, 6);
+    // half of a clear, non-metallic sheet: the solid half still transmits as glass does
+    expect(coverOptics({ metalness: 0, transmission: 1, ior: 1.5, base: '#ffffff', opacity: 0.5 }).single).toBeCloseTo(0.98, 6);
+  });
+
   it('accepts a bare preset id (latest version) and refuses an unknown one', () => {
-    expect(presetOptics('glass-visor').preset).toBe('glass-visor@1.0.0');
+    expect(presetOptics('glass-visor').preset).toBe('glass-visor@1.1.0');
     expect(() => presetOptics('glass-imaginary@1.0.0')).toThrow(/unknown material preset/);
   });
 
@@ -51,4 +60,12 @@ describe('effective transmission of a cover (Part V §3, §5)', () => {
     expect(c.metalness).toBe(0);
     expect(c.transmission).toBe(1);
   });
+
+  // regression: the list named bare ids, so the see-through visor hid the opaque one that helmets default to
+  it('`detail optics` lists both versions of the visor', () => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/detail.ts', 'optics'], { encoding: 'utf8', timeout: 60_000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/^glass-visor@1\.0\.0 .* 0\.000005199$/m);
+    expect(r.stdout).toMatch(/^glass-visor@1\.1\.0 .* 0\.8836$/m);
+  }, 70_000);
 });

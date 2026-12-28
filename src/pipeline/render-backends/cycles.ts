@@ -8,14 +8,18 @@
 import path from 'node:path';
 import { cyclesEnabled, loadRenderConfig, type RenderConfig } from '../../core/config.js';
 import type { RenderProfileSpec } from '../../core/scene-contract.js';
-import { castCharacter, identityHash } from '../../engines/character/index.js';
+import { FOOT_CONTACT_LIMITS, castCharacter, identityHash } from '../../engines/character/index.js';
 import {
   chooseDevice,
   cyclesAssetPinsHash,
   cyclesBlockers,
   cyclesSourceHash,
+  gradeSourceHash,
   detectHardware,
   findBlender,
+  FOOT_WARNING,
+  footContactWarning,
+  measureKeptCyclesFeet,
   profileFor,
   renderShotCycles,
   renderSize,
@@ -25,8 +29,10 @@ import { QUALITY, profileHash, type QualityName } from '../../engines/render/ind
 import type { CheckResult } from '../../engines/qc/index.js';
 import { encoderInfo } from '../../lib/media/ffmpeg.js';
 import { BLENDER_MEMORY_MB, RENDER_RETRY } from '../jobs.js';
+import type { RunContext } from '../run-context.js';
 import type { ShotFrameSet, ShotState } from '../state.js';
-import type { BackendCapabilities, BackendShotRecord, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
+import { openNondeterminism } from './open-nondeterminism.js';
+import type { BackendCapabilities, BackendShotRecord, KeySaltInput, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
 
 /** A Cycles shot's plan: the Blender that renders it, the device, the profile of the run's quality and the key salt. */
 export interface CyclesShotPlan extends ShotPlan {
@@ -39,17 +45,34 @@ export interface CyclesShotPlan extends ShotPlan {
 
 const DEVICES = ['auto', 'cpu', 'gpu'] as const;
 
-/** Contact error (fingertip to target, while fully reached) that QC accepts / still tolerates. */
-export const CONTACT_PASS_MM = 10;
+/** Contact error (fingertip to target, while fully reached) that QC accepts, the limit of every IK contact, / still tolerates. */
+export const CONTACT_PASS_MM = FOOT_CONTACT_LIMITS.ikErrorMm;
 export const CONTACT_WARN_MM = 30;
 
 /**
  * The key salt of a Cycles shot. The device is not part of it: CPU and GPU Cycles draw the same image (noise pattern
  * aside), so switching hardware does not invalidate finished shots. The profile, the Blender-side sources, the pinned
- * assets and the Blender minor version are.
+ * assets and the Blender minor version are; for a graded shot also the post stage that writes its file (keySalt).
  */
 export function cyclesSalt(profile: { name: string; spec: RenderProfileSpec }, blenderVersion: string): Record<string, unknown> {
   return { backend: 'cycles', source: cyclesSourceHash(), assets: cyclesAssetPinsHash(), profile, blender: blenderVersion.split('.').slice(0, 2).join('.') };
+}
+
+/** The shot's frames go through the shared post stage on their way to its file (render-shot.ts): a look, or a post track. */
+const isGraded = ({ shot, look }: KeySaltInput) => !!look || !!shot.look || Object.keys(shot.tracks ?? {}).some((t) => t.startsWith('post.'));
+
+/** The folder a Cycles shot is rendered in: its scene, its kept frames and the report of its render. */
+const cyclesWorkDir = (ctx: Pick<RunContext, 'dirs' | 'opts'>, shotId: string) => path.join(ctx.dirs.base, 'cycles', ctx.opts.quality, shotId);
+
+/**
+ * The adapter's warnings of a shot. The one about its feet is taken from the shot's measurement, not from its render: the
+ * feet of a finished shot can have been measured again since, with other metrics.
+ */
+function adapterWarnings(shot: BackendShotRecord): string[] {
+  const recorded = shot.cycles?.warnings ?? [];
+  if (!shot.footContact) return recorded;
+  const feet = footContactWarning(shot.footContact);
+  return [...recorded.filter((w) => !w.startsWith(FOOT_WARNING)), ...(feet ? [feet] : [])];
 }
 
 /**
@@ -86,7 +109,7 @@ export function cyclesChecks(spec: Parameters<RenderBackend['checks']>[0], shots
       detail: contacts.map(([id, mm]) => `${id} ${mm} mm`).join(', '),
     });
   }
-  const warnings = cyc.flatMap((s) => (shots[s.id]!.cycles?.warnings ?? []).map((w) => `${s.id}: ${w}`));
+  const warnings = cyc.flatMap((s) => adapterWarnings(shots[s.id]!).map((w) => `${s.id}: ${w}`));
   out.push({ id: 'cycles-adapter', title: 'Cycles adapter performed everything the contract asked', status: warnings.length ? 'warn' : 'pass', detail: warnings.join(' | ') || 'no warnings' });
   return out;
 }
@@ -139,10 +162,13 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
     log.info('cycles backend', { shots, blender: found.install.version, device, profile: profile.name, cpu: hw.cpu, gpus: hw.gpus });
     return { plan: { backend: 'cycles' as const, blender: found.install, device, profile, salt } };
   },
-  keySalt: (plan: CyclesShotPlan) => plan.salt,
+  keySalt: (plan: CyclesShotPlan, extra: KeySaltInput) => (isGraded(extra) ? { ...plan.salt, grade: gradeSourceHash() } : plan.salt),
   async render(req: ShotRenderRequest, plan: CyclesShotPlan) {
     const { ctx, shotId, frameRange } = req;
-    const { opts, dirs } = ctx;
+    const { opts } = ctx;
+    // frames an earlier render found to draw differently, before it failed (the encode, a full disk)
+    const open = openNondeterminism(req);
+    const earlier = open.frames() ?? [];
     const c = await req.blender(() =>
       renderShotCycles({
         session: req.session,
@@ -154,12 +180,16 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
         blender: plan.blender,
         device: plan.device,
         outFile: req.outFile,
-        workDir: path.join(dirs.base, 'cycles', opts.quality, shotId),
+        workDir: cyclesWorkDir(ctx, shotId),
         log: req.log,
         onFrame: req.onFrame,
         runId: req.runTag,
         signal: ctx.signal,
         ...(frameRange ? { frameRange } : {}),
+        onNondeterministic: (frames) => {
+          open.found([...new Set([...earlier, ...frames])].sort((a, b) => a - b));
+          req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'cycles', frames });
+        },
         verify: req.verify,
       }),
     );
@@ -176,7 +206,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       contactMaxMm: rep.contactMaxMm ?? null,
       warnings: rep.warnings,
     };
-    if (c.nondeterministic.length) req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'cycles', frames: c.nondeterministic });
+    const nondeterministic = open.frames() ?? [];
     const frameSet: ShotFrameSet = {
       mode: 'png',
       key: c.frameSet.key,
@@ -185,9 +215,27 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       reused: c.frameSet.reused,
       rendered: c.frameSet.rendered,
       discarded: c.frameSet.discarded,
+      ...(nondeterministic.length ? { nondeterministic } : {}),
       encoder: await encoderInfo(),
     };
-    return { result: c, frameSet, record: { cycles } };
+    open.finished();
+    // what QC decides on: without the summary the film fails `foot-contact` (no measurement), whatever the feet did
+    return { result: c, frameSet, record: { cycles, ...(c.footContact ? { footContact: c.footContact } : {}) } };
+  },
+  // no page draws a Cycles shot: its feet are the ones Blender recorded while it drew it
+  feetFromKept: true,
+  async measureFeet({ ctx, shot, timing, log }) {
+    const got = measureKeptCyclesFeet({
+      spec: ctx.spec,
+      shot,
+      frames: timing.renderFrames,
+      key: ctx.state.shots[ctx.opts.quality]?.[shot.id]?.frameSet?.key,
+      workDir: cyclesWorkDir(ctx, shot.id),
+      outputDir: ctx.dirs.base,
+    });
+    if ('summary' in got) return got.summary;
+    log.warn('the foot contact of a cached Cycles shot cannot be measured again', { shot: shot.id, reason: got.missing, remedy: `render it again (--force=${shot.id})` });
+    return undefined;
   },
   checks: cyclesChecks,
 });

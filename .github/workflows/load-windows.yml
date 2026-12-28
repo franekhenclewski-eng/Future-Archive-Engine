@@ -1,0 +1,113 @@
+# The load monitor (`npm run load`) and the sharing by priority (`npm run power`), docs/DEVELOPMENT.md, on a real Windows.
+#
+# Beside load-macos.yml, which says why neither is a job of ci.yml, and started by the same files: apart from it, so that a
+# shortage of Macs does not cancel this one. The rest of the engine is not made for Windows. The rules for a public repository
+# are those of ci.yml.
+name: load-windows
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - scripts/load.mjs
+      - scripts/lib/machine-load.mjs
+      - scripts/power.mjs
+      - scripts/lib/machine-power.mjs
+      - tests/machine-load.test.ts
+      - tests/machine-power.test.ts
+      - tests/machine-power-system.test.ts
+      - .github/workflows/load-windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-windows:
+    # The newest image is the point here, so it is not pinned. Only while the repository is public: there these runners are free.
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    # A step that does not need the one before runs also after a failure: one run then says all it can.
+    steps:
+      # Git for Windows changes the ends of lines, and the dependency check compares a document with one that it writes
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: A reading from PowerShell 7, which hands the older PowerShell that the module asks a wrong folder of modules
+        shell: pwsh
+        run: node scripts/load.mjs --json > load.json
+      - name: Every value that Windows gives is measured on a real one
+        run: |
+          cat load.json
+          node scripts/load.mjs
+          node -e '
+            const r = JSON.parse(require("node:fs").readFileSync("load.json", "utf8"));
+            const { available, swapUsed, total } = r.memory;
+            const missing = Object.entries({ cpu: r.cpu, queue: r.queue, available, swapUsed, disk: r.disk, programs: r.programs })
+              .filter(([, v]) => v === null).map(([k]) => k);
+            if (r.platform !== "win32" || missing.length || !(available > 0 && available < total) || !r.programs.some((p) => p.memory > 0)) {
+              console.error("not measured on this Windows:", missing.join(", ") || "a plausible memory");
+              process.exit(1);
+            }
+          '
+          npm run -s load -- --wait 3
+      - name: The command keeps its output and its exit code, and what it starts has its class
+        if: ${{ !cancelled() }}
+        run: |
+          # Windows hands a class below normal on to what such a program starts, and the module never raises it: what the runner
+          # has is printed, and the three commands are started by a program that has given itself the normal class
+          echo "class of the runner's own programs: $(node -p 'os.getPriority()')"
+          normal="os.setPriority(0); process.exit(require('node:child_process').spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit' }).status ?? 1)"
+          class="console.log(require('node:child_process').execFileSync(process.execPath, ['-p', 'os.getPriority()'], { encoding: 'utf8' }).trim()); process.exit(7)"
+          for want in critical:0 high:10 low:19; do
+            code=0
+            got=$(node -e "$normal" -- scripts/power.mjs run --priority "${want%:*}" --wait 2 -- node -e "$class") || code=$?
+            echo "${want%:*}: class $got, exit $code"
+            [ "$got $code" = "${want#*:} 7" ]
+          done
+          npm run -s power -- run --priority critical -- npm --version
+      - name: Two tasks of different priority, and another priority for one that runs
+        if: ${{ !cancelled() }}
+        run: |
+          # both end by themselves; a failure here must not leave them beside the next steps
+          trap wait EXIT
+          spin="const end = Date.now() + 60_000; while (Date.now() < end);"
+          node scripts/power.mjs run --priority low --name slow --pausable --wait 2 -- node -e "$spin" &
+          slow=$!
+          node scripts/power.mjs run --priority high --name walk --wait 2 -- node -e "$spin" &
+          walk=$!
+          # what a task takes is known when its processes have been listed, 10 s after its start
+          sleep 35
+          node scripts/power.mjs status
+          node scripts/power.mjs set slow normal
+          sleep 5
+          node scripts/power.mjs status | tee status.txt
+          node scripts/power.mjs status --json
+          grep -E '^  high +walk .* running +gets [0-9.]+ cores ' status.txt
+          grep -E '^  normal +slow .* running +gets [0-9.]+ cores .*Windows holds no program' status.txt
+          wait $slow
+          wait $walk
+      - name: Dependency licences, lockfile sources, integrity and install scripts
+        # before `npm ci`, as in ci.yml
+        id: gate
+        if: ${{ !cancelled() }}
+        run: node scripts/deps-report.mjs --check
+      # vitest needs no install script, and the packages that have one are not used here
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        id: install
+        if: ${{ !cancelled() && steps.gate.outcome == 'success' }}
+      - name: The tests of both modules, those with real programs among them
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx vitest run tests/machine-load.test.ts tests/machine-power.test.ts tests/machine-power-system.test.ts

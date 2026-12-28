@@ -8,20 +8,25 @@
 import { isOwnLine, parseVerdict } from './audit-signatures.mjs';
 import { graphifyLedgerLine } from './graphify-ledger.mjs';
 
-/** Test tiers: `full` (every file; npm test, npm run check, CI) and `quick` (leaves out the heavy files of tests/tiers.json). */
-export const TEST_TIERS = Object.freeze(['full', 'quick']);
+/**
+ * Test tiers: `full` (every file; npm test, npm run check), `quick` (leaves out the heavy files of tests/tiers.json) and
+ * `heavy` (those files alone). CI runs `quick` and `heavy` side by side in two jobs, which together are `full`.
+ */
+export const TEST_TIERS = Object.freeze(['full', 'quick', 'heavy']);
 
 /**
- * The vitest `exclude` additions for a test tier (FAE_TEST_TIER): nothing for `full` (also when unset or empty), the
- * `heavy` files of tests/tiers.json for `quick`. Any other value throws, so a typo cannot quietly run a different set.
+ * Which test files vitest includes, and which it leaves out beside its own defaults, for a test tier (FAE_TEST_TIER):
+ * every file for `full` (also when unset or empty), all but the `heavy` files of tests/tiers.json for `quick`, only
+ * those for `heavy`. Any other value throws, so a typo cannot quietly run a different set.
  * @param {string | undefined} tier
  * @param {{ heavy: Record<string, string> }} tiers
- * @returns {string[]}
+ * @returns {{ include: string[], exclude: string[] }}
  */
-export function testTierExclude(tier, tiers) {
+export function testTierFiles(tier, tiers) {
   const t = tier || 'full';
   if (!TEST_TIERS.includes(t)) throw new Error(`FAE_TEST_TIER must be one of ${TEST_TIERS.join(', ')} (or unset), not "${tier}"`);
-  return t === 'quick' ? Object.keys(tiers.heavy) : [];
+  const heavy = Object.keys(tiers.heavy);
+  return { include: t === 'heavy' ? heavy : ['tests/**/*.test.ts'], exclude: t === 'quick' ? heavy : [] };
 }
 
 /** The variables with which git tells a hook, and everything a hook starts, where its repository is. */
@@ -260,7 +265,7 @@ export function withoutReport(local, error) {
 }
 
 /** Required CI jobs (ci.yml job ids). `draft-film` is dispatch-only: skipped there is neither a pass nor required. */
-export const REQUIRED_CI_JOBS = Object.freeze(['static-and-unit', 'integration-render', 'secret-scan']);
+export const REQUIRED_CI_JOBS = Object.freeze(['static-and-unit', 'unit-heavy', 'integration-render', 'secret-scan']);
 
 /**
  * One GitHub Actions job: success | failure | in progress | skipped | cancelled | blocked (not started) | <conclusion>.
@@ -376,6 +381,8 @@ export const SKIP_HINTS = Object.freeze({
   'tests/character-sequence-blender.test.ts':
     'needs Blender 5.0.1 (scripts/setup-blender.sh); the heavy test also Chromium (npx playwright install chromium) and the MakeHuman assets (scripts/fetch-makehuman.sh)',
   'tests/appearance-delete-verts.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh) and the MakeHuman assets with shoes06 (scripts/fetch-makehuman.sh --appearance)',
+  'tests/cycles-acting-blender.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh) and the MakeHuman assets (scripts/fetch-makehuman.sh)',
+  'tests/cycles-locomotion-blender.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh) and the MakeHuman assets (scripts/fetch-makehuman.sh)',
   'tests/voice.test.ts': 'needs the local speech models: npm run fae -- models fetch',
   'tests/dir-lock.test.ts': 'Linux only (/proc/self/ns/pid)',
   'tests/head-export-import.test.ts': 'needs python3',
@@ -401,6 +408,8 @@ export const GATES = Object.freeze([
       'tests/character-production-blender.test.ts',
       'tests/character-sequence-blender.test.ts',
       'tests/appearance-delete-verts.test.ts',
+      'tests/cycles-acting-blender.test.ts',
+      'tests/cycles-locomotion-blender.test.ts',
     ],
     // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip).
     // Outside it: the scene contract the tests import (cycles-blender5 directly, others through src/core/config.ts), the
@@ -409,10 +418,11 @@ export const GATES = Object.freeze([
     // testbeds/<id>), and config/render.json, which all of them read: its cycles.blender is a Blender findBlender tries,
     // and cycles-blender5 renders with its draft profile. Then what the tests run to start the generation Blender, the
     // body, dressing and character stages of the pipeline (character-production-blender, appearance-delete-verts) with the
-    // generated-body testbed and its two body specs, and the character-sequence command. The other files the tests import
-    // are not listed: there is no import-closure rule.
+    // generated-body testbed and its two body specs, and the character-sequence command. cycles-locomotion-blender walks
+    // and seats its characters in the tablet-grip and seated-posture testbeds. The other files the tests import are not
+    // listed: there is no import-closure rule.
     sources:
-      /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/(blender|render)\.json$|src\/core\/scene-contract\.ts$|src\/engines\/character\/characters\.ts$|src\/pipeline\/(appearance|body-generation|character-production|generated-bodies)\.ts$|src\/cli\/character-sequence\.ts$|config\/characters\/testbed\/testbed-(operator-athletic|security-heavy)\.json$|(projects|testbeds)\/testbed-(hybrid-control|generated-body)\/project\.json$)|\.py$/,
+      /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/(blender|render)\.json$|src\/core\/scene-contract\.ts$|src\/engines\/character\/characters\.ts$|src\/pipeline\/(appearance|body-generation|character-production|generated-bodies)\.ts$|src\/cli\/character-sequence\.ts$|config\/characters\/testbed\/testbed-(operator-athletic|security-heavy)\.json$|(projects|testbeds)\/testbed-(hybrid-control|generated-body|tablet-grip|seated-posture)\/project\.json$)|\.py$/,
     enable: 'scripts/setup-blender.sh (Blender 5.0.1); the MakeHuman assets too (scripts/fetch-makehuman.sh, or in a worktree FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman)',
   },
 ]);

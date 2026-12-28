@@ -8,6 +8,243 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Locomotion 2.0.0 and the foot-contact check (P0 locomotion)
+
+Stage III Part VI (global stage 4), [ADR-050](docs/production/adr/ADR-050-locomotion-plan.md). How it works, the measured
+values and what changed in ARCHIVE 001–003 are in [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md).
+
+The plan:
+
+- **One contact-space plan** (`src/engines/character/gait/`, `planShot`): root, footprints, contact windows, foot poses
+  and pelvis of a character in a shot, a pure function of the spec and of the measured body. The Three.js runtime, the
+  Cycles backend, the footstep audio, the camera that follows a character, the validator and the shot keys read the same
+  plan. The feet no longer slide: the legs are drawn onto planned footprints, not blended from clips.
+- **ARCHIVE 001–003 walk on locomotion 2.0.0.** Their specs, and what was approved of them, stay as they are; every shot has a new
+  key. The films rendered before keep their old feet until they are rendered again. In the 15 shots with characters the soles of the
+  boots drifted up to 419 mm, were up to 126 mm in the floor and 70 mm over it, and jumped in the three shots with walks; now drift,
+  penetration, lift and IK error are 0.00 mm, with no jump and no lost lock.
+- **Legacy locomotion 1.0.0 is removed.** No production used it any more, so the old walk solver, its controller, the leg motion of its
+  clip, the list of pinned productions and the older geometry that the sets kept for them are gone. Keys, poses, messages and
+  step sounds of all 14 committed specs are the same without it (60 shots, 1325 frames, 0 mm). A spec with an `animation` block, which
+  chose a contact model that is gone too, is refused with a message that says to delete the block.
+- **People walk on straight legs.** The planned knee never came under 20° and was bent by 29 to 34° as the foot landed: the
+  figures walked half seated. Now the knee at every named moment of the stride, the pitch of the foot, the height of the pelvis,
+  the speed of the knee and how suddenly it turns lie inside the range of 42 recorded walkers for all 15 figures, from the
+  slowest to the fastest walk ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) says where they are at its edge). Slow
+  walks take longer steps and fewer of them, as people do: at 0.6 m/s they shuffled (0.39 to 0.46 m a step; the walkers from
+  0.46), and they stop without a long last step. Standing people are 11 to 13 mm taller and stand on knees of 10 to 11° (was
+  22°). No figure walks slower than before; the fastest walk is 1.52 to 1.80 m/s (was 1.30 to 1.80). Both renderers draw the
+  planned knees within 0.5°. Before a step in place, a kneel and a crouch the knee of the straight leg is not thrown forward in
+  one frame: the heel takes 0.16 s to rise, and the hips leave the standing height more slowly.
+- **Characters run.** `gait: "run"` on a walk action or on an entry of its `pace`, from the top of the walk to 3 m/s. A run starts and
+  stops as a walk, changes its gait where people do, has a flight in every step, and its pelvis falls and springs by the forces of a
+  run. Cadence, contact time and joint angles are fitted to published measurements
+  ([FOOT_CONTACT.md, Runs](docs/FOOT_CONTACT.md#runs)). Before, the fastest legal speed was a brisk walk. Both renderers draw one plan
+  and one upper body; the feet stay inside the owner's limits in both. A step of a run sounds as one contact, louder and shorter.
+- **Steps.** A character walks up and down the tiers of the control centre, the steps of the observatory, the stairs of the research
+  platform and the edges of the laboratory's and the biotech laboratory's platforms, one foot on each tread, inside the owner's limits
+  in both renderers. Before, the swinging heel went 57 mm through the edge of the laboratory's platform, and later the validator
+  refused every such walk. The ankles bend no further than people's (planted 48.3° in the first version, 28.3° now on the drawn
+  identities; in the air 51.6° and 31.7°). A leg is lifted as far as the step asks for: at 1 m/s the thigh swings to 51° at most going
+  down (69° in the first version, which looked like a march), and going up to 52° on one step of 120 mm and 63° on steps of 200 mm
+  (65 to 71° on any step before), as people's does. Between 0.5 and 1.5 m/s and over all figures it is up
+  to 55° going down and 65° going up, and an ankle bends by up to 37° and 31°
+  ([FOOT_CONTACT.md, Steps](docs/FOOT_CONTACT.md#steps)).
+- **Slopes.** A character can stand, walk, turn and kneel in the dunes of the station exterior, up to 8 degrees steep, in both
+  renderers. The ground is one pure function of the shot's seed for the picture, the plan, the validator and the metrics, and every
+  footprint lies in the plane of the ground under it. Before, the validator refused every place outside the pad. Props on open ground
+  stand on it, along its slope.
+- **A walk can change its speed on the way:** `pace: [{ from, speed }]` on a walk action, joined by ramps, without a stop. A tight
+  corner slows a walk down only around itself, not the whole walk (1.2 m + 3 m with a 90° corner at 1.42 m/s: 7.7 s late before,
+  2.8 s now). It starts with the steps of its first speed and stops with those of its last one: a walk that gets faster on its way
+  kept its slow cadence and ended in a lunge (72 walks from 0.45 to 0.65 m/s to 0.7 to 0.9: the hips sank by up to 69 mm; now by 49 at most in 400 random
+  ones of five footprints or more). A walk that the cut ends on its way keeps the speed it was given; it cruised up to 12 % faster to keep an arrival that
+  nobody sees (ARCHIVE 001 S03, 003 S01).
+- **A walk of any stretches stays even.** At a corner between a walk and a run the body jumped by up to 23 cm in one frame (67 of 384
+  walks), and a first stretch too short for its own start held the whole walk to 2 to 26 cm/s for up to 24 s; both are gone. A walk that the
+  longer steps of a slow walk would have refused (off the body's heading, with a stop at a corner, slowing down at its end, or before a kneel,
+  crouch or sit that begins soon after it) takes the usual ones.
+- **No speed of a walk is lost in silence.** A stretch of `pace` that has no room for its speed between two corners, or between a corner
+  and an end of the walk, took the slower speed beside it without a word, or let a run go on into the stop. Now it takes the room that it
+  lacks from a neighbour that is no slower and goes at the highest speed that is left, and `fae validate` warns with that speed when it is more
+  than 15 % off.
+- **A slow walk goes into a run without a lunge.** The run began at the heel strike nearest to the change of speed, up to half a step too
+  early, and the last walking foot carried the body for up to 0.74 s with the hips 17 cm down; it begins at the first one after the change, and
+  they go down by up to 12 cm, as in the run (up to 14 cm in 2 of 270 such walks; a run
+  that has only just room for its two flights can still go deeper, see [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md)).
+- **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
+  the knee on the floor, a crouch raises the heels and keeps both ankles within 35°. The rear foot of a kneel stands so that the
+  hips reach what the hands do on its other side as well.
+- **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
+  in one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a validator
+  error that names the fix (for one too soon after a look to the side: the first start that works). Seated feet are planned,
+  held and measured (they were up to 35 mm off in Three.js and 10 mm in the floor in Cycles).
+- **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in one frame),
+  the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
+  after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at
+  0.6 m/s and 36° at 0.4, after 0.96 s up to 98 and 86°. Hips that still turn fast as a turn in place takes over come to rest evenly,
+  and hips that make the rest of a turn alone take up to 1.5 s to catch up with it, and turn at about 75°/s at most (it was up to 176°/s where
+  something new began to count right after a walk): over 1442 turns of 15 to 180° to an action without an end, after a walk, their
+  rate jumped by up to 87°/s in one frame, now by 31°/s at most.
+- **Turning back is even too.** The hips gave the turn of an action that ends back within 0.4 s, however far it was; now a turn of more
+  than 25° takes longer, up to 1.1 s. After a walk, their rate jumped by up to 95°/s in one frame with actions of 1.2 to 4 s, now by up
+  to 41°/s (more: docs/FOOT_CONTACT.md, "Known limits"). An action that ends before its turn steps could was often not turned to
+  at all (142 of 864 looks of 60 to 180° after a walk); now the body turns to it as far as the pairs of steps take it that fit into
+  its time, and the hips where not one does. As many pairs as fit are not always the farthest: a look of 3.35 s at 150° after a
+  walk turned the body by 72°, one of 3.2 s by 130°; both turn it by 130° now.
+- **Several looks in a row.** A second look the same way, before the feet had stepped back from the first one, twisted the
+  hips by up to 40° against the feet, which the validator refuses, and could leave the body 65° off for the rest of the shot
+  (1900 random scenes: 41 refused, 24 never came back; now none). Three looks or more could ask for a heading that jumped by
+  up to a whole turn in one instant (26 of 1500 random rows of three); it is continuous now. Every turn goes the shorter way
+  from where the body stands, and so does the way back after the last look: 120° to the left and then 120° to the right is
+  one turn of 120° more, not one of 240° back, and the body completes the circle afterwards instead of spinning back. In a
+  row of two looks the same way the body goes on from the first to the second (before, it swung back by up to 20° first). A
+  kneel or a crouch right after a look faces its target as far as the hips turn (it stopped up to 11° short of that). The
+  body stays with a target until the action lets go of it (it could turn back up to a second early, by more than 20° in 27
+  of 700 single looks), and turns to one thing at a time: what is over does not lead it on, it comes to rest within about
+  5°. Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way, also
+  right after a walk (a second thing a few degrees beside the first began the turn again, and the figure came round up to
+  1.2 s later). In a pause of up to 1.2 s between two actions the body no longer steps half way home and back: it stays with
+  the place, or goes on to the next one, unless something that the head does not reach from there is looked at meanwhile: then
+  it goes home, as before. A sit that begins as an action up to about 20° to the side ends finds the hips back, without a step
+  (they stayed askew for the rest of the shot), and before a sit the character no longer turns away from its seat: not to an
+  action that begins with the sit, after it or less than 0.4 s before it, and not home from work at the place where it sits
+  down, nor when it gets up and works on there. The face looks at a second target behind the body over the other shoulder when the
+  body turns on through its back to it (it could look the other way for up to a second, 180° off). An action that is over as
+  its walk ends no longer turns the body after its own end (up to 34°).
+- **An arm of the procedural Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or
+  typing towards a target all around the body) a wrist went more than 200 mm in 1/30 s, up to 1.02 m; now none does. No committed
+  shot changes. The shared identity model and Cycles do not have this rule yet ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)).
+- **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
+  to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
+  A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is
+  lifted at 8°, and the push-off knows where the acting holds the hips.
+- **A swinging foot leaves the floor whatever its pitch.** A step onto or off the toes dragged the toe of the boot along
+  the floor (a kneel 580 to 640 mm); now at most 2.3 mm.
+
+The check:
+
+- **New blocking QC check `foot-contact`** (contact metrics 2.8.0): a film fails when a foot is over the owner's limits (drift
+  5 mm, penetration 2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss), when a swinging foot drags
+  over the floor by more than 5 mm, or when a shot with characters was not measured, not fully measured, or measured with
+  another version of the metrics, for another renderer or with another locomotion. `fae approve film` refuses a film with characters whose QC ran before this check
+  existed.
+- **It measures the picture.** Vertices of the drawn sole and the drawn ankle are compared with the plan in every frame,
+  in both renderers. A boot drawn beside its leg, slid under a planted skeleton, hidden, transparent, on a layer or in a
+  collection the camera does not see, scaled to nothing or missing is over a limit or "not measured", which fails; so are a
+  knee that does not stand over its foot (5°) or is not where the plan has it (5 mm), a kneeling knee over or in the floor, a
+  thigh or shin of another length (5 mm), a hip off its plan (5 mm), a missing frame, and a foot outside the floor of the
+  set.
+- **Every rendered shot with characters is measured** (`qc/foot-contact/<quality>/<shot>.json`), a cached one without a
+  current record again without rendering it. A measurement that fails is tried once more, an abort stops it, and a finished
+  render is never lost to it. A Cycles shot is measured from the evaluated scene of its render and again from its kept
+  report when the metrics change.
+- **A crouch on a whole frame is measured.** At the instant a heel begins to rise the plan said heel and ball and its contact
+  schedule ball and tip: a crouch after a walk of one or two steps, on a frame of the film, was "not measured" and failed.
+- **A flight cannot hide a missing footprint** (contact metrics 2.6.0): a schedule that had lost a stance passed every limit, because
+  nothing had to hold. Now a time without a stance has to be a flight of the plan, and in a flight the drawn body has to fall.
+- `src/cli/foot-contact.ts` measures 42 staged cases, or the shots of a production (`--project`, `--shots`), with the
+  procedural rig, the identity models or in Blender (`--backend cycles`, 39 of them), against the same limits, and refuses a case that
+  the planner refuses.
+
+One measured foot, one floor:
+
+- **One measured foot for every reader.** `planShot` loads the measurements itself; before, audio, validator and shot key
+  planned 10 of 96 walks of the measured characters with other steps than the picture (up to one step and 0.34 s in arrival).
+  The plan reads the record of the build that is drawn; a foot of another build is `estimated`, reported by the validator
+  and refused before a render. `fae characters check` lists every stale record, why, and what to run.
+- **Generated bodies are measured** too; they walked on the procedural foot, with the sole up to 23 mm in the floor. The new
+  stage `bodies` (between `preflight` and `runtime`, only for a cast with a generated body) makes and measures the body
+  first; the spec and the preflight are then checked again, so a first run cannot draw what the second refuses.
+- **The ball of the boot no longer slides in heel-off** (up to 9.7 mm before, at most 0.8 mm now): the tread behind the toe
+  line follows the planted toes (`costume.py`; the identity assets change). A kneeling knee rests on what is drawn on it, at
+  -0.1 to +0.8 mm for every library character and the five identity models (before: 5.5 mm over the floor to 20 mm in it).
+- **The floor table has every level the sets draw**, and `tests/floor-parity.test.ts` compares it with rays cast on every
+  set (2 mm).
+- **The drawn steps are the ones the feet stand on.** The runtime's stairs and the floor table read one table. That closed a gap of
+  5 cm between the top tread and the tier in the control centre, took a 2 cm lip out of its aisles, brought the last step of the
+  observatory out to the round edge of its platform (it ended 5 cm behind it), and moved the stairs of the research platform out of the
+  laboratory module's wall and from under a railing; its anchor `stairsBottom` is at their foot now.
+- **The sets give way to the cast.** The laboratory's door stands open beside its approach, the control room's entrance is where people
+  come in (x = 2, on the top tier) with a passage behind it, the outer desks of its row C stand 35 cm further out, and a stool that
+  nobody sits on is pushed aside for who stands in its place. Before, five ARCHIVE shots walked or stood in them. The tipped chair
+  lies on the floor, on a foot and the edge of its back; it was drawn 28 cm inside it (ARCHIVE 001 S10 shows it).
+- **Characters keep their shadow** wherever they walk in the laboratory, in the corridor, on the platform and in the observatory: the
+  shadow maps go to the lamps over them.
+- **Paint has no height.** The road and its line, the service track, the deck lines and the drop zone of the platform, the
+  corridor's lines, the biotech laboratory's line and the corridor behind the laboratory's door were drawn 1 to 15 mm over
+  the floor and the corridor's grating 31 mm, so a walk across them was refused or sank into them. They are cut into the
+  floor now, in both renderers. Sets array-exterior,
+  biotech-lab, service-corridor and research-platform 1.1.0.
+- **Nobody stands in the furniture.** The guard of testbed-hybrid-control S01 stood in the star of an operator's stool, where
+  the story generator put every second operator. The floor table has the outlines of what stands on the floor, `fae validate`
+  warns about a foot in one, the generator stages clear of them, and a test looks at the feet and legs of every committed
+  production, and at the room between two characters. The guard moved, and the operators of
+  testbed-production-film S01–S04 and testbed-hybrid-control S03, whose thighs were 7 cm in the desk top, sit on their stool.
+
+Changed and fixed besides:
+
+- **The validator refuses what no feet can carry:** a speed outside the band of its gait, an `end` that cannot be met, a turn
+  toward a moving target, steps and slopes that no foot stands on, a walk that arrives after the shot for the time its steps, its
+  corners or its run take (the error names both times), a kneel or crouch that overlaps another one or a walk, a recoil that
+  begins during a kneel, a kneel shorter than its step back and up again. A later arrival and a balance step without a floor
+  are warnings.
+- **Changed:** new-production default B is version 2.0.0
+  and writes nothing; the production plan reports `shots[].animation.locomotion` instead of the contact model, and its scene
+  keys follow the locomotion version in its place (`v: 3`); a character contract's `collision.footContact` holds the locomotion
+  label.
+- **Fixed:** the validator accepted `@` names the runtime does not know (`@crate1`) and refused two it does
+  (`@<cast>.handL`, `@<cast>.prop`); a walk on stairs validated although no gait climbed them (now one does); a
+  walk without an arrival of its own was reported as late against "its authored" arrival; `point`,
+  `examine` and everything aimed at another character read the pose of the frame rendered before (up to 1.05 m off after a
+  jump in time); the arms swung with the leg of their own side; the shin stood
+  36 to 54° beside the boot of the procedural figure on steps and in a run; in Cycles the front forearm of every walk was up to 28°
+  further forward than in Three.js and the wrists 41 mm from theirs, and the knee bent 6 to 18° beside the foot (one knee now, that of
+  the plan); the camera facts of the production plan reported a camera over the dunes as outside the walkable area; `look`, `point`, `press` and `reach` during a walk were skipped
+  in Cycles; two members of the cast that are one character with two bodies shared their legs; the record of a frame that
+  differed when it was drawn again was lost when the encode then failed; in Cycles the finger of a seated operator stopped
+  up to 28.4 mm from the key it pressed (`testbed-hybrid-control` S03; now 0.4 mm); on open ground that is tilted sideways a knee
+  turned up to 13° off the way of the walk as the heel rose, at every step, in both renderers (now under 2°); a walk whose path has no
+  length was dropped without a word, and the character stood still (now a warning of the validator); `npm run validate:blender` and its
+  documents named 27 Blender-gated tests where there are 37 (they are counted from the files now).
+- **Removed:** contact models 2 and 3 of the Three.js runtime and the joint measurement of model 1
+  (`measureFootContact` of the character engine): the contact metrics replace them. The exports of the legacy walk
+  (`evaluateLocomotion`, `footstepTimes` and what belongs to them). Character contract 2.0.0.
+- `planShot` keeps its last 64 plans by the hash of their inputs, and the idle sway of a character is sampled once per film:
+  the 39 testbed shots with characters are planned again in 0.7 s instead of 2.2 s
+  ([PERFORMANCE.md](docs/PERFORMANCE.md#the-locomotion-plan-of-a-shot)), and a generated story in about half the time.
+- Motion QC measures planted feet with the same primitives as the production check; its numbers do not change.
+- Every shot key changes once, so cached shots are drawn again: the plan is part of the key. With that entry left out, the 608 shot keys of
+  the 13 specs are those of before, except in the two edited testbeds (`testbed-hybrid-control`, `testbed-production-film`)
+  and in `testbed-generated-body` S02 and S03 (W23, below).
+- Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.7.0), cycles 0.10.0 (1.2.0; scene contract 2.1.0),
+  story 2.7.0 (1.2.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
+
+### Part VI close-out: generated bodies and their keys
+
+- **A production no longer uses an outdated generated body** (W12). A body is used only by the generator's own rule: the
+  same request, generator version, Blender, generator sources and asset files. Any other is generated again, and the log
+  and the preflight say why. Before, two existing files were enough. Two runs that need the same body at once (two films
+  that share a character) take turns: one generates it, the other uses it. Before, one of them failed.
+- **The files a body is built from are part of its key** (W21, W22): the MakeHuman files the request reads and the version
+  of the MPFB add-on (`assets.key`).
+- **What is made from a body follows it** (W23). The drawn character names the generator with the keys of its sources and
+  assets, so the identity model, the Blender build cache and the shots are made again with the body. The shot keys of
+  `testbed-generated-body` S02 and S03 change once; no other key does, and none of ARCHIVE 001–003.
+- **No key depends on where the output directory is** (W24). A generated body is recorded under `output/`, and Blender
+  gets `FAE_OUTPUT_DIR`.
+- **An appearance is built again after an edit of its generator** (W20).
+- **Cancelling a run stops the Blender that prepares characters** (W28), at once instead of after up to 30 minutes, and a
+  build stopped while it writes to the build cache no longer leaves its temporary file there for good: the next build that
+  writes to the cache removes it.
+- **Two runs that need the same identity model both get it.** Before, one of them could draw its character procedurally,
+  with only a warning, because the other was building the model.
+- New content keys use the strict canonical encoding, and a test keeps it so (W19). No recorded key changed.
+- The shape, socket and size of an equipment part are in the geometry layer of an appearance (C-24 item 16); appearance
+  0.5.1. Request hashes and look approval keys of appearances change once; no look is approved, and what is built is the same.
+- After this change every generated body, identity model and Cycles shot is made once more: `builder.py` and the generator's
+  inputs changed. The committed measurements are taken again for the same reason.
+
 ### Trial renders draw the newest library
 
 - **Look-dev never draws an old figure in silence.** `fae stills`, `lookdev`, `lookdev-story`, `lookdev-cast`, `lookdev-cycles`,
@@ -19,18 +256,6 @@ numbered section means it is not tagged; tags and releases are the owner's.
   models (it drew the procedural figures all the same); with it off, it names the cast members that have a newer figure.
 - Productions are as before: `fae produce` draws the identity models with `FAE_CINEMATIC_IDENTITIES=1`, which a test film
   needs, and writes a substitution with its reason into the character contract and the production record.
-
-### `npm run load`: how loaded the machine is
-
-- One command for a cloud session, a Mac and Windows (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
-  programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
-  heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
-  the whole machine. A value the system does not give is "not measured", never zero
-  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
-- Windows: the reading asks PowerShell once, in numbers that do not depend on the language of the system, and has a queue of
-  waiting threads in place of a load. **Not tested on a Mac:** the tests only imitate the output of the macOS tools.
-- The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
-  CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there when less than 50 GB is free.
 
 ### Part VI close-out: records, versions and clean-up
 
@@ -129,6 +354,44 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
   (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
 
+### Part VI close-out: the Cycles adapter
+
+- **A character in a Cycles shot no longer jumps.** The lean towards a low key was applied whole on the first frame of
+  the action, the fingertip was put on its goal only at the last, a pointing arm turned its elbow over in one frame,
+  and the hand that acts could change over. Two arm actions that overlap changed the hand and the head over in one
+  frame too, and the head turned over above a key out of reach. The lean and the hand of an action are now found once,
+  the arm is solved in closed form on every frame, and everything comes in and goes with the action.
+- **The arm of a press in front of the chest goes around the suit.** At a button on the middle line, 0.55 m away, the forearm
+  went up to 2 cm into the chest pack, standing or seated. And a trunk leans towards a high target only as far as that brings
+  the shoulder nearer; it went on to its limit, and the arm of a kneeling character through the helmet.
+- **A face over a kneel or a crouch looks down to its hand.** It was held at 40° under the horizon, so over a crouch that presses a
+  low key it looked 22 to 28° too high; the limit counts from the trunk that the posture bends now.
+- **The belt keeps one vertex count** however the waist bends it, so a frame corresponds to the next vertex for
+  vertex.
+- **The fingers of a Cycles character bend about their joints.** They swung sideways, across each other: in the
+  operator's relaxed glove 649 pairs of triangles of two digits cut each other, now 110. The arms hang as far out as
+  what the character wears asks (15 to 19° instead of 7°), so hands and forearms stay out of the suit in the idle, the
+  walk and the carry, and go around it on their way to a target.
+- **Both tablet grips are fitted to the drawn hand in Cycles.** The carried board hangs plumb (it leaned 42°) from a
+  straight wrist, the fingers and the thumb touching it, and the board that is read from lies on the palm with every
+  finger under it (it cut 4.8 mm into the palm, with the little finger 24.9 mm below).
+- **`kneel`, `crouch-inspect` and `recoil` are drawn in Cycles.** The feet, the pelvis and the legs come from the
+  shared locomotion plan, the upper body has the numbers of the Three.js clips, except that the arms of a recoil stay
+  out of the helmet; such a shot was refused before. `operate`, `examine` and `startle` still are.
+- **A shot's `post.flash`, `post.glitch` and `post.fade` reach the Cycles frames**, at the same times and by the same
+  math as in Three.js.
+- **`glass-visor@1.1.0`**, a visor the face behind it is seen and lit through (81 % of the light of an open helmet;
+  `glass-clear@1.0.0` 62 %, `glass-visor@1.0.0` 4 %). Opt-in: `glass-visor@1.0.0` stays the default and no film changes.
+- **Blender 4.5.17 and 5.0.1 draw the same helmet.** Converged pictures agree within 1 %, previews on one noise
+  pattern within 2 %. The two choose different patterns by default, and at 16 samples a glossy visor's reflections are
+  hit or missed, which is the plausible explanation of the darker head once recorded for 5.0.1 (that frame was not
+  repeated with its seed). The adapter names the pattern now; production frames (5.0.1) keep the one they had.
+- The character sequence probe judges a vertex by the way the bones it belongs to carry it, and a swinging part by its
+  spring; it also builds the characters again (its call had fallen behind `build_character`, which a test now checks
+  for every such call).
+- Keying a character's poses takes seconds instead of minutes: what it wears is left out of the scene's evaluation
+  meanwhile (118.9 to 3.5 s for the operator of S03 when it was changed, the same 1147 curves key for key).
+
 ### Tests: the machine they run on no longer decides the result
 
 - **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
@@ -137,12 +400,62 @@ numbered section means it is not tagged; tags and releases are the owner's.
   test in its temporary directory then wrote `core.worktree` into the configuration of this repository.
   `vitest.config.ts` takes git's location variables out before the test workers start.
 
+### `npm run load`: how loaded the machine is
+
+- One command for a cloud session, a Mac and Windows (`scripts/load.mjs`, no dependency): processor, memory, disk, the busiest
+  programs and a verdict, `room`, `busy` or `overloaded`. `--watch` repeats it, `--wait` returns when there is room for a
+  heavy job, `--json` is for scripts. In a container it counts the memory that the container's limit leaves, not that of
+  the whole machine. A value the system does not give is "not measured", never zero
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Load of the machine").
+- **Not tested on a Mac:** the tests only imitate the output of the macOS tools. `.github/workflows/load-macos.yml` would run
+  it on one, by hand; GitHub had no free runner. Windows (`load-windows.yml`): there the reading asks PowerShell once, in numbers that
+  do not depend on the language of the system, and has a queue of waiting threads in place of a load. The Windows run is green.
+- The clean-up that does not wait for the end of a stage starts above 95 % of the disk used, not 80 % (the owner's decision;
+  CLAUDE.md, docs/DEVELOPMENT.md); the monitor calls the disk busy from there when less than 50 GB is free.
+
+### `npm run power`: the machine by priority
+
+- `npm run -s power -- run --priority critical|high|normal|low -- <command>` waits for the command's turn, gives it its share of
+  the processor while it runs and ends with its exit code. Less important tasks get what the more important ones leave;
+  those started with `--pausable` are held while a more important one misses processor or memory, for 5 minutes at most. A
+  shell with job control in the command does not see its jobs stopped; `script` and what runs in it is not held.
+  `status` says who gets what and why, `set` changes a priority ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Power by
+  priority"). No service, no dependency, no administrator rights; it never ends a program and never holds one that was not
+  started for it.
+- `manage --rules <file>` gives the same shares to programs that something else started, found by the folder they work in
+  (Linux), and gives them back when it ends or a program works elsewhere. Where only nice values count, an ordinary account
+  could not do that: there it leaves the shares as they are and says so.
+- Measured on 4 cores that other work kept busy, two programs that both want all four: 0.85 and 0.77 cores without it, 2.51
+  and 0.16 with it (`critical` and `low`). One `run` takes 0.4 % of a core.
+- On Windows a task gets a priority class and its turn, its workers and its exit code as elsewhere; nothing is held there and
+  there is no `manage`. docs/DEVELOPMENT.md has one table for the three systems, "Load and power on Linux, macOS and Windows".
+- On macOS (**not tested on a Mac**) a less important task goes into the background state while a more important one misses the processor, and comes out
+  of it again. That needs no administrator rights, whatever the kind of account; `sudo` is neither needed nor advised.
+- Small computers: with 1.5 to 5 GB of memory free, equal tasks that did not say what they need run one after the other instead
+  of never, and a less important one that does not end keeps no more important one waiting.
+  Tests take seven machines from 2 cores and 4 GB to 128 cores and 512 GB through the same rules.
+- `.github/workflows/load-windows.yml` runs its tests with real programs on Windows (green on 2026-12-27).
+  `load-macos.yml` does it on macOS, by hand only: not tested on a Mac, because GitHub had no free runner.
+
+### CI: the unit tests in two jobs
+
+- `static-and-unit` ran every test file and took 14 min 50 s of its 20 minutes with locomotion 2.0.0 (run 51474985164).
+  It now runs the quick tier, and the new job `unit-heavy` the heavy files of `tests/tiers.json` beside it
+  (`npm run test:heavy`, `FAE_TEST_TIER=heavy`), after the same dependency gate; `integration-render` waits for both. No test is left
+  out: `tests/verify.test.ts` compares the two tiers with the list of every file, and `tests/ci-workflow.test.ts` reports a unit job that is
+  missing, optional or runs another command. `npm test` and `npm run check` still run every file.
+- The CI verdict of `npm run verify` requires `unit-heavy` too.
+- Four more locomotion test files are in the heavy tier: `gait-steps`, `gait-run`, `open-ground`, `locomotion-validate`.
+
 ### CI: a package mirror that hangs no longer fails the run
 
 - The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step
   has. The four jobs that need ffmpeg now install it with `scripts/ci-packages.sh`, which downloads in up to three
   attempts of at most 100 s each (the normal run takes 16 to 48 s in all) and then installs from the downloaded files.
   It also prints what it waits for. The Chromium download has a limit of its own.
+- **Nor does a slow one** (2026-12-28: 94 MB at 0.35 MB/s or less stopped two jobs before their tests). An attempt that brought
+  something no longer counts as failed: the next one goes on with the files it has, for up to ten minutes in all. Packages that
+  ffmpeg only recommends stay out, about 40 of the 94 MB. The step has 13 minutes, `static-and-unit` 30.
 
 ### Deformation engine 0.5.0: skinning 2.0.0
 

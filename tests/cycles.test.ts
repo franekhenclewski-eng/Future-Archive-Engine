@@ -6,10 +6,21 @@ import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js'
 import { loadRenderConfig, cyclesEnabled, RenderConfig, type RenderBackendName } from '../src/core/config.js';
 import { Logger } from '../src/core/logger.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
-import { PY_DIR, chooseDevice, cyclesBlockers, cyclesSourceFiles, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
+import {
+  PY_DIR,
+  chooseDevice,
+  cyclesBlockers,
+  cyclesSourceFiles,
+  identityAssetName,
+  parseBlenderVersion,
+  profileFor,
+  renderSize,
+  resolveCharacters,
+  versionAtLeast,
+} from '../src/engines/cycles/index.js';
 import { backendChecks, backendIssues, cyclesCandidates, planBackends } from '../src/pipeline/backends.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
-import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
+import { MEASUREMENTS_FILE, loadMeasurements, measuredCharacters, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { castCharacter, characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
@@ -18,7 +29,7 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const TESTBED = 'testbed-hybrid-control';
-const loadTestbed = (): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(TESTBED), 'project.json'), 'utf8')));
+const loadTestbed = (id = TESTBED): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(id), 'project.json'), 'utf8')));
 /** The testbed with S01 and S02 naming no backend (they take backends.default) and S03 asking for Three.js. */
 const inheritsDefault = (): ProductionSpec => {
   const s = clone(loadTestbed());
@@ -141,12 +152,13 @@ describe('cycles: which shots it may draw', () => {
     const tb = loadTestbed();
     const s = clone(tb.shots[1]);
     s.characters[0].holding = 'flashlight';
-    s.characters[0].actions.push({ clip: 'kneel', start: 1 } as (typeof s.characters)[0]['actions'][0]);
+    s.characters[0].actions.push({ clip: 'examine', start: 1 } as (typeof s.characters)[0]['actions'][0]);
     s.characters[0].actions.push(clone(s.characters[0].actions[0]));
     const b = cyclesBlockers(tb, s).join(' | ');
-    expect(b).toMatch(/kneel/);
+    expect(b).toMatch(/examine/);
     expect(b).toMatch(/flashlight/);
-    expect(b).toMatch(/more than one walk/);
+    // locomotion 2.0.0: the shared plan chains any number of walks (one planned walk per shot was the 1.x limit)
+    expect(b).not.toMatch(/more than one walk/);
   });
 
   it('the validator warns about a requested shot the backend cannot draw', () => {
@@ -182,7 +194,7 @@ describe('cycles: shot cache key', () => {
   });
   it('keys production renders on the static import closure of render_contract.py, not on parity-only code', () => {
     const files = cyclesSourceFiles();
-    for (const f of ['render_contract.py', 'builder.py', 'acting.py', 'locomotion.py', 'materials.py', 'identities.json']) expect(files).toContain(f);
+    for (const f of ['render_contract.py', 'builder.py', 'acting.py', 'locomotion.py', 'legs.py', 'materials.py', 'identities.json']) expect(files).toContain(f);
     // parity-only modules are loaded by name (importlib) and only with FAE_PARITY_PASSES
     expect(files).not.toContain('parity.py');
     expect(files).not.toContain('pose_source.py');
@@ -205,7 +217,7 @@ describe('cycles: shot cache key', () => {
 });
 
 describe('cycles: scene contract characters', () => {
-  it('resolves anchors, identity and a per-frame track from the shared locomotion solver', () => {
+  it('resolves anchors, identity and the per-frame locomotion plan', () => {
     const spec = loadTestbed();
     const timeline = buildTimeline(spec);
     const shot = spec.shots.find((s) => s.id === 'S02')!;
@@ -213,11 +225,12 @@ describe('cycles: scene contract characters', () => {
     const [c] = resolveCharacters(spec, shot, frames);
     expect(c.characterId).toBe('researcher-hb04');
     expect(c.identityHash).toMatch(/^[0-9a-f]{16}$/);
-    expect(c.track).toHaveLength(frames);
-    expect(c.track[0].position[2]).toBeCloseTo(5.3, 1);
-    const last = c.track[frames - 1];
-    expect(last.position[2]).toBeLessThan(4); // walked from z 5.3 towards the first waypoint [2, 0.7, 3.4]
-    expect(c.track.some((t) => t.walking)).toBe(true);
+    const lf = c.locomotion.frames;
+    expect(lf).toHaveLength(frames);
+    expect(lf[0].root[2]).toBeCloseTo(5.3, 1);
+    const last = lf[frames - 1];
+    expect(last.root[2]).toBeLessThan(4); // walked from z 5.3 towards the first waypoint [2, 0.7, 3.4]
+    expect(lf.some((t) => t.walking)).toBe(true);
     const s3 = spec.shots.find((s) => s.id === 'S03')!;
     const sec = resolveCharacters(spec, s3, 10).find((x) => x.cast === 'security')!;
     expect(sec.actions.find((a) => a.type === 'point')!.target).toEqual([0, 2.42, -9.8]); // mainDisplay anchor
@@ -502,6 +515,13 @@ describe('backend QC checks', () => {
     expect(by['cycles-adapter'].status).toBe('warn');
   });
 
+  // regression: 10 mm, twice the owner's limit for an IK contact, passed: an operator pressed 8.6 mm beside the button
+  it('hands reach their targets within the limit of every IK contact, 5 mm', () => {
+    const status = (contactMaxMm: number) =>
+      backendChecks(spec, { S03: { backend: 'cycles', cycles: { identities: hashes('S03'), contactMaxMm, warnings: [] } } }).find((c) => c.id === 'cycles-contact')!.status;
+    expect([status(5), status(5.1), status(8.6)]).toEqual(['pass', 'warn', 'warn']);
+  });
+
   it('a film without Cycles gets only the backend summary', () => {
     expect(backendChecks(loadArchive001(), {}).map((c) => [c.id, c.status])).toEqual([['render-backends', 'pass']]);
   });
@@ -526,9 +546,24 @@ describe('backend QC checks', () => {
 });
 
 describe('staging: reach', () => {
+  /** The testbed with the operator of S03 on his feet at the desk, as he was staged until he got his stool. */
+  const standingPress = (clip: 'press' | 'operate' = 'press'): ProductionSpec => {
+    const s = clone(loadTestbed());
+    const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
+    op.at = [0.8, 0, -4.45];
+    op.actions = op.actions.filter((a) => a.clip !== 'sit');
+    Object.assign(
+      op.actions.find((a) => a.clip === 'press')!,
+      { clip, target: [0.8, 0.815, -4.83] },
+    );
+    return s;
+  };
+
+  /** S03 alone: the operator of S01 stands at a desk that he does not reach, which has a test of its own. */
+  const deskIssues = (s: ProductionSpec) => reachIssues(s).filter((i) => i.shot === 'S03');
+
   it('a standing press on a 0.79 m desk is out of reach with the measured rig, as the Cycles adapter reported', () => {
-    const spec = loadTestbed();
-    const issues = reachIssues(spec);
+    const issues = deskIssues(standingPress());
     // S03: the adapter measured the target 0.74 m from the shoulder against a 0.74 m reach and drew the fingertip
     // 75 mm short; the validator must not call that reachable
     expect(issues).toHaveLength(1);
@@ -537,13 +572,29 @@ describe('staging: reach', () => {
   });
 
   it('a target at standing height is within reach; moving the operator back is reported', () => {
-    const s = clone(loadTestbed());
+    const s = standingPress();
     const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
     const press = op.actions.find((a) => a.clip === 'press')!;
     press.target = [0.8, 1.15, -4.85];
-    expect(reachIssues(s)).toEqual([]);
+    expect(deskIssues(s)).toEqual([]);
     op.at = [0.8, 0, -3.9];
-    expect(reachIssues(s)).toHaveLength(1);
+    expect(deskIssues(s)).toHaveLength(1);
+  });
+
+  it('two hands that operate a panel are checked like one that presses a key', () => {
+    const issues = deskIssues(standingPress('operate'));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: 'warning', shot: 'S03' });
+    expect(issues[0].message).toMatch(/operator \(1\.79 m\): operate target is 0\.7\d m .* reaches about 0\.74 m — the shoulder is 0\.6\d m above it, too low to reach standing/);
+    // S01 of this testbed, 0.6 m in front of a panel at 0.84 m: drawn up to 76 mm short of it, and nobody said so
+    expect(reachIssues(loadTestbed()).map((i) => [i.shot, /operate target is 0\.\d+ m/.test(i.message)])).toEqual([['S01', true]]);
+    // each hand works 15 cm beside the point, in front of its own shoulder: the seated operator reaches 0.74 m to it
+    expect(reachIssues(loadTestbed('testbed-production-film'))).toEqual([]);
+  });
+
+  it('the seated operator of the testbed reaches the key', () => {
+    expect(loadTestbed().shots[2].characters.some((c) => c.actions.some((a) => a.clip === 'sit'))).toBe(true);
+    expect(deskIssues(loadTestbed())).toEqual([]);
   });
 
   it('uses the neutral-pose reference measurements per identity', () => {
@@ -562,7 +613,7 @@ describe('staging: reach', () => {
   });
 
   it(`${MEASUREMENTS_FILE} is measured for the current identities (else: fae characters measure)`, () => {
-    expect(staleMeasurements()).toEqual([]);
+    expect(staleMeasurements(identityAssetName, undefined, measuredCharacters())).toEqual([]);
     const m = loadMeasurements();
     expect(m.pose).toMatch(/^P0/);
     for (const [id, c] of Object.entries(m.characters)) {

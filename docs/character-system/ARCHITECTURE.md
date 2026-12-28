@@ -23,7 +23,7 @@ contract. They were built for specific films and testbeds, not as a generator.
 | Identity assets | one GLB + reference measurements (pose P0) per cinematic identity, cached by identity hash and builder source hash | `src/engines/cycles/identity-assets.ts`, `src/engines/cycles/blender/identity_asset.py`, `src/engines/character/measurements.json` | both |
 | Held props | 6 props (flashlight, clipboard, tablet, sample vial, scanner, wrench) built in one `switch`; hand and hand pose fixed per prop | `src/engines/character/runtime/character.ts` (`buildHeld`) | Three.js |
 | Tablet grips | `read` and `carry` contract; fitted fingers (sweep to contact); per-digit gap and penetration against the board | `src/engines/character/interaction.ts`, `src/engines/character/runtime/grip-fit.ts`, `src/engines/character/grip-measure.ts`, `src/engines/cycles/blender/grip.py` | both |
-| Motion | locomotion, foot contact models 1–3, postures (sit, reach lean) | `src/engines/character/locomotion.ts`, `foot-contact.ts`, `posture.ts`; `src/engines/cycles/blender/acting.py`, `locomotion.py` | both (two implementations) |
+| Motion | the locomotion plan (walks, turns, sits, balance steps, kneels, crouches), its contact metrics, postures, the upper-body clips | `src/engines/character/gait/`, `locomotion-shot.ts`, `contact-metrics.ts`, `posture.ts`, `runtime/clips.ts`; `src/engines/cycles/blender/legs.py`, `acting.py`, `locomotion.py` | both (one plan for root, pelvis and legs; two upper bodies) |
 | Validation | parity suite (silhouette, luminance, colour, head region), shot QC, foot contact and grip measurement, framing preflight | `src/cli/parity.ts`, `src/engines/qc/` | both |
 
 ### What is reusable

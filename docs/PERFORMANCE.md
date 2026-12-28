@@ -52,6 +52,33 @@ Source: `npx tsx src/cli/bench-render.ts final` (details and method in [RENDERIN
 1304 ms/frame; reflections ×1.45, AO ×1.80, DOF ×1.32; all three 3066 ms/frame (×2.35). AO is therefore on only
 at final quality.
 
+## The locomotion plan of a shot
+
+Every reader of a shot's feet (validator, audio, captions' film description, shot key, Three.js host, Cycles) calls
+`planShot`, so one run plans the same shot several times. The plan is kept in memory by the hash of its inputs (the last
+64), and a changed input is another plan.
+
+Measured 2026-12-22 on the 39 testbed shots with characters: CPU time of one process on a machine that was busy with
+other work (load above 40 on 4 vCPU, which raises CPU time too), the first call after a warm-up shot:
+
+| `planShot` | median | 90 % | max | all 39 shots |
+|---|---|---|---|---|
+| first call | 27 ms | 171 ms | 919 ms (`testbed-hybrid-control` S02, a walk over raised floor) | 2.7 s |
+| the same shot again, before the plan was kept | 26 ms | 141 ms | 452 ms | 2.2 s |
+| the same shot again | 11 ms | 43 ms | 62 ms | 0.7 s |
+
+Measured again on 2026-12-23 with the steps, the run, the open ground and the straight walk joined, the same way (load 10 to
+17; three processes, which agree within 10 %), on the 45 testbed shots with characters:
+
+| `planShot` | median | 90 % | max | all 45 shots |
+|---|---|---|---|---|
+| first call | 28 ms | 450 ms | 985 ms (`testbed-locomotion-extended` S01, a walk down two steps) | 5.4 s |
+| the same shot again | 0.5 ms | 3 ms | 10 ms | 0.06 s |
+
+A repeated call still resolves the inputs (floor, anchors, targets), because their hash decides. The design's guess of 50 ms per shot
+holds for a character that stands or sits, not for a walk: what counts is that a film of ten shots plans in a few seconds at
+most, once, against minutes of rendering.
+
 ## Not changed, and why
 
 - **Render workers** are already memory-aware (`limitedBy` in each run's timing record says whether CPU or memory
@@ -132,7 +159,8 @@ appended on later builds.
 name, the identity record and the bytes of the builder sources (`builder.py`, `costume.py`, `mh.py`, `pose.py`,
 `materials.py`) and of the pinned MakeHuman asset files. A change of any of them is a new key, so a stale build is
 never appended. A file that cannot be read is rebuilt and overwritten, never trusted (status `unreadable`). Files are
-written to a temporary name and renamed, so an interrupted write leaves no partial file.
+written to a temporary name and renamed, so an interrupted write leaves no partial file under a key. The temporary name
+carries the process id; what a stopped Blender left of one is removed by the next build that writes to the cache.
 
 **Where.** `FAE_BUILD_CACHE`: a directory, or `0` / empty to turn the cache off. The Node side sets it to
 `output/_cache/blender-build/` unless the environment sets it (`cycles/blender.ts`), so it lives and dies with

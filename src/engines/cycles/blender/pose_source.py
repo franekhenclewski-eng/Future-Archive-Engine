@@ -3,7 +3,7 @@ One authoritative pose for both renderers (cross-renderer parity only).
 
 The Three.js runtime draws a cinematic identity with the shared skinned model (identity asset GLB) whose MakeHuman
 skeleton is posed by retargeting the procedural rig (src/engines/character/runtime/skinned.ts). Blender poses the
-same skeleton with its own acting library (acting.py, locomotion.py). The two animation systems differ (stance
+same skeleton with its own acting library (acting.py, locomotion.py; legs.py on the shared locomotion plan). The two animation systems differ (stance
 width, contrapposto, hand IK), so a parity frame compared renderers *and* poses at once: with identical plates the
 silhouette IoU stayed at 0.78-0.82 against a 0.85 limit, the difference being the pose (doc 09 §9.2.2).
 

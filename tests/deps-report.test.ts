@@ -722,7 +722,7 @@ describe('dependency gate: adversarial review', () => {
     expect(library.replace(loader, '')).not.toMatch(/\brequire\s*[.(]/);
     // with plain node, never through `npm run`: npm applies the project .npmrc to `npm run` (tested below)
     const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-    const job = ci.slice(ci.indexOf('\n  static-and-unit:'), ci.indexOf('\n  integration-render:'));
+    const job = ci.slice(ci.indexOf('\n  static-and-unit:'), ci.indexOf('\n  unit-heavy:'));
     expect(job.indexOf('run: node scripts/deps-report.mjs --check\n')).toBeGreaterThan(0);
     expect(job.indexOf('run: node scripts/deps-report.mjs --check\n')).toBeLessThan(job.indexOf('run: npm ci'));
     expect(ci).not.toMatch(/\bnpm\s+run\b[^\n]*\bdeps:report\b/);

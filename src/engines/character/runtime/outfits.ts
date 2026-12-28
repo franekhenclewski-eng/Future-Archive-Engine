@@ -9,6 +9,7 @@ import type { BuildContext } from '../../render/runtime/context.js';
 import { labelTexture } from '../../render/runtime/textures.js';
 import { PROFILES, hipsProfile, limb, shell, torsoProfile } from './body.js';
 import type { JointName } from './clips.js';
+import { BOOT, KNEE, LEG_FIT, bootWidth } from '../body-geometry.js';
 
 export interface Tailor {
   ctx: BuildContext;
@@ -27,11 +28,11 @@ export interface Tailor {
 
 /** Looseness of garment layers over the body, per outfit base. */
 const FIT: Record<string, { torso: number; arm: number; leg: number; open: number }> = {
-  'expedition-parka': { torso: 1.11, arm: 1.2, leg: 1.08, open: 0 },
-  biosuit: { torso: 1.08, arm: 1.15, leg: 1.1, open: 0 },
-  'lab-coat': { torso: 1.0, arm: 1.12, leg: 1.06, open: 0.62 },
-  'tech-uniform': { torso: 1.06, arm: 1.12, leg: 1.1, open: 0 },
-  civilian: { torso: 1.02, arm: 1.14, leg: 1.02, open: 0.55 },
+  'expedition-parka': { torso: 1.11, arm: 1.2, leg: LEG_FIT['expedition-parka'], open: 0 },
+  biosuit: { torso: 1.08, arm: 1.15, leg: LEG_FIT.biosuit, open: 0 },
+  'lab-coat': { torso: 1.0, arm: 1.12, leg: LEG_FIT['lab-coat'], open: 0.62 },
+  'tech-uniform': { torso: 1.06, arm: 1.12, leg: LEG_FIT['tech-uniform'], open: 0 },
+  civilian: { torso: 1.02, arm: 1.14, leg: LEG_FIT.civilian, open: 0.55 },
 };
 
 const darker = (c: string, k = 0.62) => new THREE.Color(c).multiplyScalar(k).getStyle();
@@ -222,12 +223,13 @@ export function dress(T: Tailor) {
     const kn = J[`knee${side}`];
     const th = limb(PROFILES.thigh, T.thigh + 0.015 * H, H * g * fit.leg, legs, 0.95);
     hip.add(th);
-    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.04 * H * g * fit.leg, 14, 10), legs);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(KNEE.cap * H * g * fit.leg, 14, 10), legs);
     kn.add(kneeCap);
     const sh = limb(PROFILES.shin, T.shin * 0.86, H * g * fit.leg, legs, 0.95);
     kn.add(sh);
-    for (const k of [0.04, 0.1]) ring(T, kn, 0.0435 * H * g * fit.leg, 0.004 * H, -k * T.shin + 0.01 * H, legs, 0.95); // folds behind the knee
-    if (o.base === 'biosuit') for (const k of [0.0, 0.035, 0.07]) ring(T, kn, 0.043 * H * g * fit.leg, 0.0045 * H, (0.02 - k) * H, panel, 0.9);
+    const { folds, ribs } = KNEE; // folds behind the knee; the ribs of a biosuit
+    for (const k of folds.along) ring(T, kn, folds.radius * H * g * fit.leg, folds.tube * H, -k * T.shin + folds.lift * H, legs, folds.depth);
+    if (o.base === 'biosuit') for (const k of ribs.below) ring(T, kn, ribs.radius * H * g * fit.leg, ribs.tube * H, (ribs.top - k) * H, panel, ribs.depth);
     if (o.base === 'tech-uniform') ring(T, kn, 0.036 * H * g * fit.leg, 0.0045 * H, -T.shin * 0.55, accent, 0.9);
     if (o.base === 'expedition-parka' || o.base === 'tech-uniform') {
       const sx = side === 'L' ? 1 : -1;
@@ -237,7 +239,7 @@ export function dress(T: Tailor) {
   }
 }
 
-/** Boots/shoes. Heel + midfoot on the ankle, toe box on the toe joint (so the foot rolls at push-off). */
+/** Boots/shoes. Heel + midfoot on the ankle, toe box on the toe joint (so the foot rolls at push-off), shaft on the shin. */
 export function shoe(T: Tailor, side: 'L' | 'R', ankleH: number) {
   const { H, def, J } = T;
   const o = def.outfit;
@@ -246,24 +248,29 @@ export function shoe(T: Tailor, side: 'L' | 'R', ankleH: number) {
   const sole = T.mat('sole', '#0e0e0e', 'rubber');
   const an = J[`ankle${side}`];
   const toe = J[`toe${side}`];
-  const w = 0.05 * H * (o.base === 'lab-coat' || o.base === 'civilian' ? 0.92 : 1.05);
-  const heel = new THREE.Mesh(new THREE.CapsuleGeometry(w * 0.5, 0.075 * H, 6, 12), leather);
+  // dimensions: character/body-geometry.ts BOOT (the locomotion planner's foot geometry reads the same numbers)
+  const B = BOOT;
+  const w = bootWidth(H, o.base);
+  const heel = new THREE.Mesh(new THREE.CapsuleGeometry(w * B.heel.radius, B.heel.length * H, 6, 12), leather);
   heel.rotation.x = Math.PI / 2;
-  heel.scale.set(1, 1, 0.62);
-  heel.position.set(0, -ankleH * 0.55, 0.035 * H);
+  heel.scale.set(1, 1, B.heel.squash);
+  heel.position.set(0, ankleH * B.heel.yOfAnkle, B.heel.z * H);
   an.add(heel);
-  box(an, [w * 1.02, 0.013 * H, 0.125 * H], [0, -ankleH + 0.0065 * H, 0.03 * H], sole);
-  const shaftH = tall ? 0.085 * H : 0.035 * H;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * H, 0.033 * H, shaftH, 16), leather);
-  shaft.position.y = -ankleH * 0.3 + shaftH / 2;
-  an.add(shaft);
-  const tb = new THREE.Mesh(new THREE.SphereGeometry(w * 0.52, 14, 10), leather);
-  tb.scale.set(1, 0.62, 1.15);
-  tb.position.set(0, 0.012 * H, 0.012 * H);
+  box(an, [w * B.sole.wScale, B.sole.h * H, B.sole.d * H], [0, -ankleH + B.sole.y * H, B.sole.z * H], sole);
+  // the shaft goes with the shin, and a ball on the ankle joint closes it below at every angle of the foot
+  const kn = J[`knee${side}`];
+  const shaftH = tall ? B.shaft.tall * H : B.shaft.short * H;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(B.shaft.rTop * H, B.shaft.rBottom * H, shaftH, 24), leather);
+  shaft.position.y = -T.shin + shaftH / 2;
+  kn.add(shaft);
+  an.add(new THREE.Mesh(new THREE.SphereGeometry(B.shaft.rBottom * H, 24, 16), leather));
+  const tb = new THREE.Mesh(new THREE.SphereGeometry(w * B.toeCap.radius, 14, 10), leather);
+  tb.scale.set(...B.toeCap.scale);
+  tb.position.set(0, B.toeCap.y * H, B.toeCap.z * H);
   toe.add(tb);
-  box(toe, [w * 1.02, 0.012 * H, 0.045 * H], [0, -0.004 * H, 0.012 * H], sole);
-  if (o.base === 'biosuit') ring(T, J[`knee${side}`], 0.032 * H, 0.008 * H, -T.shin + 0.08 * H, T.mat('accent', o.accent, 'plastic'), 0.9); // taped overboot
-  if (tall && o.base !== 'biosuit') ring(T, an, 0.032 * H, 0.0035 * H, shaftH - ankleH * 0.3, T.mat('bootcuff', darker(o.boots, 1.6), 'leather'), 0.95);
+  box(toe, [w * B.toeSole.wScale, B.toeSole.h * H, B.toeSole.d * H], [0, B.toeSole.y * H, B.toeSole.z * H], sole);
+  if (o.base === 'biosuit') ring(T, kn, 0.032 * H, 0.008 * H, -T.shin + 0.08 * H, T.mat('accent', o.accent, 'plastic'), 0.9); // taped overboot
+  if (tall && o.base !== 'biosuit') ring(T, kn, 0.032 * H, 0.0035 * H, -T.shin + shaftH, T.mat('bootcuff', darker(o.boots, 1.6), 'leather'), 0.95);
 }
 
 /** Headgear. Returns true when the face and hair must not be built (fully covered). */
@@ -508,10 +515,10 @@ export function gear(T: Tailor, head: THREE.Group) {
       }
       case 'knee-pads': {
         for (const side of ['L', 'R'] as const) {
-          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.045 * H, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), T.mat('kneepad', '#222426', 'plastic'));
+          const pad = new THREE.Mesh(new THREE.SphereGeometry(KNEE.pad.radius * H, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), T.mat('kneepad', '#222426', 'plastic'));
           pad.rotation.x = Math.PI / 2;
-          pad.scale.set(0.9, 1, 0.55);
-          pad.position.set(0, -0.015 * H, 0.03 * H);
+          pad.scale.set(...KNEE.pad.scale);
+          pad.position.set(0, KNEE.pad.y * H, KNEE.pad.z * H);
           J[`knee${side}`].add(pad);
         }
         break;

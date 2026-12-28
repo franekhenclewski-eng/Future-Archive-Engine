@@ -2,15 +2,17 @@
  * The Cycles adapter on the production Blender (config/blender.json role `production`, 5.0.1).
  *
  * Blender 5.0 removed `Action.fcurves` (slotted actions: the F-curves live in layers → strips → the channelbag of a
- * slot). The adapter read it in locomotion.animate and parity._neutral, so every Cycles shot with a walking
+ * slot). The adapter read it in the old locomotion.animate and parity._neutral, so every Cycles shot with a walking
  * character and the parity `neutral` pass crashed on 5.0.1; nothing caught it because the Blender-side tests were
- * not run. Now the adapter reads F-curves only through anim_compat.py, and this file runs, when Blender is
+ * not run. Now every script reads F-curves only through anim_compat.py, and this file runs, when Blender is
  * installed:
  *   - tests/blender/anim_compat.py: the helper on slotted and empty actions and without is_action_layered (no assets);
- *   - the PoC tests that walk a character and run the parity passes (poc/character-visual/blender/tests.py; needs the
- *     MakeHuman assets);
- *   - render_contract.py on a small contract with one walking character from the hybrid testbed's S02 (one frame,
- *     draft profile; needs the MakeHuman assets).
+ *   - render_contract.configure: the sampling pattern is the adapter's, not the default of the Blender (no assets);
+ *   - the PoC tests that walk a character with the PoC's own planner (poc/character-visual/blender/locomotion_v1.py,
+ *     which reads F-curves) and run the parity passes (poc/character-visual/blender/tests.py; needs the MakeHuman
+ *     assets);
+ *   - render_contract.py on a small contract with one walking character from the hybrid testbed's S02 (locomotion
+ *     2.0.0 drawn by legs.py; one frame, draft profile; needs the MakeHuman assets).
  * The static check below runs everywhere (CI has no Blender).
  */
 import { spawnSync } from 'node:child_process';
@@ -49,7 +51,9 @@ describe('cycles adapter: F-curves only through anim_compat', () => {
       .flatMap((d) => fs.readdirSync(path.join(paths.root, d), { recursive: true, encoding: 'utf8' }).map((f) => path.join(paths.root, d, f)))
       .filter((f) => f.endsWith('.py') && f !== helper);
     expect(files).toContain(path.join(PY_DIR, 'locomotion.py'));
+    expect(files).toContain(path.join(PY_DIR, 'legs.py'));
     expect(files).toContain(path.join(POC, 'scenes.py'));
+    expect(files).toContain(path.join(POC, 'locomotion_v1.py'));
     const hits = files.flatMap((f) =>
       fs
         .readFileSync(f, 'utf8')
@@ -71,12 +75,27 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
     expect(status).toBe(0);
   }, 120_000);
 
+  it('names the sampling pattern, whose default differs between Blender 4.5 and 5.0', () => {
+    const contract = { width: 108, height: 192, fps: 30, frames: 1, seed: 1, samples: [{ frame: 0, exposure: 1 }] };
+    const lines = [
+      `import json, sys; sys.dont_write_bytecode = True; sys.path.insert(0, ${JSON.stringify(PY_DIR)})`,
+      'import bpy, render_contract as rc; cy = bpy.context.scene.cycles',
+      "cy.sampling_pattern = 'BLUE_NOISE'  # what 4.5 draws 16 samples with",
+      `rc.configure(json.loads(${JSON.stringify(JSON.stringify(contract))}), json.loads(${JSON.stringify(JSON.stringify(profileFor(cfg, 'preview').spec))}))`,
+      "print('FAE_PATTERN', cy.sampling_pattern)",
+    ];
+    const { status, out } = run(['--python-expr', lines.join('\n')], 110_000);
+    expect(out, out.slice(-3000)).toContain('FAE_PATTERN TABULATED_SOBOL');
+    expect(status).toBe(0);
+  }, 120_000);
+
   it.skipIf(!assets)(
     'walks a character along a driven path and undoes every parity pass (PoC tests)',
     () => {
-      // test_locomotion_planned_walk (the full walk with turns and a stop, ~220 s) crosses the same code; the driven walk
-      // (~70 s) is the call render_contract.py makes. The timeouts leave room for a loaded host: this run took 135–180 s
-      // alone on 4 vCPU and 331 s beside other Blender jobs (render_contract.py below: 58 s and 163 s)
+      // the PoC's planner (locomotion_v1.py; production draws locomotion 2.0.0 with legs.py since scene contract 2.0.0):
+      // test_locomotion_planned_walk (the full walk with turns and a stop, ~220 s) crosses the same code as the driven
+      // walk (~70 s). The timeouts leave room for a loaded host: this run took 135–180 s alone on 4 vCPU and 331 s beside
+      // other Blender jobs (render_contract.py below: 58 s and 163 s)
       const tests = ['test_version_compatibility', 'test_locomotion_drive_partial_walk', 'test_parity_passes_restore'];
       const { status, out } = run(['--python-expr', 'import sys; sys.dont_write_bytecode = True', '--python', path.join(POC, 'tests.py'), '--', ...tests], 600_000, {
         FAE_MAKEHUMAN_DIR: MAKEHUMAN,
@@ -141,12 +160,18 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
         );
         expect(out, out.slice(-3000)).toContain('FAE_DONE');
         expect(status).toBe(0);
-        const report = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')) as { blender: string; frameSeconds: number[]; motion: Record<string, { walk?: Record<string, number> }> };
+        const report = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')) as {
+          blender: string;
+          frameSeconds: number[];
+          motion: Record<string, { legs: { maxMissMm: number; footSource: string } }>;
+          footContact: Record<string, Array<{ frame: number; feet: Record<'L' | 'R', { miss: number }> }>>;
+        };
         expect(report.blender.split(' ')[0]).toBe(blender!.version); // '4.5.17 LTS' on 4.5
         expect(report.frameSeconds).toHaveLength(1);
-        const walk = report.motion[characters[0].cast].walk!;
-        expect(walk.steps).toBeGreaterThan(0);
-        expect(Number.isFinite(walk.drift_mm)).toBe(true);
+        const cast = characters[0].cast;
+        expect(report.motion[cast].legs).toMatchObject({ maxMissMm: 0, footSource: 'measured' });
+        // the evaluated feet of every frame, not only the rendered one (a resumed shot is measured whole)
+        expect(report.footContact[cast].map((s) => s.frame)).toEqual(Array.from({ length: frames }, (_, f) => f));
         expect(fs.statSync(path.join(dir, 'frames', `f${String(last).padStart(4, '0')}.png`)).size).toBeGreaterThan(100);
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });

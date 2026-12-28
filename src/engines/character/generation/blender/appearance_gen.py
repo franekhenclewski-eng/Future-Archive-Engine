@@ -50,7 +50,7 @@ from vertex_labels import dominant_labels  # noqa: E402  (one implementation wit
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.5.0'  # 0.4.1: equipment UVs (box_uv); 0.5.0: P0 of generator 1.5.0 (bg.reference_pose, decision D1)
+APPEARANCE_VERSION = '0.5.1'  # 0.4.1: equipment UVs (box_uv); 0.5.0: P0 of generator 1.5.0 (bg.reference_pose, decision D1); 0.5.1: equipment in the geometry fingerprint layer (the build is the same)
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
 POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead), ('present', lambda rig: bg.reference_pose(rig)))
 

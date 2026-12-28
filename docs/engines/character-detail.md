@@ -29,7 +29,7 @@ switch, the state now, whether a production consumes the engine and that documen
 | `resolveDetailMode`, `DETAIL_MODES`, `DETAIL_MODE_ENV`, `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` | run modes (`modes.ts`) |
 | contracts (`contracts.ts`) | regions, components, coverage, visibility states, detail classes, LOD levels, plans, dependency edges, groom spec, strands, colliders, check statuses, `APPROXIMATION_LABEL` |
 | `toDetailRegions`, `REGION_TABLES`, `coverageOf`, `combineRegion` (`regions.ts`, `coverage.ts`) | canonical regions from every region vocabulary; coverage of each region by worn items (monotone combination) |
-| `presetOptics`, `OPTICS_VERSION` (`optics.ts`) | (1.1.0) effective transmission of a cover material preset, one and two passes |
+| `presetOptics`, `OPTICS_VERSION` (`optics.ts`) | (1.2.0) effective transmission of a cover material preset, thin sheets included, one and two passes |
 | `measureIris`, `checkIris` (`iris.ts`) | (1.0.0) iris ring colour of an eye texture against the declared colour |
 | `componentVisibility`, `mouthOpening`, `compareGroundTruth`, proxies (`visibility.ts`) | per-component visibility state, fraction, transmission, screen size, relevance, `enclosed` |
 | `planDetail`, `DEFAULT_DEPENDENCIES`, `validateGraph` (`dependency.ts`) | the six detail classes from visibility and the render/simulation dependency graph |

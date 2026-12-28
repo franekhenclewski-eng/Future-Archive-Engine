@@ -86,6 +86,7 @@ export function principledInputs(p: PbrPreset, textured: boolean): Record<string
     out['Subsurface Scale'] = 0.001;
   }
   if (p.transmission) out['Transmission Weight'] = p.transmission;
+  if (p.opacity !== undefined) out.Alpha = p.opacity;
   return out;
 }
 
@@ -106,6 +107,8 @@ export interface ThreeSurface {
   /** cards: alphaTest (opaque pass, no sorting); blend: sorted transparency; opaque: alpha ignored */
   alpha: 'cards' | 'blend' | 'opaque';
   alphaTest?: number;
+  /** a thin sheet (the see-through visor): the share its surface answers for; it casts no shadow */
+  opacity?: number;
   /** what Three.js cannot draw of this preset */
   dropped: string[];
 }
@@ -123,6 +126,7 @@ export function threeSurface(p: PbrPreset): ThreeSurface {
     ...(p.transmission ? { transmission: p.transmission, ior: p.ior ?? 1.5, thickness: p.thickness ?? 0 } : {}),
     alpha: p.alpha ?? 'opaque',
     ...(p.alpha === 'cards' ? { alphaTest: CARD_ALPHA_TEST } : {}),
+    ...(p.opacity !== undefined ? { opacity: p.opacity } : {}),
     dropped: [
       ...(p.subsurface ? ['subsurface'] : []),
       ...(p.alpha === 'cards' ? ['soft card edges (alpha-tested)'] : []),

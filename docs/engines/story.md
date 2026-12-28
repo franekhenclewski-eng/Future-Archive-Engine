@@ -22,7 +22,7 @@ quality. It never approves anything.
 
 ## Dependencies
 
-render (asset catalog: sets, anchors, props), character (character library), audio (SFX ids, music cues, voices),
+render (asset catalog: sets, anchors, props, `@` targets), character (character library, locomotion plan), audio (SFX ids, music cues, voices),
 core (schema, timeline, style). Config: `config/series.json` (series narrator voice). Env: `FAE_LLM_URL`,
 `FAE_LLM_MODEL` (optional, loopback only).
 
@@ -34,10 +34,35 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 ## Tests
 
 `tests/story-engine.test.ts`, `tests/generator.test.ts`, `tests/validate.test.ts`, `tests/downgrades.test.ts` (the
-upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options).
+upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options), `tests/locomotion-validate.test.ts`
+(locomotion rules, `@` targets), `tests/ground.test.ts`, `tests/cast-clear-of-set.test.ts` (nobody stands in furniture:
+the validator's warning, every generated story, and the feet and legs of every committed testbed on the drawn set).
 
 ## Changelog
 
+- 2.7.0 + contract 1.2.0 — Stage III Part VI (global stage 4), P0 locomotion. New export `locomotionIssues`: the foot-contact
+  tool asks it about one shot.
+  - `locomotion.ts`: the validator plans every shot and reports what the plan cannot do as
+    asked: speeds outside the character's band, an `end` it cannot meet, a later arrival, a cut corner, a turn toward a
+    moving target ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports)). A walk may run (`gait: "run"`):
+    its speed has a band of its own, from the top of the walk to 3 m/s; a run on steps or open ground, or without room for
+    two flights, is refused. A run and a walk over steps take the time they take, so one that arrives after the shot
+    although its speeds alone would not is an error that names both times. One that arrives inside the shot, but later than
+    path length and speed say, is a warning that names the reason: the start and the stop of a run, the treads, or a corner.
+  - `ground.ts`: a point given as a fixed `@` target is checked like an anchor. Every point of a
+    walk is on the floor there, a tread included, and the way between them has a floor. What steps on the way ask of the
+    legs is the plan's to say, with its reason: a riser above 200 mm, a tread that does not hold the ball of the foot, steps
+    crossed at an angle, a walk that starts, turns or ends on them, or up and down again without a place to stand. A place on
+    open ground steeper than 8 degrees is refused; the ground of a shot is that of its seed.
+  - `furniture.ts`: a warning for a planned foot in something that stands on the set's floor, with its name and place
+    ("character security has a foot in the stool of the set at (0.76, -4.15), 0.0s"), from the outlines in the floor
+    table, as the shot has them (`objectsIn` of the render engine).
+  - The composer stages nobody in furniture any more. A companion or a survey stands where a shoe has room on one level
+    of the floor, if need be nearer to the camera than the subject; the arrival of the laboratory's stories passes the
+    open leaf of its entrance door. Newly composed films differ, existing specs do not.
+  - Fix: `@` references are checked with `resolveTarget`, the table the runtime registers. Before, every prop id passed
+    (`@crate1` validated and then failed the render with "Unknown target"), and `@<cast>.handL` and `@<cast>.prop` were
+    refused although the runtime has them.
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (`validateSpec` takes an optional second argument).
   - WP9 (ADR-042): `validateSpec(spec, { quality })`. A film `format` larger than the final tier renders
     (`QUALITY.final`, 1080x1920), which compose would scale up, is a warning below final or without a quality

@@ -6,45 +6,9 @@
  * Bible palette instead of whatever a downloaded scan happens to contain.
  */
 import * as THREE from 'three';
-import { prng } from '../../../core/math.js';
+import { noiseField, prng } from '../../../core/math.js';
 
-/** Tileable fractal value noise field in [0,1]. */
-export function noiseField(size: number, seed: number, baseCells = 4, octaves = 5, persistence = 0.5): Float32Array {
-  const out = new Float32Array(size * size);
-  const rand = prng(seed);
-  let amp = 1;
-  let norm = 0;
-  let cells = baseCells;
-  for (let o = 0; o < octaves; o++) {
-    const grid = new Float32Array(cells * cells);
-    for (let i = 0; i < grid.length; i++) grid[i] = rand();
-    const scale = cells / size;
-    for (let y = 0; y < size; y++) {
-      const gy = y * scale;
-      const y0 = Math.floor(gy);
-      const fy = gy - y0;
-      const sy = fy * fy * (3 - 2 * fy);
-      const r0 = (y0 % cells) * cells;
-      const r1 = ((y0 + 1) % cells) * cells;
-      for (let x = 0; x < size; x++) {
-        const gx = x * scale;
-        const x0 = Math.floor(gx);
-        const fx = gx - x0;
-        const sx = fx * fx * (3 - 2 * fx);
-        const c0 = x0 % cells;
-        const c1 = (x0 + 1) % cells;
-        const a = grid[r0 + c0] + (grid[r0 + c1] - grid[r0 + c0]) * sx;
-        const b = grid[r1 + c0] + (grid[r1 + c1] - grid[r1 + c0]) * sx;
-        out[y * size + x] += (a + (b - a) * sy) * amp;
-      }
-    }
-    norm += amp;
-    amp *= persistence;
-    cells *= 2;
-  }
-  for (let i = 0; i < out.length; i++) out[i] /= norm;
-  return out;
-}
+export { noiseField };
 
 export function makeCanvas(w: number, h: number) {
   const c = document.createElement('canvas');

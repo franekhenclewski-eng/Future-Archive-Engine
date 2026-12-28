@@ -4,7 +4,7 @@
  * character preparation can name the directory without loading the appearance runner (src/pipeline/appearance.ts),
  * which no production reaches (tests/architecture-production.test.ts).
  */
-import path from 'node:path';
-import { paths } from '../core/paths.js';
+import { characterSystem as cs } from '../engines/character/index.js';
 
-export const makehumanRoot = () => process.env.FAE_MAKEHUMAN_DIR ?? path.join(paths.root, 'assets', 'cache', 'makehuman');
+/** Declared beside the key of the files a body is built from (src/engines/character/system/generation-inputs.ts). */
+export const makehumanRoot = cs.makehumanRoot;

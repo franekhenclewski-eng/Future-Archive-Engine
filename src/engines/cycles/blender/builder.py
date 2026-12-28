@@ -12,16 +12,19 @@ build (about 40 s), and it depends only on the identity record, the object name 
 FAE_BUILD_CACHE=<dir> the objects of a fresh build are written to <dir>/<key>.blend and later builds with the same
 key append them instead of rebuilding. The key (cache_key) covers the record, the name, the builder's Python sources,
 the MakeHuman asset files, FAE_CHAR_ITER, the Blender version and the cache format. Unset (the default) or "0": every
-build is fresh, exactly as before. A file that cannot be read is ignored and rebuilt.
+build is fresh, exactly as before. A file that cannot be read is ignored and rebuilt. A file being written carries its
+process id; what a stopped Blender left of one is removed by the next build that writes to the cache.
 
 Generated bodies (record cinematic.generated, set by the pipeline from a production's cast[].body;
 docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md): instead of the MakeHuman macro build, the rig and body the
 internal Stage 2 (global stage 3) body generator saved (body.blend) are appended and dressed with the same costume.
-The record carries the generation request hash, so the cache key changes with the body.
+The record carries the generation request hash and the keys of the generator's sources and assets, so the cache key
+changes with the body. It names body.blend under output/, which is the run's output directory (run_path).
 """
 import hashlib
 import json
 import os
+import re
 import tempfile
 
 import bpy
@@ -107,6 +110,31 @@ def _cache_dir():
     return None if d in ('', '0') else d
 
 
+#: a cache file being written: tmp-<pid>-<random>.blend (Blender writes <name>@ first), and its .json index
+TMP_FILE = re.compile(r'^tmp-(\d+)-')
+
+
+def _running(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _sweep(folder):
+    """Remove the temporary files of ended processes: a Blender stopped while it wrote (an abort, a kill) left them."""
+    for name in os.listdir(folder):
+        m = TMP_FILE.match(name)
+        if m and not _running(int(m.group(1))):
+            try:
+                os.remove(os.path.join(folder, name))
+            except FileNotFoundError:  # another build removed it first
+                pass
+
+
 def _save(path, rig, suit, parts, created):
     """Write the objects a build created (and everything they reference) to path, atomically, with an index."""
     own = [p for p in parts if p not in (rig, suit)]
@@ -121,7 +149,8 @@ def _save(path, rig, suit, parts, created):
         'selected': [i for i, o in enumerate(order) if o.select_get()],
     }
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(suffix='.blend', dir=os.path.dirname(path))
+    _sweep(os.path.dirname(path))
+    fd, tmp = tempfile.mkstemp(prefix=f'tmp-{os.getpid()}-', suffix='.blend', dir=os.path.dirname(path))
     os.close(fd)
     bpy.data.libraries.write(tmp, set(order), fake_user=False, compress=False)
     with open(tmp + '.json', 'w') as f:
@@ -191,9 +220,21 @@ def build(ident, name=None, record=None):
     return rig, suit, parts
 
 
+def run_path(p):
+    """
+    The file a record names: absolute, or relative to the checkout, where `output/...` is the run's output directory
+    (FAE_OUTPUT_DIR, which FAE sets for every Blender it starts; output/ in the checkout without it). The record names
+    the same path wherever that directory is, so the keys made from the record do not depend on it.
+    """
+    out = os.environ.get('FAE_OUTPUT_DIR')
+    if out and p.startswith('output/'):
+        return os.path.join(out, p[len('output/'):])
+    return p if os.path.isabs(p) else os.path.join(mh.REPO, p)
+
+
 def generated_body(gen, name):
     """Append the generated rig and body (body.blend written by body_gen.py), named as mh.build names its objects."""
-    path = gen['blend'] if os.path.isabs(gen['blend']) else os.path.join(mh.REPO, gen['blend'])
+    path = run_path(gen['blend'])
     if not os.path.exists(path):
         raise FileNotFoundError(f"generated body {gen['spec']} (request {gen['requestHash']}) is not built: {path} is missing "
                                 f"(npx tsx src/cli/character.ts generate {gen['spec']})")

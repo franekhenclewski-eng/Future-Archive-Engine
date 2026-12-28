@@ -14,6 +14,8 @@ import { runSyncExitHooks } from '../src/core/exit-hooks.js';
 import { outDir, paths } from '../src/core/paths.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
+import { CONTACT_METRICS_VERSION, type FootContactSummary } from '../src/engines/character/index.js';
+import { gradeSourceHash } from '../src/engines/cycles/index.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
@@ -101,6 +103,19 @@ function scratchRun(opts: Partial<RunOptions> = {}, signal?: AbortSignal) {
   return { ctx, log };
 }
 
+/** A current foot-contact record that passed. */
+const FEET: FootContactSummary = {
+  version: CONTACT_METRICS_VERSION,
+  backend: 'threejs',
+  locomotion: '2.0.0',
+  pass: true,
+  maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0, drag: 0 },
+  discontinuities: 0,
+  unexplainedLockLoss: 0,
+  freshMismatchMm: 0,
+  report: 'qc/foot-contact/draft/S01.json',
+};
+
 const CYCLES: ShotBackend = {
   backend: 'cycles',
   blender: { path: '/opt/blender-under-test/blender', version: '5.0.1' },
@@ -108,6 +123,8 @@ const CYCLES: ShotBackend = {
   profile: { name: 'draft', spec: {} as never },
   salt: { cycles: 'under-test' },
 };
+/** What the backend adds to a Cycles shot's key here: the testbed has a look, so the post stage that writes the file is in it. */
+const CYCLES_KEY_SALT = { cycles: 'under-test', grade: gradeSourceHash() };
 
 interface FakeSession {
   id: number;
@@ -135,12 +152,15 @@ function world(
     closeFails?: boolean;
     /** the frames an attempt reports, in order (default: every frame of the shot) */
     frames?: (shot: string, attempt: number, total: number) => number[];
+    /** the foot contact of a cached shot measured again (default: a current record that passed) */
+    measure?: (shot: string) => FootContactSummary | undefined;
   } = {},
 ) {
   const started: string[] = [];
   const sessions: FakeSession[] = [];
   const problems: string[] = [];
   const verified: string[] = [];
+  const measured: string[] = [];
   const signals: AbortSignal[] = [];
   const held = new Map<string, { resolve: () => void; reject: (e: Error) => void }>();
   const opening: Array<() => void> = [];
@@ -167,6 +187,12 @@ function world(
       const shot = path.basename(file, '.mp4');
       verified.push(shot);
       return o.verify?.(shot) ?? null;
+    },
+    measureShot: async (_ctx, id, session) => {
+      const s = session as unknown as FakeSession;
+      if (s.closed || s.failed) problems.push(`${id} was measured in a session that is ${s.closed ? 'closed' : 'failed'}`);
+      measured.push(id);
+      return o.measure ? o.measure(id) : FEET;
     },
     memory: () => o.memory ?? 64_000,
     cpus: () => o.cpus ?? 4,
@@ -222,6 +248,7 @@ function world(
     sessions,
     problems,
     verified,
+    measured,
     signals,
     held,
     peak,
@@ -318,6 +345,97 @@ describe('render stage on the job graph', () => {
     expect(j.progress.shots.S03).toEqual({ state: 'done', done: 72, total: 72, reused: 0, attempts: 1 });
   });
 
+  it('measures the feet of a cached shot without a current record again, and renders nothing for it (H7)', async () => {
+    const cached = (ctx: RunContext, feet: Record<string, FootContactSummary | undefined>) => {
+      ctx.state.shots.draft = Object.fromEntries(
+        Object.entries(feet).map(([id, footContact]) => [
+          id,
+          {
+            key: visualShotKey(ctx.spec, id, RUNTIME, 'draft'),
+            file: shotFile(ctx.dirs.shots, 'draft', id),
+            frames: ctx.timeline.shots.find((t) => t.id === id)!.renderFrames,
+            seconds: 1,
+            msPerFrame: 18,
+            errors: 0,
+            renderedAt: '2026-12-01T00:00:00.000Z',
+            sha256: `recorded-${id}`,
+            ...(footContact ? { footContact } : {}),
+          },
+        ]),
+      );
+    };
+    // S01 has no record (its measurement failed after the render), S02 one of older metrics, S03 no characters
+    {
+      const { ctx } = scratchRun({ workers: 1 });
+      cached(ctx, { S01: undefined, S02: { ...FEET, version: '2.1.0' }, S03: undefined });
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.started).toEqual([]);
+      expect([...w.measured].sort()).toEqual(['S01', 'S02']);
+      const st = loadState(ID).shots.draft;
+      expect(st.S01).toMatchObject({ sha256: 'recorded-S01', footContact: { version: CONTACT_METRICS_VERSION, pass: true } });
+      expect(st.S02).toMatchObject({ sha256: 'recorded-S02', footContact: { version: CONTACT_METRICS_VERSION } });
+      expect(st.S03?.footContact).toBeUndefined();
+      expect(w.sessions.every((s) => s.closed)).toBe(true);
+      expect(w.problems).toEqual([]);
+    }
+    // a current record: neither measured nor a browser opened for it
+    {
+      const { ctx } = scratchRun({ workers: 1 });
+      cached(ctx, { S01: FEET, S02: FEET, S03: undefined });
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.measured).toEqual([]);
+      expect(w.sessions).toEqual([]);
+    }
+    // it fails again: the stage ends well, the file and its record stay, QC will say that the feet were not measured
+    {
+      const { ctx, log } = scratchRun({ workers: 1 });
+      cached(ctx, { S01: undefined, S02: FEET, S03: undefined });
+      const w = world({
+        measure: () => {
+          throw new Error('Target page, context or browser has been closed');
+        },
+      });
+      expect(await renderStage(ctx, w.deps)).toHaveLength(3);
+      expect(w.measured).toEqual(['S01']);
+      expect(ctx.state.shots.draft!.S01).toMatchObject({ sha256: 'recorded-S01' });
+      expect(ctx.state.shots.draft!.S01!.footContact).toBeUndefined();
+      expect(log.records.find((r) => r.msg === 'the foot contact of a cached shot was not measured')?.data).toMatchObject({ shot: 'S01', error: 'Target page, context or browser has been closed' });
+      expect(w.sessions.every((s) => s.closed)).toBe(true);
+    }
+  });
+
+  it('measures the feet of a cached Cycles shot from what its render kept: no browser is opened for it', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const threejs = { backend: 'threejs' } as ShotBackend;
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : threejs])) });
+    ctx.state.shots.draft = Object.fromEntries(
+      ctx.spec.shots.map((s) => [
+        s.id,
+        {
+          key: visualShotKey(ctx.spec, s.id, RUNTIME, 'draft', s.id === 'S02' ? CYCLES_KEY_SALT : undefined),
+          file: shotFile(ctx.dirs.shots, 'draft', s.id),
+          frames: ctx.timeline.shots.find((t) => t.id === s.id)!.renderFrames,
+          seconds: 1,
+          msPerFrame: 18,
+          errors: 0,
+          renderedAt: '2026-12-01T00:00:00.000Z',
+          sha256: `recorded-${s.id}`,
+          backend: s.id === 'S02' ? ('cycles' as const) : ('threejs' as const),
+          ...(s.id === 'S01' ? { footContact: FEET } : s.id === 'S02' ? { footContact: { ...FEET, version: '1.0.0', backend: 'cycles' as const } } : {}),
+        },
+      ]),
+    );
+    const given: unknown[] = [];
+    const measureShot: RenderStageDeps['measureShot'] = async (_ctx, id, session) => (given.push([id, session]), { ...FEET, backend: 'cycles' });
+    await renderStage(ctx, { ...w.deps, measureShot });
+    expect(w.started).toEqual([]);
+    expect(given).toEqual([['S02', undefined]]);
+    expect(w.sessions).toEqual([]);
+    expect(loadState(ID).shots.draft.S02).toMatchObject({ sha256: 'recorded-S02', footContact: { version: CONTACT_METRICS_VERSION, backend: 'cycles' } });
+  });
+
   it('reuses a cached shot only while its file still verifies; a forced shot is not even checked', async () => {
     const record = (ctx: RunContext) => {
       ctx.state.shots.draft = {
@@ -360,6 +478,17 @@ describe('render stage on the job graph', () => {
       expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
       expect(ctx.renderStats.cached).toEqual([]);
       expect(log.records.find((r) => r.msg === 'cached shot is unusable — re-rendering')?.data).toEqual({ shot: 'S02', problem: 'sha256 differs from the record' });
+    }
+    // the file verifies, but a render after it found frames that draw differently and did not finish: rendered again
+    {
+      const { ctx, log } = scratchRun({ workers: 1 });
+      record(ctx);
+      ctx.state.unfinishedDifferences = { 'draft/S02': { key: ctx.state.shots.draft.S02.key, frames: [5, 7] }, 'draft/S01': { key: 'an older key', frames: [1] } };
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
+      expect(w.verified).toEqual([]);
+      expect(log.records.find((r) => r.msg === 'cached shot is unusable — re-rendering')?.data).toEqual({ shot: 'S02', problem: 'frame(s) 5, 7 drew differently in a render that did not finish' });
     }
     // forced: rendered without looking at the file
     {
@@ -408,8 +537,8 @@ describe('render stage on the job graph', () => {
     // the Three.js shot keeps its frames at draft (config/render.json frames.persist): it carries their bytes, not a Blender slot
     const s01 = ctx.timeline.shots.find((t) => t.id === 'S01')!.renderFrames;
     expect(j.jobs['render-frames:S01'].slots).toEqual({ chromium: 1, diskBytes: s01 * frameBytesBound(QUALITY.draft.width, QUALITY.draft.height) });
-    // a Cycles shot's key carries its backend salt, as before
-    expect(loadState(ID).shots.draft.S02.key).toBe(visualShotKey(ctx.spec, 'S02', RUNTIME, 'draft', (CYCLES as Extract<ShotBackend, { backend: 'cycles' }>).salt));
+    // a Cycles shot's key carries its backend salt
+    expect(loadState(ID).shots.draft.S02.key).toBe(visualShotKey(ctx.spec, 'S02', RUNTIME, 'draft', CYCLES_KEY_SALT));
   });
 
   it('tries a failing Three.js shot 3 times, each time on a browser that has not failed, and fails the stage naming the shot', async () => {
@@ -754,13 +883,16 @@ describe('render stage on the job graph', () => {
     }
   });
 
-  it('prepares the characters in one call, with the plan, the shots of the run and the registry; records it in the run', async () => {
-    const { ctx } = scratchRun({ workers: 1, only: ['S01', 'S02'] });
+  it('prepares the characters in one call, with the plan, the shots of the run, the registry and the abort signal; records it in the run', async () => {
+    const { ctx } = scratchRun({ workers: 1, only: ['S01', 'S02'] }, new AbortController().signal);
     const calls: CharacterPreparationOptions[] = [];
     const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
     await renderStage(ctx, { ...w.deps, prepareCharacters: (spec, o) => (calls.push(o), prepareCharacters(spec, o)) });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ quality: 'draft', only: ['S01', 'S02'], backends: ctx.backends });
+    // with the run's abort signal, so a cancelled run stops the Blender that generates a body or builds a model
+    expect(calls[0].signal).toBeInstanceOf(AbortSignal);
+    expect(calls[0].signal).toBe(ctx.signal);
     // the registry decides which backend draws the shared identity models (Three.js does, Cycles builds its own)
     expect([calls[0].drawsModels!('S01'), calls[0].drawsModels!('S02')]).toEqual([true, false]);
     expect(ctx.characters?.record).toMatchObject({ schema: CHARACTER_PREPARATION_SCHEMA, project: ID, quality: 'draft', backends: 'plan', shots: ['S01', 'S02'], refusals: [] });

@@ -52,7 +52,7 @@ The temporary install and archive were deleted afterwards. CI has no Blender, so
 | Glare node: `glare_type`, `quality` and friends are node **inputs**, not properties | same | set as inputs on 5.x, as properties on 4.x |
 | `Material.use_nodes` is deprecated (always node-based) | material builders | left as is on 4.5; on 5.0 the deprecation is a warning, not an error |
 | Volume rendering changes (5.0 release notes) | atmosphere in Cycles | measured in the re-baseline: the fog, smoke and steam scenes (S04, S05, S08, S10, S11, S12) stay inside the reference limits |
-| `Action.fcurves` is gone. Actions are slotted (since 4.4): the F-curves live in `action.layers` → `strips` → the channelbag of a slot (`strip.channelbag(slot)`), and 4.4–4.5 kept `Action.fcurves` only as a legacy proxy | `locomotion.animate` (walk keys set to linear), parity `_neutral` (mutes the keyed exposure curve), PoC `scenes.py` | every caller reads F-curves through `src/engines/cycles/blender/anim_compat.py`: `animation_fcurves(id)` takes the channelbag of the slot assigned to the object, and a legacy action (before 4.4) is read from `Action.fcurves`. Without `is_action_layered` an action counts as layered when it has no `Action.fcurves`, so a keyed action never reads as empty. `tests/cycles-blender5.test.ts` fails, in CI too, on any `.fcurves` in a Python file under `src`, `poc`, `scripts` or `tests/blender` other than the adapter's `anim_compat.py`; its Blender runs need the production Blender (`tests/blender/anim_compat.py`), and the PoC tests and the contract render also the MakeHuman assets |
+| `Action.fcurves` is gone. Actions are slotted (since 4.4): the F-curves live in `action.layers` → `strips` → the channelbag of a slot (`strip.channelbag(slot)`), and 4.4–4.5 kept `Action.fcurves` only as a legacy proxy | `render_contract.py` (character keys set to linear), parity `_neutral` (mutes the keyed exposure curve), PoC `scenes.py` | every caller reads F-curves through `src/engines/cycles/blender/anim_compat.py`: `animation_fcurves(id)` takes the channelbag of the slot assigned to the object, and a legacy action (before 4.4) is read from `Action.fcurves`. Without `is_action_layered` an action counts as layered when it has no `Action.fcurves`, so a keyed action never reads as empty. `tests/cycles-blender5.test.ts` fails, in CI too, on any `.fcurves` in a Python file under `src`, `poc`, `scripts` or `tests/blender` other than the adapter's `anim_compat.py`; its Blender runs need the production Blender (`tests/blender/anim_compat.py`), and the PoC tests and the contract render also the MakeHuman assets |
 
 ## Compatibility results (internal Stage 2 Part II)
 
@@ -105,9 +105,10 @@ entirely in Three.js: the pin change cannot change their frames. Their specs and
 **The renderer record on 5.0.1 (Stage III Part VI, global stage 4)** is
 [production/RENDERERS.md](production/RENDERERS.md): Cycles 5.0.1 costs the same per frame as 4.5.17 within about 8 %
 (§5.2), the scene-build cache works as before (§5.3), the twelve reference scenes still match the library (§4.2), and
-three head-luminance parity gaps of `testbed-hybrid-control` grew because 5.0.1 draws the helmet heads darker (§4.1):
-classified as a difference of the production Blender version, its cause inside Blender not identified, and re-recorded
-with that cause; no limit moved.
+three head-luminance parity gaps of `testbed-hybrid-control` came out larger on 5.0.1 (§4.1). The versions draw the helmet
+heads the same: converged pictures agree within 1 %, and so do previews on one noise pattern within 2 %. They choose
+different patterns by default, and 16 samples leave the head of a single preview frame uncertain by up to a quarter; the
+adapter now names the pattern. No limit moved.
 
 ## Body generator under both versions
 

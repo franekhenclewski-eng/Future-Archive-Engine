@@ -10,6 +10,7 @@
  * Rotation about Y by θ turns the facing vector (0,0,1) into (sin θ, 0, cos θ).
  */
 import type { Vec3 } from '../../../core/schema.js';
+import { alongSlope, restingPlace } from './floors.js';
 import { LAB_LAYOUT_VERSION, labSurfaces, type Surface } from './layouts/lab-interior.js';
 
 export type FootstepSurface = 'concrete' | 'snow' | 'metal' | 'tile' | 'gravel';
@@ -141,7 +142,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'biotech-lab': {
     id: 'biotech-lab',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'bio',
     description:
       'Containment laboratory: clean anteroom with analysis benches, microscope station and monitoring desk; ' +
@@ -246,13 +247,13 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'service-corridor': {
     id: 'service-corridor',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'cor',
     description:
       'Long service corridor of a research facility: two-tone paint, pipes, cable tray and duct overhead, bulkhead lamps, ' +
       'a floor-grating section lit from below, a side plant room with pumps and gauges, a heavy pressure door at the far end.',
     anchors: {
-      center: [0, 0, -9],
+      center: [0, 0, -9], // on the grating
       start: [0, 0, 2.5],
       mid: [0, 0, -6],
       grating: [0, 0, -9.8],
@@ -338,7 +339,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'research-platform': {
     id: 'research-platform',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'rig',
     description:
       'Offshore research platform at night in the rain: steel deck with hazard markings, a two-storey lab module with lit ' +
@@ -348,7 +349,7 @@ export const environments: Record<string, EnvironmentEntry> = {
       moduleDoor: [-6, 0, -7.9],
       moduleFront: [-6, 0, -6.6],
       upperWalkway: [-6, 3.17, -7.45],
-      stairsBottom: [-1.4, 0, -4.9],
+      stairsBottom: [-1.4, 0, -1.3],
       crane: [8, 0, -9],
       aFrame: [0, 0, 9.2],
       cradle: [0, 0, 7.6],
@@ -385,7 +386,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'array-exterior': {
     id: 'array-exterior',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'arr',
     description:
       'Near-future radio telescope array on a salt flat at dusk: a line of eight 12 m dishes receding to the mountains, ' +
@@ -536,4 +537,105 @@ export function resolveAnchor(envId: string, ref: Vec3 | string): Vec3 {
   const a = env?.anchors[ref] ?? env?.surfaces?.[ref]?.point;
   if (!a) throw new Error(`Unknown anchor "${ref}" in environment "${envId}"`);
   return a;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// `@` targets (shared contract with the runtime's ctx.targets: render/runtime/props.ts, environments/*, and the
+// character runtime). The validator refuses a target this table cannot resolve; the locomotion plan turns the root
+// toward static targets, follows cast targets through the other characters' root tracks, and never turns the root
+// toward a moving one.
+
+/** Prop target points: offset in the prop's frame (rotated by rotationY, scaled), or a world offset from its origin. */
+export const PROP_TARGETS: Record<string, Record<string, { local?: Vec3; world?: Vec3 }>> = {
+  unit7: { '': { world: [0, 1.0, 0] }, core: { local: [0, 1.38, 0] }, plate: { local: [0, 0.22, 0.5] } },
+  'teleprinter-note': { '': { local: [0, 0, 0] } },
+};
+
+/** Environment targets: a fixed world point, or moving (its position is known only to the runtime). */
+export const ENV_TARGETS: Record<string, Record<string, { at: Vec3 } | { moving: true }>> = {
+  observatory: { 'telescope.eyepiece': { at: [0, 1.4, 1.2] } },
+  'array-exterior': { 'array.dish': { moving: true } },
+  'research-platform': { probe: { moving: true } },
+};
+
+/** Parts of a character a target may name (`@cast`, `@cast.head`, …; `.prop` only while holding something). */
+export const CAST_TARGET_PARTS = ['', 'head', 'eyes', 'hand', 'handL', 'feet', 'prop'] as const;
+
+export type TargetResolution = { kind: 'static'; position: Vec3 } | { kind: 'cast'; cast: string } | { kind: 'moving'; ref: string };
+
+export interface TargetContext {
+  /** the props of the shot, in the order they are listed (and built) */
+  props: ReadonlyArray<{ id: string; asset: string; at: Vec3 | string; rotationY?: number; scale?: number }>;
+  /** the cast members placed in the shot, with what they hold */
+  cast: ReadonlyArray<{ cast: string; holding?: string }>;
+  /** the shot's seed (core/math.ts shotSeed), for the height of a prop on open ground */
+  seed?: number;
+}
+
+const targetName = (id: string, part: string) => (part ? `${id}.${part}` : id);
+
+/** The part of `id` that a target name asks for ('' for the id itself), or null when it names something else. */
+function partOf(name: string, id: string): string | null {
+  return name === id ? '' : name.startsWith(`${id}.`) ? name.slice(id.length + 1) : null;
+}
+
+/**
+ * Resolve an `@` target of a shot (anchors and literal points resolve with `resolveAnchor`). Throws with the reason when
+ * nothing in the shot or the set provides it — the runtime would throw "Unknown target" at that frame.
+ *
+ * Names are looked up as the runtime leaves them (render/runtime/main.ts): it registers the set's targets, then each
+ * prop's, then each character's, and a later one replaces an earlier one of the same name. So a character comes before a
+ * prop, a later prop before an earlier one, and the set last. A prop is placed when it is built, so its own `at` can only
+ * be a target of the set or of a prop listed before it: that is the context `{ props: <the props before it>, cast: [] }`.
+ */
+export function resolveTarget(envId: string, ref: string, ctx: TargetContext): TargetResolution {
+  if (!ref.startsWith('@')) return { kind: 'static', position: resolveAnchor(envId, ref) };
+  const name = ref.slice(1);
+  const holds = (c: { holding?: string }) => (c.holding ?? 'none') !== 'none';
+  for (const c of [...ctx.cast].reverse()) if (CAST_TARGET_PARTS.some((part) => targetName(c.cast, part) === name && (part !== 'prop' || holds(c)))) return { kind: 'cast', cast: c.cast };
+  for (let i = ctx.props.length - 1; i >= 0; i--) {
+    const prop = ctx.props[i];
+    const part = partOf(name, prop.id);
+    const point = part === null ? undefined : PROP_TARGETS[prop.asset]?.[part];
+    if (point) return propTarget(envId, ref, ctx, i, point);
+  }
+  const env = ENV_TARGETS[envId]?.[name];
+  if (env) return 'moving' in env ? { kind: 'moving', ref } : { kind: 'static', position: env.at };
+
+  // nothing of that name: say why, for a character or prop that is there
+  const member = ctx.cast.find((c) => partOf(name, c.cast) !== null);
+  if (member) {
+    const id = member.cast;
+    if (partOf(name, id) === 'prop') throw new Error(`"${ref}": ${id} holds nothing`);
+    throw new Error(`"${ref}": a character target is @${id} or @${id}.{${CAST_TARGET_PARTS.filter(Boolean).join(',')}}`);
+  }
+  const prop = ctx.props.find((p) => partOf(name, p.id) !== null);
+  if (prop) {
+    const parts = Object.keys(PROP_TARGETS[prop.asset] ?? {});
+    throw new Error(`"${ref}": prop ${prop.id} (${prop.asset}) has ${parts.length ? `the targets ${parts.map((p) => `@${targetName(prop.id, p)}`).join(', ')}` : 'no target points'}`);
+  }
+  throw new Error(`"${ref}" is not in this shot (no cast member, prop or ${envId} target of that name)`);
+}
+
+/** The world position of a target point of prop `index`, wherever the prop itself is placed. */
+function propTarget(envId: string, ref: string, ctx: TargetContext, index: number, point: { local?: Vec3; world?: Vec3 }): TargetResolution {
+  const prop = ctx.props[index];
+  let at: Vec3;
+  let slope: [number, number] = [0, 0];
+  if (typeof prop.at === 'string' && prop.at.startsWith('@')) {
+    let place: TargetResolution;
+    try {
+      place = resolveTarget(envId, prop.at, { ...ctx, props: ctx.props.slice(0, index), cast: [] });
+    } catch (e) {
+      throw new Error(`"${ref}": prop ${prop.id} cannot be placed at "${prop.at}", which is no target of the set or of a prop listed before it (${(e as Error).message})`);
+    }
+    if (place.kind !== 'static') return { kind: 'moving', ref }; // placed at a moving target: only the runtime knows where
+    at = place.position;
+  } else ({ at, slope } = restingPlace(envId, resolveAnchor(envId, prop.at), ctx.seed));
+  const s = prop.scale ?? 1;
+  const r = prop.rotationY ?? 0;
+  if (point.world) return { kind: 'static', position: [at[0] + point.world[0], at[1] + point.world[1], at[2] + point.world[2]] };
+  const [x, y, z] = point.local!;
+  const [dx, dy, dz] = alongSlope([x * Math.cos(r) + z * Math.sin(r), y, -x * Math.sin(r) + z * Math.cos(r)], slope);
+  return { kind: 'static', position: [at[0] + s * dx, at[1] + s * dy, at[2] + s * dz] };
 }

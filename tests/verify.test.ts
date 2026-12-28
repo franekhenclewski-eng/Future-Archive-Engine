@@ -47,7 +47,7 @@ import {
   skipAudit,
   stepsForTier,
   testStepStatus,
-  testTierExclude,
+  testTierFiles,
   tierProblems,
   unfinished,
   vitestAudit,
@@ -84,12 +84,14 @@ describe('quick test tier (tests/tiers.json)', () => {
     expect(tierProblems(null, files)).toHaveLength(1);
   });
 
-  it('only FAE_TEST_TIER=quick excludes anything; an unknown tier is an error', () => {
-    expect(testTierExclude(undefined, tiers)).toEqual([]);
-    expect(testTierExclude('', tiers)).toEqual([]);
-    expect(testTierExclude('full', tiers)).toEqual([]);
-    expect(testTierExclude('quick', tiers)).toEqual(Object.keys(tiers.heavy));
-    expect(() => testTierExclude('Quick', tiers)).toThrow(/FAE_TEST_TIER/);
+  it('FAE_TEST_TIER=quick leaves the heavy files out, heavy runs only them, anything else runs every file; an unknown tier is an error', () => {
+    const every = { include: ['tests/**/*.test.ts'], exclude: [] };
+    expect(testTierFiles(undefined, tiers)).toEqual(every);
+    expect(testTierFiles('', tiers)).toEqual(every);
+    expect(testTierFiles('full', tiers)).toEqual(every);
+    expect(testTierFiles('quick', tiers)).toEqual({ ...every, exclude: Object.keys(tiers.heavy) });
+    expect(testTierFiles('heavy', tiers)).toEqual({ include: Object.keys(tiers.heavy), exclude: [] });
+    expect(() => testTierFiles('Quick', tiers)).toThrow(/FAE_TEST_TIER/);
   });
 
   // Regression (2026-12-22): run with GIT_DIR exported, as in a git hook, the `git init` of a test in its temporary
@@ -108,7 +110,7 @@ describe('quick test tier (tests/tiers.json)', () => {
     expect(left).toContain('GIT_AUTHOR_NAME');
   });
 
-  it('vitest lists every file in the full tier and exactly the heavy files fewer in the quick tier', () => {
+  it('vitest lists every file in the full tier, and the quick and the heavy tier share them out: each file in exactly one', () => {
     const list = (tier: string) => {
       const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly'], {
         cwd: ROOT,
@@ -121,8 +123,12 @@ describe('quick test tier (tests/tiers.json)', () => {
     const quick = list('quick');
     expect(full.status).toBe(0);
     expect(quick.status).toBe(0);
+    const heavy = list('heavy');
+    expect(heavy.status).toBe(0);
     expect(tracked().filter((f) => /^tests\/.+\.test\.ts$/.test(f) && !full.files.includes(f))).toEqual([]);
-    expect(full.files.filter((f) => !quick.files.includes(f)).sort()).toEqual(Object.keys(tiers.heavy).sort());
+    expect([...heavy.files].sort()).toEqual(Object.keys(tiers.heavy).sort());
+    // CI runs the two parts in two jobs (static-and-unit, unit-heavy): nothing may fall between them, or run twice
+    expect([...quick.files, ...heavy.files].sort()).toEqual([...full.files].sort());
     expect(list('typo').status).not.toBe(0);
   });
 
@@ -318,7 +324,7 @@ describe('npm run verify: CI for the HEAD commit', () => {
     jobs,
     ...extra,
   });
-  const green = [job('static-and-unit', 'success'), job('integration-render', 'success'), job('secret-scan', 'success'), job('draft-film', 'skipped', 0)];
+  const green = [job('static-and-unit', 'success'), job('unit-heavy', 'success'), job('integration-render', 'success'), job('secret-scan', 'success'), job('draft-film', 'skipped', 0)];
 
   it('classifies a failed job that executed no step as blocked (not started), as runs 49318965398 and 49318982810 were', () => {
     expect(classifyJob({ status: 'completed', conclusion: 'failure', steps: [] })).toBe('blocked (not started)');
@@ -333,10 +339,20 @@ describe('npm run verify: CI for the HEAD commit', () => {
   it('is success only when every required job succeeded; draft-film is never required', () => {
     const v = ciVerdict([run(49396483534, 'push', green)]);
     expect(v.verdict).toBe('success');
-    expect(v.line).toBe('success — run 49396483534 (push): static-and-unit success, integration-render success, secret-scan success, draft-film skipped (not required)');
+    expect(v.line).toBe('success — run 49396483534 (push): static-and-unit success, unit-heavy success, integration-render success, secret-scan success, draft-film skipped (not required)');
     // each run's jobs are keyed by job name, not the API's array: F12 reads `runs[i].jobs['secret-scan']`
     expect(v.runs[0].jobs['secret-scan']).toBe('success');
-    expect(ciVerdict([run(1, 'push', green.slice(0, 2))]).verdict).toBe('incomplete'); // secret-scan missing
+    expect(ciVerdict([run(1, 'push', green.slice(0, 3))]).verdict).toBe('incomplete'); // secret-scan missing
+    expect(
+      ciVerdict([
+        run(
+          1,
+          'push',
+          green.filter((j) => j.name !== 'unit-heavy'),
+        ),
+      ]).verdict,
+    ).toBe('incomplete');
+    expect(ciVerdict([run(1, 'push', [job('unit-heavy', 'failure'), ...green.filter((j) => j.name !== 'unit-heavy')])]).verdict).toBe('failure');
     expect(ciVerdict([run(1, 'push', [job('static-and-unit', 'success'), job('integration-render', 'cancelled'), job('secret-scan', 'success')])]).verdict).toBe('incomplete');
   });
 
@@ -406,8 +422,8 @@ describe('npm run verify: CI for the HEAD commit', () => {
       git('remote', 'add', 'origin', 'https://github.com/acme/tool.git');
       const ok = (name: string) => ({ name, status: 'completed', conclusion: 'success', steps: [{ conclusion: 'success' }] });
       const jobs = {
-        100: [{ name: 'static-and-unit', status: 'completed', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }, ok('integration-render'), ok('secret-scan')],
-        200: [ok('static-and-unit'), ok('integration-render'), ok('secret-scan')],
+        100: [{ name: 'static-and-unit', status: 'completed', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }, ok('unit-heavy'), ok('integration-render'), ok('secret-scan')],
+        200: [ok('static-and-unit'), ok('unit-heavy'), ok('integration-render'), ok('secret-scan')],
       };
       const ciRun = (id: number) => ({ id, path: '.github/workflows/ci.yml', name: 'ci', event: 'push', status: 'completed', created_at: '2026-12-18T09:14:56Z' });
       const ciLine = (ids: number[]) => {
@@ -433,7 +449,7 @@ describe('npm run verify: CI for the HEAD commit', () => {
         if (report) for (const ext of ['.md', '.json']) fs.rmSync(path.join(ROOT, report + ext), { force: true });
         return r.stdout.split('\n').find((l) => l.startsWith('- **CI for HEAD:**')) ?? r.stderr;
       };
-      const newer = '- **CI for HEAD:** success — run 200 (push): static-and-unit success, integration-render success, secret-scan success';
+      const newer = '- **CI for HEAD:** success — run 200 (push): static-and-unit success, unit-heavy success, integration-render success, secret-scan success';
       expect(ciLine([200, 100])).toBe(newer);
       expect(ciLine([100, 200])).toBe(newer);
     } finally {
@@ -990,14 +1006,16 @@ describe('npm run verify: the vitest report', () => {
     }
     // the spec is where the test reads it; the testbed's other files and another testbed's spec are not read
     expect(fs.existsSync(path.join(ROOT, 'testbeds/testbed-hybrid-control/project.json'))).toBe(true);
-    for (const f of ['testbeds/testbed-hybrid-control/production.json', 'testbeds/testbed-hybrid-control/script.md', 'testbeds/testbed-tablet-grip/project.json'])
+    for (const f of ['testbeds/testbed-hybrid-control/production.json', 'testbeds/testbed-hybrid-control/script.md', 'testbeds/testbed-production-film/project.json'])
       expect(gatedSkips(skipped, [f]), f).toEqual([]);
     // the stages and the command that character-production-blender, appearance-delete-verts and character-sequence-blender
-    // run to start Blender, with the testbed and the bodies the first one generates
+    // run to start Blender, with the testbed and the bodies the first one generates, and the testbeds of
+    // cycles-locomotion-blender
     const generation = [
       { file: 'tests/character-production-blender.test.ts', name: 'character preparation with generated bodies' },
       { file: 'tests/appearance-delete-verts.test.ts', name: 'shoes06 is dressed' },
       { file: 'tests/character-sequence-blender.test.ts', name: 'character sequence probe' },
+      { file: 'tests/cycles-locomotion-blender.test.ts', name: 'locomotion 2.0.0 in Blender' },
     ];
     for (const f of [
       'src/pipeline/appearance.ts',
@@ -1008,6 +1026,8 @@ describe('npm run verify: the vitest report', () => {
       'config/characters/testbed/testbed-operator-athletic.json',
       'config/characters/testbed/testbed-security-heavy.json',
       'testbeds/testbed-generated-body/project.json',
+      'testbeds/testbed-tablet-grip/project.json',
+      'testbeds/testbed-seated-posture/project.json',
     ]) {
       expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
       expect(gatedSkips(generation, [f]), f).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: [f], tests: generation }]);

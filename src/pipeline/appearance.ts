@@ -14,6 +14,7 @@ import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import { artifactKey, type ArtifactRecord } from '../core/generation/artifact.js';
 import { recordInIndexFile } from './artifact-index.js';
+import { GENERATOR_SOURCE_KEY_FILE } from './body-generation.js';
 import { withDirLock } from './dir-lock.js';
 import { makehumanRoot } from './makehuman.js';
 import type { Logger } from '../core/logger.js';
@@ -109,13 +110,7 @@ export const APPEARANCE_ASSETS_KEY_FILE = 'assets.key';
  * The head proxies the appearance script builds for every request (body_gen.py `PROXIES`: name, fitting relative to
  * <makehuman>/proxies, colour texture or null). The request sets no `headProxies`, so the script builds all five.
  */
-export const APPEARANCE_HEAD_PROXIES: ReadonlyArray<readonly [name: string, mhclo: string, texture: string | null]> = [
-  ['eyes', 'eyes/high-poly/high-poly.mhclo', 'eyes/materials/brown_eye.png'],
-  ['eyebrows', 'eyebrows/eyebrow001/eyebrow001.mhclo', 'eyebrows/eyebrow001/eyebrow001.png'],
-  ['eyelashes', 'eyelashes/eyelashes01/eyelashes01.mhclo', 'eyelashes/eyelashes01/eyelashes01.png'],
-  ['teeth', 'teeth/teeth_base/teeth_base.mhclo', null],
-  ['tongue', 'tongue/tongue01/tongue01.mhclo', null],
-];
+export const APPEARANCE_HEAD_PROXIES: ReadonlyArray<readonly [name: string, mhclo: string, texture: string | null]> = cs.HEAD_PROXY_FILES.map(([name, mhclo, , texture]) => [name, mhclo, texture]);
 
 /**
  * Key of the asset files an appearance is built from: every file the validation hashed (provenance), the head proxies
@@ -155,41 +150,44 @@ export function appearanceAssetsKey(req: AppearanceRequest, provenance: AssetPro
 }
 
 /**
- * Whether the appearance.json in `dir` may be reused: the same request, appearance version and Blender, built from the
- * same asset files (the key written beside it; a result without one is built again).
+ * What an appearance is built from: the request, the Blender, and the keys of the asset files (appearanceAssetsKey) and
+ * of the generator script with the modules it imports (generatorSourceKey), both written beside the result.
  */
-export function reusableAppearance(dir: string, requestHash: string | undefined, blender: string, assetsKey: string): boolean {
-  const out = path.join(dir, 'appearance.json');
-  const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
-  if (!fs.existsSync(out) || !fs.existsSync(keyFile)) return false;
-  const prev = JSON.parse(fs.readFileSync(out, 'utf8'));
-  return (
-    requestHash !== undefined &&
-    prev.requestHash === requestHash &&
-    prev.version === cs.appearance.APPEARANCE_VERSION &&
-    prev.blender === blender &&
-    fs.readFileSync(keyFile, 'utf8').trim() === assetsKey
-  );
+export interface AppearanceBuildKeys {
+  requestHash: string | undefined;
+  blender: string;
+  assetsKey: string;
+  sourceKey: string;
 }
 
 /**
- * Reuse the appearance in `dir` (reusableAppearance) or build it again: a rebuild removes the old result and key first
- * and writes the key only once `build` has written appearance.json, so a failed build leaves nothing to reuse.
+ * Whether the appearance.json in `dir` may be reused: the same request, appearance version and Blender, built from the
+ * same asset files by the same generator sources (the keys written beside it; a result without them is built again).
+ */
+export function reusableAppearance(dir: string, want: AppearanceBuildKeys): boolean {
+  const out = path.join(dir, 'appearance.json');
+  const key = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8').trim() : undefined);
+  if (!fs.existsSync(out) || key(APPEARANCE_ASSETS_KEY_FILE) !== want.assetsKey || key(GENERATOR_SOURCE_KEY_FILE) !== want.sourceKey) return false;
+  const prev = JSON.parse(fs.readFileSync(out, 'utf8'));
+  return want.requestHash !== undefined && prev.requestHash === want.requestHash && prev.version === cs.appearance.APPEARANCE_VERSION && prev.blender === want.blender;
+}
+
+/**
+ * Reuse the appearance in `dir` (reusableAppearance) or build it again: a rebuild removes the old result and keys first
+ * and writes the keys only once `build` has written appearance.json, so a failed build leaves nothing to reuse.
  * Returns whether the result was reused.
  */
-export async function reuseOrBuildAppearance(
-  dir: string,
-  cache: { requestHash: string | undefined; blender: string; assetsKey: string; force?: boolean },
-  build: () => Promise<void>,
-): Promise<boolean> {
-  if (!cache.force && reusableAppearance(dir, cache.requestHash, cache.blender, cache.assetsKey)) return true;
+export async function reuseOrBuildAppearance(dir: string, cache: AppearanceBuildKeys & { force?: boolean }, build: () => Promise<void>): Promise<boolean> {
+  if (!cache.force && reusableAppearance(dir, cache)) return true;
   const out = path.join(dir, 'appearance.json');
-  const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
-  fs.rmSync(out, { force: true });
-  fs.rmSync(keyFile, { force: true });
+  const keys = [
+    [path.join(dir, APPEARANCE_ASSETS_KEY_FILE), cache.assetsKey],
+    [path.join(dir, GENERATOR_SOURCE_KEY_FILE), cache.sourceKey],
+  ] as const;
+  for (const f of [out, ...keys.map(([file]) => file)]) fs.rmSync(f, { force: true });
   await build();
   if (!fs.existsSync(out)) throw new Error(`appearance build wrote no ${out}`);
-  fs.writeFileSync(keyFile, cache.assetsKey + '\n');
+  for (const [file, key] of keys) fs.writeFileSync(file, key + '\n');
   return false;
 }
 
@@ -271,7 +269,9 @@ export async function dressBody(
         const assets = validated();
         const out = path.join(dir, 'appearance.json');
         const assetsKey = appearanceAssetsKey(req, assets.provenance);
-        const cache = { requestHash: req.requestHash, blender: install.version, assetsKey, force: opts.force };
+        // before the run: a source edited while Blender runs is not in this key, so the next call builds again
+        const sourceKey = cs.generatorSourceKey(path.join(paths.root, SCRIPT));
+        const cache = { requestHash: req.requestHash, blender: install.version, assetsKey, sourceKey, force: opts.force };
         const cached = await reuseOrBuildAppearance(dir, cache, async () => {
           const reqFile = path.join(dir, 'request.json');
           fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));

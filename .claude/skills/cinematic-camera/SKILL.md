@@ -27,9 +27,10 @@ Reference: docs/CAMERA.md (rigs, lens model) and docs/VISUAL_BIBLE.md §5.
 
 - Subject in the upper-middle third; eyes/screens around y ≈ 0.35–0.45 of frame height.
 - Keep the bottom ~22% (caption zone) free of key information.
-- Use anchors and targets instead of raw numbers when possible: `"target": "@unit7.core"`, `"@lead.head"`. For any
-  other prop give coordinates: the validator accepts an `@<prop>` target that the runtime resolves only for the `unit7`
-  and note props.
+- Use anchors and targets instead of raw numbers when possible: `"target": "@unit7.core"`, `"@lead.head"`. Only
+  props and sets with an entry in `PROP_TARGETS` / `ENV_TARGETS` (`src/engines/render/library/catalog.ts`: `unit7`, the
+  note, the telescope eyepiece, the dish, the probe) have targets; give coordinates for any other prop, because the
+  validator refuses its `@` name.
 - Leave 0.3–0.5 m of headroom on mediums; avoid cutting at joints.
 
 ## Camera profiles and composition presets (look library)

@@ -89,6 +89,22 @@ describe('directory lock', () => {
     expect(ran).toBe(true);
   });
 
+  it('an aborted signal ends the wait with its reason: the holder keeps its lock, and the run never starts', async () => {
+    const dir = tmp();
+    const holder = owner();
+    lockWith(dir, holder);
+    let ran = false;
+    const stop = new AbortController();
+    const reason = new Error('cancelled by the test');
+    const waiting = withDirLock(dir, async () => (ran = true), { pollMs: 10, maxWaitMs: 10_000, signal: stop.signal, onWait: () => stop.abort(reason) });
+    await expect(waiting).rejects.toBe(reason);
+    expect(tokenIn(lockFile(dir))).toBe(holder.token);
+    // aborted before it is asked for: a free lock is not taken either
+    fs.rmSync(lockFile(dir));
+    await expect(withDirLock(dir, async () => (ran = true), { signal: stop.signal })).rejects.toBe(reason);
+    expect([ran, fs.readdirSync(dir)]).toEqual([false, []]);
+  });
+
   it('tells onWait of the first live holder it reads after a lock it could not read, so a caller can still refuse to wait', async () => {
     // a lock being written (not JSON yet, just changed): unreadable, then the live run that wrote it
     const dir = tmp();

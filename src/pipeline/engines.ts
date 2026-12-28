@@ -45,7 +45,7 @@ export function engineVersions(): Record<string, string> {
 /** One row of the activation report: an engine, or a feature inside one (`<engine>/<feature>`). */
 export interface ActivationRow {
   id: string;
-  /** the switch; `constant` for a feature switched by a constant in code */
+  /** the switch; `constant` for a feature switched by a constant in code (ADR-048, fifth mechanism) */
   switch: EngineSwitch | 'constant';
   /** how it is switched, as a predicate ("it …") */
   how: string;

@@ -65,7 +65,7 @@ A star (\*) marks a report-only detector: it measures, gives no verdict, and pro
 | 10.1 | Material failures | `shot-qc` missing-texture, `not-automated` materials, `src/cli/reference-library.ts`\* | partial | yes |
 | 10.1 | Lighting failures | `qc` exposure, `shot-qc` exposure-dark, exposure-crushed, exposure-blown, exposure-unreadable, clipping, exposure-jump | yes | no |
 | 10.1 | Camera errors | rule "is outside the lens grammar", `qc` framing, `shot-qc` focus, `cameraContinuity`\* | partial | yes |
-| 10.1 | Geometry intersections | `not-automated` intersections, `groundIssues`, `reachIssues`, `qc` cycles-contact, `src/cli/foot-contact.ts`\* | partial | yes |
+| 10.1 | Geometry intersections | `not-automated` intersections, `groundIssues`, `reachIssues`, `locomotionIssues`, `furnitureIssues`, `qc` foot-contact and cycles-contact, `src/cli/foot-contact.ts`\* | partial | yes |
 | 10.1 | Unexpected transparency | `alphaStats`\* | partial | yes |
 | 10.1 | Denoising artifacts | `shot-qc` shimmer and grain, `temporalAgainstReference`, `src/cli/cycles-temporal.ts`\* | yes | no |
 | 10.2 | Flicker | `shot-qc` shimmer, `flickerIndex` | yes | no |
@@ -75,12 +75,12 @@ A star (\*) marks a report-only detector: it measures, gives no verdict, and pro
 | 10.2 | LOD popping | `shot-qc` popping | partial | yes |
 | 10.2 | Hair instability | `tests/character-detail-dynamics.test.ts`, `src/cli/detail-hair.ts`\* | partial | yes |
 | 10.2 | Deformation instability | `src/cli/deformation.ts`\*, `tests/deformation-c10.test.ts` | partial | yes |
-| 10.2 | Contact discontinuities | `src/cli/foot-contact.ts`\*, `tests/foot-contact.test.ts`, `qc` cycles-contact | partial | yes |
+| 10.2 | Contact discontinuities | `qc` foot-contact and cycles-contact, `src/cli/foot-contact.ts`\*, `tests/foot-contact.test.ts` | partial | yes |
 | 10.2 | Camera discontinuities | `cameraContinuity`\* | partial | yes |
 | 10.2 | Missing or duplicated frames | `shot-qc` duplicated-frame, `frames` missing, `qc` shots, `video` frames | yes | no |
 | 10.2 | Temporal color shifts | `shot-qc` colour-shift | yes | no |
-| 10.2 | Simulation resets | `tests/frame-seek-determinism.test.ts` | partial | yes |
-| 10.2 | Incorrect animation transitions | rules "has overlapping walk actions", "recoils while still walking" (`src/engines/story/validate.ts`) and "sit and walk in the same shot" (`src/pipeline/staging.ts`), `shot-qc` popping | partial | yes |
+| 10.2 | Simulation resets | `tests/frame-seek-determinism.test.ts`, `qc` frames-deterministic | partial | yes |
+| 10.2 | Incorrect animation transitions | rules "has overlapping walk actions", "recoils while still walking" (`src/engines/story/validate.ts`), and of the locomotion plan "is over before the character stands" (a sit, `src/engines/character/gait/sitting.ts`) and "overlaps a walk" (a kneel or crouch, `src/engines/character/gait/acting.ts`), `shot-qc` popping | partial | yes |
 
 The functions live in `src/pipeline/reference-library.ts` (`compareToReference`), `src/engines/story/ground.ts`
 (`groundIssues`), `src/pipeline/staging.ts` (`reachIssues`), `src/engines/qc/temporal.ts`

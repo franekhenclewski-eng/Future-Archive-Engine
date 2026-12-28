@@ -116,6 +116,10 @@ export const mix = {
   musicDuckDb: -9, // additional reduction under narration
   ambienceDb: -20,
   sfxDb: -8,
+  // a running step against a walking one: it strikes the floor with about twice the force (6 dB), and the shoe is flat and
+  // off again sooner, so only the first part of the sound is kept
+  runStepDb: 6,
+  runStepLength: 0.55,
   sampleRate: 48000,
 } as const;
 

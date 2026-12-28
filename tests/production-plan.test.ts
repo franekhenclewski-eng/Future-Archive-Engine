@@ -7,12 +7,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { loadRenderConfig } from '../src/core/config.js';
+import { shotSeed } from '../src/core/math.js';
 import { outDir } from '../src/core/paths.js';
-import { QUALITY, QUALITY_ORDER, QUALITY_VERSIONS } from '../src/engines/render/index.js';
+import { QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, floorAt } from '../src/engines/render/index.js';
 import { profileFor, renderSize } from '../src/engines/cycles/index.js';
 import { NOT_AUTOMATED, VIDEO_CHECKS } from '../src/engines/qc/index.js';
 import { BRIEF_COVERAGE, PREFLIGHT_CHECKS } from '../src/pipeline/preflight.js';
@@ -207,6 +208,25 @@ describe('scene keys', () => {
     expect(k['lab-interior#1']).toBe(base['lab-interior#1']);
   });
 
+  it('a scene key follows the locomotion that draws the feet', async () => {
+    const raw = read(TEMPORAL);
+    const keys = plan(raw).scenes.map((s) => s.sceneKey);
+    vi.resetModules();
+    vi.doMock('../src/engines/character/index.js', async (original) => ({
+      ...(await original<typeof import('../src/engines/character/index.js')>()),
+      LOCOMOTION_VERSION: '9.0.0',
+    }));
+    try {
+      const other = await import('../src/pipeline/production-plan.js');
+      const next = other.deriveScenes(spec(raw)).map((s) => s.sceneKey);
+      expect(next).toHaveLength(keys.length);
+      next.forEach((k, i) => expect(k).not.toBe(keys[i]));
+    } finally {
+      vi.doUnmock('../src/engines/character/index.js');
+      vi.resetModules();
+    }
+  });
+
   it('a scene key does not depend on the output folder (where a generated body file lies)', () => {
     const raw = read('testbeds/testbed-generated-body/project.json'); // operator and security have generated bodies
     const saved = process.env.FAE_OUTPUT_DIR;
@@ -320,7 +340,8 @@ describe('every number from its single source', () => {
     // renderShotCycles keeps its frames in <work folder>/frames
     const shotRender = fs.readFileSync(path.join(REPO, 'src/pipeline/render-backends/cycles.ts'), 'utf8');
     const cyclesRender = fs.readFileSync(path.join(REPO, 'src/engines/cycles/render-shot.ts'), 'utf8');
-    expect(shotRender).toContain("workDir: path.join(dirs.base, 'cycles', opts.quality, shotId),");
+    expect(shotRender).toContain("shotId: string) => path.join(ctx.dirs.base, 'cycles', ctx.opts.quality, shotId);");
+    expect(shotRender).toContain('workDir: cyclesWorkDir(ctx, shotId),');
     expect(cyclesRender).toContain("const framesDir = path.join(opts.workDir, 'frames');");
     const p = plan(read(HYBRID), 'preview', true);
     expect(p.shots[1].output.value.frames.value).toBe(path.posix.join('cycles', 'preview', 'S02', 'frames'));
@@ -347,6 +368,17 @@ describe('every number from its single source', () => {
     expect(p.shots[0].validation.value.declared.value).toBeNull();
     expect(p.shots[0].validation.value.shotQcNotRun.value).toEqual(['silhouette']);
     expect(p.shots[0].validation.value.shotQc.value).not.toContain('silhouette');
+  });
+});
+
+describe('locomotion', () => {
+  it('names the locomotion that moves the characters', () => {
+    const raw = read(TEMPORAL);
+    const animation = plan(raw).shots[0].animation.value;
+    expect(animation.locomotion).toMatchObject({ value: 'locomotion 2.0.0 (plan)', source: 'derived' });
+    expect(Object.keys(animation)).not.toContain('contact');
+    const archive = read(ARCHIVE_001);
+    for (const s of plan(archive).shots) expect(s.animation.value.locomotion.value).toBe('locomotion 2.0.0 (plan)');
   });
 });
 
@@ -385,6 +417,34 @@ describe('camera facts', () => {
     expect(dolly.value?.below).toBe(false);
     expect(dolly.value?.points.map((p) => p.at)).toEqual(['from.position']);
     expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
+  });
+
+  it('an end point in the dunes is compared with the ground of its own shot (regression: it was outside the walkable area)', () => {
+    const raw = read(TEMPORAL);
+    const shot = { ...raw.shots[0], environment: { template: 'station-exterior', params: {} }, lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };
+    const ground = [0, 1].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
+    expect(Math.abs(ground[0] - ground[1])).toBeGreaterThan(0.02);
+    const facts = (above: number) => {
+      raw.shots = [0, 1].map((i) => ({ ...shot, id: `S0${i + 1}`, camera: { size: 'wide', lens: 28, rig: { type: 'static', position: [-4, ground[i] + above, 12], target: [0, 1, 0] } } }));
+      return plan(raw).shots.map((s) => s.camera.value.belowFloor.value!);
+    };
+    for (const [above, below] of [
+      [0.01, false],
+      [-0.01, true],
+    ] as const)
+      facts(above).forEach((f, i) => {
+        expect(f.below).toBe(below);
+        expect(f.points).toEqual([expect.objectContaining({ at: 'position', surface: 'ground', floor: expect.closeTo(ground[i], 4) })]);
+      });
+  });
+
+  it("an end point on a prop's fixed target is tested where the prop stands", () => {
+    const raw = read(TEMPORAL);
+    raw.shots[0].props = [{ id: 'unit', asset: 'unit7', at: [0, 0.12, -2.6] }];
+    raw.shots[0].camera = { size: 'medium', lens: 35, rig: { type: 'static', position: '@unit.core', target: [0, 1, 0] } };
+    const f = plan(raw).shots[0].camera.value.belowFloor;
+    expect(f.value?.untested).toEqual([]);
+    expect(f.value?.points).toEqual([expect.objectContaining({ at: 'position', surface: 'receiver platform', floor: 0.12 })]);
   });
 });
 

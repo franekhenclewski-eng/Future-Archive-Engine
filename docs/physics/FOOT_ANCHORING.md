@@ -25,18 +25,18 @@ Decision record: [ADR-013](adr/ADR-013-foot-anchoring.md).
 
 ## Not the same as the render-side foot contact
 
-[../FOOT_CONTACT.md](../FOOT_CONTACT.md) describes foot contact in the rendered animation: the Three.js character
-controller pins the ankles with two-bone IK (contact models 2 and 3). This document is about the physics engine: a
+[../FOOT_CONTACT.md](../FOOT_CONTACT.md) describes foot contact in the rendered animation: a locomotion plan places
+the feet and both renderers draw the legs onto it. This document is about the physics engine: a
 simulated ragdoll whose proxy feet sink into and creep over the ground. The two share no code.
 
 | | render-side foot contact | physics foot anchoring (this document) |
 | --- | --- | --- |
-| what moves the foot | the character controller (animation layers, IK) | the solver (Part I pose-holding ragdoll, Rapier) |
-| defect | planted feet slide when a layer moves the pelvis or the hips | proxy feet sink about 5 mm (P02) and creep 2–3 mm/s (P10) |
-| remedy | pin the ankle to its plant (`src/engines/character/runtime/contact.ts`) | ground anchors: spherical joints that exist while a foot is planted (`src/engines/physics/foot-contact.ts`) |
-| expected contact comes from | the controller's own schedule (stance phase) | the animation's foot track, classified into six states |
-| measured by | `src/cli/foot-contact.ts` (drift, slide, jitter; 10 mm `DRIFT_LIMIT`) | P02, P10 (Part I, unchanged) and F01–F03 |
-| switched on by | `animation.contact` in the spec | running the physics engine (`npm run physics -- feet`) |
+| what moves the foot | the locomotion plan (feet placed in contact space) and the leg solver | the solver (Part I pose-holding ragdoll, Rapier) |
+| defect | planted feet slid because the root and the legs moved on their own (legacy 1.0.0) | proxy feet sink about 5 mm (P02) and creep 2–3 mm/s (P10) |
+| remedy | locomotion 2.0.0: the legs reach the planned foot (`src/engines/character/runtime/legs.ts`, `src/engines/cycles/blender/legs.py`) | ground anchors: spherical joints that exist while a foot is planted (`src/engines/physics/foot-contact.ts`) |
+| expected contact comes from | the contact windows of the locomotion plan (`contactSchedule`) | the animation's foot track, classified into six states |
+| measured by | `src/cli/foot-contact.ts` and every rendered shot (drift, penetration, lift, IK error, discontinuities, lock loss; `FOOT_CONTACT_LIMITS`) | P02, P10 (Part I, unchanged) and F01–F03 |
+| switched on by | always: locomotion 2.0.0 is the walk of every production | running the physics engine (`npm run physics -- feet`) |
 | reaches a render | yes | no |
 
 ## Why the feet sank and crept

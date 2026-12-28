@@ -36,7 +36,6 @@ from acting import (  # noqa: E402  shared acting library (src/engines/cycles/bl
     press_hand,
     point_hand,
     ease,
-    window,
     idle2,
     bake_key,
 )
@@ -49,6 +48,11 @@ import sets  # noqa: E402
 
 OUT = os.path.abspath(os.path.join(HERE, '..', '..', '..', 'output', 'poc-character', 'blender'))
 FPS = 24
+
+
+def window(t, a, b, ramp):
+    """0 before a, eases to 1 over `ramp`, holds, eases back to 0 ending at b."""
+    return ease((t - a) / ramp) * (1 - ease((t - (b - ramp)) / ramp))
 
 
 def character(name, ident):
@@ -401,7 +405,7 @@ def scene_c2():
     """Scene C, iteration 2: footstep-planned walk through the hall (idle, start, accelerate, gentle S-curve,
     decelerate, stop, look around) carrying a tablet; the camera leads her with a smoothed (lagging) target so it
     reacts to her rather than moving rigidly with her. Returns (rig, n_frames, metrics)."""
-    import locomotion as LO
+    import locomotion_v1 as LO
     sets.hall()
     rig, suit = character('Researcher', 'researcher-hb04')
     ground_all(rig)

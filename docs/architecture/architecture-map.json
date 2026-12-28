@@ -114,7 +114,7 @@
         "ts"
       ],
       "engine": "character",
-      "production": "types-only",
+      "production": "loaded",
       "bundle": true
     },
     {
@@ -469,13 +469,15 @@
       "from": "engines/character",
       "to": "core/generation",
       "kinds": [
-        "value"
+        "value",
+        "type"
       ]
     },
     {
       "from": "engines/character",
       "to": "engines/character/runtime",
       "kinds": [
+        "value",
         "type"
       ]
     },
@@ -631,7 +633,8 @@
       "from": "engines/cycles",
       "to": "engines/character",
       "kinds": [
-        "value"
+        "value",
+        "type"
       ]
     },
     {
@@ -755,6 +758,13 @@
     {
       "from": "engines/qc",
       "to": "engines/audio",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "engines/character",
       "kinds": [
         "value"
       ]
@@ -1168,11 +1178,11 @@
       "stages": [
         "I"
       ],
-      "contract": "1.1.0",
+      "contract": "1.2.0",
       "required": true,
       "dependsOn": {
         "audio": "^1.0.0",
-        "character": "^1.0.0",
+        "character": "^2.0.0",
         "render": "^1.0.0"
       },
       "activation": {
@@ -1190,10 +1200,10 @@
       "stages": [
         "I"
       ],
-      "contract": "1.4.0",
+      "contract": "1.7.0",
       "required": true,
       "dependsOn": {
-        "character": "^1.0.0"
+        "character": "^2.0.0"
       },
       "activation": {
         "switch": "always",
@@ -1211,7 +1221,7 @@
         "I",
         "II"
       ],
-      "contract": "1.5.0",
+      "contract": "2.0.0",
       "required": true,
       "dependsOn": {
         "render": "^1.0.0"
@@ -1239,10 +1249,10 @@
       "stages": [
         "I"
       ],
-      "contract": "1.1.0",
+      "contract": "1.2.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.1.0",
+        "character": "^2.0.0",
         "render": "^1.1.0"
       },
       "activation": {
@@ -1263,7 +1273,7 @@
       "contract": "1.1.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.5.0"
+        "character": "^2.0.0"
       },
       "activation": {
         "switch": "run-mode",
@@ -1301,7 +1311,7 @@
       "contract": "1.0.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.5.0",
+        "character": "^2.0.0",
         "deformation": "^2.0.0",
         "physics": "^1.0.0"
       },
@@ -1323,7 +1333,7 @@
       "contract": "2.2.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.5.0",
+        "character": "^2.0.0",
         "deformation": "^2.0.0",
         "motion": "^1.0.0",
         "physics": "^1.0.0"
@@ -1346,7 +1356,7 @@
       "contract": "1.1.0",
       "required": true,
       "dependsOn": {
-        "character": "^1.0.0",
+        "character": "^2.0.0",
         "models": "^1.0.0",
         "render": "^1.0.0"
       },
@@ -1385,10 +1395,11 @@
       "stages": [
         "I"
       ],
-      "contract": "1.3.0",
+      "contract": "1.4.0",
       "required": true,
       "dependsOn": {
         "audio": "^1.0.0",
+        "character": "^2.0.0",
         "editing": "^1.0.0",
         "models": "^1.0.0",
         "story": "^1.0.0"
@@ -1610,6 +1621,10 @@
         "production": "loaded"
       },
       {
+        "module": "render-backends/open-nondeterminism",
+        "production": "loaded"
+      },
+      {
         "module": "render-backends/threejs",
         "production": "loaded"
       },
@@ -1655,6 +1670,10 @@
       },
       {
         "module": "stages/audio",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/bodies",
         "production": "loaded"
       },
       {

@@ -57,7 +57,7 @@ Each record holds:
 The key comes from `character look-key <spec.json> <appearance.json>`. It is a hash of:
 
 - the character's identity fingerprint (id, body, head);
-- the generator and appearance versions (`mh-skeletal@1.5.0`, appearance 0.5.0);
+- the generator and appearance versions (`mh-skeletal@1.5.0`, appearance 0.5.1);
 - everything the look is made of: items, skin, eyes, colours, weight transfer, equipment;
 - the face-correction profile, when the appearance names one;
 - the wear, when it is above 0. The appearance stage draws it (darker knees, elbows, seat, cuffs, hems and toes),

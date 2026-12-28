@@ -98,7 +98,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   default for new productions is the owner's decision ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)).
 - Legacy Three.js (ACES Filmic) and legacy Cycles (AgX Medium High Contrast) keep different view transforms and
   legacy Cycles frames carry no grade. Only look shots use one curve and one grade in both.
-- Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not applied to Cycles frames.
+- A `post.flash` also raises the bloom in Three.js; the Glare of a Cycles frame keeps its strength
+  ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md), finding 7).
 
 ## Lighting
 
@@ -137,6 +138,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 - Three.js glass has no refraction of objects behind other glass and no caustics.
 - No subsurface scattering in either path (glTF has none): organic materials use sheen.
+- The default visor (`glass-visor@1.0.0`) lets 4 % of the light on a face through. `glass-visor@1.1.0` lets 81 % through and
+  is opt-in; making it the default changes every helmeted film and is the owner's look decision
+  ([MATERIALS.md](MATERIALS.md)).
 - Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js whose brightness in profiles
   1.0.0 does not depend on the light's intensity.
 - Three.js has no in-scattering: the fog colour is a constant. Dense media differ most between the renderers (S08
@@ -151,18 +155,153 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 ## Characters and animation
 
-- Contact model 3 (`animation.contact: 3`) is opt-in and not used by any film. The walk lock leaves up to 9 mm in
-  the last frames of a stance where the leg runs out of reach (the heel rises); stops settle with one step over 0.5 s.
-  Kneel moves the body forward by the length of the kneeling leg's travel in the clip (root motion), so a kneel
-  ends about 0.27 m further forward than in models 1 and 2. Kneel and crouch keep the clip's foot heights in every
-  model; the joint measure cannot rule out the boot mesh dipping below the floor (no floor clamp yet)
-  ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
-- Cycles production acting (`acting.py`, `locomotion.py`) is a separate animation implementation with its own foot
-  lock; only parity renders draw the Three.js pose.
+- **Films of ARCHIVE 001–003 that were rendered before 2026-12-23 show the old walk.** Their specs are drawn with locomotion 2.0.0
+  now, and every shot has a new key, but a film changes only when it is rendered again: until then a planted foot drifts 94–180 mm in
+  its walks and 236–386 mm in their recoil shots ([FOOT_CONTACT.md](FOOT_CONTACT.md#legacy-locomotion-100)).
+- **Steps are walked one foot on each, straight on, at the pace of the steps:** about 0.6 s for each tread, whatever the speed
+  of the walk. The validator refuses, with its reason: a riser above 200 mm, a tread that does not hold the ball of the foot
+  and 60 % of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, less than about
+  0.45 m of level floor before and behind them, and up and down again without a place to stand. The largest boots (343 mm)
+  need treads of 0.27 m or more. Nobody holds a railing: the arms swing as on a level floor.
+- **On steps an ankle bends as far as people's, not less:** at 1 m/s up to 26° going up and 35° going down (people at their own
+  speed: 18.5 ± 3.8° and 30.6 ± 7.3°, Lewis et al. 2015). At other speeds and for other figures up to 31° going up and 37° going
+  down (39° on a single riser of 192 mm).
+- **Down a step a leg is lifted somewhat more than the average person's:** the thigh swings to 44° from the vertical on a step of
+  120 mm, 47° on steps of 175 mm and 51° on steps of 200 mm, the knee to 79°, 96° and 101°, in a walk of 1 m/s; between 0.5 and
+  1.5 m/s and over all figures to 50°, 54° and 55°, and the knee to 85°, 99° and 103°. People: hip flexion 39.2 ± 6.9° and
+  knee 93.7 ± 6.1° on steps of 200 mm (Lewis et al. 2015); on steps of 162 mm the thigh reaches 31° (95 % of the strides 22 to 41°)
+  and the knee 91° (78 to 101°) (Reznick et al. 2021). The stiff sole of a boot, 285 to 343 mm, has to clear the edge of a tread of
+  300 mm, and with a flatter foot the ankle of the foot left behind would bend by more than 35°. Up a step the leg is lifted as
+  people lift it: 52° and 86° on one step of 120 mm, 63° and 107° on steps of 200 mm (55° and 65° at most at other speeds)
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#steps)).
+- **Up a step the rear knee snaps straight as its foot leaves the floor.** The body rises around the landing of the front foot, so
+  the rear knee is still bent by about 40° when that foot lands; it opens to 6° and bends again within 0.2 s, by up to 755°/s on the
+  steps of the sets (645°/s before the leg was lifted as people lift it; walkers on a level floor up to 704). In a share of the
+  stride that is 9° per percent straightening and 8 to 9° per percent bending. People's rear knee is nearly straight before the
+  other foot lands; it straightens by at most 4° per percent on a steady flight and bends by at most 7° (Reznick et al. 2021). A body
+  that rises 0.15 of a step earlier would lower the rate to 645°/s, but bends the ankle in the air by up to 30° and lowers the hips by
+  4 % of the body height on steps of 200 mm; one that only sets off 0.1 of a step earlier lowers it to 661°/s on the steps of the sets
+  and raises it elsewhere (from 538 to 726°/s for a person of 1.9 m on risers of 162 mm). Neither is taken.
+- **A run** (`gait: "run"`) needs a level floor, at least 2.5 m, and a start and a stop as a walk; the validator refuses it on
+  steps, on open ground and above 3 m/s. It comes to rest 1.3 to 1.6 s after path length / speed. A running corner is a wide arc
+  (it cuts a right angle by 0.4 to 0.8 m; the validator warns). One style of running for everyone: heel first, upright, arms at the
+  side, open hands; no sprint, and what a hand holds is carried as in a walk. Its numbers are fitted to people on level ground, not
+  to a recording of the characters of the library.
+- **Slopes: open ground up to 8 degrees.** The dunes of the station exterior carry a character: each footprint lies in the
+  plane of the drawn ground under it. Steeper ground, and an edge between two triangles that a stiff sole cannot follow
+  within 1.5 mm into the ground and 2.5 mm over it, is refused (`steep`, `uneven-floor`). Up to 90 m from the station the
+  dunes are at most 6 degrees steep; the ridges beyond them (12 to 23 degrees) are not walkable. The gait is that of a level
+  floor: the body neither leans into the hill nor changes its speed or step length. No set has a ramp.
+- The ground of the station exterior is drawn from the shot's seed, so two shots have different dunes, and a character at
+  the same place stands at another height (at `ridge` up to 0.35 m between seeds). Its anchors keep the height 0, and the
+  story composer stages its characters on the pad.
+- No action may turn the body toward a target that moves (the dish of the array exterior, the probe of the research platform); looking
+  at it is allowed.
+- A tight corner slows a walk down around itself, to at most 30° of turn in a step. Between two short stretches there is no
+  room to be fast again: 2 m + 2 m with a 90° corner at 1.42 m/s reaches 0.99 m/s and arrives 1.5 s later; with 3 m on one
+  side it reaches its speed. The validator reports the shift and the speed at the corner. A slow walk loses time there too: with
+  2 m before a corner of 45 to 90° and 0.6 to 1.3 m behind it, it arrives 0.8 s late on average at 0.45 to 0.65 m/s, and up to
+  3.0 s where the corner has room for no arc and is a stop and a turn on the spot. Leave a corner 1.3 m or more on both sides. A speed
+  of `pace` that has no room between two corners, or between one and an end of the walk, is walked slower there, and the validator
+  warns with the speed that is left.
+- **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models)
+  were compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3810 comparisons, 3 outside:
+  at 0.65 m/s three figures take steps of 0.449 m, and the shortest recorded there is 0.459. The count holds for these speeds
+  and windows. At eight speeds more, from 0.59 to 0.80 m/s, 21 of 2280 are outside: the step (17, up to 13 mm too short at
+  0.59 to 0.67 m/s, and one 1 mm too long at 0.74) and the cadence (4, at 0.59 m/s). The walk of the comparison is 4 m long
+  and takes a whole number of steps, so its step cannot be the wanted one to the millimetre, and few people were recorded
+  there: at 0.59 m/s they are six, and only a step of 0.459 to 0.473 m has both a length and a cadence of theirs. Inside the
+  range, but off its middle 90 % (569 of 3810): the straightest supporting knee from 1.3 m/s on (10 to 20°, 95 % of the
+  walkers under 9 to 12°), the knee as the foot lands from 1.3 m/s on (10 to 14°), and the pitch of the foot at its landing
+  (13 to 15° at usual speeds, 95 % of the walkers over 15). The sole of a drawn boot is round at the heel: landing steeper,
+  its tread slides. Between those moments the supporting knee opens later than in any recorded walk: at 41 to 42 % of the
+  cycle it is up to 2.4° softer than the softest walker at 1.3 m/s and 4.6° at the fastest walk. Nobody recorded a walk slower
+  than 0.36 m/s; the slowest here, 0.31, is compared with walks up to 0.5.
+- **Starts, stops, corners, turns, seats and kneels have no recordings.** Against straight walkers: a knee turns by up to 675°/s
+  in one or two fast steps from standing, 725 at a corner taken at full speed (walkers up to 704) and 930 in a step over a kerb of
+  60 mm and 1000 over the corner of a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a
+  fast one and 32° at full speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
+  In the first or last step of a short walk (1 to 2.5 m) the rear ankle bends by up to 32° before its heel rises and the hips dip
+  by up to 7.1 cm (at 1 to 1.4 m/s; up to 0.8 m/s 28° and 6 cm, up to 0.9 m/s 6.4 cm, and in the stop of a walk of five footprints or more 3.4 cm at up to
+  0.7 m/s, 4.6 cm, at up to 0.28 m/s, at 0.7 to 0.9 m/s, and 4.9 cm, at up to 0.3 m/s, where the walk got faster to 0.7 to
+  0.9 m/s on its way): a whole number of steps makes them up to a fifth longer than wanted.
+- **How suddenly a knee turns outside a steady walk** (largest change of its turn from one frame to the next, 30 fps; recorded walks
+  up to 24°): a turn on the spot 6°, a crouch 7°, a kneel 10°, the step that brings the foot back after a recoil 17 to 21°.
+- **A low swing steps over a raised floor at some places only.** A strip 60 mm deep and 30 or 60 mm high is refused by the validator
+  (`uneven-floor`) at 66 and 73 of 96 places of the footfall.
+- **Hands reach 6 to 11 mm less far down than before the legs were straight.** A standing figure is 11 to 13 mm taller, and a character
+  does not bend into a target. Where the arm was already too short, it is by that much shorter: the operator at the 0.84 m desk of
+  `testbed-hybrid-control` S01, 0.6 m in front of it, keeps its fingertips up to 76 mm from the panel in Three.js. The validator says
+  so (press, reach, type and `operate`).
+- A walk too short to absorb its acceleration arrives later than path length / speed + 0.25 s, up to 0.27 s in the committed testbeds; the
+  validator reports it.
+- A walk that starts more than 110° off the body's heading (98° at 0.6 m/s, 86° at 0.4) turns on the spot for 1.9 to 2.9 s first.
+- Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
+  48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
+  each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
+  Hands that are out of each other's reach stop where the arms end. For a handshake give both a fixed point.
+- In Cycles an arm goes around the trunk, the thighs and the helmet to its target, but a target can leave no way. A character
+  that kneels bows forward: a key straight in front of the face, 0.45 to 0.65 m ahead at the height of the helmet, has the
+  helmet in the way however the elbow turns (the hand 0.1 m to the side of the middle is clear, three identities), and a target
+  between the knees of a crouch or inside the helmet is reached through them. Nothing warns of it: look at the frame. Standing
+  and seated, none of 600 and 72 targets 0.3 to 0.6 m ahead is reached through the body (five bodies and one).
+- A target behind the body: the arm of the procedural Three.js figure lets go of it until the body has turned (`GIVE_UP` in
+  `src/engines/character/runtime/ik.ts`), as fast as the body turns, up to 198 mm of the wrist in 1/30 s over 480 scenes. Straight
+  behind it is reached about 1.7 s after the action begins, so a shorter `point` never gets there; nothing warns of it. The arms of the
+  shared identity model (`threejs.cinematicIdentities`, `runtime/skinned.ts`) and of Cycles do not let go: the hand stays on a target
+  behind the back, through the body. No committed shot has such a target.
+- An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
+  2 to 5° off that line, also for a target that stands still.
+- A pointing arm is stretched, in both renderers: the finger ends about 0.7 m from the shoulder, past a target that is nearer.
+  Use `press` or `reach` for something within the arm's length.
+- The two renderers can use different hands: Three.js points, presses and reaches with the right hand always, Cycles with the
+  hand on the side of the target (the right one for a target straight ahead). A shot that changes its renderer changes the hand
+  for a target on the character's left.
+- **Three.js: the knee guard stands clear of a knee that is bent far.** In a kneel or a deep crouch the guard of the shared identity
+  models is 14 to 23 mm in front of the suit, 0.5 to 2.3 mm when standing: the part hangs on the shin bone alone, and linear skinning
+  takes volume from the bent knee. In a walk and a run the gap is not seen; on a leg that swings over a step (knee 82 to 107°) a close
+  picture shows it. In Cycles the guard lies on the knee.
+- **Three.js: the thumb of an empty hand sticks out in walks and runs,** straight and about as long as the hand; in a run it points
+  up. The relaxed hand of Cycles is closed.
+- The foot-contact check does not look at arms. From one action to the next an arm goes by their weights, without a jump
+  (`tests/character-takeover.test.ts`): over every shot of the 14 committed productions no wrist goes more than 37 mm in 1/240 s, and
+  that in the recoil of ARCHIVE 001 S09.
+- Bodies are not checked against the set by the validator: legs can pass through a chair or the riser of a higher floor
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#known-limits)). Its furniture warning (`src/engines/story/furniture.ts`) knows the set and
+  the feet. Legs against furniture, the props of a shot and two characters too close to each other are looked at only by
+  `tests/cast-clear-of-set.test.ts`, for committed productions. Nothing looks at a torso, an arm or a held prop against the
+  set.
+- A foot on a loose cable of the laboratory (1 to 6 cm thick), on the red strip at the observatory's wall or in the thin
+  film of water on the deck of the research platform (4 mm, transparent) is not held against it: they are dressing and
+  water, not floor, and the validator does not warn about them. No committed production puts a foot on a cable.
+- Nobody can press a key of the control room's desks while standing: with the thighs clear of the desk top the hand ends
+  6 cm short. Seat the operator on the stool (testbed-production-film S03).
+- **Two staged shots of ARCHIVE have two people in each other's way**, in the films rendered before and now alike. In 002 S03 and
+  003 S03 the elbow of the lead sweeps through the tablet of the second operator in the first 0.4 s, and in 003 S03 the board stays
+  13 mm in his sleeve. `tests/cast-clear-of-set.test.ts` names both; every other pair of characters keeps 10 cm.
+- An operator's stool that nobody sits on stands 65 cm further aside in a shot in which a character starts within 10 cm of its rim. A
+  character that only walks through its place does not move it, and the validator warns about it.
+- Nothing is drawn behind the entrance door of the biotech laboratory, where characters wait out of the picture; the floor table gives
+  the height of the room there.
+- **The committed measurements follow the character builder by hand.** A change of an identity source, also by a merge,
+  makes them stale; a run with a cinematic body is then refused until `npm run fae -- characters measure` has run in Blender
+  and the file is committed. This is on purpose: CI and every machine must plan on the same feet.
+- **A Cycles shot finished under older foot-contact metrics is measured again only from its kept report.** When
+  `<shot>.report.json` was removed, the shot is rendered again.
+- A selected-frame re-render (`render --shot S --frames a-b`) that draws a frame differently leaves a QC warning
+  (`frames-deterministic`) on the film. It is the sign of an effect that depends on the frames before it.
+- Cycles production acting (`acting.py`, `locomotion.walk_upper`) draws the upper body with its own acting library.
+  The root, the pelvis, the legs and the time an action takes effect (`actionWeight`) follow the shared locomotion
+  plan (scene contract 2.1.0, `legs.py`), also for a seated character. Only parity renders draw the whole Three.js pose.
+- Heel-off at the toe bend: the plan pitches the foot about the MTP joint, 53–58 mm above the sole plane, so the tread
+  just behind the toe line still travels backwards while it lifts: at most 0.8 mm in Blender while within 0.5 mm of the
+  floor and 2.6 mm while within 2 mm (three identities, evaluated mesh; 9.7 and 15.4 mm before the tread was given to the
+  toes), at most 1.43 mm in Three.js. Every P0 metric stays within limits
+  ([engines/cycles.md](engines/cycles.md#locomotion)).
 - Tablet grips: in Three.js, explicit grips are fitted to the drawn hand (Part 3): all fingers touch, nothing
   penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
-  and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm
-  13.6 mm under the board ([TABLET_GRIP.md](TABLET_GRIP.md)).
+  and lets fingers into the board by up to 6 mm. In Cycles both grips touch the board with the drawn glove
+  ([TABLET_GRIP.md](TABLET_GRIP.md)).
 
 ## Quality profiles, QC and the reference library (Part 4)
 
@@ -469,8 +608,7 @@ Open items of the packages that brought characters, scenes, continuity and the r
 path. The cross-stage list with owners is
 [architecture/CROSS_STAGE_WEAKNESSES.md](architecture/CROSS_STAGE_WEAKNESSES.md).
 
-- **Blender processes.** The Blender runs outside the shot render (generated-body and identity-asset builds) take no
-  abort signal. On Linux `runBlender`, the one place that starts Blender for work, starts it through util-linux
+- **Blender processes.** On Linux `runBlender`, the one place that starts Blender for work, starts it through util-linux
   `setpriv --pdeathsig KILL` and a shell line that ends when the starting process is already gone, so the kernel kills it
   with the process that started it, also when that dies in the instant of the start (with the production Blender on a
   draft contract, killed later: 1346 ms and one unrecorded frame before, at most 5 ms and none after). Without `setpriv`
@@ -478,15 +616,12 @@ path. The cross-stage list with owners is
   the closed output pipe (X19 run R2: 7–10 s, one unrecorded frame that the resume discarded). CI has no Blender and no
   GPU. The Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
   [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). The three failures were the dressing defect
-  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Four gated files
-  (the Cycles abort, the character production, the character sequence and the shoe vertices) joined its list on
-  2026-12-22, after that run.
+  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Six gated files
+  (the Cycles abort, the character production, the character sequence, the shoe vertices, the locomotion and the acting in
+  Blender) joined its list after that run.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
-  sequences only across cuts; the camera floor fact tests end points only. A character with a generated body, and the
-  plan key, change with `FAE_OUTPUT_DIR`; so do the character contract and shot keys, which name `body.blend` by an
-  absolute path when the output directory is outside the checkout (W24; X19 notes the same for the identity hash of
-  R2g's generated bodies, [production/SCENARIOS.md](production/SCENARIOS.md) §8).
+  sequences only across cuts; the camera floor fact tests end points only.
 - **Level of detail.** Neither renderer has one (`lod-none`): every character is drawn at full detail. The visibility
   plan is computed but not used; the Cycles plan poses a standing proxy; the set and the other characters are not
   occluders; with a level camera, a steep high or low angle gives a farther fitted camera; unfitted samples are listed
@@ -503,13 +638,12 @@ path. The cross-stage list with owners is
   give no verdict until their activation gate is met; an `easeInExpo` dolly gives one rotation-jump finding.
   Gate G-B3 is reported, not enforced.
 - **Characters in production.**
-  - `ensureGeneratedBodies` reuses a body whose files exist; after a change, generate it again with
-    `character generate <spec>` (W12). A geometry change needs a provider version bump, or downstream keys do not see
-    it (W23). An appearance result is reused whatever its generator script says (W20, NEEDS_REPRODUCTION).
+  - A generated body, and every frame drawn with it, is made again after any change of the bytes of its generator's
+    sources (also a comment) or of a MakeHuman file it reads, whether or not the geometry changes. The key of the sources
+    covers the Cycles modules `body_gen.py` imports, `builder.py` among them.
   - Hair and garments of the e2e-01 helmet and hood characters are not at rest (the afro moves up to 4.02 and 3.66 mm
     a frame; the braid at 400 guides in the hood). The hood is a container and its release step is by design. The
-    `elMin` jump is open, with no measured effect. In Cycles the belt's vertex count changes on bent frames, the
-    operator's torso lean jumps, and the hand jumps about 12 cm when fingertip contact switches on
+    `elMin` jump is open, with no measured effect
     ([production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md)).
   - `src/pipeline/character-plan.ts` reads the test fixture `tests/fixtures/motion/makehuman-rig.json` (declared in
     `TEST_DATA_READS`).
@@ -517,14 +651,10 @@ path. The cross-stage list with owners is
     `testbed-temporal-reference` (X19 run R0, Three.js): jagged trouser patches above both boot tops and wisps at the
     knee and elbow rings ([production/SCENARIOS.md](production/SCENARIOS.md) §12; evidence V003, `defect`). Owner:
     character runtime, with owner review.
-  - **approval** In Cycles the carry grip hangs the tablet about 25° off vertical, its lower edge swung in across the
-    front of the thigh, where both Three.js panels (procedural and shared model) and [TABLET_GRIP.md](TABLET_GRIP.md)
-    hang it upright beside the thigh; the finger metrics equal the documented table, so the difference is the tablet's
-    attachment orientation (X19 run R4, `testbed-tablet-grip` S03; [production/SCENARIOS.md](production/SCENARIOS.md)
-    §9; evidence V005, `needs-owner-review`). Owner decision on the contract, then the Cycles adapter or the interaction
-    contract.
 - **Renderers** ([production/RENDERERS.md](production/RENDERERS.md)):
-  - Blender 5.0.1 draws the helmet heads darker than 4.5.17 (classified, not explained; §4.1).
+  - The head of a single preview frame in Cycles is uncertain by up to a quarter on a helmet with a glossy visor: 16 samples
+    hit or miss its small reflections. Blender 4.5.17 and 5.0.1 agree within 2 % on one noise pattern; the one darker frame
+    of 2026-12-18 was not repeated with its seed (§4.1).
   - SwiftShader offers only 4× multisampling for the half-float target, so the preview tier's MSAA 2 is drawn as 4.
   - Every backend gets its scene from the Three.js runtime (one Chromium slot per job); a backend's `settings()` is not
     read by the configuration record; the preflight backend summary reports every shot not drawn by Three.js as Cycles.

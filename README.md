@@ -31,6 +31,7 @@ npm run test:quick               # faster inner loop: skips the heaviest test fi
 npm run -s verify -- --preflight # read-only: git and CI state of HEAD; Graphify is checked separately
 npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
 npm run -s load                  # how loaded this machine is, and whether a heavy job can start (Linux, Windows; macOS: not tested)
+npm run -s power -- run --priority high -- <command>   # its turn and its share of this machine, by priority (docs/DEVELOPMENT.md)
 npm run graphify -- status       # Graphify findings: open claims, accepted risks, the review recorded for HEAD
 npm run fae -- engines           # engine versions, activation + compatibility check
 npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)
@@ -128,8 +129,8 @@ npm run fae -- retire <id> [--undo]              # produce, render and resume re
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
 ```
 
-A run goes through the stages validate → script-approval → preflight → runtime → framing → render → audio →
-captions → compose → qc → register → film-approval. `register` adds the film to the output catalogue as a new
+A run goes through the stages validate → script-approval → preflight → bodies (only with a generated body in the
+cast) → runtime → framing → render → audio → captions → compose → qc → register → film-approval. `register` adds the film to the output catalogue as a new
 read-only version (`output/<id>/outputs/v<NNNN>-<quality>/`;
 [ADR-040](docs/production/adr/ADR-040-output-catalogue.md)); `approve <id> film`, `deliver` and `clean` work on
 those versions. Recipes for delivering, confirming and cleaning up are in [docs/HOWTO.md](docs/HOWTO.md).
@@ -207,7 +208,7 @@ tests           vitest unit tests
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
 | Captions and graphics (libass, safe-area aware) | **Working** |
 | Composition and delivery encode | **Working**, bit-reproducible |
-| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. Counted from the code at this head (no run report with every one of them yet): 29 checks on a Three.js film in a run, 28 when speech recognition did not complete (24 or 23 film checks, among them `faststart`, `colour`, `metadata` and `downgrades`; the runner's `render-backends`, `shot-qc` and `shot-logs`; the character checks `character-contract` and `continuity`), one more with `FAE_CHARACTER_DETAIL=validation` (`character-detail-plan`), and 2–3 more when Cycles drew a shot. Among them: narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Two detectors are report-only and give no verdict until their activation gate is met: `cameraContinuity` (camera jumps, measured by `continuity.ts --resolve`) and `alphaStats` (the transparent share of kept RGBA frames). Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
+| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. Counted from the code at this head (no run report with every one of them yet): 30 checks on a Three.js film in a run, 29 when speech recognition did not complete (24 or 23 film checks, among them `faststart`, `colour`, `metadata` and `downgrades`; the runner's `render-backends`, `foot-contact`, `shot-qc` and `shot-logs`; the character checks `character-contract` and `continuity`), one more with `FAE_CHARACTER_DETAIL=validation` (`character-detail-plan`), and 2–3 more when Cycles drew a shot. Among them: narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Two detectors are report-only and give no verdict until their activation gate is met: `cameraContinuity` (camera jumps, measured by `continuity.ts --resolve`) and `alphaStats` (the transparent share of kept RGBA frames). Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
 | Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates. Preflight before the first frame (`fae preflight`: tools, renderers, characters, narration, disk, memory, output, protection). Every film registered as a read-only catalogue version; delivery packages with transports, receipts and confirmations; cancel, resume and retire; disk admission and `fae clean` |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
@@ -248,7 +249,7 @@ See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status
 - [docs/REFERENCE_LIBRARY.md](docs/REFERENCE_LIBRARY.md) — the master reference scenes: coverage, versions, traceable changes, regression check
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)
-- [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — foot slide measurement, contact model 2, open items
+- [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — locomotion 2.0.0, foot-contact limits and metrics, the QC check, how the walk slid before
 - [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) — the nine global stages, their status and the mapping to the
   internal stages; resources audited for them: [docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)
@@ -263,7 +264,7 @@ options are listed in [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/securit
 The repository is public, and GitHub's Terms of Service let other GitHub users view and fork public repositories on
 GitHub.
 
-Third-party material committed here (the caption fonts) keeps its own licence: see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Material fetched at setup or first use (npm packages, speech
-models, MakeHuman assets, the resources pinned in `config/resources.json`) is not committed; each source, licence
-and hash is recorded where it is fetched, as listed in that file.
+Third-party material committed here (the caption fonts, and numbers taken from published recordings of people walking
+and running) keeps its own licence: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Material fetched at setup or
+first use (npm packages, speech models, MakeHuman assets, the resources pinned in `config/resources.json`) is not
+committed; each source, licence and hash is recorded where it is fetched, as listed in that file.

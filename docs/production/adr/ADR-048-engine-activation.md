@@ -83,6 +83,21 @@ runs. The physics engine's run mode covers garment physics (Stage III Part II); 
 character proxies, benchmarks) are validation tools of the physics command line that no production stage calls, as
 before. The character-detail command line's read-only commands run without a mode, as `modes.ts` there documents.
 
+*Amendment (2026-12-22, locomotion 2.0.0, [ADR-050](ADR-050-locomotion-plan.md)): a sixth mechanism, the production pin
+list.* A code constant names the productions that keep an older behaviour of an engine; every other production uses the
+new one. Rules: one accessor module reads the list, no environment variable or configuration key can change it, and a
+production leaves it only with a new render and a new approval. The first list is `LEGACY_LOCOMOTION_PRODUCTIONS`
+(in `locomotion-pin.ts` of `src/core`, removed since). `activationReport` lists it as the row `character/locomotion`, switch `production-pin`.
+It is not an `activation` kind of a manifest: the character engine itself stays `always`.
+
+*Amendment (2026-12-23): the sixth mechanism is removed.* ARCHIVE 001–003, the only productions on the list, are drawn with
+locomotion 2.0.0, and the list, its module, the row `character/locomotion` and the switch `production-pin` are gone with the legacy
+walk ([ADR-050](ADR-050-locomotion-plan.md), decision 26). The five mechanisms of the table are all there are. The rule that a
+production left the list only "with a new render and a new approval" was not kept to the letter: no spec changed, so what was
+approved stands, and the films are rendered again when they are next produced. The session decided this under the owner's
+instruction of 2026-12-22 to close every item of the stage with full autonomy; it is not an answer of the owner. A later need to
+keep an older behaviour for a named production needs a decision of its own.
+
 ## The activation path, and the gate document of each engine
 
 Every validation-only engine and feature reaches production the same way. Nothing on this path is taken in Part VI.

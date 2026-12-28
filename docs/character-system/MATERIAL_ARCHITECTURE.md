@@ -60,7 +60,7 @@ base colour too.
 | metal | metal-brushed, metal-polished, metal-anodized, metal-scratched | equipment (wrist device, chest light) |
 | paint | metal-painted, metal-worn, paint-wall | environments |
 | coating | floor-epoxy, equipment-powdercoat | equipment default, helmet shell |
-| glass | glass-clear, glass-tinted, glass-visor, glass-reflective, glass-frosted, glass-layered | helmet visor (glass-visor) |
+| glass | glass-clear, glass-tinted, glass-visor, glass-reflective, glass-frosted, glass-layered | helmet visor (glass-visor@1.0.0) |
 | composite | carbon-fibre, composite-panel | available for equipment |
 | mineral | concrete, ceramic-glazed | environments |
 | mechanical | mechanical-assembly | equipment class default |
@@ -78,7 +78,7 @@ The categories the brief asks for map as follows:
 | brushed metal | metal-brushed |
 | polished metal | metal-polished |
 | glass | glass-clear, glass-tinted, glass-reflective, glass-frosted, glass-layered |
-| visor | glass-visor |
+| visor | glass-visor (1.0.0 dark from outside; 1.1.0 a see-through thin sheet) |
 | composite | carbon-fibre, composite-panel |
 | ceramic | ceramic-glazed |
 | mechanical | mechanical-assembly |
@@ -88,7 +88,7 @@ The categories the brief asks for map as follows:
 `CLASS_PRESETS` gives a default per part class: skin, hair, brows, lashes, eye, teeth, tongue, garment, shoes,
 headwear, equipment. `ITEM_PRESETS` refines it per catalog item, from what the asset depicts. For example, the work
 suit is `fabric-technical` and the sports suit `fabric-knit`. Equipment names its preset in the spec, with defaults
-(`equipment-powdercoat`; the visor `glass-visor`).
+(`equipment-powdercoat`; the visor `glass-visor@1.0.0`).
 
 A material change is a new preset version. It invalidates only the appearances that use it: each appearance record in
 the artefact index depends on its presets ([../ARTIFACT_INDEX.md](../ARTIFACT_INDEX.md)).

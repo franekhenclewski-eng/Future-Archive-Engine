@@ -100,6 +100,10 @@ const SET_BY_FAE: EnvTables['setByFae'] = {
   FAE_PARITY_PASSES: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for its comparison passes' },
   FAE_CYCLES_SPEC_MATERIALS: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for the spec materials' },
   FAE_CHAR_ITER: { setBy: null, doc: 'docs/character-visual/06-iteration-2.md', why: 'set by hand to rebuild costume iteration 1 for side-by-side sheets' },
+  FAE_CYCLES_BAKE_ONLY: {
+    setBy: 'src/engines/cycles/bake.ts',
+    why: 'the foot-contact tool asks render_contract.py to build, key and measure the feet without the set or a render',
+  },
   FAE_GEN_EXPERIMENT: {
     setBy: null,
     doc: 'docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md',
@@ -169,7 +173,7 @@ describe('environment variables: every FAE_* name the code reads is registered (
 
   it('finds the reads of each form in the tree (TypeScript properties, helpers, run-mode names; Python)', () => {
     const at = (name: string) => uses.filter((u) => u.name === name && u.kind === 'read').map((u) => u.at.replace(/:\d+$/, ''));
-    expect(at('FAE_MAKEHUMAN_DIR')).toEqual(expect.arrayContaining(['src/pipeline/makehuman.ts', 'src/engines/cycles/blender/mh.py']));
+    expect(at('FAE_MAKEHUMAN_DIR')).toEqual(expect.arrayContaining(['src/engines/character/system/generation-inputs.ts', 'src/engines/cycles/blender/mh.py']));
     expect(at('FAE_OUTPUT_DIR')).toContain('src/core/paths.ts');
     expect(at('FAE_FFMPEG')).toContain('src/lib/media/ffmpeg.ts');
     expect(at('FAE_MOTION')).toEqual(expect.arrayContaining(['src/engines/motion/modes.ts', 'src/engines/motion/manifest.ts']));

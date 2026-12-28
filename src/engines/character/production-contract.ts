@@ -11,8 +11,10 @@
  *
  * Pure: imports the character engine and src/core only. Not imported by the render runtime (the bundle is unchanged).
  */
-import { hash16, type GateRecord } from '../../core/generation/artifact.js';
+import { hashOf } from '../../core/canonical.js';
+import type { GateRecord } from '../../core/generation/artifact.js';
 import type { CharacterDef } from './characters.js';
+import { LOCOMOTION_LABEL } from './gait/types.js';
 import { identityHash } from './identity.js';
 
 export const CHARACTER_PRODUCTION_SCHEMA = 'fae.character.production/1' as const;
@@ -20,7 +22,8 @@ export const CHARACTER_PRODUCTION_SCHEMA = 'fae.character.production/1' as const
 /**
  * The bones of the MakeHuman default skeleton that the Blender modules of a production run address by name: the
  * modules a Cycles shot (render_contract.py) and an identity model (identity_asset.py) run, among them
- * src/engines/cycles/blender/{acting,locomotion,pose,grip,costume,secondary}.py. A rig without one of them fails inside
+ * src/engines/cycles/blender/{acting,legs,locomotion,pose,grip,costume,secondary}.py (legs.py: the toe bone whose head
+ * is the MTP joint). A rig without one of them fails inside
  * Blender, mid-render; `rigIssues` refuses it before anything is built. Derived from the Python sources and held equal
  * to them by tests/character-production-rig.test.ts.
  */
@@ -85,6 +88,8 @@ export const PRODUCTION_RIG_BONES: readonly string[] = Object.freeze([
   'spine03',
   'spine04',
   'spine05',
+  'toe3-1.L',
+  'toe3-1.R',
   'upperarm01.L',
   'upperarm01.R',
   'upperarm02.L',
@@ -109,7 +114,7 @@ export function rigIssues(bones: Iterable<string>): RigIssue[] {
 }
 
 /** Hash of the required bone list (recorded with each rig check, so a changed requirement is visible in a record). */
-export const rigRequirementHash = (): string => hash16(PRODUCTION_RIG_BONES);
+export const rigRequirementHash = (): string => hashOf('stable-strict', PRODUCTION_RIG_BONES, 16);
 
 /**
  * The configuration key of a cast member: what the production renderers draw for it, nothing else. It changes exactly
@@ -118,7 +123,7 @@ export const rigRequirementHash = (): string => hash16(PRODUCTION_RIG_BONES);
  * The renderer-side salts (identity-model asset name, Cycles sources) stay in the shot key and in `renderers`.
  */
 export function characterContractKey(drawn: CharacterDef): string {
-  return hash16({ schema: CHARACTER_PRODUCTION_SCHEMA, identity: identityHash(drawn) });
+  return hashOf('stable-strict', { schema: CHARACTER_PRODUCTION_SCHEMA, identity: identityHash(drawn) }, 16);
 }
 
 /**
@@ -264,7 +269,8 @@ export interface CharacterProductionContract {
   hair: { threejs: string; cycles?: 'covered by the sealed-suit helmet'; dynamics: 'none'; upstream: readonly string[] };
   equipment: { headgear: string; gear: readonly string[]; helmet?: string; held: readonly string[] };
   visibility: { lod: 'none'; plan: 'off'; limitation: 'lod-none' };
-  collision: { footContact: 'legacy' | 2 | 3; interactions: readonly string[]; upstream: readonly string[] };
+  /** `footContact`: the locomotion that holds the feet (docs/FOOT_CONTACT.md) */
+  collision: { footContact: typeof LOCOMOTION_LABEL; interactions: readonly string[]; upstream: readonly string[] };
   renderers: {
     threejs: { representation: 'procedural' | 'identity-model'; model?: string; modelReady?: boolean };
     cycles: { supported: boolean; reason?: string; identityAsset?: string; assetReady?: boolean };
@@ -295,7 +301,6 @@ export interface ContractInputs {
   held: readonly string[];
   /** grip contracts (`tablet-grip:read@1.0.0`) and the kinematic interactions of the run's actions (`kinematic:press`) */
   interactions: readonly string[];
-  footContact: 'legacy' | 2 | 3;
   /** the validation-only engines behind each section */
   upstream: { animation: readonly UpstreamRef[]; deformation: readonly UpstreamRef[]; hair: readonly UpstreamRef[]; collision: readonly UpstreamRef[] };
   renderers: CharacterProductionContract['renderers'];
@@ -337,7 +342,7 @@ export function characterContract(i: ContractInputs): CharacterProductionContrac
     },
     equipment: { headgear: i.library.outfit.headgear, gear: [...i.library.outfit.gear], ...(cin ? { helmet: cin.helmet } : {}), held: i.held },
     visibility: { lod: 'none', plan: 'off', limitation: 'lod-none' },
-    collision: { footContact: i.footContact, interactions: i.interactions, upstream: refs(i.upstream.collision) },
+    collision: { footContact: LOCOMOTION_LABEL, interactions: i.interactions, upstream: refs(i.upstream.collision) },
     renderers: i.renderers,
     usedBy: i.usedBy,
     substitutions: i.substitutions,

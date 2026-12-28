@@ -19,6 +19,8 @@ bundled with Vite and driven frame by frame in headless Chromium on SwiftShader.
 | `ensureRuntimeBuilt(log)` | builds `dist/runtime` if its sources changed → **bundle hash** (render cache key) |
 | `RuntimeSession`, `renderShot({...})` | spec + shot + quality → `output/<id>/shots/<q>/<shot>.mp4` (+ inspection samples for QC framing) |
 | `renderShotFrames({...})` | the frames to do of one shot → PNG files in its kept-frame folder, each recorded under the set's key (`src/lib/media/frames.ts`, ADR-037); the caller encodes them |
+| `measureShotFeet(src, payload, frames, opts)`, `freshFrames(total)`, `FeetSource`, `ShotFootContact` | the foot contact of a loaded shot: `FAE.feet` samples of every frame, every 12th frame plus the first and the last sampled again on a newly loaded page, the sub-frames the discontinuity bisection asks for (batched) → the contact-metrics report of `src/engines/character/contact-metrics.ts`; what must be measured (cast, frames) comes from the payload |
+| `measureFeet({...})` | the foot contact of a finished shot, without rendering it → its `footContact` record and the full report |
 | `payloadHashOf`, `canaryFrame`, `RendererFingerprint` | parts of the key of kept Three.js frames (the runtime payload's hash; the Chromium build and WebGL renderer) and the frame the overlap canary renders again |
 | `renderStills(spec, requests, quality, dir)` | look-dev PNGs |
 
@@ -61,7 +63,8 @@ end the process.
 
 ## Cache
 
-Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed.
+Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed + the
+shot's locomotion (`loco`: the version and the hash of its plans; design D10).
 The bundle hash is taken from the built files, so edits that do not change the bundle (comments, Node-only core
 modules) do not re-render anything; narration/caption/sound edits never re-render.
 
@@ -71,9 +74,84 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 `tests/encode.test.ts`, `tests/ffmpeg-pipe.test.ts` (an encoder that exits early fails the shot),
 `tests/shot-render-frames.test.ts` and `tests/frames.test.ts` (kept frames, resume, the canaries, failed frames),
 `tests/runtime-session.test.ts` (`RuntimeSession.open` closes the browser when a step after the launch fails).
+Locomotion and foot contact: `tests/locomotion-runtime.test.ts` and `tests/locomotion-determinism-runtime.test.ts`
+(the plan controller on the Node character harness: the six metrics against the owner limits, sequential against
+fresh evaluation over start and fps), `tests/foot-contact-host.test.ts` (`measureShotFeet`, the batched bisection, the `footContact`
+record of `renderShotFrames`), `tests/foot-contact-drawn.test.ts` (the metrics on the drawn feet: a correct walk passes;
+raised, sliding, tilted, missing or hidden feet fail), `tests/foot-contact-cases.test.ts` (the cases of
+`src/cli/foot-contact.ts`), `tests/character-purity.test.ts`. The floor table: `tests/ground.test.ts` and
+`tests/floor-parity.test.ts` (rays cast down on every built set, and the outlines of what stands on the floor against
+what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the floor, `levelFloor`, walks across them).
 
 ## Changelog
 
+- 2.7.0 + contract 1.7.0 — locomotion 2.0.0 (design D1–D10, ADR-050). Contract 1.7.0 adds `objectsIn`.
+  - The runtime payload carries `locomotion: { version, plans }` (`shotLocomotion`, from `planShot` of the
+    character engine, with the measured legs of identity models). `runtime/character.ts` draws each
+    character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
+    the planned ankle and ball analytically (hip–knee–ankle in the plane of the planned knee, clamped at
+    the leg's reach), so the planted foot stays where the plan put it. The controller of legacy locomotion 1.0.0 and the planted-foot IK
+    of contact models 2 and 3 are removed, and the payload has no field `contact` any more. A set has one geometry: what it kept as it
+    was for the films on the old walk went with that walk.
+  - The camera follows `rootAt` of the plan for a tracked character (`runtime/camera.ts`).
+  - `FAE.feet(frames)` v2 (`runtime/feet.ts`): heel, ball, toe tip and the sole frame of both feet, for the procedural
+    rig and for identity models, with the planned contact window, at any time including sub-frames. What it reports is
+    drawn: up to ten vertices of the sole per foot (medial and lateral, under the heel, the foot and the toe), the
+    heel, ball and toe tip as points fixed to the drawn foot and toe bones, and the lowest vertex of each region. A
+    foot without drawn vertices reports none (null), never a value.
+  - Every rendered shot with characters is measured: `renderShot` and `renderShotFrames` write
+    `output/<id>/qc/foot-contact/<quality>/<shot>.json` and return `footContact` (drift, penetration, lift, IK error,
+    discontinuities, unexplained lock loss, fresh-load mismatch, what was not measured; pass against
+    `FOOT_CONTACT_LIMITS`); the Three.js backend records it in the shot's state for the QC check. The cast and the
+    frame count are the payload's, and a foot outside the set's floor is not measured, so a missing one fails. A
+    measurement that throws is tried once more on a newly loaded page; if it fails again the shot keeps its render and
+    has no record, and the render stage measures a cached shot without a current record again (`measureFeet`), without
+    rendering it.
+  - M4: when a selected frame that is rendered again differs from its record, every frame of the shot is rendered again
+    from a fresh load, so no film mixes frames of two runtime states. The event `frames.nondeterministic`
+    (`rerendered: true`) is written before the frames are discarded, a retry after a crash finishes
+    the whole shot, and the frames stay named in the shot's record (`frameSet.nondeterministic`), which QC reports. (The
+    overlap canary of a resumed shot is separate: it discards the kept frames.)
+  - Paint has no height. The road, its centre line and the service track of the array exterior, the walkway lines and
+    the drop zone of the research platform, the corridor's lines, the biotech laboratory's line and the floor behind the
+    laboratory's door are cut into the floor instead of lying 1 to 15 mm over it (`runtime/geometry.ts` `levelFloor`:
+    one surface, one material per patch, no overlap, so nothing flickers, and Cycles gets the same mesh), and the
+    corridor's grating is let into it (its bars were 31 mm over it). `tests/floor-flush.test.ts` walks across and along every
+    one of them within the owner's limits. In the biotech laboratory the desk's stool stands clear of the operator's
+    place. Environment versions: array exterior, biotech laboratory, service corridor and research platform 1.1.0.
+  - Steps have one table (`library/stairs.ts`): the control centre's aisles, the telescope's steps and the stairs of the
+    research platform are drawn from the treads that the floor table gives to the feet. Up to here the last tread of the
+    control centre ended 5 cm in front of the tier, whose metal edge went on across the aisle as a 2 cm lip; the last step
+    of the telescope ended 5 cm before the round edge of its platform; the stairs of the research platform came down in the
+    laboratory module's wall and under a railing. The treads of the control centre are 0.30 m deep (0.27 m), because the
+    boots of the two largest identities had their ball on the edge of a shorter one. `tests/floor-parity.test.ts` holds every tread to
+    the picture.
+  - The floor table (`library/floors.ts`) has every level that is left: the pad of the station exterior, the chamfers of
+    the laboratory's platform and the control centre's tiers, and the ring around the observatory's dome slot. Beyond
+    its area a set has no floor: `floorAt` gives null, and the foot metrics report such a foot as not measured.
+    `tests/floor-parity.test.ts` casts rays down on every built set and holds the table to 2 mm.
+  - The ground of the station exterior is a pure function of the shot's seed (`library/terrain.ts`); the mesh is built from it
+    (the same vertices as before, bit for bit) and `floorAt(env, x, z, seed)` reads it on the drawn triangles, with its
+    slope. Without a seed the set has its pad only. `shotSeed` (`src/core/math.ts`) is the one formula for the seed of a
+    shot; `noiseField` moved there from `runtime/textures.ts`, which still exports it.
+  - The floor table also has the outlines of what stands on the floor (`objects`, `objectAt`): desks, stools, racks,
+    crates, railings, stilts. The same test holds them to the drawn sets both ways. `fae validate` warns about a foot in
+    one of them (`story/furniture.ts`), the story generator stages nobody there, and
+    `tests/cast-clear-of-set.test.ts` looks at the feet and legs of every committed testbed on the drawn set and props,
+    and at the room between two characters.
+  - What stands on a set's floor gives way to the shot (`objectsIn(envId, characters, at)`: the outlines as the shot has them,
+    one answer for the runtime and for the validator): a stool of the control room that nobody sits on is pushed aside when
+    someone stands in its place. The control room is entered at x = 2 on the top tier, where the shots and the floor table
+    have the entrance: a sliding door with a passage behind it, open when somebody comes through. The laboratory's entrance
+    door stands wide open beside its approach, and the outer desks of the control room's last row stand 35 cm further out.
+    `tests/cast-clear-of-set.test.ts` walks the cast of ARCHIVE 001–003 through all of it.
+  - The shadow maps of a set go to the lamps that light the ground under the action most (`ctx.shadowCasters`), as many as
+    before: the first lamp of a ceiling rig, two of the four lamps of the laboratory, one floodlight of the platform and one
+    work light of the observatory had them whatever the shot showed, and a runner at the other end of the corridor cast no
+    shadow. `tests/set-shadows.test.ts`.
+  - A prop on open ground stands on the drawn ground and leans with it; its height counts from there, in the runtime and for
+    `@prop` targets (`tests/open-ground.test.ts`). It kept its height over the level of the pad and hovered over a dune.
+  - Shot keys gain `loco` (see Cache): every key of a shot changes once.
 - 2.6.1 — Stage III Part VI (global stage 4), WP11 (ADR-037, activation of `frames.persist`). Contract unchanged.
   `renderShot` streams a shot into ffmpeg with the encoder arguments of the encode from kept frames
   (`deterministicIntermediateArgs` of `src/lib/media/encode-frames.ts`: x264's threaded lookahead off and, on an

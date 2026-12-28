@@ -28,8 +28,9 @@ import { shotModels } from '../identity-models.js';
 import { prepareCharacters, type CharacterPreparation, type CharacterPreparationOptions } from '../character-production.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
-import { assertFrameOptionsAvailable, frameModeFor, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
+import { assertFrameOptionsAvailable, feetToMeasure, frameModeFor, framePolicy, measureFinishedShot, renderOneShot, type SerialSlot } from '../shot-render.js';
 import { RENDER_BACKENDS, backendOf, fallbackBackend } from '../render-backends/index.js';
+import { unfinishedDifference } from '../render-backends/open-nondeterminism.js';
 import type { RenderBackend } from '../render-backends/types.js';
 import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, shortFact, treeRssMB, type KeptFrameSet } from '../resources.js';
 import { loadBenchmarks, type RenderBenchmarks } from '../estimate.js';
@@ -52,6 +53,8 @@ export interface RenderStageDeps {
   planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger, registry: readonly RenderBackend[]) => Promise<BackendPlan>;
   openSession: (quality: QualityProfile, log: Logger) => Promise<RuntimeSession>;
   renderShot: typeof renderOneShot;
+  /** the feet of a cached shot without a current measurement (feetToMeasure) */
+  measureShot: typeof measureFinishedShot;
   verifyShot: typeof verifyShotFile;
   /** memory this process may still use (MB) */
   memory: () => number;
@@ -77,6 +80,7 @@ const DEFAULT_DEPS: RenderStageDeps = {
   planBackends: (spec, quality, log, registry) => planBackends(spec, quality, log, process.env, registry),
   openSession: (quality, log) => RuntimeSession.open(quality, log),
   renderShot: renderOneShot,
+  measureShot: measureFinishedShot,
   verifyShot: verifyShotFile,
   memory: availableMemoryMB,
   cpus: () => os.cpus().length,
@@ -203,7 +207,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   // before any Blender build needs them (a body the gates refused stops the run) and the shared cinematic models for
   // the shots of a backend that draws them (Three.js; feature flag; off = procedural characters, unchanged keys). Its
   // error is the stage's, unchanged; its record is the run's characters.json (evidence)
-  const prep = await deps.prepareCharacters(spec, { quality: opts.quality, backends, only: opts.only, log, drawsModels: (id) => backendOfShot(id).models });
+  const prep = await deps.prepareCharacters(spec, { quality: opts.quality, backends, only: opts.only, log, drawsModels: (id) => backendOfShot(id).models, signal: ctx.signal });
   ctx.characters = prep;
   // a journal that cannot be written is said once per stage (here, or by the job journal below)
   let journalWarned = false;
@@ -216,7 +220,8 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const models = prep.models;
   const modelsOf = (id: string) => (backendOfShot(id).models ? shotModels(spec, id, models) : undefined);
   // what the shot's backend adds to its key (Three.js: its models, if any; Cycles: its salt)
-  const keyOf = (id: string) => visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { models: modelsOf(id) }));
+  const keyOf = (id: string) =>
+    visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { shot: spec.shots.find((s) => s.id === id)!, look: spec.look, models: modelsOf(id) }));
   const qShots = (state.shots[opts.quality] ??= {});
   const shots = runShots({ spec, timeline, backends }, opts);
   const files = shots.map((id) => shotFile(dirs.shots, opts.quality, id));
@@ -226,7 +231,11 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const verified: Record<string, string | null> = {};
   for (const id of cachedCandidates(source)) {
     const frames = timeline.shots.find((t) => t.id === id)!.renderFrames;
-    const problem = await deps.verifyShot(shotFile(dirs.shots, opts.quality, id), { frames, width: quality.width, height: quality.height, sha256: qShots[id]!.sha256 });
+    // a later render of it, which ended unfinished, found frames that draw differently: the older file would hide that
+    const differs = unfinishedDifference(state, opts.quality, id, keys[id]);
+    const problem = differs
+      ? `frame(s) ${differs.join(', ')} drew differently in a render that did not finish`
+      : await deps.verifyShot(shotFile(dirs.shots, opts.quality, id), { frames, width: quality.width, height: quality.height, sha256: qShots[id]!.sha256 });
     verified[id] = problem;
     if (problem) log.warn('cached shot is unusable — re-rendering', { shot: id, problem });
     else log.info('shot up to date (cached, verified)', { shot: id });
@@ -367,6 +376,36 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
   };
 
+  /**
+   * Cached shots whose foot contact QC could not judge (feetToMeasure): measured after the renders, one after another,
+   * without rendering them. A shot that cannot be measured keeps its file and stays without a record: QC says so, and
+   * the next run tries again.
+   */
+  const measureCached = async () => {
+    for (const id of renderStats.cached) {
+      const st = qShots[id];
+      if (!feetToMeasure(spec, id, st, backends.shots[id], deps.backends)) continue;
+      ctx.signal?.throwIfAborted();
+      const wlog = workerLog(0);
+      wlog.info('measuring the foot contact of a cached shot', { shot: id, record: st!.footContact ? `metrics ${st!.footContact.version}` : 'none' });
+      const dropSession = () => void pool.discard(0);
+      ctx.signal?.addEventListener('abort', dropSession, { once: true });
+      try {
+        const session = backendOfShot(id).feetFromKept ? undefined : await pool.get(0);
+        const footContact = await deps.measureShot(ctx, id, session, backends.shots[id], { key: keys[id], models: modelsOf(id), log: wlog, backends: deps.backends });
+        if (!footContact) continue;
+        qShots[id] = { ...st!, footContact };
+        saveState(state);
+      } catch (e) {
+        ctx.signal?.throwIfAborted();
+        wlog.warn('the foot contact of a cached shot was not measured', { shot: id, error: headAndTail((e as Error).message, 300) });
+        await pool.discard(0);
+      } finally {
+        ctx.signal?.removeEventListener('abort', dropSession);
+      }
+    }
+  };
+
   let result: GraphResult;
   // a signal (or an exit) while the jobs run ends the process before the scheduler sees the abort: the journal records
   // how its jobs ended all the same (run-signals.ts runs this hook before it records the run)
@@ -378,6 +417,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       { 'render-frames': renderFrames },
       { slots, memory: deps.memory, disk, rss: deps.rss, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
     );
+    if (result.status === 'done') await measureCached();
   } finally {
     unhook();
     await pool.closeAll();

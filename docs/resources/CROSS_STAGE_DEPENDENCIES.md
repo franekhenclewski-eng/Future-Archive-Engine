@@ -52,7 +52,7 @@ v0.1–v0.3, written before the nine-stage plan. One engine can serve more than 
 | --- | --- | --- |
 | `src/engines/render/` (Three.js runtime), `src/core/look/` (look library) | `src/engines/render/manifest.ts` | 1; the sets in `src/engines/render/runtime/environments/` and the catalogue `src/engines/render/library/catalog.ts` are the stage 5 baseline |
 | `src/engines/cycles/`, `src/pipeline/backends.ts` | `src/engines/cycles/manifest.ts` (opt-in) | 2 (second backend), rendering for 1 |
-| `src/engines/character/` | `src/engines/character/manifest.ts` | 3; its clips, IK, locomotion and foot contact (`src/engines/character/runtime/clips.ts`, `src/engines/character/runtime/ik.ts`, `src/engines/character/locomotion.ts`, `src/engines/character/foot-contact.ts`) are the stage 4 baseline |
+| `src/engines/character/` | `src/engines/character/manifest.ts` | 3; its clips, IK, locomotion and foot contact (`src/engines/character/runtime/clips.ts`, `src/engines/character/runtime/ik.ts`, `src/engines/character/gait/`, `src/engines/character/contact-metrics.ts`) are the stage 4 baseline |
 | `src/engines/physics/` | `src/engines/physics/manifest.ts` (opt-in; `FAE_GARMENT_PHYSICS` default disabled) | 4 |
 | `src/engines/audio/` | `src/engines/audio/manifest.ts` | 6 |
 | `src/engines/story/` | `src/engines/story/manifest.ts` | 7 (rule-based baseline) |
@@ -69,13 +69,13 @@ timeline, look) is imported by every engine and is listed as shared infrastructu
 | stage | needs stage | what is used | evidence (code) |
 | --- | --- | --- | --- |
 | 1 | 3 | the render runtime draws the characters | `src/engines/render/manifest.ts` (dependsOn character ^1.0.0); `src/engines/render/runtime/main.ts` imports the character runtime |
-| 3 | 1, 5 | locomotion places characters on set anchors from the render catalogue (5); the character runtime uses the render runtime's build context, atmosphere and texture helpers (1) | `src/engines/character/manifest.ts` (dependsOn render ^1.0.0); `src/engines/character/locomotion.ts` imports `resolveAnchor` from `src/engines/render/library/catalog.ts`; `src/engines/character/runtime/character.ts` and `src/engines/character/runtime/outfits.ts` import from `src/engines/render/runtime/` |
+| 3 | 1, 5 | locomotion places characters on set anchors from the render catalogue (5); the character runtime uses the render runtime's build context, atmosphere and texture helpers (1) | `src/engines/character/manifest.ts` (dependsOn render ^1.0.0); `src/engines/character/locomotion-shot.ts` imports `resolveTarget` and the floor from `src/engines/render/library/catalog.ts`; `src/engines/character/runtime/character.ts` and `src/engines/character/runtime/outfits.ts` import from `src/engines/render/runtime/` |
 | 2 | 1 | Cycles reuses the runtime payload, the sets, the anchors and the look | `src/engines/cycles/manifest.ts` (dependsOn render ^1.1.0); `src/engines/cycles/contract.ts` |
 | 2 | 3 | Cycles casts the characters and evaluates locomotion | `src/engines/cycles/manifest.ts` (dependsOn character ^1.1.0); `src/engines/cycles/contract.ts` |
 | 4 | 3 | physics builds its skeleton from the character system | `src/engines/physics/manifest.ts` (dependsOn character ^1.5.0, required false); `src/engines/physics/skeleton.ts` |
 | 4 | 1 | physics material parameters come from the look library's material presets | `src/engines/physics/materials.ts` imports `src/core/look/materials.ts` |
 | 6 | 5 | the mixer reads the set definitions (the stage 5 baseline, kept in the render engine) | `src/engines/audio/manifest.ts` (dependsOn render ^1.0.0); `src/engines/audio/mixer.ts` imports `environments` from the render engine |
-| 6 | 3, 4 | the mixer reads the cast and the footstep times of the locomotion | `src/engines/audio/manifest.ts` (dependsOn character ^1.0.0); `src/engines/audio/mixer.ts` imports `footstepTimes` (`src/engines/character/locomotion.ts`) |
+| 6 | 3, 4 | the mixer reads the cast and the footstep times of the locomotion | `src/engines/audio/manifest.ts` (dependsOn character ^1.0.0); `src/engines/audio/footsteps.ts` imports `footstepEvents` and `planShot` (`src/engines/character/index.ts`) |
 | 6 | models | Kokoro narration through the models integration | `src/engines/audio/manifest.ts` (dependsOn models ^1.0.0); `src/engines/audio/tts/kokoro.ts` |
 | 7 | 1, 5 | shot composition and validation read sets, props and post controls | `src/engines/story/manifest.ts` (dependsOn render ^1.0.0); `src/engines/story/composer.ts`, `src/engines/story/validate.ts` |
 | 7 | 3 | cast, body and appearance checks | `src/engines/story/manifest.ts` (dependsOn character ^1.0.0); `src/engines/story/validate.ts` |

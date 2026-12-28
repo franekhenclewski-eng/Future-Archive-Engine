@@ -3,14 +3,22 @@
   "entries": [
     {
       "id": "lab",
-      "version": "1.1.0",
+      "version": "1.3.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S01",
-      "covers": ["lab", "character"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "lab",
+        "character"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "be45a72bf24a3c20",
-      "limitations": ["Static figure; motion is covered by temporal-walk."],
+      "limitations": [
+        "Static figure; motion is covered by temporal-walk."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -21,48 +29,90 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-23",
+          "change": "The figure stands in the stance locomotion 2.0.0 plans, at the same height in both renderers; it covers other parts of the set than before"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body; the shadow maps of the laboratory go to the ceiling lamps over the characters"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261224-061802",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "b85ccae",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.1461,
-              "lab": [45.1, 0.33, 4.43]
+              "luminance": 0.1353,
+              "lab": [
+                43.55,
+                0.52,
+                4.62
+              ]
             },
             "figure": {
-              "luminance": 0.2264,
-              "lab": [54.7, 0.53, 5.03]
+              "luminance": 0.2134,
+              "lab": [
+                53.32,
+                0.8,
+                5.34
+              ]
             },
             "set": {
-              "luminance": 0.0369,
-              "lab": [22.64, -0.47, 3.26]
+              "luminance": 0.0366,
+              "lab": [
+                22.51,
+                -0.5,
+                3.17
+              ]
             },
             "reflective": {
-              "luminance": 0.0077,
-              "lab": [6.97, -0.77, -0.22]
+              "luminance": 0.0078,
+              "lab": [
+                7.06,
+                -0.7,
+                -0.12
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.119,
-              "lab": [41.05, 0.33, 5.17]
+              "luminance": 0.1149,
+              "lab": [
+                40.39,
+                0.6,
+                5.58
+              ]
             },
             "figure": {
-              "luminance": 0.1863,
-              "lab": [50.25, 0.62, 5.78]
+              "luminance": 0.178,
+              "lab": [
+                49.26,
+                0.96,
+                6.44
+              ]
             },
             "set": {
-              "luminance": 0.0274,
-              "lab": [18.98, -0.97, 4.3]
+              "luminance": 0.0351,
+              "lab": [
+                22,
+                -0.59,
+                3.81
+              ]
             },
             "reflective": {
-              "luminance": 0.0073,
-              "lab": [6.62, -0.25, 1.28]
+              "luminance": 0.0811,
+              "lab": [
+                34.22,
+                0.25,
+                3.11
+              ]
             }
           }
         }
@@ -70,14 +120,24 @@
     },
     {
       "id": "suit-character",
-      "version": "1.1.0",
+      "version": "1.3.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S02",
-      "covers": ["character", "spaceship", "rim"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "character",
+        "spaceship",
+        "rim"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "ec7f8cdbe1564ec8",
-      "limitations": ["No spaceship set exists: the sci-fi control-centre interior stands in for one.", "Ice rim is 0.8 ΔE off in the bt709 colour check (docs/COLOR_MANAGEMENT.md)."],
+      "limitations": [
+        "No spaceship set exists: the sci-fi control-centre interior stands in for one.",
+        "Ice rim is 0.8 ΔE off in the bt709 colour check (docs/COLOR_MANAGEMENT.md)."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -88,48 +148,90 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-23",
+          "change": "The figure stands in the stance locomotion 2.0.0 plans, at the same height in both renderers; it covers other parts of the set than before"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261224-062754",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "b85ccae",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.052,
-              "lab": [27.29, -0.35, -6.25]
+              "luminance": 0.049,
+              "lab": [
+                26.45,
+                -0.3,
+                -6.28
+              ]
             },
             "figure": {
-              "luminance": 0.1243,
-              "lab": [41.89, -0.09, -8.45]
+              "luminance": 0.1232,
+              "lab": [
+                41.72,
+                -0.09,
+                -8.53
+              ]
             },
             "set": {
-              "luminance": 0.0241,
-              "lab": [17.49, -0.7, -4.72]
+              "luminance": 0.0204,
+              "lab": [
+                15.67,
+                -0.65,
+                -4.71
+              ]
             },
             "reflective": {
-              "luminance": 0.0135,
-              "lab": [11.62, -0.32, -3.64]
+              "luminance": 0.0111,
+              "lab": [
+                9.9,
+                -0.28,
+                -3.55
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0347,
-              "lab": [21.84, -0.35, -6.34]
+              "luminance": 0.0341,
+              "lab": [
+                21.61,
+                -0.32,
+                -6.49
+              ]
             },
             "figure": {
-              "luminance": 0.081,
-              "lab": [34.19, -0.19, -8.4]
+              "luminance": 0.0802,
+              "lab": [
+                34.03,
+                -0.11,
+                -8.66
+              ]
             },
             "set": {
-              "luminance": 0.0168,
-              "lab": [13.73, -0.59, -5]
+              "luminance": 0.0163,
+              "lab": [
+                13.39,
+                -0.61,
+                -5.04
+              ]
             },
             "reflective": {
-              "luminance": 0.0107,
-              "lab": [9.57, -0.25, -4.51]
+              "luminance": 0.0115,
+              "lab": [
+                10.17,
+                -0.51,
+                -4.5
+              ]
             }
           }
         }
@@ -140,11 +242,20 @@
       "version": "1.1.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S03",
-      "covers": ["metal", "glass", "lab"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "metal",
+        "glass",
+        "lab"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "47ea67f692b21cf0",
-      "limitations": ["Set light falloff differs between the renderers unless falloff physical@1.0.0 is used (docs/LIGHTING.md)."],
+      "limitations": [
+        "Set light falloff differs between the renderers unless falloff physical@1.0.0 is used (docs/LIGHTING.md)."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -166,21 +277,37 @@
           "threejs": {
             "frame": {
               "luminance": 0.0871,
-              "lab": [35.43, -0.8, 3.06]
+              "lab": [
+                35.43,
+                -0.8,
+                3.06
+              ]
             },
             "reflective": {
               "luminance": 0.0608,
-              "lab": [29.61, -0.36, 1.07]
+              "lab": [
+                29.61,
+                -0.36,
+                1.07
+              ]
             }
           },
           "cycles": {
             "frame": {
               "luminance": 0.0426,
-              "lab": [24.52, -0.53, 4.13]
+              "lab": [
+                24.52,
+                -0.53,
+                4.13
+              ]
             },
             "reflective": {
               "luminance": 0.0338,
-              "lab": [21.52, -0.29, 2.78]
+              "lab": [
+                21.52,
+                -0.29,
+                2.78
+              ]
             }
           }
         }
@@ -188,14 +315,23 @@
     },
     {
       "id": "volumetric-corridor",
-      "version": "2.0.0",
+      "version": "3.1.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S04",
-      "covers": ["corridor", "dark", "deep-atmosphere"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "corridor",
+        "dark",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
-      "configHash": "885325b8dfb38546",
-      "limitations": ["Three.js shafts are cones unless the in-scattering pass is opted in (docs/ATMOSPHERE.md)."],
+      "configHash": "3ce75b7fcc9ab785",
+      "limitations": [
+        "Three.js shafts are cones unless the in-scattering pass is opted in (docs/ATMOSPHERE.md)."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -211,48 +347,90 @@
           "version": "2.0.0",
           "date": "2026-12-22",
           "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
+        },
+        {
+          "version": "3.0.0",
+          "date": "2026-12-22",
+          "change": "Set service-corridor 1.1.0: the painted lines are level with the floor; the figure stands in the stance locomotion 2.0.0 plans"
+        },
+        {
+          "version": "3.1.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261222-140809",
+        "run": "20261224-065031",
         "quality": "preview",
-        "commit": "57eaec7",
+        "commit": "454dbf2",
         "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
               "luminance": 0.0033,
-              "lab": [2.95, 0.42, 1.03]
+              "lab": [
+                2.97,
+                0.41,
+                1.02
+              ]
             },
             "figure": {
               "luminance": 0.0117,
-              "lab": [10.37, 1.12, 3.84]
+              "lab": [
+                10.3,
+                1.08,
+                3.8
+              ]
             },
             "set": {
               "luminance": 0.0025,
-              "lab": [2.28, 0.33, 0.74]
+              "lab": [
+                2.29,
+                0.33,
+                0.74
+              ]
             },
             "reflective": {
               "luminance": 0.0015,
-              "lab": [1.37, 0.18, 0.18]
+              "lab": [
+                1.39,
+                0.19,
+                0.18
+              ]
             }
           },
           "cycles": {
             "frame": {
               "luminance": 0.0045,
-              "lab": [4.03, 0.38, 0.43]
+              "lab": [
+                4.05,
+                0.38,
+                0.42
+              ]
             },
             "figure": {
-              "luminance": 0.0116,
-              "lab": [10.26, 1.19, 2.92]
+              "luminance": 0.0105,
+              "lab": [
+                9.37,
+                1.22,
+                2.9
+              ]
             },
             "set": {
-              "luminance": 0.0038,
-              "lab": [3.46, 0.29, 0.17]
+              "luminance": 0.004,
+              "lab": [
+                3.57,
+                0.29,
+                0.19
+              ]
             },
             "reflective": {
-              "luminance": 0.0044,
-              "lab": [3.98, 0.16, -0.9]
+              "luminance": 0.0045,
+              "lab": [
+                4.03,
+                0.17,
+                -0.91
+              ]
             }
           }
         }
@@ -260,14 +438,22 @@
     },
     {
       "id": "emergency-smoke",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S05",
-      "covers": ["smoke-steam", "high-contrast"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "smoke-steam",
+        "high-contrast"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
-      "configHash": "5fb9cc7910269778",
-      "limitations": ["The amber rim alone is 1.65 times as bright in Cycles as in Three.js (frame); the red key agrees since 2.0.0."],
+      "configHash": "1ce7c026668ccc93",
+      "limitations": [
+        "The amber rim alone is 1.65 times as bright in Cycles as in Three.js (frame); the red key agrees since 2.0.0."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -283,48 +469,85 @@
           "version": "2.0.0",
           "date": "2026-12-22",
           "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
+        },
+        {
+          "version": "3.0.0",
+          "date": "2026-12-22",
+          "change": "Set biotech-lab 1.1.0: the painted line is level with the floor, a stool stands clear of the desk; the figure stands in the stance locomotion 2.0.0 plans"
         }
       ],
       "reference": {
-        "run": "20261222-142708",
+        "run": "20261222-233728",
         "quality": "preview",
-        "commit": "57eaec7",
+        "commit": "9c8feb8",
         "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0475,
-              "lab": [26, 8.67, 5.49]
+              "luminance": 0.0477,
+              "lab": [
+                26.06,
+                8.76,
+                5.57
+              ]
             },
             "figure": {
-              "luminance": 0.0579,
-              "lab": [28.89, 10, 6.38]
+              "luminance": 0.0603,
+              "lab": [
+                29.49,
+                10.28,
+                6.54
+              ]
             },
             "set": {
-              "luminance": 0.0351,
-              "lab": [21.98, 6.62, 4.13]
+              "luminance": 0.0343,
+              "lab": [
+                21.68,
+                6.59,
+                4.2
+              ]
             },
             "reflective": {
-              "luminance": 0.0272,
-              "lab": [18.89, 8.66, 4.86]
+              "luminance": 0.026,
+              "lab": [
+                18.37,
+                8.57,
+                4.73
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0426,
-              "lab": [24.53, 12.17, 8.66]
+              "luminance": 0.043,
+              "lab": [
+                24.63,
+                12.28,
+                8.74
+              ]
             },
             "figure": {
-              "luminance": 0.0464,
-              "lab": [25.68, 13.08, 8.63]
+              "luminance": 0.0492,
+              "lab": [
+                26.51,
+                13.29,
+                8.94
+              ]
             },
             "set": {
-              "luminance": 0.0382,
-              "lab": [23.08, 10.96, 8.72]
+              "luminance": 0.0364,
+              "lab": [
+                22.44,
+                11.03,
+                8.53
+              ]
             },
             "reflective": {
-              "luminance": 0.0352,
-              "lab": [22.01, 12.65, 9.76]
+              "luminance": 0.033,
+              "lab": [
+                21.19,
+                12.39,
+                9.2
+              ]
             }
           }
         }
@@ -335,11 +558,18 @@
       "version": "1.1.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S06",
-      "covers": ["material-closeup"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "material-closeup"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "153f369d2c4c93b9",
-      "limitations": ["Set light falloff differs between the renderers unless falloff physical@1.0.0 is used."],
+      "limitations": [
+        "Set light falloff differs between the renderers unless falloff physical@1.0.0 is used."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -361,21 +591,37 @@
           "threejs": {
             "frame": {
               "luminance": 0.0795,
-              "lab": [33.88, 2.27, 9.18]
+              "lab": [
+                33.88,
+                2.27,
+                9.18
+              ]
             },
             "reflective": {
               "luminance": 0.1141,
-              "lab": [40.27, 4.6, 14.03]
+              "lab": [
+                40.27,
+                4.6,
+                14.03
+              ]
             }
           },
           "cycles": {
             "frame": {
               "luminance": 0.0495,
-              "lab": [26.59, 3.61, 11.09]
+              "lab": [
+                26.59,
+                3.61,
+                11.09
+              ]
             },
             "reflective": {
               "luminance": 0.0905,
-              "lab": [36.09, 5.96, 15.75]
+              "lab": [
+                36.09,
+                5.96,
+                15.75
+              ]
             }
           }
         }
@@ -383,14 +629,21 @@
     },
     {
       "id": "dof-composition",
-      "version": "1.1.0",
+      "version": "1.3.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S07",
-      "covers": ["character"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "character"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "bbfc3cbe8e78a39c",
-      "limitations": ["Bokeh shape differs between the renderers (docs/CAMERA.md)."],
+      "limitations": [
+        "Bokeh shape differs between the renderers (docs/CAMERA.md)."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -401,48 +654,90 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-23",
+          "change": "The figure stands in the stance locomotion 2.0.0 plans, at the same height in both renderers; it covers other parts of the set than before"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261224-062754",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "b85ccae",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.012,
-              "lab": [10.57, -2.31, 3.93]
+              "luminance": 0.0112,
+              "lab": [
+                9.96,
+                -2.46,
+                3.84
+              ]
             },
             "figure": {
-              "luminance": 0.0247,
-              "lab": [17.77, -0.54, 4.32]
+              "luminance": 0.0229,
+              "lab": [
+                16.92,
+                -0.68,
+                4.1
+              ]
             },
             "set": {
               "luminance": 0.0065,
-              "lab": [5.87, -3.52, 2.88]
+              "lab": [
+                5.85,
+                -3.43,
+                2.88
+              ]
             },
             "reflective": {
-              "luminance": 0.0008,
-              "lab": [0.71, 0.78, 0.74]
+              "luminance": 0.0005,
+              "lab": [
+                0.46,
+                0.47,
+                0.45
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0086,
-              "lab": [7.76, -2.76, 3.41]
+              "luminance": 0.009,
+              "lab": [
+                8.1,
+                -2.96,
+                3.44
+              ]
             },
             "figure": {
-              "luminance": 0.016,
-              "lab": [13.23, -1.26, 3.81]
+              "luminance": 0.0162,
+              "lab": [
+                13.33,
+                -1.17,
+                3.98
+              ]
             },
             "set": {
-              "luminance": 0.0054,
-              "lab": [4.83, -3.15, 2.6]
+              "luminance": 0.006,
+              "lab": [
+                5.46,
+                -3.46,
+                2.61
+              ]
             },
             "reflective": {
-              "luminance": 0.0052,
-              "lab": [4.74, 0.82, -0.65]
+              "luminance": 0.0009,
+              "lab": [
+                0.81,
+                0.55,
+                0.85
+              ]
             }
           }
         }
@@ -450,11 +745,19 @@
     },
     {
       "id": "rim-steam-metal",
-      "version": "2.0.0",
+      "version": "2.2.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S08",
-      "covers": ["rim", "smoke-steam", "metal", "deep-atmosphere"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "rim",
+        "smoke-steam",
+        "metal",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "931201f3cfb3eacd",
       "limitations": [
@@ -475,48 +778,90 @@
           "version": "2.0.0",
           "date": "2026-12-22",
           "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
+        },
+        {
+          "version": "2.1.0",
+          "date": "2026-12-22",
+          "change": "The figure stands in the stance locomotion 2.0.0 plans (Cycles figure luminance 0.0463 to 0.0417)"
+        },
+        {
+          "version": "2.2.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261222-140809",
+        "run": "20261224-065828",
         "quality": "preview",
-        "commit": "57eaec7",
+        "commit": "454dbf2",
         "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0177,
-              "lab": [14.21, 0.26, -2.73]
+              "luminance": 0.0174,
+              "lab": [
+                14.06,
+                0.26,
+                -2.71
+              ]
             },
             "figure": {
-              "luminance": 0.0182,
-              "lab": [14.51, 0.37, -2.67]
+              "luminance": 0.0175,
+              "lab": [
+                14.14,
+                0.4,
+                -2.58
+              ]
             },
             "set": {
-              "luminance": 0.0174,
-              "lab": [14.08, 0.21, -2.76]
+              "luminance": 0.0173,
+              "lab": [
+                14.03,
+                0.21,
+                -2.76
+              ]
             },
             "reflective": {
-              "luminance": 0.0199,
-              "lab": [15.43, -0.15, -3.73]
+              "luminance": 0.0195,
+              "lab": [
+                15.22,
+                -0.15,
+                -3.73
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0569,
-              "lab": [28.62, 0.38, -3.64]
+              "luminance": 0.0566,
+              "lab": [
+                28.55,
+                0.39,
+                -3.6
+              ]
             },
             "figure": {
-              "luminance": 0.0463,
-              "lab": [25.67, 0.31, -4.24]
+              "luminance": 0.0433,
+              "lab": [
+                24.75,
+                0.33,
+                -4.03
+              ]
             },
             "set": {
-              "luminance": 0.0612,
-              "lab": [29.73, 0.41, -3.45]
+              "luminance": 0.0621,
+              "lab": [
+                29.94,
+                0.41,
+                -3.47
+              ]
             },
             "reflective": {
-              "luminance": 0.0354,
-              "lab": [22.1, -0.02, -4.41]
+              "luminance": 0.0323,
+              "lab": [
+                20.93,
+                0,
+                -4.1
+              ]
             }
           }
         }
@@ -524,14 +869,23 @@
     },
     {
       "id": "direct-indirect",
-      "version": "1.1.0",
+      "version": "1.3.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S09",
-      "covers": ["high-contrast", "indirect-light", "dark"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "high-contrast",
+        "indirect-light",
+        "dark"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "980e310a37d17cbc",
-      "limitations": ["Three.js computes no bounce light; the difference to Cycles is the subject of this scene."],
+      "limitations": [
+        "Three.js computes no bounce light; the difference to Cycles is the subject of this scene."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -542,48 +896,90 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-23",
+          "change": "The figure stands in the stance locomotion 2.0.0 plans, at the same height in both renderers; it covers other parts of the set than before"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body; the shadow maps of the laboratory go to the ceiling lamps over the characters"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261224-061802",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "b85ccae",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0558,
-              "lab": [28.32, 0.23, 1.17]
+              "luminance": 0.0582,
+              "lab": [
+                28.96,
+                0.26,
+                1.3
+              ]
             },
             "figure": {
-              "luminance": 0.0952,
-              "lab": [36.96, 0.27, 1.39]
+              "luminance": 0.1024,
+              "lab": [
+                38.27,
+                0.31,
+                1.55
+              ]
             },
             "set": {
               "luminance": 0.0009,
-              "lab": [0.81, 0, 0.13]
+              "lab": [
+                0.85,
+                0.02,
+                0.16
+              ]
             },
             "reflective": {
-              "luminance": 0.0009,
-              "lab": [0.79, -0.01, 0.12]
+              "luminance": 0.0008,
+              "lab": [
+                0.76,
+                -0.02,
+                0.11
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0509,
-              "lab": [26.98, 0.12, 0.94]
+              "luminance": 0.0474,
+              "lab": [
+                25.99,
+                0.14,
+                0.92
+              ]
             },
             "figure": {
-              "luminance": 0.0865,
-              "lab": [35.3, 0.15, 1.12]
+              "luminance": 0.0821,
+              "lab": [
+                34.42,
+                0.18,
+                1.12
+              ]
             },
             "set": {
-              "luminance": 0.0013,
-              "lab": [1.14, -0.02, 0.11]
+              "luminance": 0.0024,
+              "lab": [
+                2.21,
+                -0.01,
+                0.07
+              ]
             },
             "reflective": {
-              "luminance": 0.002,
-              "lab": [1.83, 0.03, 0.25]
+              "luminance": 0.0017,
+              "lab": [
+                1.57,
+                -0.01,
+                0.1
+              ]
             }
           }
         }
@@ -591,14 +987,22 @@
     },
     {
       "id": "exterior-grade",
-      "version": "1.1.0",
+      "version": "1.3.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S10",
-      "covers": ["deep-atmosphere"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
       "configHash": "e65b1561604d5c6f",
-      "limitations": ["The sky dome is not exported to Cycles (most of the set gap).", "Day exterior: its atmosphere is the aerial perspective over distance, not a dense medium."],
+      "limitations": [
+        "The sky dome is not exported to Cycles (most of the set gap).",
+        "Day exterior: its atmosphere is the aerial perspective over distance, not a dense medium."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -609,48 +1013,90 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-23",
+          "change": "The figure stands in the stance locomotion 2.0.0 plans, at the same height in both renderers; it covers other parts of the set than before"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261224-065031",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "454dbf2",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0869,
-              "lab": [35.38, -0.13, -5]
+              "luminance": 0.0856,
+              "lab": [
+                35.13,
+                -0.08,
+                -4.97
+              ]
             },
             "figure": {
-              "luminance": 0.0749,
-              "lab": [32.9, -0.49, -5.69]
+              "luminance": 0.0754,
+              "lab": [
+                33.01,
+                -0.5,
+                -5.71
+              ]
             },
             "set": {
-              "luminance": 0.1242,
-              "lab": [41.88, 0.66, -3.49]
+              "luminance": 0.118,
+              "lab": [
+                40.89,
+                0.9,
+                -3.25
+              ]
             },
             "reflective": {
-              "luminance": 0.028,
-              "lab": [19.21, -1.45, -6.72]
+              "luminance": 0.0341,
+              "lab": [
+                21.62,
+                -1.27,
+                -6.17
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.1166,
-              "lab": [40.68, -0.04, -4.72]
+              "luminance": 0.1171,
+              "lab": [
+                40.75,
+                -0.12,
+                -4.86
+              ]
             },
             "figure": {
-              "luminance": 0.0827,
-              "lab": [34.53, 0, -5]
+              "luminance": 0.0899,
+              "lab": [
+                35.96,
+                -0.19,
+                -5.24
+              ]
             },
             "set": {
-              "luminance": 0.2224,
-              "lab": [54.28, -0.11, -4.56]
+              "luminance": 0.2033,
+              "lab": [
+                52.2,
+                0.01,
+                -4.36
+              ]
             },
             "reflective": {
-              "luminance": 0.0225,
-              "lab": [16.76, -1.05, -5.37]
+              "luminance": 0.0364,
+              "lab": [
+                22.44,
+                -0.84,
+                -4.66
+              ]
             }
           }
         }
@@ -658,14 +1104,22 @@
     },
     {
       "id": "industrial",
-      "version": "2.0.0",
+      "version": "3.1.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S11",
-      "covers": ["industrial", "dark"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "industrial",
+        "dark"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
-      "configHash": "aa4100e81ac84c5f",
-      "limitations": ["No industrial set exists: the corridor plant room with the industrial-dust look stands in for one."],
+      "configHash": "186c5566d7f0aceb",
+      "limitations": [
+        "No industrial set exists: the corridor plant room with the industrial-dust look stands in for one."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -681,48 +1135,90 @@
           "version": "2.0.0",
           "date": "2026-12-22",
           "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
+        },
+        {
+          "version": "3.0.0",
+          "date": "2026-12-22",
+          "change": "Set service-corridor 1.1.0: the painted lines are level with the floor (all measurements within the limits)"
+        },
+        {
+          "version": "3.1.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261222-142708",
+        "run": "20261224-071148",
         "quality": "preview",
-        "commit": "57eaec7",
+        "commit": "03da9d9",
         "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0371,
-              "lab": [22.69, 2.71, 6.83]
+              "luminance": 0.0364,
+              "lab": [
+                22.44,
+                2.73,
+                6.83
+              ]
             },
             "figure": {
-              "luminance": 0.1134,
-              "lab": [40.15, 4.62, 8.16]
+              "luminance": 0.1089,
+              "lab": [
+                39.4,
+                4.57,
+                7.78
+              ]
             },
             "set": {
-              "luminance": 0.032,
-              "lab": [20.85, 2.48, 6.78]
+              "luminance": 0.0317,
+              "lab": [
+                20.7,
+                2.51,
+                6.84
+              ]
             },
             "reflective": {
-              "luminance": 0.1161,
-              "lab": [40.59, 4.65, 13.73]
+              "luminance": 0.1173,
+              "lab": [
+                40.79,
+                4.61,
+                13.68
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.031,
-              "lab": [20.45, 2.56, 6.57]
+              "luminance": 0.0303,
+              "lab": [
+                20.16,
+                2.61,
+                6.66
+              ]
             },
             "figure": {
-              "luminance": 0.0823,
-              "lab": [34.46, 4.34, 8.01]
+              "luminance": 0.0765,
+              "lab": [
+                33.25,
+                4.75,
+                8.5
+              ]
             },
             "set": {
-              "luminance": 0.0276,
-              "lab": [19.07, 2.35, 6.47]
+              "luminance": 0.0273,
+              "lab": [
+                18.93,
+                2.36,
+                6.51
+              ]
             },
             "reflective": {
-              "luminance": 0.0905,
-              "lab": [36.08, 5.41, 15.16]
+              "luminance": 0.0895,
+              "lab": [
+                35.9,
+                5.43,
+                15.19
+              ]
             }
           }
         }
@@ -730,13 +1226,19 @@
     },
     {
       "id": "night-exterior",
-      "version": "1.1.0",
+      "version": "2.1.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S12",
-      "covers": ["night", "deep-atmosphere"],
-      "renderers": ["threejs", "cycles"],
+      "covers": [
+        "night",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
       "kind": "lookref",
-      "configHash": "906a023ed2687a32",
+      "configHash": "522bb11a710f16ba",
       "limitations": [
         "Rain is a Three.js particle effect; Cycles does not draw it.",
         "Part 4 reference: the figure is lit from the front in Three.js and reads as a silhouette in Cycles (front fill differs); recorded, not tuned"
@@ -751,48 +1253,90 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "Set research-platform 1.1.0: the deck lines and the drop zone are level with the floor; the figure stands in the stance locomotion 2.0.0 plans"
+        },
+        {
+          "version": "2.1.0",
+          "date": "2026-12-24",
+          "change": "The figure stands on straight legs (its hip 12 to 13 mm higher) and, in Cycles, its arms hang clear of the body"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261224-071148",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "03da9d9",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0273,
-              "lab": [18.94, 6.74, 16.81]
+              "luminance": 0.0262,
+              "lab": [
+                18.44,
+                6.66,
+                16.59
+              ]
             },
             "figure": {
-              "luminance": 0.0537,
-              "lab": [27.76, 4.41, 15.57]
+              "luminance": 0.0536,
+              "lab": [
+                27.74,
+                4.47,
+                15.76
+              ]
             },
             "set": {
-              "luminance": 0.0252,
-              "lab": [18.02, 7.09, 17.19]
+              "luminance": 0.024,
+              "lab": [
+                17.45,
+                7,
+                16.92
+              ]
             },
             "reflective": {
               "luminance": 0.0021,
-              "lab": [1.86, 1.34, 1.74]
+              "lab": [
+                1.9,
+                1.25,
+                1.65
+              ]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0447,
-              "lab": [25.18, 8.51, 15.63]
+              "luminance": 0.0427,
+              "lab": [
+                24.55,
+                8.6,
+                15.66
+              ]
             },
             "figure": {
-              "luminance": 0.0151,
-              "lab": [12.66, 2.75, 5.96]
+              "luminance": 0.0119,
+              "lab": [
+                10.5,
+                1.7,
+                4.33
+              ]
             },
             "set": {
-              "luminance": 0.0471,
-              "lab": [25.89, 8.77, 16.11]
+              "luminance": 0.0452,
+              "lab": [
+                25.32,
+                8.89,
+                16.19
+              ]
             },
             "reflective": {
-              "luminance": 0.0043,
-              "lab": [3.92, 3.39, 3.94]
+              "luminance": 0.0044,
+              "lab": [
+                4.01,
+                3.5,
+                4.07
+              ]
             }
           }
         }
@@ -803,11 +1347,20 @@
       "version": "1.0.0",
       "testbed": "testbed-temporal-reference",
       "shot": "S01",
-      "covers": ["moving-subject", "moving-camera", "lab", "character"],
-      "renderers": ["cycles"],
+      "covers": [
+        "moving-subject",
+        "moving-camera",
+        "lab",
+        "character"
+      ],
+      "renderers": [
+        "cycles"
+      ],
       "kind": "temporal",
       "configHash": "95a9a7ef933616a8",
-      "limitations": ["Reference is a 6-frame window at 1/4 resolution (docs/TEMPORAL_QUALITY.md)."],
+      "limitations": [
+        "Reference is a 6-frame window at 1/4 resolution (docs/TEMPORAL_QUALITY.md)."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -827,11 +1380,20 @@
       "version": "1.0.0",
       "testbed": "testbed-temporal-reference",
       "shot": "S02",
-      "covers": ["moving-camera", "smoke-steam", "rim", "deep-atmosphere"],
-      "renderers": ["cycles"],
+      "covers": [
+        "moving-camera",
+        "smoke-steam",
+        "rim",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "cycles"
+      ],
       "kind": "temporal",
       "configHash": "72b5605cc66b1e29",
-      "limitations": ["Reference is a 6-frame window at 1/4 resolution."],
+      "limitations": [
+        "Reference is a 6-frame window at 1/4 resolution."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -851,11 +1413,18 @@
       "version": "1.0.0",
       "testbed": "testbed-temporal-reference",
       "shot": "S03",
-      "covers": ["moving-camera", "material-closeup"],
-      "renderers": ["cycles"],
+      "covers": [
+        "moving-camera",
+        "material-closeup"
+      ],
+      "renderers": [
+        "cycles"
+      ],
       "kind": "temporal",
       "configHash": "07165077275756c7",
-      "limitations": ["Reference is a 6-frame window at 1/4 resolution."],
+      "limitations": [
+        "Reference is a 6-frame window at 1/4 resolution."
+      ],
       "history": [
         {
           "version": "1.0.0",

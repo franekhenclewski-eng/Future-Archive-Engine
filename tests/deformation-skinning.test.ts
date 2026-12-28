@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { paths } from '../src/core/paths.js';
 import { invert4, mat4, mat4FromQuat, mul4, nearestRotationQuat, rotation3FromQuat, type Quat } from '../src/engines/deformation/math.js';
-import { readRigExport } from '../src/engines/deformation/rig-export.js';
+import { RIG_EXPORT_SCHEMA, readRigExport } from '../src/engines/deformation/rig-export.js';
 import { boneDualQuaternions, deformMatrices, skin, skinDualQuaternion, skinLinear, vertexRotations, type SkinRig, type SkinWeights } from '../src/engines/deformation/skinning.js';
 import {
   affine,
@@ -651,9 +651,14 @@ describe('8. speed', () => {
  * the stored linear positions, where the agreement is at the level of float32 rounding.
  */
 const exportsDir = path.join(paths.output, '_deformation');
-const stored = fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir).filter((id) => fs.existsSync(path.join(exportsDir, id, 'rig', 'rig.json'))) : [];
+const withRig = fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir).filter((id) => fs.existsSync(path.join(exportsDir, id, 'rig', 'rig.json'))) : [];
+/** An export in this directory can be older than the format, and `readRigExport` refuses it: it says nothing about skinning. */
+const namesFormat = (id: string) => (JSON.parse(fs.readFileSync(path.join(exportsDir, id, 'rig', 'rig.json'), 'utf8')) as { schema?: unknown }).schema === RIG_EXPORT_SCHEMA;
+const stored = withRig.filter(namesFormat);
+const older = withRig.filter((id) => !stored.includes(id));
+const leftOut = older.length ? ` (left out, older than ${RIG_EXPORT_SCHEMA}, export again: ${older.join(', ')})` : '';
 
-describe.skipIf(!stored.length)('9. the positions Blender computed, on every stored rig export', () => {
+describe.skipIf(!stored.length)(`9. the positions Blender computed, on every stored rig export${leftOut}`, () => {
   it('all poses of the generated and the reference body: linear within 0.001 mm, dual quaternion within 0.05 mm and 0.003 mm of what the stored data disagree about', () => {
     for (const id of stored.sort()) {
       const ex = readRigExport(path.join(exportsDir, id, 'rig'));

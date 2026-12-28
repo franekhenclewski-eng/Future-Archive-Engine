@@ -26,19 +26,20 @@ import path from 'node:path';
 import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
-import { sortedJson } from '../core/canonical.js';
+import { hashOf, sortedJson } from '../core/canonical.js';
+import { shotSeed } from '../core/math.js';
 import { lensGrammar } from '../core/style.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
 import { LOOK_LIBRARY_VERSION, resolveLook, type ResolvedLook } from '../core/look/index.js';
-import { environments, floorAt, isQualityName, QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, resolveAnchor, type QualityName } from '../engines/render/index.js';
-import { castCharacter, characters as characterLibrary, identityHash, type CharacterDef } from '../engines/character/index.js';
+import { environments, floorAt, isQualityName, QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, resolveAnchor, resolveTarget, type QualityName } from '../engines/render/index.js';
+import { castCharacter, characters as characterLibrary, identityHash, LOCOMOTION_LABEL, LOCOMOTION_VERSION, type CharacterDef } from '../engines/character/index.js';
 import { profileFor, renderSize } from '../engines/cycles/index.js';
 import { NOT_AUTOMATED, VIDEO_CHECKS } from '../engines/qc/index.js';
 import { backendChecks, cyclesCandidates } from './backends.js';
 import { NON_VISUAL_SHOT_FIELDS } from './cache.js';
 import { BRIEF_COVERAGE, PREFLIGHT_CHECKS } from './preflight.js';
-import { hashJson, scriptHash } from './production.js';
+import { scriptHash } from './production.js';
 import { frameModeOf, threeFramesDir } from './shot-render.js';
 import { finalFileOf } from './stages/compose.js';
 import { shotFile } from './state.js';
@@ -158,7 +159,8 @@ export interface ShotPlan {
     look: Planned<ResolvedLook['refs'] | null>;
   }>;
   animation: Planned<{
-    contact: Planned<1 | 2 | 3>;
+    /** what moves the characters and holds their feet (docs/FOOT_CONTACT.md) */
+    locomotion: Planned<typeof LOCOMOTION_LABEL>;
     actions: Array<{ cast: string; clip: string; start: number; end: number | null; target: PointRef | null; path: PointRef[] | null }>;
     tracks: Array<{ control: string; keys: number; from: number; to: number }>;
   }>;
@@ -296,17 +298,8 @@ function drawnCharacter(spec: ProductionSpec, shot: string, field: string, castI
   }
 }
 
-/**
- * A drawn character without the place of its generated body file: that file lies under the output folder
- * (cinematic.generated.blend), so the same spec planned with another FAE_OUTPUT_DIR would otherwise give another scene
- * key. Its content is still covered (the body request hash and the generator).
- */
-function portableCharacter(def: CharacterDef): unknown {
-  const generated = def.cinematic?.generated;
-  if (!generated) return def;
-  const { blend: _location, ...content } = generated;
-  return { ...def, cinematic: { ...def.cinematic, generated: content } };
-}
+/** The plan's content keys (`sceneKey`, `planKey`), in the encoding of a new key (ADR-049). */
+const contentKey = (v: unknown): string => hashOf('stable-strict', v, 16);
 
 /** Shot ids are the plan's keys: two shots with one id would be filed under one scene and sequence. */
 function requireUniqueIds(spec: ProductionSpec): void {
@@ -358,29 +351,29 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     const n = (perTemplate.get(template) ?? 0) + 1;
     perTemplate.set(template, n);
     const cast = [...new Set(shots.flatMap((s) => s.characters.map((c) => c.cast)))];
-    // each cast member as drawn: the library character (a generated body changes it, its file location does not), the
-    // body and appearance files
+    // each cast member as drawn: the library character (a generated body changes it; what it records of that body does
+    // not depend on where the output folder is), the body and appearance files
     const members = cast.map((id) => {
       const where = shots.find((s) => s.characters.some((c) => c.cast === id))!.id;
       const def = drawnCharacter(spec, where, 'characters.cast', id);
       const m = spec.cast.find((x) => x.id === id)!;
-      return { id, character: m.character, drawn: portableCharacter(def), body: m.body ?? null, appearance: m.appearance ?? null };
+      return { id, character: m.character, drawn: def, body: m.body ?? null, appearance: m.appearance ?? null };
     });
     const looks = shots.flatMap((s) => Object.values(shotLook(spec, s)?.refs ?? {}).filter((r): r is string => typeof r === 'string'));
     const environment = { template, params: sortedCopy(shots[0].environment.params), version: env.version };
     // the configuration a scene is: its set, the visual fields of its shots with their place in the film (the runtime
     // seed follows it) and the frames each renders (a transition's handle is rendered), the cast they show and the
-    // production's visual settings (look, contact model, size and fps, seed). Not a render-cache key: visualShotKey
+    // production's visual settings (look, locomotion version, size and fps, seed). Not a render-cache key: visualShotKey
     // stays that.
-    const sceneKey = hashJson({
-      v: 2,
+    const sceneKey = contentKey({
+      v: 3,
       environment,
       shots: shots.map((s) => {
         const t = timeline.shots.find((x) => x.id === s.id)!;
         return { visual: visualShot(s), index: t.index, renderFrames: t.renderFrames };
       }),
       cast: members,
-      production: { look: spec.look ?? null, animation: spec.animation ?? null, format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
+      production: { look: spec.look ?? null, locomotion: LOCOMOTION_VERSION, format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
     });
     return {
       id: `${template}#${n}`,
@@ -414,9 +407,13 @@ export function deriveSequences(spec: ProductionSpec, scenes: readonly SceneReco
   return out;
 }
 
-function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
-  if (typeof ref === 'string' && ref.startsWith('@')) return null; // a target on a character: known only in the runtime
+function point(shot: ShotSpec, field: string, ref: PointRef, seed: number): V3 | null {
   try {
+    if (typeof ref === 'string' && ref.startsWith('@')) {
+      // a point of a prop or of the set has a fixed place; one on a character or a moving part only the runtime knows
+      const t = resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters, seed });
+      return t.kind === 'static' ? (t.position as V3) : null;
+    }
     return resolveAnchor(shot.environment.template, ref as V3 | string) as V3;
   } catch (e) {
     return fail(shot.id, field, (e as Error).message);
@@ -428,12 +425,12 @@ function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
  * those that sit on a runtime target (`@cast…`, known only per frame in the runtime). Null for a camera that follows a
  * character (track, pov).
  */
-function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
+function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
   const rig = shot.camera.rig;
   const points: Array<{ at: string; point: V3 }> = [];
   const runtime: string[] = [];
   const at = (name: string, ref: PointRef) => {
-    const p = point(shot, `camera.rig.${name}`, ref);
+    const p = point(shot, `camera.rig.${name}`, ref, seed);
     if (p) points.push({ at: name, point: p });
     else runtime.push(name);
   };
@@ -447,7 +444,7 @@ function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V
       at('to.position', rig.to.position);
       break;
     case 'orbit': {
-      const c = point(shot, 'camera.rig.center', rig.center);
+      const c = point(shot, 'camera.rig.center', rig.center, seed);
       if (!c) {
         runtime.push('fromAngle, toAngle');
         break;
@@ -465,22 +462,22 @@ function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
-function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | undefined): CameraPlan {
+function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | undefined, seed: number): CameraPlan {
   const S = `shots[${shot.id}].camera`;
   const cam = shot.camera;
   const range = lensGrammar[cam.size];
   if (!range) fail(shot.id, 'camera.size', `no lens grammar for "${cam.size}"`);
-  const ends = cameraEndPoints(shot);
+  const ends = cameraEndPoints(shot, seed);
   let belowFloor: CameraPlan['belowFloor'];
   if (ends === null) belowFloor = none('derived', 'floorAt', `a ${cam.rig.type} camera follows a character: its position is known only per frame in the runtime`);
   else {
     const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
     const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
     for (const { at, point: p } of ends.points) {
-      const f = floorAt(shot.environment.template, p[0], p[2]);
+      const f = floorAt(shot.environment.template, p[0], p[2], seed);
       // outside the walkable area there is no floor to compare with: the point is named, not judged
       if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
-      else points.push({ at, point: p.map(r4) as V3, floor: f.y, surface: f.surface, below: p[1] < f.range[0] });
+      else points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: p[1] < f.range[0] });
     }
     belowFloor = points.length
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
@@ -575,12 +572,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
       return {
         cast: c.cast,
         character: member.character,
-        identity: planned(
-          identityHash(def),
-          'derived',
-          'identityHash(castCharacter) (src/engines/character)',
-          member.body ? { note: 'with a generated body this hash includes where the body file lies under the output folder, as the scene contract records it; the scene key leaves that out' } : {},
-        ),
+        identity: planned(identityHash(def), 'derived', 'identityHash(castCharacter) (src/engines/character)'),
         body: member.body ? planned(member.body, 'spec', `cast[${c.cast}].body`) : none('spec', `cast[${c.cast}].body`, 'no generated body: the library body'),
         appearance: member.appearance ? planned(member.appearance, 'spec', `cast[${c.cast}].appearance`) : none('spec', `cast[${c.cast}].appearance`, 'no production appearance'),
         at: sortedCopy(c.at),
@@ -658,7 +650,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
           note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
         },
       ),
-      camera: planned(cameraPlan(shot, quality, look), 'spec', `${S}.camera`),
+      camera: planned(cameraPlan(shot, quality, look, shotSeed(spec.seed, index)), 'spec', `${S}.camera`),
       lighting: planned(
         {
           preset: shot.lighting.preset,
@@ -674,9 +666,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
       ),
       animation: planned(
         {
-          contact: spec.animation?.contact
-            ? planned(spec.animation.contact, 'spec', 'animation.contact')
-            : planned(1 as const, 'derived', 'ProductionSpec.animation.contact (src/core/schema.ts)', { note: 'omitted in the spec: the legacy model 1' }),
+          locomotion: planned(LOCOMOTION_LABEL, 'derived', 'LOCOMOTION_LABEL (src/engines/character/gait/types.ts)'),
           actions: shot.characters.flatMap((c) =>
             c.actions.map((a) => ({
               cast: c.cast,
@@ -785,7 +775,7 @@ export function productionPlan(spec: ProductionSpec, opts: PlanOptions): Product
     sequences,
     shots,
   };
-  return deepFreeze({ ...body, planKey: hashJson(body) });
+  return deepFreeze({ ...body, planKey: contentKey(body) });
 }
 
 /** The plan as JSON text (two-space indent, trailing newline): byte-identical for one spec. */

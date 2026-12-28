@@ -36,7 +36,7 @@ asset is used, and none of it is a production design (owner decision O2/O4). It 
   5 mm–0.5 m.
 - `helmet` takes no socket or size: it is fitted to the head. There is at most one helmet, and never together with a
   headwear item.
-- Presets are look-library materials. The defaults are `equipment-powdercoat` and, for the visor, `glass-visor`.
+- Presets are look-library materials. The defaults are `equipment-powdercoat` and, for the visor, `glass-visor@1.0.0`.
 
 The validator refuses an unknown shape, socket or preset; a size out of range; a visor on anything but a helmet; and
 two helmets. A request without equipment hashes as before the field existed.
@@ -122,6 +122,20 @@ It is dark from outside. In each renderer:
 
   This is listed as dropped in the surface's `three.dropped`.
 
+`glass-visor@1.1.0` is the visor of new looks: a thin sheet the face is seen and lit through.
+
+- opacity 0.06, metalness 1, base #ead09a, roughness 0.05: 6 % of the light is reflected at each surface of the shell,
+  what polycarbonate reflects (5 %) and a faint gold film; 0.94 passes one surface and 0.88 the whole shell
+  (`optics.ts`);
+- the rest passes straight on, to the camera and from the lamps alike. A solid glass visor does not let lamp light
+  through in a path tracer, so the face behind it is dark
+  ([../character-detail/VISUAL_VALIDATION.md](../character-detail/VISUAL_VALIDATION.md) F14);
+- both renderers draw it alike: Cycles as the Alpha of the Principled BSDF, Three.js as a blended surface that casts
+  no shadow. Nothing is dropped. Its reflection does not grow towards grazing angles, as real polycarbonate's does.
+
+A look chooses it by name (`"visorPreset": "glass-visor@1.1.0"`). The default of a helmet that names no visor stays
+1.0.0, so a spec written before draws what it drew.
+
 Measured comparison: [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md).
 
 ## Results
@@ -141,8 +155,8 @@ Part III sockets:
 Reading the renders (`dressed_head.png`, `dressed_side.png`):
 
 - **The fit is right.** The shell clears the hair everywhere and the visor clears the nose and brow.
-- **The visor hides the face.** This is the preset, not a defect: `glass-visor` is gold-coated and dark from
-  outside, by design. For a shot where the face must read, `glass-clear` or `glass-tinted` is the choice. Which visor
+- **The visor hides the face.** This is the preset, not a defect: `glass-visor@1.0.0` is gold-coated and dark from
+  outside, by design. For a shot where the face must read, `glass-visor@1.1.0` is the choice. Which visor
   a production uses is an appearance decision (O4).
 - **The nape is open.** The rim is at −0.45 rad all round, so from the side the neck shows under the back of the
   shell. A rim that comes lower at the back would have to be fitted against the neck and trapezius, which move with

@@ -15,6 +15,7 @@ import {
   appearanceIssues,
   appearanceLayers,
   appearanceRequest,
+  appearanceRequestHash,
   type AppearanceSpec,
   type BodyRef,
 } from '../src/engines/character/system/appearance.js';
@@ -28,6 +29,11 @@ const PROFILE = 'face-eye-oral@1.1.0' as const;
 const WITH: AppearanceSpec = { ...LOOK, corrections: PROFILE };
 const ITEMS = { items: { male_worksuit01: { geometryHash: 'g1' }, shoes02: { geometryHash: 'g2' }, short02: { geometryHash: 'h1' } } } as never;
 const CHARACTER = JSON.parse(fs.readFileSync('config/characters/testbed/testbed-operator-athletic.json', 'utf8')) as unknown;
+/**
+ * A request's hash under appearance 0.5.0, the version the hashes pinned below were released with: a new version moves
+ * every request hash, by design, so the pins say that nothing but the version moved it.
+ */
+const releasedHash = (look: AppearanceSpec) => appearanceRequestHash({ ...appearanceRequest(look, BODY), version: '0.5.0' });
 const GEN = fs.readFileSync('src/engines/character/generation/blender/appearance_gen.py', 'utf8');
 
 /** The body of a top-level or nested Python `def name(...)`, up to the next line indented as far or less. */
@@ -47,10 +53,11 @@ describe('face, eye and oral corrections: off by default', () => {
     // every key it had, so its built files, its fingerprint and any approval recorded for it stay valid
     const req = appearanceRequest(LOOK, BODY);
     expect(req.corrections).toBeUndefined();
-    expect(req.requestHash).toBe('36b6e56ea894b332');
-    expect(appearanceFingerprint(req, ITEMS)).toBe('89e584320d155b43');
+    expect(releasedHash(LOOK)).toBe('36b6e56ea894b332');
+    expect(appearanceFingerprint({ ...req, requestHash: releasedHash(LOOK) }, ITEMS)).toBe('89e584320d155b43');
     expect(appearanceLayers(req, ITEMS)).toEqual({ geometry: '0fec65bec8514cd6', look: '789bacbab70c4404' });
-    expect(lookApprovalKey(CHARACTER, LOOK)).toBe('df57589f54d4ecf5');
+    // df57589f54d4ecf5 until appearance 0.5.0: the key names the appearance version, and 0.5.1 changed nothing else in it
+    expect(lookApprovalKey(CHARACTER, LOOK)).toBe('30bbccce400e9f39');
     expect(req.surfaces.lashes?.tint).toBeUndefined();
   });
 
@@ -231,7 +238,7 @@ describe('face-eye-oral@1.2.0: side-view fixes, 1.1.0 kept', () => {
     expect(V11.lidFollow).toEqual({ upper: { up: 0.7, down: 0.6 }, lower: { up: 0.2, down: 0.25 } });
     expect(V11.lashSkinWeights).toBeUndefined();
     // pinned from 2fd0d5c (1.1.0 as merged): adding 1.2.0 must not move a 1.1.0 character's request
-    expect(appearanceRequest(WITH, BODY).requestHash).toBe('ecefa899653d9e49');
+    expect(releasedHash(WITH)).toBe('ecefa899653d9e49');
   });
 
   it('1.2.0 differs from 1.1.0 only in the side-view fixes', () => {
@@ -281,12 +288,12 @@ describe('face-eye-oral@1.3.0: the socket lining coloured from the skin, 1.1.0 a
     expect(V13).toBeDefined();
     expect(appearanceIssues({ ...LOOK, corrections: 'face-eye-oral@1.3.0' as never })).toEqual([]);
     // pinned from 1bd7050 (1.1.0 and 1.2.0 as merged): adding 1.3.0 must not move their characters' requests
-    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.1.0' }, BODY).requestHash).toBe('ecefa899653d9e49');
-    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.2.0' }, BODY).requestHash).toBe('c6d2b773bb0e5318');
+    expect(releasedHash({ ...LOOK, corrections: 'face-eye-oral@1.1.0' })).toBe('ecefa899653d9e49');
+    expect(releasedHash({ ...LOOK, corrections: 'face-eye-oral@1.2.0' })).toBe('c6d2b773bb0e5318');
     expect(V12.socketSkin).toBeUndefined();
     expect(FACE_CORRECTIONS['face-eye-oral@1.1.0'].socketSkin).toBeUndefined();
     // no profile: the request is the one from before any profile existed
-    expect(appearanceRequest(LOOK, BODY).requestHash).toBe('36b6e56ea894b332');
+    expect(releasedHash(LOOK)).toBe('36b6e56ea894b332');
   });
 
   it('1.3.0 differs from 1.2.0 only in socketSkin, whose values select the lining and darken the skin a little', () => {
@@ -340,12 +347,14 @@ describe('face-eye-oral@1.4.0: the nasal socket lining pulled toward the eye, ol
     expect(V14).toBeDefined();
     expect(appearanceIssues({ ...LOOK, corrections: 'face-eye-oral@1.4.0' as never })).toEqual([]);
     // pinned from fdbcf98 (1.1.0–1.3.0 as merged): adding 1.4.0 must not move their characters' requests
-    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.1.0' }, BODY).requestHash).toBe('ecefa899653d9e49');
-    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.2.0' }, BODY).requestHash).toBe('c6d2b773bb0e5318');
-    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.3.0' }, BODY).requestHash).toBe('7cd56b04b4d202a6');
-    expect(appearanceRequest(LOOK, BODY).requestHash).toBe('36b6e56ea894b332');
+    expect(releasedHash({ ...LOOK, corrections: 'face-eye-oral@1.1.0' })).toBe('ecefa899653d9e49');
+    expect(releasedHash({ ...LOOK, corrections: 'face-eye-oral@1.2.0' })).toBe('c6d2b773bb0e5318');
+    expect(releasedHash({ ...LOOK, corrections: 'face-eye-oral@1.3.0' })).toBe('7cd56b04b4d202a6');
+    expect(releasedHash(LOOK)).toBe('36b6e56ea894b332');
     for (const p of ['face-eye-oral@1.1.0', 'face-eye-oral@1.2.0', 'face-eye-oral@1.3.0'] as const) expect(FACE_CORRECTIONS[p].socketPull, p).toBeUndefined();
-    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.4.0' as never }, BODY).requestHash).not.toBe('7cd56b04b4d202a6');
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.4.0' as never }, BODY).requestHash).not.toBe(
+      appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.3.0' }, BODY).requestHash,
+    );
   });
 
   it('1.4.0 differs from 1.3.0 only in socketPull, bounded: at most 1 mm off the eye, clear of it beyond the lid lining', () => {

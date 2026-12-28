@@ -105,7 +105,8 @@ What Part III leaves open is in [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMIT
 ## Internal Stage 1 decisions (global stages 1 and 2)
 
 - **D1 option B** (foot contact 3 as a new-production default) was approved while the boot-vertex floor check is
-  still open. A new production should check its kneel framing.
+  still open. A new production should check its kneel framing. *Since 2026-12-22 option B is 2.0.0 and writes nothing:
+  locomotion 2.0.0 replaced contact model 3 ([../FOOT_CONTACT.md](../FOOT_CONTACT.md)).*
 - **D4:** a per-shot strength matches the level of the medium, not its shape (Cycles' lit cone against the pass's
   flatter veil). It was validated on two shots.
 

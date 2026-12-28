@@ -18,6 +18,7 @@ import os
 import bpy
 from mathutils import Matrix, Vector
 
+import legs
 import materials as M
 
 ZONE_OF = [
@@ -833,12 +834,6 @@ def modules(rig, suit, role, marking=None):
     return out
 
 
-def belt_ring(suit, rig, z, mat):
-    """A belt band cut from the suit at height z (rest space)."""
-    ob = shell_piece(suit, rig, 'Belt', (0, 0, z), 0.03, 0.006, 0.008, mat, squash=(20, 20, 1))
-    return ob
-
-
 def hose(name, pts, radius, mat, rig, bone):
     cu = bpy.data.curves.new(name, 'CURVE')
     cu.dimensions = '3D'
@@ -899,6 +894,42 @@ def skin_to_suit(ob, suit, kd, rig, exclude=()):
     a = ob.modifiers.new('Armature', 'ARMATURE')
     a.object = rig
     return ob
+
+
+# the ball of the sole: how far behind the toe bend line (the MTP joints) the tread stays down with the toes when the
+# heel lifts, and over how much more it goes over to the foot (m)
+BALL_TREAD = 0.025
+BALL_FADE = 0.025
+
+
+def flex_lines(rig, s):
+    """Where the tread of a sole bends, front to back: [(armature y, weight of the toes)]. The sole has an edge at each."""
+    mtp = rig.data.bones[f'{legs.MTP_TOE}.{s}'].head_local.y
+    return [(mtp + BALL_TREAD + BALL_FADE * k / 4, 1.0 - (k / 4) ** 2 * (3 - 2 * k / 4)) for k in range(5)]
+
+
+def flex_sole(sole, rig, s, tread_top):
+    """Bend the tread of a sole where a shoe bends. A foot segment that turns about the MTP joints, 5 to 6 cm above the
+    floor, drags the tread below them backwards as the heel lifts (by the height times the sine of the pitch), so the
+    ball of the foot would scrub. The tread below and just behind the joints therefore moves with the toes, which stand
+    still through heel-off, the rest with the foot, and the wall between tread and upper stretches. Farther back the
+    same turn lifts the tread off the floor before it slides. Vertices above `tread_top` keep the weights of the suit, so
+    the sole stays closed against the upper."""
+    lines = flex_lines(rig, s)
+    toe, foot = (sole.vertex_groups.get(n) or sole.vertex_groups.new(name=n) for n in (f'{legs.MTP_TOE}.{s}', f'foot.{s}'))
+    for v in sole.data.vertices:
+        co = sole.matrix_basis @ v.co
+        if co.z > tread_top:
+            continue
+        w = 1.0 if co.y <= lines[0][0] else 0.0
+        for (y0, w0), (y1, w1) in zip(lines, lines[1:]):
+            if y0 < co.y <= y1:
+                w = w0 + (w1 - w0) * (co.y - y0) / (y1 - y0)
+        for g in sole.vertex_groups:
+            g.remove([v.index])
+        for g, x in ((toe, w), (foot, 1.0 - w)):
+            if x > 1e-4:
+                g.add([v.index], x, 'REPLACE')
 
 
 def boot(suit, rig, pts, kd, s, mat, sole_mat, ring_n=40):
@@ -977,6 +1008,9 @@ def boot(suit, rig, pts, kd, s, mat, sole_mat, ring_n=40):
     ext = bmesh.ops.extrude_face_region(sb, geom=[face])
     for v in [e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)]:
         v.co.z = foot_min + 0.008
+    # an edge across the sole at every line where its tread bends (flex_sole)
+    for y, _ in flex_lines(rig, s):
+        bmesh.ops.bisect_plane(sb, geom=sb.verts[:] + sb.edges[:] + sb.faces[:], dist=1e-6, plane_co=(0, y, 0), plane_no=(0, 1, 0))
     bmesh.ops.recalc_face_normals(sb, faces=sb.faces)
     sole = _bmesh_object(f'Sole{s}', sb, sole_mat)
     bv = sole.modifiers.new('bevel', 'BEVEL')
@@ -986,6 +1020,7 @@ def boot(suit, rig, pts, kd, s, mat, sole_mat, ring_n=40):
     for p in sole.data.polygons:
         p.use_smooth = True
     skin_to_suit(sole, suit, kd, rig)
+    flex_sole(sole, rig, s, foot_min)
     return skin_to_suit(ob, suit, kd, rig), sole
 
 
@@ -1015,6 +1050,9 @@ def band(suit, rig, pts, kd, name, z, height, gap, mat, bins=72):
         rows.append(row)
     for k in range(bins):
         bm.faces.new((rows[0][k], rows[0][(k + 1) % bins], rows[1][(k + 1) % bins], rows[1][k]))
+    rim = bm.edges.layers.float.new('bevel_weight_edge')
+    for e in bm.edges:
+        e[rim] = float(e.is_boundary)
     ob = _bmesh_object(name, bm, mat)
     so = ob.modifiers.new('thick', 'SOLIDIFY')
     so.thickness = 0.008
@@ -1022,6 +1060,9 @@ def band(suit, rig, pts, kd, name, z, height, gap, mat, bins=72):
     bv = ob.modifiers.new('bevel', 'BEVEL')
     bv.width = 0.003
     bv.segments = 2
+    # the rim by name (its weight), not by angle: the band bends with the waist, and a fold over the angle limit was
+    # bevelled in one frame and not in the next (864 / 872 vertices)
+    bv.limit_method = 'WEIGHT'
     skin_to_suit(ob, suit, kd, rig, exclude=ARM_BONES)  # a belt never follows the hands resting next to it
     ob.modifiers.move(len(ob.modifiers) - 1, 0)  # armature first, then thickness
     return ob

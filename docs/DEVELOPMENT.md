@@ -51,7 +51,7 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
 
 `npm run -s load` reads how loaded the machine is and says whether a heavy job (a render, Blender, a full test run) can
 start. It needs nothing installed, not even `npm ci`, and works in a cloud session (Linux) and on Windows; it is written for a Mac too, but
-not tested on one.
+not tested on one ([what each system gives](#load-and-power-on-linux-macos-and-windows)).
 
 ```bash
 npm run -s load                      # one reading: verdict, processor, memory, disk, the busiest programs
@@ -76,6 +76,114 @@ does not give is printed as "not measured". A line of `--wait` ends with the rea
 The tool only reads: it stops, starts and sends nothing. It prints the names of program files, never paths, arguments,
 accounts or the titles that programs give themselves. It does not measure the graphics processor or the temperature:
 macOS has no documented command that gives them without administrator rights.
+
+## Power by priority
+
+`npm run -s power` hands the machine out to tasks by their priority: the most important one gets what it can use, the
+others what it leaves. It measures with the load monitor above, so it does not know the graphics processor either. It needs
+nothing installed and no administrator rights. The text is about Linux;
+[the table below](#load-and-power-on-linux-macos-and-windows) says what macOS and Windows do otherwise.
+
+```bash
+npm run -s power -- run --priority critical --name film -- npm run fae -- produce <id> --quality final
+npm run -s power -- run --priority normal --memory 4 --wait 60 -- npm run check   # its turn, or exit 3 after 60 minutes
+npm run -s power -- run --priority low --pausable -- ffmpeg -nostdin -i in.mov -crf 12 out.mp4   # may be held while others need the machine
+npm run -s power -- status                   # who gets what, who waits, and why (--json for scripts)
+npm run -s power -- set film normal          # another priority, for a task that waits or runs
+npm run -s power -- manage --rules <file>    # the same shares for programs that something else started (Linux)
+```
+
+`run` waits until it is the command's turn, starts it, looks at it every 2 seconds and ends with its exit code; the output
+is the command's own. While it waits it says why, on stderr. A message that nobody reads for 5 seconds (a full pipe, a terminal
+paused with Ctrl+S) is lost, so that Ctrl+C and `--wait` work there too; `status` says it as well. What it does with a task:
+
+| | |
+|---|---|
+| Share | nice 0, 7, 13 or 19 from `critical` to `low`: each step has about four times the share of the next, and an idle machine belongs to whoever wants it. On Linux with autogroup it sets the value of the session, because `nice` has no effect between two sessions there. A command that a program of a rule of `manage` starts gets the share of its own priority all the same |
+| Turn | more important tasks start first. A command starts when the load monitor finds room, without what less important tasks take of the processor and without the memory that others asked for (`--memory`, in GB) and have not used yet. 1.5 GB of memory have to stay free beside what `--memory` asks for: `--memory 4` starts with 5.5 GB free. A task that asks for more than there is keeps every less important one waiting until its own `--wait` ends, so that these do not take what it waits for. With 1.5 to 5 GB free, equals that did not say their size run one after the other, so a computer with 8 GB gets through all of them; what waits names the one in the way, and `--memory` helps. A less important one, a server for example, keeps a more important one waiting for its first 5 seconds only. A `critical` one waits for memory and disk only, and a few seconds for another `critical` one that has just started |
+| Hold | when a more important task misses a quarter of the processor it wants for 10 seconds, or memory runs out, the least important `--pausable` task is stopped (SIGSTOP), one every 10 seconds. It goes on when there is room again, after 5 minutes at the latest, and then runs for 30 seconds at least. Whoever started a program stands still before that program does, and goes on after it, so a shell with job control in the command does not see its jobs stopped; only a program that counts the SIGCHLD of the system does. What does not stand still within 10 seconds goes on and is tried again after 30. A program needs the processor to stop, so it has the full share for that moment, unless only nice values count (below). Not held is what the command stopped itself (it stays stopped), a group of processes with one that belongs to another account (`sudo`), and `script` with all that runs in it: it reads from a descriptor (signalfd) that its command was stopped and then stops itself, perhaps long after the hold, when nobody lets it go any more. Any other program that reads in this way is not held either. `status` says so when that is a part of the command or all of it, and then it is the next task's turn to be held. So it is after a signal that `run` passed on and the command survived (SIGUSR1, or SIGHUP to read its settings again): a command that was asked for something is not held any more |
+| Memory | what is less important is what Linux ends first when memory has run out (`oom_score_adj`). The tool itself never ends a program |
+| Workers | `FAE_POWER_WORKERS`, and `VITEST_MAX_WORKERS` unless you set it: all, three quarters, half or a quarter of the cores that the command may use, and 1 GB of memory for each. They are counted once, at the start: a command that runs keeps its number when the machine changes, while cores, memory limit and disk are read again at every look |
+
+- **`--pausable` is a promise** of two things. The command has no time limit of its own: its clock goes on while it stands
+  still, so a test run then reports tests that took too long, `timeout` ends its program and a connection breaks, though
+  nothing is wrong. An encode or a compression has none; the renders and tests of this engine have some. And nobody waits for
+  the command while it stands still: do not give it to one that has a lock. If the lock is taken outside, the order is
+  `power run ... -- flock <file> <command>`, so that a command that waits for its turn has no lock yet. While a more important
+  task waits for a lock that a less important one has, that one gets its share (Linux).
+- **A held command never stays behind.** When its `run` ends, even by SIGKILL, it goes on. Ctrl+C and SIGTERM reach it.
+- **A small share takes longer.** Beside a more important task that wants the whole machine a `low` one gets a few per cent of it.
+  A command with short time limits, a test run for example, can miss them there too: give it `normal`, or its turn later.
+- **Each task needs a log of its own.** Where several commands write into one pipe (`(a & b & wait) | tee log`), a Node program that
+  prints there, `npm run` included, makes a full pipe refuse output instead of waiting, for all of them: one loses lines or ends with
+  an error. `node scripts/power.mjs` does not do so, `npm run` in front of it does. Files (`a > a.log & b > b.log`) are safe.
+- **The command has no terminal to ask on** (Linux and macOS): it is in a session of its own, so what asks on `/dev/tty`, as `ssh`,
+  `sudo` and `git` do for a password, fails. Start such a command without `power run`.
+- **There is no service.** Each `run` writes the state of its task to `fae-power-<uid>` (Windows: `fae-power`) in the
+  temporary folder of the system and reads the others there: names, numbers and process ids, never a command line or a
+  path. Commands with another `TMPDIR` (Windows: `TEMP`) do not see each other. The name is that of the program's file
+  unless you give `--name`.
+- **A task is only compared with tasks.** What runs without this tool keeps its full share, and is never touched.
+- **A program that detaches itself is lost sight of** (Linux and macOS): when the command starts one in a session of its own and
+  the program that started it ends at once (`setsid -f`, a daemon), the next look does not find it. It is neither held nor
+  counted. On Linux with autogroup it has the full share, elsewhere it keeps the one that it took over, and always its place in
+  the order of memory. A browser that the command started and still waits for is found.
+- **`npm run` works in this repository's folder.** Elsewhere, `node <repository>/scripts/power.mjs run ...` does the same.
+- **Where only nice values count** (Linux without autogroup, or with a processor share for each control group, as on many
+  machines with systemd and in some containers), an ordinary account can take a share but not give it back. `set` to a higher
+  priority then changes the turn and the holds, not the share, and `manage` takes nothing from the programs of its rules: they
+  only count for the turn of others and in the order of memory. A command that is more important than one of these rules then
+  keeps its full share too, or it would have less than they do. `status` says all of it, `manage` when it begins.
+- **On macOS (not tested on a Mac) the share is the background state** (`taskpolicy`), because a nice value never comes back down there without
+  administrator rights, and this state does. It is coarse: the program also gets less of the disk and the network, and the
+  small cores on Apple silicon. So a less important task goes there only while a more important one misses the processor, the
+  least important first, and comes back when that ends, when `set` gives it the higher priority, or, at the next `power`
+  command, when its `run` was killed. That can miss a program that detached itself from the command:
+  `taskpolicy -B -p <pid>` takes it out by hand. A program that was in the background before `power` first saw it stays there.
+  One that somebody else puts there later comes out with the rest of its task: nothing on a Mac tells it from a program whose
+  priority has sunk by itself, and to leave that one behind would be worse.
+- **The kind of account does not matter**: an administrator's account on a Mac runs programs with ordinary rights too. `sudo`
+  is neither needed nor advised, since the command and every file it writes would belong to root; `status` says when it runs so.
+
+`manage` reads a JSON list of rules, kept outside git because it names folders of the machine. A folder means everything
+that works in it, a `*` at the end everything whose folder begins so; the first rule that fits counts. It only sets shares:
+it holds nothing, because the programs never agreed to it. A program that goes to work elsewhere gets the full share back, and
+all of them do when it ends (nice 0, also one that had less before), or at the next `power` command when it was killed. What one
+of them starts elsewhere gives back only what it took over at its start; a value that it was given otherwise stays. If the
+program that started it is gone by the next look, nobody knows of it, and it keeps what it took over. `power status --rules <file>`
+shows what it would find, and changes nothing.
+
+```json
+[
+  { "name": "film", "priority": "critical", "folders": ["/work/repo"] },
+  { "name": "lanes", "priority": "low", "folders": ["/work/lane-*"] }
+]
+```
+
+## Load and power on Linux, macOS and Windows
+
+**macOS is not tested.** What the macOS column says comes from Apple's documents and source and from tests that imitate a Mac;
+neither command has run on a real one, because GitHub had no free runner. Linux and Windows have run for real.
+
+Both commands need only Node on all three. The rest of the engine (`scripts/setup.sh`, Blender, Chromium) is not made for
+Windows by this.
+
+| | Linux | macOS (not tested) | Windows |
+|---|---|---|---|
+| Processor, free memory, disk, busiest programs | yes | yes | yes; one question to PowerShell for each reading |
+| What waits | load | load | `queue`: the threads that wait for a core at that moment |
+| Memory pressure | yes | yes | no: no documented value |
+| Share | nice 0, 7, 13, 19, or that of the session | the full one, or the background while a more important task misses the processor | priority class: normal, below normal (`high` and `normal`) or idle. A higher class always goes first |
+| What a task gets and misses | yes | yes: what it misses from the threads that are ready while the processor is full. A look every 2 to 7.5 seconds, by what `ps` costs | what it gets: after 10 seconds, then every one to two minutes, since the list of processes takes PowerShell about a second. Not what it misses |
+| Hold (`--pausable`) | yes | yes | no: what Windows has for it is meant for debuggers. `status` says so; the class alone lets the more important task go first |
+| Turn, `--memory`, workers, `set`, exit code | yes | yes | yes |
+| Order when memory runs out | yes | no: no documented setting | no: no documented setting |
+| `manage`, `status --rules` | yes | no: it reads the folders of programs from `/proc` | no: Windows does not tell the folder of a program |
+| Ctrl+C | reaches the command | reaches the command | reaches the command. Ending `run` in the Task Manager also ends the command's first process, but not all that it started |
+| Tried on a real machine | cloud session, Ubuntu 24.04, 4 cores | **no: not tested on a Mac**. `.github/workflows/load-macos.yml` would do it, by hand only | GitHub's runner, Windows Server 2025, 4 cores (`.github/workflows/load-windows.yml`, 2026-12-27) |
+
+On Windows npm, npx and many other tools are batch files. `run` starts them through `cmd.exe` and hands over every argument
+as it is, but refuses one with a double quote, a `%` or a line break (exit 126): nothing protects these there.
 
 ## Branches and worktrees
 
@@ -151,8 +259,8 @@ it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
 2. Merge only when all three hold:
    - **Local:** the `npm run verify` verdict is pass. At minimum, `npm run check` and
      `node scripts/deps-report.mjs --check` pass, and the steps that did not run are named.
-   - **CI on the head SHA:** `static-and-unit`, `integration-render` and `secret-scan` succeeded. `draft-film` runs
-     only when dispatched; skipped is not a pass, and it is not required.
+   - **CI on the head SHA:** `static-and-unit`, `unit-heavy`, `integration-render` and `secret-scan` succeeded.
+     `draft-film` runs only when dispatched; skipped is not a pass, and it is not required.
    - **Graphify:** the review for the head SHA has completed and its findings are triaged (actionable defects fixed,
      each with a regression test). If it is pending or missing, the pull request and the report say so; it is never
      reported as passed.

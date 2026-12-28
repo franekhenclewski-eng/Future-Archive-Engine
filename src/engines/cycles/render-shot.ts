@@ -15,8 +15,9 @@ import path from 'node:path';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
+import { shotSeed } from '../../core/math.js';
 import { loadRenderConfig } from '../../core/config.js';
-import { outputTail } from '../../core/paths.js';
+import { outDir, outputTail } from '../../core/paths.js';
 import { encodeShotFromFrames, partialFile } from '../../lib/media/encode-frames.js';
 import {
   closeFrames,
@@ -44,10 +45,26 @@ import {
 import type { RenderShotResult, RuntimeSession } from '../render/host/index.js';
 import type { QualityProfile } from '../render/index.js';
 import { buildSceneContract } from './contract.js';
+import {
+  CONTACT_VALUES,
+  contactSchedule,
+  contactValueText,
+  floorSampler,
+  footContactIssues,
+  footPointsOf,
+  measureContact,
+  planShot,
+  sampleAt,
+  summarizeContact,
+  type ContactReport,
+  type FootContactSample,
+  type FootContactSummary,
+  type ShotPlans,
+} from '../character/index.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
 import { cyclesAdapterFacts } from './fingerprint.js';
-import { encodeGraded } from './grade-stage.js';
+import { encodeGraded, NO_GRADE, postControls } from './grade-stage.js';
 
 export { CYCLES_ENTRY, cyclesSourceFiles, cyclesSourceHash } from './fingerprint.js';
 
@@ -65,6 +82,11 @@ export interface CyclesReport {
   /** rest-pose proportions per cast member (shoulder height above the floor, arm + hand reach), metres */
   body?: Record<string, { height: number; shoulderZ: number; reach: number; shoulderHalfWidth?: number }>;
   buildStages?: Record<string, number>;
+  /**
+   * Scene contract 2.0.0: every frame's feet as Blender drew them (evaluated meshes and bones, world y-up), by cast id,
+   * seated frames included; the planned points and the floor are applied here (cyclesFootContact).
+   */
+  footContact?: Record<string, FootContactSample[]>;
   warnings: string[];
 }
 
@@ -78,6 +100,105 @@ export interface CyclesShotResult extends RenderShotResult {
   frameSet: { key: string; manifestSha256: string | null; count: number; reused: number; rendered: number; discarded: number };
   /** a selected-frame re-render: frames whose new PNG differs from the record they replaced (determinism canary) */
   nondeterministic: number[];
+  /** the drawn feet measured against the plan (contact-metrics.ts); the full report is `footContact.report` */
+  footContact?: FootContactSummary;
+}
+
+/**
+ * Measure the feet Blender drew (report.footContact) against the shot's locomotion plans: the planned heel, ball and
+ * tip of each frame (footPointsOf the plan's foot pose, identity drawer), the contact windows and the set's floor.
+ * `frames`: the frames of the shot, every one of which has to be sampled. `seed` of the shot: the open ground of a set
+ * is drawn from it (floors.ts).
+ */
+export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number, frames: number, seed?: number): ContactReport {
+  const samples: FootContactSample[] = [];
+  for (const [cast, list] of Object.entries(raw)) {
+    const plan = plans.plans[cast];
+    if (!plan) continue;
+    const foot = plan.drawers.identity.foot;
+    for (const s of list) {
+      const ps = sampleAt(plan, s.t, 'identity');
+      const feet = { ...s.feet };
+      for (const side of ['L', 'R'] as const) {
+        const pts = footPointsOf(ps.feet[side], foot);
+        feet[side] = { ...s.feet[side], plan: { ...s.feet[side].plan, heel: pts.heel, ball: pts.ball, tip: pts.tip } };
+      }
+      samples.push({ ...s, feet });
+    }
+  }
+  const schedules = Object.fromEntries(Object.entries(plans.plans).map(([c, p]) => [c, contactSchedule(p)]));
+  const floor = floorSampler(envId, seed);
+  return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y, fps, frames });
+}
+
+/**
+ * cyclesFootContact, with the full report written next to the frames (`<workDir>/foot-contact.json`) and the summary a
+ * shot record carries, which names that file relative to the production's output folder (as the Three.js host does).
+ */
+export function measureCyclesFeet(m: { raw: Record<string, FootContactSample[]>; plans: ShotPlans; envId: string; seed?: number; fps: number; frames: number; workDir: string; outputDir: string }): {
+  report: ContactReport;
+  summary: FootContactSummary;
+} {
+  const report = cyclesFootContact(m.raw, m.plans, m.envId, m.fps, m.frames, m.seed);
+  const file = path.join(m.workDir, 'foot-contact.json');
+  fs.mkdirSync(m.workDir, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(report) + '\n');
+  const rel = path.relative(m.outputDir, file).split(path.sep).join('/');
+  return { report, summary: summarizeContact(report, { backend: 'cycles', locomotion: m.plans.version, report: rel }) };
+}
+
+/**
+ * Measure the feet of a finished shot again from what its render kept, without Blender or a browser: the report beside
+ * the frames holds every frame's feet as Blender drew them, so another version of the metrics judges the same samples
+ * (and writes `foot-contact.json` again). `key` is the key of the frame set the shot was encoded from
+ * (ShotState.frameSet.key), and the report is only read under that key: a render of other inputs that started since has
+ * replaced it or taken it away. What makes a measurement impossible is returned as the reason.
+ */
+export function measureKeptCyclesFeet(m: {
+  spec: ProductionSpec;
+  shot: ShotSpec;
+  frames: number;
+  key?: string;
+  workDir: string;
+  outputDir: string;
+}): { summary: FootContactSummary } | { missing: string } {
+  const { reportFile, reportKeyFile } = reportFiles(m.workDir);
+  if (!m.key) return { missing: 'its record does not name the frames it was encoded from' };
+  if (!fs.existsSync(reportFile) || !fs.existsSync(reportKeyFile)) return { missing: 'the report of its render is gone' };
+  if (fs.readFileSync(reportKeyFile, 'utf8') !== m.key) return { missing: 'the report beside its frames is of another render' };
+  let raw: CyclesReport['footContact'];
+  try {
+    raw = (JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport).footContact;
+  } catch (e) {
+    return { missing: `the report of its render cannot be read (${(e as Error).message.slice(0, 200)})` };
+  }
+  if (!raw) return { missing: 'the report of its render has no foot samples' };
+  const shotIndex = m.spec.shots.findIndex((s) => s.id === m.shot.id);
+  const plans = planShot(m.spec, shotIndex);
+  return {
+    summary: measureCyclesFeet({
+      raw,
+      plans,
+      envId: m.shot.environment.template,
+      seed: shotSeed(m.spec.seed, shotIndex),
+      fps: m.spec.format.fps,
+      frames: m.frames,
+      workDir: m.workDir,
+      outputDir: m.outputDir,
+    }).summary,
+  };
+}
+
+/** The report of a shot's last Blender run and the frame key it belongs to. */
+const reportFiles = (workDir: string) => ({ reportFile: path.join(workDir, 'report.json'), reportKeyFile: path.join(workDir, 'report.json.key') });
+
+/** The adapter's warning about feet outside the limits begins with this (the backend check renews it with the record). */
+export const FOOT_WARNING = 'foot contact outside the P0 limits: ';
+
+/** That warning for a measurement: what does not pass, as the film check says it (undefined: it passes). */
+export function footContactWarning(s: FootContactSummary): string | undefined {
+  const issues = footContactIssues(s);
+  return issues.length ? `${FOOT_WARNING}${issues.join(', ')}` : undefined;
 }
 
 const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
@@ -132,6 +253,8 @@ export async function renderShotCycles(opts: {
   signal?: AbortSignal;
   /** a selected-frame re-render of frames first…last (from 0) of the shot's current, complete frame set */
   frameRange?: { first: number; last: number };
+  /** the selected frames that drew differently, before the encode: an attempt that ends there has recorded them */
+  onNondeterministic?: (frames: number[]) => void;
   /** checks the encoded partial file before it replaces `outFile`; throws to refuse it */
   verify?: (partial: string) => Promise<void> | void;
 }): Promise<CyclesShotResult> {
@@ -191,8 +314,7 @@ export async function renderShotCycles(opts: {
     discarded = discardedFrames(prep.discarded);
     if (prep.reused.length) log.info('cycles resume', { shot: shot.id, reused: prep.reused.length, toRender: todo.length, discarded: prep.discarded.length });
   }
-  const reportFile = path.join(opts.workDir, 'report.json');
-  const reportKeyFile = reportFile + '.key';
+  const { reportFile, reportKeyFile } = reportFiles(opts.workDir);
   const reportReusable = fs.existsSync(reportFile) && fs.existsSync(reportKeyFile) && fs.readFileSync(reportKeyFile, 'utf8') === key;
   if (!todo.length && !reportReusable) {
     // every frame is there but not the report of that render: render the last frame again for it
@@ -261,6 +383,29 @@ export async function renderShotCycles(opts: {
     opts.signal?.throwIfAborted();
   }
   const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport;
+  let footContact: FootContactSummary | undefined;
+  if (report.footContact && built.plans) {
+    // the drawn feet against the plan (P0 limits, contact-metrics.ts)
+    const measured = measureCyclesFeet({
+      raw: report.footContact,
+      plans: built.plans,
+      envId: shot.environment.template,
+      seed: built.contract.seed,
+      fps: spec.format.fps,
+      frames: total,
+      workDir: opts.workDir,
+      outputDir: outDir(spec.id).base,
+    });
+    footContact = measured.summary;
+    // the pipeline never gets here with one (character-production.ts); a command line tool can
+    for (const [cast, p] of Object.entries(built.plans.plans))
+      if (p.drawers.identity.foot.source !== 'measured')
+        report.warnings.push(`${cast}: the locomotion plan has no measured foot of the build that Blender drew (${p.drawers.identity.foot.source}): run \`npm run fae -- characters measure\``);
+    const warning = footContactWarning(footContact);
+    if (warning) report.warnings.push(warning);
+    const line = CONTACT_VALUES.map((v) => `${v.name} ${contactValueText(v.of(measured.summary), v.unit, v.limit)}`).join(', ');
+    log.info('cycles foot contact', { shot: shot.id, pass: footContact.pass, measured: line });
+  }
   for (const w of report.warnings) log.warn('cycles adapter', { shot: shot.id, warning: w });
   const nondeterministic: number[] = [];
   if (previous?.size) {
@@ -280,16 +425,19 @@ export async function renderShotCycles(opts: {
       }
     }
   }
+  if (nondeterministic.length) opts.onNondeterministic?.([...nondeterministic]);
   const v = validateSequence(framesDir, set);
   if (!v.ok) throw new Error(`cycles frames of ${shot.id} cannot be encoded: ${describeSequence(v)}`);
 
   fs.mkdirSync(path.dirname(opts.outFile), { recursive: true });
   const lookGrade = built.contract.look?.grade;
-  if (lookGrade) {
-    // a spec look: the shared post stage grades the display-referred frames like the Three.js shader does
+  const controls = postControls(shot.tracks, total, spec.format.fps);
+  if (lookGrade || controls) {
+    // a spec look, or a flash, glitch or fade: the shared post stage treats the display-referred frames like the
+    // Three.js shader does
     const tmp = partialFile(opts.outFile, runId);
     try {
-      const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade, outFile: tmp, scale: quality });
+      const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade ?? NO_GRADE, controls, outFile: tmp, scale: quality });
       log.info('cycles look grade', { shot: shot.id, frames: g.frames, msPerFrame: Math.round(g.gradeMs / Math.max(1, g.frames)) });
       await opts.verify?.(tmp);
       fs.renameSync(tmp, opts.outFile);
@@ -333,6 +481,7 @@ export async function renderShotCycles(opts: {
     resumedFrames: total - todo.length,
     frameSet: { key, manifestSha256: v.manifestSha256, count: total, reused: total - todo.length, rendered: todo.length, discarded },
     nondeterministic,
+    ...(footContact ? { footContact } : {}),
     diagnostics,
     framing,
   };

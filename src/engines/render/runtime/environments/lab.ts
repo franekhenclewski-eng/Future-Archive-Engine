@@ -19,6 +19,7 @@ import { lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { labelTexture } from '../textures.js';
 import { cableTray, duct, pipeRun } from '../kit/architecture.js';
 import { LAB_CONSOLE } from '../../library/layouts/lab-interior.js';
+import { LAB_DOOR } from '../../library/floors.js';
 
 const W = 10;
 const D = 14;
@@ -92,14 +93,14 @@ export function buildLab(ctx: BuildContext) {
   addWall(W / 2 - (doorX + doorW / 2), (W / 2 + doorX + doorW / 2) / 2, Z0, 0);
   addWall(doorW, doorX, Z0, 0, doorH, H);
 
-  // door frame + heavy steel door, ajar
+  // door frame + heavy steel door, open
   const steel = M.surface('paintedMetal');
   scene.add(bbox(0.08, doorH + 0.08, 0.18, steel, [doorX - doorW / 2 - 0.04, doorH / 2, Z0], 0.01));
   scene.add(bbox(0.08, doorH + 0.08, 0.18, steel, [doorX + doorW / 2 + 0.04, doorH / 2, Z0], 0.01));
   scene.add(bbox(doorW + 0.16, 0.08, 0.18, steel, [doorX, doorH + 0.04, Z0], 0.01));
   const door = new THREE.Group();
   door.position.set(doorX + doorW / 2, 0, Z0 - 0.05);
-  door.rotation.y = -1.15; // swung outward into the corridor
+  door.rotation.y = LAB_DOOR; // swung outward into the corridor
   const leaf = bbox(doorW - 0.04, doorH - 0.02, 0.07, steel, [-(doorW - 0.04) / 2, doorH / 2, 0], 0.015);
   door.add(leaf);
   door.add(bbox(0.05, 0.3, 0.05, M.plain('handle', { color: '#9a9a92', metalness: 0.9, roughness: 0.3 }), [-doorW + 0.18, 1.05, 0.07], 0.01));
@@ -110,7 +111,7 @@ export function buildLab(ctx: BuildContext) {
   // corridor beyond the door: cold, empty, the way back to the ice
   const corridor = new THREE.Group();
   const corrMat = M.surface('concreteWall');
-  corridor.add(mesh(worldPlane(3, 5, 2), corrMat, [doorX, 0.001, Z0 - 2.5], [-Math.PI / 2, 0, 0]));
+  corridor.add(mesh(worldPlane(3, 5, 2), corrMat, [doorX, 0, Z0 - 2.5], [-Math.PI / 2, 0, 0]));
   corridor.add(mesh(worldPlane(5, 2.6, 2), corrMat, [doorX - 1.3, 1.3, Z0 - 2.5], [0, Math.PI / 2, 0]));
   corridor.add(mesh(worldPlane(5, 2.6, 2), corrMat, [doorX + 1.3, 1.3, Z0 - 2.5], [0, -Math.PI / 2, 0]));
   corridor.add(mesh(worldPlane(3, 2.6, 2), corrMat, [doorX, 1.3, Z0 - 5]));
@@ -523,24 +524,25 @@ export function buildLab(ctx: BuildContext) {
   });
   const mainLights: THREE.SpotLight[] = [];
   const sms = ctx.payload.quality.shadowMapSize;
-  for (const [x, z, shadow] of [
-    [-1.6, -2.4, true],
-    [1.8, -4.0, true],
-    [-1.0, 2.4, false],
-    [2.0, 1.6, false],
-  ] as const) {
+  const mainPower = [26, 26, 16, 16];
+  for (const [x, z] of [
+    [-1.6, -2.4],
+    [1.8, -4.0],
+    [-1.0, 2.4],
+    [2.0, 1.6],
+  ]) {
     const l = new THREE.SpotLight('#e2efe6', 0, 14, 1.25, 0.95, 1.5);
     l.position.set(x, H - 0.15, z);
     l.target.position.set(x * 0.8, 0, z);
-    if (shadow) {
-      l.castShadow = true;
-      l.shadow.mapSize.setScalar(sms);
-      l.shadow.bias = -0.0003;
-      l.shadow.normalBias = 0.02;
-      l.shadow.radius = 4;
-    }
     scene.add(l, l.target);
     mainLights.push(l);
+  }
+  for (const l of ctx.shadowCasters(mainLights, 2, mainPower)) {
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(sms);
+    l.shadow.bias = -0.0003;
+    l.shadow.normalBias = 0.02;
+    l.shadow.radius = 4;
   }
   const hazeCones = fixturePositions.slice(0, 6).map(([fx, fz]) => {
     const c = lightCone(H - 0.1, 1.1, '#dfe9ff', 0);
@@ -619,7 +621,7 @@ export function buildLab(ctx: BuildContext) {
       avgFix += level;
     });
     avgFix /= fixtures.length;
-    mainLights.forEach((l, i) => (l.intensity = avgFix * (i < 2 ? 26 : 16)));
+    mainLights.forEach((l, i) => (l.intensity = avgFix * mainPower[i]));
     hazeCones.forEach((cone) => setConeOpacity(cone, avgFix * 0.035));
     emergencySpots.forEach((e, i) => {
       const hum = 1 + fbm1(t * 2 + i, i + 40) * 0.08;

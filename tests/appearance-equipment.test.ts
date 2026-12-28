@@ -48,11 +48,28 @@ describe('equipment in the appearance spec (0.4.x)', () => {
     expect(r.equipment![0]!.visor!.preset).toBe(VISOR_DEFAULT_PRESET);
     expect(r.equipment![1]!.visor).toBeUndefined();
     expect(r.requestHash).not.toBe(plain.requestHash);
-    // the equipment's presets are dependencies of the appearance record; its look layer moves, its geometry layer not
+    // the equipment's presets are dependencies of the appearance record; parts added move both layers
     expect(appearanceMaterials(r).map((m) => `${m.id}@${m.version}`)).toEqual(expect.arrayContaining([EQUIPMENT_DEFAULT_PRESET, VISOR_DEFAULT_PRESET, 'polymer-glossy@1.0.0']));
     const items = { male_worksuit01: { geometryHash: 'g' } } as never;
-    expect(appearanceLayers(r, { items }).geometry).toBe(appearanceLayers(plain, { items }).geometry);
+    expect(appearanceLayers(r, { items }).geometry).not.toBe(appearanceLayers(plain, { items }).geometry);
     expect(appearanceLayers(r, { items }).look).not.toBe(appearanceLayers(plain, { items }).look);
+  });
+
+  it('a part of another shape, size or socket is another geometry with the same look; another preset is the reverse', () => {
+    const result = { items: { male_worksuit01: { geometryHash: 'g' } } } as never;
+    const layers = (change: object, i = 1) => appearanceLayers(appearanceRequest({ id: 'x', items: ITEMS, equipment: KIT.map((e, k) => (k === i ? { ...e, ...change } : e)) }, BODY), result);
+    const kit = layers({});
+    for (const change of [{ shape: 'cylinder' }, { size: [0.07, 0.11, 0.035] }, { socket: 'belt-right' }]) {
+      expect(layers(change).geometry, JSON.stringify(change)).not.toBe(kit.geometry);
+      expect(layers(change).look, JSON.stringify(change)).toBe(kit.look);
+    }
+    for (const [change, i] of [
+      [{ preset: EQUIPMENT_DEFAULT_PRESET }, 1],
+      [{ preset: 'polymer-glossy@1.0.0' }, 0],
+    ] as const) {
+      expect(layers(change, i).geometry, JSON.stringify(change)).toBe(kit.geometry);
+      expect(layers(change, i).look, JSON.stringify(change)).not.toBe(kit.look);
+    }
   });
 
   it('checks the presentation pose too', () => {
@@ -72,6 +89,33 @@ describe('visor optics in both conversions', () => {
     expect(v.three.dropped.join()).toMatch(/screen-space transmission/);
     // an opaque preset has none of it
     expect(threeSurface(surfacePreset('equipment')).transmission).toBeUndefined();
+  });
+
+  it('the thin-sheet visor (1.1.0) passes straight through in both, with no refraction and no shadow; 1.0.0 stays the default as it was', async () => {
+    const v = surfaceAssignment('equipment', { textured: false, preset: 'glass-visor@1.1.0' });
+    expect(v.cycles).toMatchObject({ Alpha: 0.06, Metallic: 1 });
+    expect(v.cycles['Transmission Weight']).toBeUndefined();
+    expect(v.three).toMatchObject({ alpha: 'blend', opacity: 0.06, dropped: [] });
+    expect(v.three.transmission).toBeUndefined();
+    expect(VISOR_DEFAULT_PRESET).toBe('glass-visor@1.0.0');
+    const old = surfaceAssignment('equipment', { textured: false, preset: VISOR_DEFAULT_PRESET });
+    expect(old.cycles.Alpha).toBeUndefined();
+    expect(old.three).toMatchObject({ alpha: 'opaque' });
+    expect(old.three.opacity).toBeUndefined();
+
+    const THREE = await import('three');
+    const { castsShadow, convertAppearanceMaterials } = await import('../src/engines/character/runtime/appearance-materials.js');
+    const mesh = (preset: string) => {
+      const m = new THREE.MeshStandardMaterial({ name: preset });
+      m.userData = { fae_surface: preset, fae_class: 'equipment' };
+      return new THREE.Mesh(new THREE.BoxGeometry(), m);
+    };
+    const root = new THREE.Group().add(mesh('glass-visor@1.1.0'), mesh('glass-visor@1.0.0'));
+    convertAppearanceMaterials(root, { 'glass-visor@1.1.0': v.three, 'glass-visor@1.0.0': old.three });
+    const [sheet, solid] = root.children as Array<InstanceType<typeof THREE.Mesh>>;
+    expect(sheet!.material).toMatchObject({ opacity: 0.06, transparent: true, depthWrite: false, transmission: 0 });
+    expect(solid!.material).toMatchObject({ opacity: 1, transparent: false, transmission: 0.25 });
+    expect([castsShadow(sheet!), castsShadow(solid!)]).toEqual([false, true]);
   });
 });
 

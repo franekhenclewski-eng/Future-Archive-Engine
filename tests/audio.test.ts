@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { SR, StereoBuffer, dbToGain, gainToDb, readWav, writeWav } from '../src/engines/audio/buffer.js';
 import { SFX, renderSfx } from '../src/engines/audio/sfx.js';
 import { MUSIC_CUES } from '../src/engines/audio/music.js';
-import { footstepTimes, evaluateLocomotion } from '../src/engines/character/locomotion.js';
+import { shotFootsteps } from '../src/engines/audio/footsteps.js';
+import { planShot, rootAt } from '../src/engines/character/index.js';
 import { loadArchive001 } from './helpers.js';
 
 describe('audio buffers', () => {
@@ -55,19 +56,20 @@ describe('procedural sound library', () => {
 
 describe('locomotion (shared by animation and footstep audio)', () => {
   const spec = loadArchive001();
-  const shot = spec.shots.find((s) => s.id === 'S03')!;
-  const walker = shot.characters[0];
+  const index = spec.shots.findIndex((s) => s.id === 'S03');
+  const shot = spec.shots[index];
+  const { cast } = shot.characters[0];
+  const plan = planShot(spec, index).plans[cast];
 
   it('footsteps fall only while the character is walking', () => {
-    const steps = footstepTimes(shot.environment.template, walker, shot.duration, 30);
+    const steps = shotFootsteps(spec, index, shot.duration)[cast];
     expect(steps.length).toBeGreaterThan(2);
-    for (const t of steps) expect(evaluateLocomotion(shot.environment.template, walker, t).walking).toBe(true);
+    for (const { t } of steps) expect(plan.walks.some((w) => t >= w.start && t <= w.tArrive + 0.5)).toBe(true);
   });
 
   it('a walk moves the character along its path at documentary pace', () => {
-    const a = evaluateLocomotion(shot.environment.template, walker, 0.5);
-    const b = evaluateLocomotion(shot.environment.template, walker, 1.5);
-    const d = Math.hypot(b.position[0] - a.position[0], b.position[2] - a.position[2]);
+    const [a, b] = [0.5, 1.5].map((t) => rootAt(plan, t).position);
+    const d = Math.hypot(b[0] - a[0], b[2] - a[2]);
     expect(d).toBeGreaterThan(0.3);
     expect(d).toBeLessThan(1.6);
   });

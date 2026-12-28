@@ -64,13 +64,41 @@ Images are not stored in git beyond small sheets in `docs/reference-scenes/` (do
 reference is the run directory under `output/` that the measurements came from (rebuilt with `lookref` on any
 machine), the measurements themselves in the registry, and a committed sheet.
 
-### Four scenes at 2.0.0 (2026-12-22)
+### Newest references (2026-12-22 to 2026-12-24)
 
-`volumetric-corridor`, `emergency-smoke`, `rim-steam-metal` and `industrial` moved to the 1.2.0 looks, whose rigs stand
-inside the room ([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)). Their references
-come from the runs `20261222-140809` and `20261222-142708` of `testbed-cinematic-reference` (preview, Blender 5.0.1,
-code of 57eaec7 with the four restaged looks) and the sheet
-[rigs-in-room.jpg](reference-scenes/rigs-in-room.jpg). The other eight stay at 1.1.0.
+| Entries | Run | Quality | Commit | Why |
+|---|---|---|---|---|
+| lab 1.3.0, direct-indirect 1.3.0 | `20261224-061802` | preview, Cycles `review` | b85ccae | straight legs, arms clear of the body; the shadow maps of the laboratory go to the ceiling lamps over the characters |
+| suit-character 1.3.0, dof-composition 1.3.0 | `20261224-062754` | preview, Cycles `review` | b85ccae | straight legs, arms clear of the body |
+| volumetric-corridor 3.1.0, exterior-grade 1.3.0 | `20261224-065031` | preview, Cycles `review` | 454dbf2 | the same |
+| rim-steam-metal 2.2.0 | `20261224-065828` | preview, Cycles `review` | 454dbf2 | the same |
+| industrial 3.1.0, night-exterior 2.1.0 | `20261224-071148` | preview, Cycles `review` | 03da9d9 | the same |
+| emergency-smoke 3.0.0 | `20261222-233728` | preview, Cycles `review` | 9c8feb8 | within every limit on 2026-12-24 (run `20261224-065828`), so not recorded again |
+
+All runs are of `testbed-cinematic-reference`, with Blender 5.0.1. What moved since the references of 2026-12-22 and 2026-12-23 is the
+figure: it stands on straight legs, its hip 12 mm (researcher) to 13 mm (operator) higher, and in Cycles its arms hang clear of the
+body. lab and exterior-grade were rendered once more from the code of the old references (4d13283): `check` found both within every
+limit, so nothing in the machine or in Blender moved, and beside the figure the two pictures of these scenes are the same. The figure
+covers other parts of the set, which moves the small regions most:
+
+- lab in Cycles: the set from luminance 0.0276 to 0.0351 (ΔE 3.0), the reflective region, 2 % of the frame, from 0.0237 to 0.0811
+  (ΔE 17.1); in Three.js the reflective region by ΔE 3.1. The figure is 7 % (Three.js) and 6 % (Cycles) darker, ΔE at most 1.7: that
+  is the choice of the lamps that cast shadows, since a run of the code before it (ab5f46b) kept the old luminance of the figure;
+- exterior-grade in Cycles: figure ΔE 2.5, set ΔE 2.9, reflective region ΔE 2.0. The snow shows between the arms and the body;
+- every other region stayed within ΔE 2 and is reported for its luminance alone, most of them nearly black (direct-indirect 0.0009
+  to 0.0024, dof-composition 0.0002 to 0.0009).
+
+The pairs of all ten entries were looked at: figure, set and light read as before. The versions of the sets lab-interior,
+control-center and observatory rise together with the last change of the sets; the entries that use them are recorded again then.
+
+The references before these (2026-12-22 and 2026-12-23) followed the stance that locomotion 2.0.0 plans and the sets whose painted
+lines lie level with the floor: volumetric-corridor 3.0.0, rim-steam-metal 2.1.0, emergency-smoke 3.0.0, industrial 3.0.0,
+night-exterior 2.0.0, and lab, direct-indirect, suit-character, dof-composition and exterior-grade 1.2.0. Their dates and reasons are
+in the history of each entry in `testbeds/reference-library.json`.
+
+Before that, volumetric-corridor, emergency-smoke, rim-steam-metal and industrial moved to the 1.2.0 looks, whose rigs stand inside
+the room ([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)): version 2.0.0, runs `20261222-140809` and
+`20261222-142708`, sheet [rigs-in-room.jpg](reference-scenes/rigs-in-room.jpg).
 
 ### First references (Part 4, library 1.0.0)
 
@@ -78,6 +106,8 @@ code of 57eaec7 with the four restaged looks) and the sheet
 |---|---|---|---|---|
 | lookref (12 scenes) | `output/testbed-cinematic-reference/lookref/20261206-131419` | preview, Cycles `review` | 3fb460f | [reference-library.jpg](reference-scenes/reference-library.jpg) |
 | temporal (3 scenes) | `output/_bench/temporal/20261206-120502` | Cycles, 1/4 size, 6 frames, 128-sample reference | 79cacbb | [temporal-reference.jpg](reference-scenes/temporal-reference.jpg) |
+
+The sheet shows the Part 4 run:
 
 ![S01–S12, Three.js | Cycles per scene](reference-scenes/reference-library.jpg)
 

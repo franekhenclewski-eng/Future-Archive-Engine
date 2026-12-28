@@ -23,7 +23,7 @@ A check is n/a when the scene has nothing for it, for example no cloth.
 | P07 | determinism (repeat run) | identical state hash | caches and reviews need the same result every time |
 | P08 | checkpoint and resume | identical state hash to the uninterrupted run | a resumed long simulation must equal the uninterrupted one |
 | P09 | character balance | COM projection inside the support polygon | a standing pose with the COM outside the feet falls |
-| P10 | foot sliding | planted foot slides ≤ 1 cm | same limit as the existing foot-contact regression (`DRIFT_LIMIT`, docs/FOOT_CONTACT.md) |
+| P10 | foot sliding | planted foot slides ≤ 1 cm | the 10 mm the foot-contact tool had when Part I was written; the rendered feet are held to the owner's 5 mm (docs/FOOT_CONTACT.md) |
 | P11 | joint limits | ≤ 2° beyond a hinge limit | soft limits overshoot slightly under impact; more reads as a broken joint |
 | P12 | cloth stretch | structural strain ≤ 5 % after the first 0.5 s | woven cotton stretches < 3 % under its own weight; 5 % reads as rubber |
 | P13 | cloth–collider clearance | no particle more than 2 mm inside a named collider | cloth inside a body or prop is the C5 failure class |

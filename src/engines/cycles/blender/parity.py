@@ -9,7 +9,7 @@ One Blender process renders every pass of a parity frame, in order, from one bui
 ~90 % of a pass, docs/PERFORMANCE.md):
 
   FAE_PARITY_PASSES   comma list of `<pose>:<mode>` (output: FRAMES_DIR/<pose>-<mode>/fNNNN.png)
-      pose  own      Blender's own acting (acting.py / locomotion.py)
+      pose  own      Blender's own acting (acting.py, locomotion.walk_upper, legs.py on the locomotion plan)
             shared   the Three.js model's bone matrices (FAE_POSE_FILE, pose_source.py); applied once, after every
                      `own` pass (the keyed acting is dropped), so `own` passes must come first
       mode  frame    the frame as rendered

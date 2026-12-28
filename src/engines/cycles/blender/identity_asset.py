@@ -12,7 +12,9 @@ Writes into <out-dir>:
 P0 (reference pose) is the rest pose of the Three.js procedural rig: standing straight, arms hanging straight down
 with the palms towards the thighs, fingers straight, legs straight. A renderer that drives this model from its own
 skeleton applies its joint rotations relative to P0 (world-space delta retargeting), so P0 is part of the contract.
-Measurements are taken in P0 (a neutral standing pose), never in an animated frame.
+Measurements are taken in P0 (a neutral standing pose), never in an animated frame. The exceptions are `foot` and
+`restLeg` (legs.measure): the locomotion plan's foot in its sole frame and the leg's joint distances, taken in the
+rig's rest pose, the frame the Cycles adapter solves the legs in (legs.py).
 """
 import json
 import math
@@ -26,11 +28,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import acting  # noqa: E402
 import builder  # noqa: E402
+import legs  # noqa: E402
 import materials  # noqa: E402
 import mh  # noqa: E402
 import pose  # noqa: E402
 
-ASSET_VERSION = 3  # 2: sheen colour = tint x weight (sheen_from_spec); 3: P0 palms towards the thighs (twist sign fixed)
+ASSET_VERSION = 4  # 2: sheen colour = tint x weight (sheen_from_spec); 3: P0 palms towards the thighs (twist sign fixed);
+# 4: the measurements carry the rest-pose foot and leg of the locomotion plan (legs.measure: `foot`, `restLeg`)
 
 
 def _w(rig, bone, end='head'):
@@ -177,10 +181,15 @@ def main():
     rec = json.load(open(argv[2])) if len(argv) > 2 else builder.load(ident)
     rig, suit, parts = builder.build(ident, record=rec)
     body = bpy.data.objects[ident]
+    # the locomotion plan's identity drawer (scene contract 2.0.0): the leg's joint distances and the sole-frame foot
+    # of this build, from the rest pose (whatever pose the rig is in; legs.measure evaluates the rest position)
+    gait = legs.measure(rig)
     reference_pose(rig)
     acting.ground_all(rig)
     bpy.context.view_layer.update()
     meas = measure(rig, body, rec)
+    meas['foot'] = gait['foot']
+    meas['restLeg'] = gait['restLeg']
 
     # everything worn by this rig: skinned meshes (armature modifier) and rigid parts parented to bones
     worn = [o for o in bpy.data.objects if o.type in ('MESH', 'CURVE', 'FONT') and not o.hide_render and (o.parent == rig or o.find_armature() == rig)]

@@ -138,13 +138,16 @@ export const ActionClip = z.enum([
   'kneel', // one knee down (optional target to inspect)
   'turn', // turn the whole body to face the target, with stepping
   // v3: postures (a layer under the other actions: the legs sit while the arms type)
-  'sit', // sit on a seat; target = the seat point (its height is the sitting surface), `at` = the floor under it
+  'sit', // sit on a seat; target = the seat point (its height is the sitting surface), `at` = the floor under it or in front of it
 ]);
 export const Expression = z.enum(['neutral', 'focus', 'concern', 'fear', 'awe', 'fatigue']);
 export type Expression = z.infer<typeof Expression>;
 export const HeldProp = z.enum(['none', 'flashlight', 'clipboard', 'tablet', 'sample-vial', 'scanner', 'wrench']);
 export type HeldProp = z.infer<typeof HeldProp>;
 export type ActionClip = z.infer<typeof ActionClip>;
+
+/** Gait of a walk action, or of a part of it. */
+export const Gait = z.enum(['walk', 'run']);
 
 export const CharacterAction = z.object({
   clip: ActionClip,
@@ -154,6 +157,20 @@ export const CharacterAction = z.object({
   path: z.array(PointRef).optional(),
   target: PointRef.optional(),
   speed: z.number().positive().optional(),
+  /**
+   * walk: "run" to run at `speed` (locomotion 2). The character still starts and stops with walking steps, and its run needs
+   * a level floor. Without it the action is a walk. Optional, no default: existing specs and their hashes are unchanged.
+   */
+  gait: Gait.optional(),
+  /**
+   * walk: changes of speed on the way, without a stop (locomotion 2): from path point `from` (an index into `path`) on,
+   * the walk goes `speed` m/s; with `gait` "run" it runs from there on, without it it walks. Indices increase; the last point
+   * is the arrival, so no speed starts there. Optional, no default: existing specs and their hashes are unchanged.
+   */
+  pace: z
+    .array(z.object({ from: z.number().int().min(0), speed: z.number().positive(), gait: Gait.optional() }).strict())
+    .min(1)
+    .optional(),
   intensity: z.number().min(0).max(1).optional(),
   /** Facial expression while this action runs (visible only when the face is not covered). */
   expression: Expression.optional(),
@@ -441,19 +458,10 @@ export const ProductionSpec = z.object({
   structure: z.string().optional(),
   world: z.string().optional(),
   /**
-   * Versioned animation behaviour (Three.js runtime). Optional and without a default on purpose: a spec without it
-   * parses exactly as before (scriptHash, approvals and shot cache keys unchanged), and renders as before.
-   *   contact 1  legacy: layers after locomotion (the reach lean) rotate the hips, so planted feet slide
-   *   contact 2  planted feet: the feet stay where the stance put them; the legs absorb later layers (leg IK,
-   *              src/engines/character/runtime/contact.ts). Opt-in per film; changes frames of shots with a lean.
-   *   contact 3  model 2 + locomotion: each foot locked to the floor through the flat part of its stance phase
-   *              (walking, turning in place), kneel as a root-compensated lunge with a lifted step, crouch with the
-   *              feet held in place (docs/FOOT_CONTACT.md). Opt-in per film; changes frames of walks, turns, kneels.
+   * Removed: `animation.contact` chose the foot contact model of the walk before locomotion 2.0.0, whose plan holds every
+   * foot (docs/FOOT_CONTACT.md). Refused by name, because an unknown top-level field is dropped without a message.
    */
-  animation: z
-    .object({ contact: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })
-    .strict()
-    .optional(),
+  animation: z.undefined({ error: 'animation.contact was removed: locomotion 2.0.0 draws every film and holds every foot; delete the "animation" block' }).optional(),
   /**
    * Delivery file options. Optional and without a default: a spec without it delivers exactly as before.
    *   color     delivery colour pipeline (src/lib/media/encoding.ts DELIVERY_COLORS): 'legacy' (BT.601 pixels under a

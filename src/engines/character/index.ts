@@ -4,10 +4,57 @@
  */
 export { manifest } from './manifest.js';
 export { characters, OUTFIT_BASES, HEADGEAR, GEAR, type CharacterDef, type Outfit } from './characters.js';
-export { evaluateLocomotion, footstepTimes, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';
+/** Locomotion 2.0.0: the contact-space plan (pure) and the plans of a shot (docs/FOOT_CONTACT.md). */
+export { planShot, planInputs, floorSampler, type ShotPlans } from './locomotion-shot.js';
+/** The gait parameters and timing of the plan (motion's planFootsteps re-exports them). */
+export * as gaitParams from './gait/params.js';
+export {
+  LOCOMOTION_VERSION,
+  LOCOMOTION_LABEL,
+  planShotCharacters,
+  sampleAt,
+  rootAt,
+  footstepEvents,
+  contactSchedule,
+  speedBand,
+  runLimits,
+  PLAN_DEFAULT_WALK_SPEED,
+  type CharacterPlan,
+  type PlanSample,
+} from './gait/index.js';
+/** The measured leg and foot a drawer gives the plan, the plan's foot reference points (Cycles draws and measures them) and the outline of a planned foot. */
+export { footOutline, footPointsOf, type MeasuredLeg } from './gait/index.js';
+/** The foot-contact metrics: the owner's limits, the summary a shot record carries, the primitives motion QC shares. */
+export {
+  CONTACT_METRICS_VERSION,
+  FOOT_CONTACT_LIMITS,
+  measureFootContact as measureContact,
+  penetrationOf,
+  plannedError,
+  skateSeries,
+  summarize as summarizeContact,
+  type ContactReport,
+  type FootContactSample,
+  type FootContactSummary,
+} from './contact-metrics.js';
+/** A measurement in words: its values with their limits, and why it does not pass (film check and Cycles warning). */
+export { CONTACT_VALUES, contactValueText, footContactIssues, type ContactValue } from './contact-text.js';
+export type { ContactSchedule, ContactWindow } from './gait/types.js';
+/** Reference measurements of the cinematic identities (measurements.json) and the leg chain staging reads from them. */
+export {
+  MEASUREMENTS_FILE,
+  MeasurementsFile,
+  ReferenceMeasurements,
+  bodyMeasurementsFile,
+  cinematicFootSource,
+  legChainFor,
+  loadMeasurements,
+  referenceMeasurements,
+  staleMeasurements,
+} from './measurements.js';
+export { IDENTITY_SOURCES, identityAssetBase, identityAssetName, identitySourceHash } from './identity-build.js';
 export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
 export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';
-export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';
 export { DIGITS, boxSdf, digitContact, gripContacts, gripVerdict, nearestFace, type Digit, type DigitContact, type GripContacts, type GripSample, type BoardFace } from './grip-measure.js';
 export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';
 /**

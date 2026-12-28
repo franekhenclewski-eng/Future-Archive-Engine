@@ -14,7 +14,7 @@ science-fiction film. Passing unit tests never approves a character. Code: `src/
 | C5 | Clothing structure and fit | layers and regions now; body–garment penetration and gaps in reference poses | structure automated |
 | C6 | Equipment placement | sockets and exclusivity now; attachment distance to the body surface | structure automated |
 | C7 | Material quality | internal Stage 1 (global stage 1) presets resolve; review sheet under the reference lights | references automated; quality reviewed |
-| C8 | Hands and feet | proportions; finger joint ranges; foot contact (`foot-contact.ts`) | planned |
+| C8 | Hands and feet | proportions; finger joint ranges; foot contact (`contact-metrics.ts`) | planned |
 | C9 | Hand-prop contact and grip | hold feasibility for this hand now; per-digit gap and penetration on built hands | feasibility automated |
 | C10 | Pose compatibility | reference pose set: P0, reach, sit, kneel, walk; no penetration or collapse | planned |
 | C11 | Close-up quality | close-up sheet | human review |

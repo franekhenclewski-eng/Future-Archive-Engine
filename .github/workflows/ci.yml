@@ -2,7 +2,8 @@
 #
 # Levels (docs/TESTING.md):
 #   1. static       typecheck (strict + unused code), Prettier, engine compatibility
-#   2. unit         vitest: pure code, architecture boundaries, contracts (ffmpeg needed for encode/analysis tests)
+#   2. unit         vitest: pure code, architecture boundaries, contracts (ffmpeg needed for encode/analysis tests), in
+#                   two jobs side by side: static-and-unit, and unit-heavy for the heavy files of tests/tiers.json
 #   3. integration  every project validates; the runtime bundle builds; a draft still and a draft shot render
 #   4. production   manual only (workflow_dispatch): a draft film end to end with SCRATCH narration. Its QC report is
 #                   the artifact, never the film: a public repository's artifacts can be downloaded by any signed-in
@@ -50,7 +51,7 @@ env:
 jobs:
   static-and-unit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,8 +65,8 @@ jobs:
         # before `npm ci`, so a lock that breaks a rule fails before any install script runs (it needs no node_modules)
         run: node scripts/deps-report.mjs --check
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Typecheck
@@ -75,7 +76,8 @@ jobs:
       - name: Engine compatibility
         run: npm run -s fae -- engines
       - name: Unit + architecture tests
-        run: npm test
+        # every test file except the heavy ones of tests/tiers.json, which the job unit-heavy runs at the same time
+        run: npm run test:quick
       - name: Dependency vulnerabilities and registry signatures
         # runtime dependencies block on a high or critical advisory; every installed package must carry a valid
         # registry signature (docs/DEPENDENCIES.md). The signature gate is `npm audit signatures`; only when it fails
@@ -85,8 +87,33 @@ jobs:
           npm audit --omit=dev --audit-level=high
           node scripts/audit-signatures.mjs
 
+  # The heavy test files (tests/tiers.json), beside static-and-unit: the two jobs together run every file once
+  # (docs/TESTING.md, "CI jobs and verify steps"; tests/verify.test.ts compares the lists).
+  unit-heavy:
+    runs-on: ubuntu-24.04
+    # a guard against a hang, as in every job: about twice the time expected on a slow runner (docs/TESTING.md)
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Dependency licences, lockfile sources, integrity and install scripts
+        # before `npm ci`, as in static-and-unit: this job does not wait for that one
+        run: node scripts/deps-report.mjs --check
+      - name: System packages
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
+        run: scripts/ci-packages.sh ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - name: Heavy unit tests
+        run: npm run test:heavy
+
   integration-render:
-    needs: static-and-unit
+    needs: [static-and-unit, unit-heavy]
     runs-on: ubuntu-24.04
     # room for a runner 3.0x as slow as the fastest seen with both heavy tests running to their limits; the minutes, and
     # what they are made of, are in docs/TESTING.md ("Sizing rule") only
@@ -100,8 +127,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
@@ -163,8 +190,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
@@ -210,8 +237,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright

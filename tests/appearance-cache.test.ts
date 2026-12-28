@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { characterSystem } from '../src/engines/character/index.js';
 import { APPEARANCE_VERSION, type AppearanceRequest, type AppearanceSpec } from '../src/engines/character/system/appearance.js';
 import {
   APPEARANCE_ASSETS_KEY_FILE,
@@ -15,6 +16,7 @@ import {
   reuseOrBuildAppearance,
   type AssetProvenance,
 } from '../src/pipeline/appearance.js';
+import { GENERATOR_SOURCE_KEY_FILE } from '../src/pipeline/body-generation.js';
 import { DIR_LOCK_FILE } from '../src/pipeline/dir-lock.js';
 
 const BLENDER_DIR = path.join(import.meta.dirname, '..', 'src', 'engines', 'character', 'generation', 'blender');
@@ -147,33 +149,38 @@ describe('appearance cache', () => {
     }
   });
 
-  it('reuses a result only with the same request, version, Blender and asset key', () => {
+  it('reuses a result only with the same request, version, Blender, asset key and generator source key', () => {
     const dir = tmp();
     fs.writeFileSync(path.join(dir, 'appearance.json'), JSON.stringify({ requestHash: 'h', version: APPEARANCE_VERSION, blender: '5.0.1' }));
     // a result written before the key existed is built again
-    expect(reusableAppearance(dir, 'h', '5.0.1', 'k')).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k', sourceKey: 's' })).toBe(false);
     fs.writeFileSync(path.join(dir, APPEARANCE_ASSETS_KEY_FILE), 'k\n');
-    expect(reusableAppearance(dir, 'h', '5.0.1', 'k')).toBe(true);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k', sourceKey: 's' }), 'reused without a generator source key').toBe(false);
+    fs.writeFileSync(path.join(dir, GENERATOR_SOURCE_KEY_FILE), 's\n');
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k', sourceKey: 's' })).toBe(true);
+    // the generator script, or a module it imports, edited without a new version: another source key
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k', sourceKey: 's2' })).toBe(false);
     // an asset file changed at the same path: same request hash, another key
-    expect(reusableAppearance(dir, 'h', '5.0.1', 'k2')).toBe(false);
-    expect(reusableAppearance(dir, 'h2', '5.0.1', 'k')).toBe(false);
-    expect(reusableAppearance(dir, 'h', '4.5.0', 'k')).toBe(false);
-    expect(reusableAppearance(dir, undefined, '5.0.1', 'k')).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k2', sourceKey: 's' })).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h2', blender: '5.0.1', assetsKey: 'k', sourceKey: 's' })).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '4.5.0', assetsKey: 'k', sourceKey: 's' })).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: undefined, blender: '5.0.1', assetsKey: 'k', sourceKey: 's' })).toBe(false);
     fs.rmSync(path.join(dir, 'appearance.json'));
-    expect(reusableAppearance(dir, 'h', '5.0.1', 'k')).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k', sourceKey: 's' })).toBe(false);
   });
 
   it('builds again when the asset key changes, writes the key only after a successful build, and keeps no key after a failed one', async () => {
     const dir = tmp();
     const out = path.join(dir, 'appearance.json');
     const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
+    const sourceFile = path.join(dir, GENERATOR_SOURCE_KEY_FILE);
     let builds = 0;
     const build = async () => {
       builds++;
-      expect(fs.existsSync(keyFile), 'the old key is removed before a build').toBe(false);
+      expect(fs.existsSync(keyFile) || fs.existsSync(sourceFile), 'the old keys are removed before a build').toBe(false);
       fs.writeFileSync(out, JSON.stringify({ requestHash: 'h', version: APPEARANCE_VERSION, blender: '5.0.1', build: builds }));
     };
-    const cache = (assetsKey: string, force = false) => ({ requestHash: 'h', blender: '5.0.1', assetsKey, force });
+    const cache = (assetsKey: string, force = false) => ({ requestHash: 'h', blender: '5.0.1', assetsKey, sourceKey: 's', force });
     // a result from before the key existed (no assets.key) is built once more
     fs.writeFileSync(out, JSON.stringify({ requestHash: 'h', version: APPEARANCE_VERSION, blender: '5.0.1' }));
     expect(await reuseOrBuildAppearance(dir, cache('k1'), build)).toBe(false);
@@ -192,7 +199,7 @@ describe('appearance cache', () => {
         throw new Error('blender failed');
       }),
     ).rejects.toThrow('blender failed');
-    expect(fs.existsSync(out) || fs.existsSync(keyFile)).toBe(false);
+    expect(fs.existsSync(out) || fs.existsSync(keyFile) || fs.existsSync(sourceFile)).toBe(false);
     // a build that writes appearance.json and then fails (Blender exiting non-zero after the write) leaves no key
     await expect(
       reuseOrBuildAppearance(dir, cache('k3'), async () => {
@@ -201,7 +208,7 @@ describe('appearance cache', () => {
       }),
     ).rejects.toThrow('blender exited 1');
     expect(fs.existsSync(keyFile)).toBe(false);
-    expect(reusableAppearance(dir, 'h', '5.0.1', 'k3')).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'k3', sourceKey: 's' })).toBe(false);
     // a build that writes no appearance.json leaves no key either
     await expect(reuseOrBuildAppearance(dir, cache('k3'), async () => {})).rejects.toThrow('wrote no');
     expect(fs.existsSync(keyFile)).toBe(false);
@@ -214,7 +221,7 @@ describe('appearance cache', () => {
     const dir = tmp();
     const out = path.join(dir, 'appearance.json');
     const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
-    const cache = (assetsKey: string) => ({ requestHash: 'h', blender: '5.0.1', assetsKey });
+    const cache = (assetsKey: string) => ({ requestHash: 'h', blender: '5.0.1', assetsKey, sourceKey: 's' });
     const result = (run: string) => fs.writeFileSync(out, JSON.stringify({ requestHash: 'h', version: APPEARANCE_VERSION, blender: '5.0.1', run }));
     let release!: () => void;
     const blenderA = new Promise<void>((r) => (release = r));
@@ -247,7 +254,7 @@ describe('appearance cache', () => {
     expect(order).toEqual(['A', 'B']);
     expect(JSON.parse(fs.readFileSync(out, 'utf8')).run).toBe('B');
     expect(fs.readFileSync(keyFile, 'utf8')).toBe('kB\n');
-    expect(reusableAppearance(dir, 'h', '5.0.1', 'kA')).toBe(false);
+    expect(reusableAppearance(dir, { requestHash: 'h', blender: '5.0.1', assetsKey: 'kA', sourceKey: 's' })).toBe(false);
     // a failed run does not stop the next one in the directory, which builds (other asset files) once it has failed
     const failed = oneRunPerDir(dir, async () => {
       order.push('failed');
@@ -308,16 +315,26 @@ describe('appearance cache', () => {
       expect(lines()).toEqual(['start held', 'end', 'start held', 'end']);
       expect(fs.existsSync(lockFile)).toBe(false);
       expect((await dressBody(spec, bodyDir, { env, outDir })).cached).toBe(true);
+      // a result the generator script built before an edit (another source key beside it) is built again (W20)
+      const sourceFile = path.join(outDir, GENERATOR_SOURCE_KEY_FILE);
+      fs.writeFileSync(sourceFile, '0123456789abcdef\n');
+      expect((await dressBody(spec, bodyDir, { env, outDir })).cached, 'reused although the generator has other sources now').toBe(false);
+      const now = characterSystem.generatorSourceKey(path.join(BLENDER_DIR, 'appearance_gen.py'));
+      expect(fs.readFileSync(sourceFile, 'utf8')).toBe(`${now}\n`);
+      expect(characterSystem.generatorSourceFiles(path.join(BLENDER_DIR, 'appearance_gen.py')).map((f) => f.name)).toEqual(
+        expect.arrayContaining(['appearance_gen.py', 'body_gen.py', 'vertex_labels.py', 'identity_asset.py']),
+      );
+      fs.rmSync(log);
       // another live process on this host holds the directory: the run waits for it, and its time does not count
       fs.writeFileSync(lockFile, JSON.stringify({ pid: process.ppid, host: os.hostname(), token: 'other', since: 'test' }));
       const t0 = Date.now();
       const waiting = dressBody(spec, bodyDir, { env, outDir, force: true });
       await new Promise((r) => setTimeout(r, 400));
-      expect(lines()).toHaveLength(4);
+      expect(lines()).toHaveLength(0);
       fs.rmSync(lockFile);
       const r = await waiting;
       const elapsed = Date.now() - t0;
-      expect(lines()).toEqual(['start held', 'end', 'start held', 'end', 'start held', 'end']);
+      expect(lines()).toEqual(['start held', 'end']);
       expect(r.wallMs).toBeLessThanOrEqual(elapsed - 350);
       expect(fs.existsSync(lockFile)).toBe(false);
     } finally {

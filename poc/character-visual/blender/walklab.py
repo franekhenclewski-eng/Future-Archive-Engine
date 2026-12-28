@@ -19,7 +19,7 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'src', 'engines', 'cycles', 'blender'))  # character library
-import locomotion as LO  # noqa: E402
+import locomotion_v1 as LO  # noqa: E402
 import materials as M  # noqa: E402
 import pose  # noqa: E402
 import scenes as S  # noqa: E402

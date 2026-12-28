@@ -176,5 +176,6 @@ open defects CF14, CF15.
   (W32 FIXED), which changes "Integration with internal Stage 1" and "Data flow and orchestration"; the production
   reuse rule (W12) and the strict keys (W19) were outside its plan and stay open with their owners. X18 (merged
   `6194be8`) made the boundary repair (W3 FIXED), the surface fixture (W7 FIXED) and the Python table (W11 PARTIAL),
-  which changes "Public contracts and dependency boundaries". The rows above keep their `a776401` measurements; the
+  which changes "Public contracts and dependency boundaries". The Part VI close-out fixed the reuse rules and the keys
+  after them (W12 on the production path, W19–W24). The rows above keep their `a776401` measurements; the
   register carries each row's current status.

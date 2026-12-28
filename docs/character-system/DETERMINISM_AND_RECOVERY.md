@@ -35,8 +35,13 @@ Reproducibility is measured on one machine (4 vCPU, Blender 5.0.1 CPU Cycles). A
 
 A stage reuses its earlier result only when every input that could change it is unchanged:
 
-- **Body:** same request hash, provider version, Blender version, and the views it needs.
-- **Appearance:** same request hash (which covers the body geometry), appearance version and Blender version.
+- **Body:** same request hash, provider version, Blender version, and the views it needs; the same generator sources
+  (`source.key`) and the same MakeHuman files and add-on version (`assets.key`)
+  ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md), "Versions"). A production uses a body by this rule
+  too, and what it makes from a body (identity models, scene builds, shots) carries both keys
+  ([GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md)).
+- **Appearance:** same request hash (which covers the body geometry), appearance version and Blender version; the same
+  generator sources (`source.key`) and asset files (`assets.key`) ([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)).
 - **Benchmark:** never cached; each run renders again.
 
 `--force` rebuilds. A cached result is reported as cached in every report (`cached: true`).
@@ -46,8 +51,11 @@ A stage reuses its earlier result only when every input that could change it is 
 - **The container is lost.** `output/` does not survive it. Running the same command again rebuilds everything from
   the spec. Results are deterministic, so the rebuild has the same hashes. The committed evidence (contact sheets in
   `docs/`, numbers in the docs) is what survives.
-- **A run is interrupted.** Each stage writes its result only when it finishes. A half-written stage has no
-  `result.json`, so it is not reused. Running the command again redoes that stage and reuses the finished ones.
+- **A run is interrupted.** A stage writes the keys of its result only when it has finished; a result without them, whole
+  or cut short, is not reused. Running the command again redoes that stage and reuses the finished ones.
+- **Two runs need the same body or appearance.** One builds it while it holds the directory's lock; the other waits and
+  then uses what it left. The lock of a run that was killed is taken over by the next one. An identity model has no
+  lock: two runs that need the same one may both build it, each in its own directory, and the one finished first stays.
 - **A stage fails.** The end-to-end run records the failure in that step and goes on with the steps that do not
   depend on it, so one report shows every problem. A stage whose input is missing fails with the reason.
 - **A change has to be undone.** `character.ts history --record` keeps each version of a spec. `character.ts
@@ -79,4 +87,5 @@ covers it.
 
 **Not reproduced here:** a corrupted asset file (wrong content under the right name). Asset validation checks paths,
 presence and licences, and records the SHA-256 of each file it reads. It does not compare the hashes with a pinned
-list, so a changed file shows up only as a new hash in the provenance record.
+list, so a changed file shows up as a new hash in the provenance record and as another `assets.key`: what was built from
+the file before is built again, not refused.

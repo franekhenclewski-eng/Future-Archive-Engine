@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { HIP_ABOVE_SEAT, leanedShoulderOffset, reachLean, seatedLegs, seatedShoulder } from '../src/engines/character/posture.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { reachIssues, legChain, LEGS } from '../src/pipeline/staging.js';
+import { reachIssues, legChain } from '../src/pipeline/staging.js';
+import { loadMeasurements, referenceMeasurements } from '../src/pipeline/reference-measurements.js';
+import * as characterEngine from '../src/engines/character/index.js';
+import { PROPORTIONS } from '../src/engines/character/body-geometry.js';
 import { characters } from '../src/engines/character/index.js';
 import { props } from '../src/engines/render/library/catalog.js';
 import { SUPPORTED_ACTIONS } from '../src/engines/cycles/index.js';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 
-// Golden values shared with the Blender acting library (acting.seated_legs, checked by
-// poc/character-visual/blender/tests.py test_seated_legs): the two implementations must agree.
+// Golden values of the seated geometry (first checked on a built rig in Blender).
 const CHAIN = { hipHeight: 0.9764, thigh: 0.4171, shin: 0.4475, ankleHeight: 0.1107 };
 const GOLDEN = [
   { seat: 0.51, hipY: 0.5959, thighPitch: 0.0906, shinTilt: 0, footForward: 0.4154, problem: false },
@@ -20,39 +19,8 @@ const GOLDEN = [
   { seat: 0.8, hipY: 0.8859, thighPitch: 0.6, shinTilt: 0, footForward: 0.3442, problem: true },
 ];
 
-// acting.py imports Blender's bpy and mathutils and two modules that build geometry; seated_legs needs none of them
-const python = spawnSync('python3', ['--version']).status === 0 ? 'python3' : undefined;
-const ACTING_DIR = path.join(import.meta.dirname, '../src/engines/cycles/blender');
-
-/** acting.seated_legs (the Blender side) for each seat height: its result, or the error it raised. */
-function blenderSeatedLegs(seats: number[]): Array<{ hipY: number; thighPitch: number; shinTilt: number; footForward: number; problem: string | null } | { raised: string }> {
-  const stubs = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-posture-acting-'));
-  try {
-    for (const m of ['bpy', 'costume', 'pose']) fs.writeFileSync(path.join(stubs, `${m}.py`), '');
-    fs.writeFileSync(path.join(stubs, 'mathutils.py'), 'Matrix = Quaternion = Vector = object\n');
-    const script = [
-      'import json, sys',
-      `sys.path[:0] = ${JSON.stringify([stubs, ACTING_DIR])}`,
-      'import acting',
-      'out = []',
-      'for seat in json.loads(sys.argv[1]):',
-      '    try:',
-      `        out.append(acting.seated_legs(${[CHAIN.hipHeight, CHAIN.thigh, CHAIN.shin, CHAIN.ankleHeight].join(', ')}, seat, 1.79))`,
-      '    except Exception as e:',
-      '        out.append({"raised": f"{type(e).__name__}: {e}"})',
-      'print(json.dumps(out))',
-    ].join('\n');
-    // -B: -I ignores PYTHONDONTWRITEBYTECODE, and the import would leave acting's bytecode in the source tree
-    const r = spawnSync(python!, ['-I', '-B', '-c', script, JSON.stringify(seats)], { encoding: 'utf8' });
-    expect(r.status, r.stderr).toBe(0);
-    return JSON.parse(r.stdout.trim().split('\n').at(-1)!);
-  } finally {
-    fs.rmSync(stubs, { recursive: true, force: true });
-  }
-}
-
 describe('seated posture geometry', () => {
-  it('matches the golden values shared with the Blender acting library', () => {
+  it('matches the golden values', () => {
     for (const g of GOLDEN) {
       const r = seatedLegs(CHAIN, g.seat, 1.79);
       expect(r.hipY).toBeCloseTo(g.hipY, 4);
@@ -88,18 +56,6 @@ describe('seated posture geometry', () => {
     }
   });
 
-  it.skipIf(!python)('acting.seated_legs (Blender) gives the same angles and the same kind of problem, a seat far below the floor included', () => {
-    const seats = [0.51, 0.65, 0.2, 0.8, 0.02, -0.6, -1, -5];
-    const py = blenderSeatedLegs(seats);
-    seats.forEach((seat, i) => {
-      const ts = seatedLegs(CHAIN, seat, 1.79);
-      const b = py[i];
-      if ('raised' in b) throw new Error(`acting.seated_legs raised for seat ${seat}: ${b.raised}`);
-      for (const k of ['hipY', 'thighPitch', 'shinTilt', 'footForward'] as const) expect(b[k], `${k} at seat ${seat}`).toBeCloseTo(ts[k], 9);
-      expect(b.problem?.match(/too high|too low/)?.[0] ?? null, `problem at seat ${seat}`).toBe(ts.problem?.match(/too high|too low/)?.[0] ?? null);
-    });
-  });
-
   it('places the seated shoulder on the seated hip', () => {
     const s = seatedShoulder(1.4726, 1.0036, 0.65, 1.79);
     expect(s.y).toBeCloseTo(0.65 + HIP_ABOVE_SEAT * 1.79 + (1.4726 - 1.0036), 6);
@@ -113,7 +69,19 @@ describe('seated posture geometry', () => {
     const op = legChain(characters['operator-ops11']);
     expect(op.thigh).toBeGreaterThan(0.35);
     const other = Object.values(characters).find((d) => !('cinematic' in d) || !d.cinematic);
-    if (other) expect(legChain(other).thigh).toBeCloseTo(LEGS.thigh * other.height, 6);
+    if (other) expect(legChain(other).thigh).toBeCloseTo(PROPORTIONS.thigh * other.height, 6);
+  });
+
+  it('staging reads the leg chain and the measurements loader of the character engine', () => {
+    expect(loadMeasurements).toBe(characterEngine.loadMeasurements);
+    expect(referenceMeasurements).toBe(characterEngine.referenceMeasurements);
+    for (const d of Object.values(characters)) {
+      const m = referenceMeasurements(d);
+      const h = d.height;
+      const want = m ? { hipHeight: m.hipHeight, thigh: m.thigh, shin: m.shin, ankleHeight: m.ankleHeight } : { hipHeight: 0.535 * h, thigh: 0.245 * h, shin: 0.245 * h, ankleHeight: 0.045 * h };
+      expect(legChain(d)).toEqual(want);
+      expect(characterEngine.legChainFor(d)).toEqual(want);
+    }
   });
 
   it('is performed by both backends and declared on the seats of the catalog', () => {
@@ -145,14 +113,16 @@ describe('staging of seated characters', () => {
     expect(issues.map((i) => i.message).join('\n')).toMatch(/seat the character \(sit\)/);
   });
 
-  it('checks the seat height against the seat prop, the feet, the shot span and `at`', () => {
-    const msgs = (m: (s: ProductionSpec) => void) =>
-      reachIssues(seatedSpec(m))
-        .map((i) => i.message)
-        .join('\n');
+  const msgs = (m: (s: ProductionSpec) => void) =>
+    reachIssues(seatedSpec(m))
+      .map((i) => i.message)
+      .join('\n');
+
+  it('checks the seat height against the seat prop and the feet, of every sit', () => {
     expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = [0, 0.56, 0.6]))).toMatch(/office-chair "chair" seat is at 0\.51 m/);
-    expect(msgs((s) => (s.shots[1].characters[0].actions[0].start = 0.5))).toMatch(/sitting down and standing up are not animated/);
-    expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = [0.4, 0.51, 0.6]))).toMatch(/from `at`/);
+    const second = (more: object[]) => msgs((s) => ((s.shots[1].characters[0].actions[0].end = 0.8), s.shots[1].characters[0].actions.push(...(more as never[]))));
+    expect(second([{ clip: 'sit', start: 1.2, target: [0, 0.56, 0.6] }])).toMatch(/office-chair "chair" seat is at 0\.51 m/);
+    expect(second([{ clip: 'walk', start: 1, path: [[0, 0, 0.62]] }, { clip: 'sit', start: 1.2, target: [0, 0.56, 0.6] }])).toMatch(/office-chair "chair" seat is at 0\.51 m/); // prettier-ignore
     expect(
       msgs((s) => {
         s.shots[1].props = [];
@@ -160,6 +130,33 @@ describe('staging of seated characters', () => {
       }),
     ).toMatch(/too high/);
     expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = undefined))).toMatch(/sit without a target/);
+  });
+
+  // regression: the seated posture was one per shot and cut in, and each of these was warned about
+  it('has nothing against a sit that starts in the shot, a seat away from the standing place, a second sit and a sit after a walk', () => {
+    const changes: Array<(s: ProductionSpec) => void> = [
+      (s) => (s.shots[1].characters[0].actions[0].start = 0.5),
+      (s) => (s.shots[1].characters[0].actions[0].target = [0, 0.51, 0.2]),
+      (s) => s.shots[1].characters[0].actions.push({ clip: 'sit', start: 1, target: [0, 0.51, 0.6] } as never),
+      (s) => s.shots[1].characters[0].actions.push({ clip: 'walk', start: 1, path: [[0, 0, 2]] } as never),
+    ];
+    for (const change of changes) expect(msgs((s) => ((s.shots[1].props = []), change(s)))).toBe('');
+  });
+
+  it('measures the reach of a seated character from its seat, and of a standing one before and after it from its feet', () => {
+    // the keyboard is within reach from the stool, not standing (see above)
+    const at = (from: number, sit: object) =>
+      msgs((s) => {
+        const c = s.shots[0].characters[0];
+        const seat = c.actions.find((a) => a.clip === 'sit')!.target;
+        c.actions = [
+          { clip: 'sit', target: seat, ...sit },
+          { clip: 'type', start: from, end: from + 0.6, target: [-3.66, 0.6, -0.4] },
+        ] as never;
+      });
+    expect(at(1.2, { start: 0 })).toBe('');
+    expect(at(1.2, { start: 0, end: 1 })).toMatch(/seat the character \(sit\)/);
+    expect(at(0.2, { start: 1 })).toMatch(/seat the character \(sit\)/);
   });
 });
 

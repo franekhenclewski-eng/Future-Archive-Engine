@@ -200,6 +200,9 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
       notAutomated('intersections'),
       fn('src/engines/story/ground.ts', 'groundIssues', 'spec'),
       fn('src/pipeline/staging.ts', 'reachIssues', 'spec'),
+      fn('src/engines/story/locomotion.ts', 'locomotionIssues', 'spec'),
+      fn('src/engines/story/furniture.ts', 'furnitureIssues', 'spec'),
+      qc('foot-contact', 'runtime'),
       qc('cycles-contact', 'runtime'),
       tool('src/cli/foot-contact.ts', 'runtime'),
     ],
@@ -207,7 +210,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     humanReview: true,
     inspection: SHEET,
     reason:
-      'penetration is a 3D property that pixels do not show; only the contacts the system measures are checked (feet on the local ground, reach to a target, fingertip contact in Cycles, the foot-contact tool)',
+      'penetration is a 3D property that pixels do not show; only the contacts the system measures are checked (planned footprints and drawn feet against the floor, planned feet against the furniture of the set, reach to a target, fingertip contact in Cycles); intersections other than foot/floor (garments, props, hands, bodies) are for a person',
   },
   {
     id: 'transparency',
@@ -306,12 +309,12 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'contact-discontinuities',
     brief: '10.2',
     item: 'Contact discontinuities',
-    detectors: [tool('src/cli/foot-contact.ts', 'runtime'), test('tests/foot-contact.test.ts', 'runtime'), qc('cycles-contact', 'runtime')],
+    detectors: [qc('foot-contact', 'runtime'), tool('src/cli/foot-contact.ts', 'runtime'), test('tests/foot-contact.test.ts', 'runtime'), qc('cycles-contact', 'runtime')],
     automated: 'partial',
     humanReview: true,
     inspection: 'feet and hands in sequence frames of walking and pressing shots, recorded in the visual evidence register',
     reason:
-      'the foot-contact tool measures its own cases (standing, walking, turning, reach, press, tablet, crouch, kneel) and Cycles measures fingertip contact; production QC does not measure foot contact on a Three.js film',
+      'the feet are decided by foot-contact: every shot with characters, on either backend, must carry the measurement of its render, judged against the limits of docs/FOOT_CONTACT.md; for hands, Cycles measures fingertip contact and production QC measures nothing on a Three.js film',
   },
   {
     id: 'camera-discontinuities',
@@ -345,12 +348,12 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'simulation-resets',
     brief: '10.2',
     item: 'Simulation resets',
-    detectors: [test('tests/frame-seek-determinism.test.ts', 'runtime')],
+    detectors: [test('tests/frame-seek-determinism.test.ts', 'runtime'), qc('frames-deterministic', 'runtime')],
     automated: 'partial',
     humanReview: true,
     inspection: `productions run no simulation and particles are a pure function of shot time; where Chromium is missing, a shot with particles is looked at on ${SHEET}`,
     reason:
-      'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium: it runs in the integration-render job of CI and is skipped where Chromium is missing',
+      'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium: it runs in the integration-render job of CI and is skipped where Chromium is missing; a film is warned about only when some of its kept frames were rendered again and drew differently',
   },
   {
     id: 'animation-transitions',
@@ -359,7 +362,8 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     detectors: [
       rule('src/engines/story/validate.ts', 'has overlapping walk actions'),
       rule('src/engines/story/validate.ts', 'recoils while still walking'),
-      rule('src/pipeline/staging.ts', 'sit and walk in the same shot'),
+      rule('src/engines/character/gait/sitting.ts', 'is over before the character stands'),
+      rule('src/engines/character/gait/acting.ts', 'overlaps a walk'),
       shotQc('popping'),
     ],
     automated: 'partial',

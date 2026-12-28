@@ -6,7 +6,7 @@
  * configuration file without the frames block) (ADR-037). Moved unchanged from src/pipeline/shot-render.ts.
  */
 import path from 'node:path';
-import { payloadHashOf, renderShot, renderShotFrames, type RendererFingerprint, type RenderShotResult } from '../../engines/render/host/index.js';
+import { measureFeet, payloadHashOf, renderShot, renderShotFrames, type RendererFingerprint } from '../../engines/render/host/index.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash, type QualityName } from '../../engines/render/index.js';
 import { encoderInfo } from '../../lib/media/ffmpeg.js';
 import { encodeShotFromFrames } from '../../lib/media/encode-frames.js';
@@ -28,7 +28,8 @@ import { hashJson } from '../production.js';
 import { RENDER_RETRY } from '../jobs.js';
 import type { RunContext } from '../run-context.js';
 import type { ShotFrameSet } from '../state.js';
-import type { BackendCapabilities, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
+import { openNondeterminism } from './open-nondeterminism.js';
+import type { BackendCapabilities, BackendRenderOutput, KeySaltInput, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
 
 /** A Three.js shot's plan: nothing but the name, and why it is not the backend the shot asked for (when it is not). */
 export interface ThreeShotPlan extends ShotPlan {
@@ -95,7 +96,7 @@ export function threeFrameSet(a: {
  * what is missing (a partial set resumes only on a resume-capable tier, after the overlap canary; elsewhere it is
  * rendered again from frame 0), validate, encode, verify, then release the frames per `frames.retain`.
  */
-async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: RenderShotResult; frameSet: ShotFrameSet }> {
+async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOutput & { frameSet: ShotFrameSet }> {
   const { ctx, shotId, shot, timing, session, onFrame, policy } = req;
   const { spec, quality, opts, dirs } = ctx;
   const wlog = req.log;
@@ -121,7 +122,9 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
   // frame files deleted before the render: unrecorded (an interrupted writer's), damaged, of other inputs, or kept frames
   // a tier that cannot resume renders again
   let discarded: number;
-  if (req.frameRange) {
+  const open = openNondeterminism(req);
+  const unfinished = open.frames();
+  if (req.frameRange && !unfinished) {
     const refusal = frameRangeRefusal(inspectFrames(dir, set), shotId, req.frameRange);
     if (refusal) throw new FrameRangeError(refusal);
     if (!capable)
@@ -133,6 +136,7 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
     previous = forgetFrames(dir, todo, set.key);
     wlog.info('frames: re-rendering selected frames', { shot: shotId, frames: `${req.frameRange.first}-${req.frameRange.last}` });
   } else {
+    if (unfinished) wlog.info('frames: going on with the whole-shot render of a nondeterministic shot', { shot: shotId, nondeterministic: unfinished });
     let prep = prepareFrames(dir, set);
     discarded = discardedFrames(prep.discarded);
     if (prep.stale && prep.keyDiff) wlog.warn('frames discarded: the render configuration changed', { shot: shotId, discarded: prep.discarded.length, changes: describeKeyDiff(prep.keyDiff) });
@@ -160,9 +164,15 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
     log: wlog,
     signal: ctx.signal,
     onFrame,
+    shotKey: req.key,
+    // recorded before the frames go: an attempt that ends in the whole-shot render leaves its event and its reason
+    onNondeterministic: (frames) => {
+      open.found(frames);
+      req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'threejs', frames, rerendered: true });
+    },
   });
   if (f.canary && !f.canary.match) req.event({ type: 'frames.seek-nondeterministic', shot: shotId, quality: opts.quality, ...f.canary });
-  if (f.nondeterministic.length) req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'threejs', frames: f.nondeterministic });
+  const nondeterministic = unfinished ?? f.nondeterministic;
   const v = validateSequence(dir, set);
   if (!v.ok) throw new Error(`frames of ${shotId} cannot be encoded: ${describeSequence(v)}`);
   await encodeShotFromFrames({ dir, fps: spec.format.fps, count: set.total, outFile: req.outFile, runId: req.runTag, verify: req.verify });
@@ -173,15 +183,30 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
     count: set.total,
     reused: f.reused,
     rendered: f.rendered.length,
-    // an overlap canary that did not match discarded the kept frames it was to resume from (renderShotFrames)
-    discarded: discarded + (f.canary && !f.canary.match ? set.total - todo.length : 0),
+    // with those deleted during the render: an overlap canary that did not match, a nondeterministic frame (M4)
+    discarded: discarded + f.discarded,
+    ...(nondeterministic.length ? { nondeterministic } : {}),
     encoder: await encoderInfo(),
   };
   if (policy.retain === 'until-shot-verified') {
     const bytes = releaseFrames(dir, set.key, policy.retain);
     wlog.info('frames released: the shot verified (retain: until-shot-verified)', { shot: shotId, bytes });
   }
-  return { result: { file: req.outFile, frames: set.total, seconds: (Date.now() - t0) / 1000, msPerFrame: f.msPerFrame, diagnostics: f.diagnostics, framing: f.framing }, frameSet };
+  // the shot is whole: its file is verified and the record of this render names the frames that drew differently
+  open.finished();
+  return {
+    result: {
+      file: req.outFile,
+      frames: set.total,
+      seconds: (Date.now() - t0) / 1000,
+      msPerFrame: f.msPerFrame,
+      diagnostics: f.diagnostics,
+      framing: f.framing,
+      ...(f.footContact ? { footContact: f.footContact } : {}),
+    },
+    frameSet,
+    ...(f.footContact ? { record: { footContact: f.footContact } } : {}),
+  };
 }
 
 /**
@@ -219,10 +244,12 @@ export const threejsBackend: RenderBackend<ThreeShotPlan> = Object.freeze<Render
   blockers: () => [],
   prepare: async () => ({ plan: { backend: 'threejs' as const } }),
   // the asset name carries the identity and builder hashes: a rebuilt model is a legitimate re-render
-  keySalt: (_plan: ThreeShotPlan, extra: { models?: Record<string, string> }) => (extra.models ? { models: extra.models } : undefined),
+  keySalt: (_plan: ThreeShotPlan, extra: KeySaltInput) => (extra.models ? { models: extra.models } : undefined),
   async render(req: ShotRenderRequest) {
     const { ctx } = req;
-    if (req.frames === 'none') {
+    // a shot that a render with kept frames left unfinished after a frame drew differently is finished with kept frames:
+    // the record of a streamed shot has no place for them
+    if (req.frames === 'none' && !openNondeterminism(req).frames()) {
       const r = await renderShot({
         session: req.session,
         spec: ctx.spec,
@@ -234,11 +261,16 @@ export const threejsBackend: RenderBackend<ThreeShotPlan> = Object.freeze<Render
         onFrame: req.onFrame,
         models: req.models,
         signal: ctx.signal,
+        owner: { quality: ctx.opts.quality, key: req.key, runId: req.runTag },
       });
       await req.verify(r.file);
-      return { result: r };
+      return { result: r, ...(r.footContact ? { record: { footContact: r.footContact } } : {}) };
     }
     return renderThreeKept(req);
+  },
+  measureFeet: async ({ ctx, shot, timing, session, key, runTag, models, log }) => {
+    if (!session) throw new Error('the feet of a Three.js shot are measured in a browser session');
+    return measureFeet({ session, spec: ctx.spec, shot, quality: ctx.quality, models, frames: timing.renderFrames, owner: { quality: ctx.opts.quality, key, runId: runTag }, log, signal: ctx.signal });
   },
   checks: () => [],
 });

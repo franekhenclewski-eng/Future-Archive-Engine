@@ -79,8 +79,8 @@ ground. **Not resolved.**
 not change it. It is the velocity-level friction of an iterative solver, which does not hold static friction
 exactly.
 
-**Remedy (Part II).** Lock a planted foot to the ground (a contact anchor), the same idea as the stance lock of
-contact model 3 in the Three.js controller, and add contact-aware ankle control. Until then the P02 and P10
+**Remedy (Part II).** Lock a planted foot to the ground (a contact anchor), the same idea as the fixed
+contact points of the rendered walk ([../FOOT_CONTACT.md](../FOOT_CONTACT.md)), and add contact-aware ankle control. Until then the P02 and P10
 failures stay reported. No threshold was changed.
 
 Part II found the cause and added the anchors (opt-in): see "Part II" below and [FOOT_ANCHORING.md](FOOT_ANCHORING.md).
