@@ -105,9 +105,10 @@ Blender 5.0.1, the reference and the production sampling only (`--settings=32d-p
 | S01 walk | 32d-prod | 39.55 / 39.32 | 3.33 | 0.74 (0.58) | 0.0004 | 20.94 (21.15) |
 | S03 close-up push | 32d-prod | 48.48 / 48.30 | 0.98 | 0.49 (0.47) | 0.0002 | 1.67 (1.79) |
 
-S01 is where it was on 5.0.1 (39.66 dB, 3.25, 0.72), S03 0.6 dB below its value on 4.5.17 and as stable; the recommendation
-does not change. The machine did other work at the same time, so the frame times of this run (31.8 and 13.2 s, the references
-259 and 56 s) are no benchmark. S02 (the control centre) was not touched by the change and has not been measured on 5.0.1.
+S01 is where it was on 5.0.1 (39.66 dB, 3.25, 0.72), S03 0.6 dB below its value on 4.5.17 and as stable; the
+recommendation does not change. The machine did other work at the same time, so the frame times of this run (31.8 and 13.2
+s, the references 259 and 56 s) are no benchmark. The run is marked `dirty` for the history line of the run before it, not
+for a change of code. S02 (the control centre) was not touched by the change and has not been measured on 5.0.1.
 Sheet, reference on the left and 32d-prod on the right, first and last frame of each:
 [temporal-reference-20261228.jpg](reference-scenes/temporal-reference-20261228.jpg).
 

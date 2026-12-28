@@ -20,7 +20,7 @@ import { firstOfScene, setSeedOf } from '../src/core/scenes.js';
 import { parseProductionSpec, type ProductionSpec, type PropPlacement } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { planShot } from '../src/engines/character/index.js';
-import { measureKeptCyclesFeet, resolveCharacters } from '../src/engines/cycles/index.js';
+import { bakeContract, bakeShotFeet, measureKeptCyclesFeet, resolveCharacters } from '../src/engines/cycles/index.js';
 import { measureShotFeet } from '../src/engines/render/host/foot-contact.js';
 import { buildPayload } from '../src/engines/render/host/index.js';
 import { environments, floorAt, QUALITY } from '../src/engines/render/index.js';
@@ -161,17 +161,37 @@ describe('every reader of the ground asks for the ground of the scene', () => {
       const got = measureKeptCyclesFeet({ spec, shot: spec.shots[1], frames, key: 'k', workDir: out, outputDir: out });
       expect(got).toMatchObject({ summary: { pass: true } });
     });
+
+    it('in the bake behind the foot-contact command', async () => {
+      // stands in for Blender: its last argument is where the report goes
+      const { contract } = bakeContract(spec, 1);
+      const baked = path.join(out, 'baked.json');
+      fs.writeFileSync(baked, JSON.stringify({ footContact: drawn(Array.from({ length: contract.frames }, (_, f) => f), 'identity'), warnings: [] })); // prettier-ignore
+      const blender = path.join(out, 'blender');
+      fs.writeFileSync(blender, `#!/bin/sh\nfor last; do :; done\ncp '${baked}' "$last"\n`, { mode: 0o755 });
+      const { report } = await bakeShotFeet(spec, 1, blender);
+      expect([report.penetration.max, report.lift.max].map((mm) => mm < 1)).toEqual([true, true]);
+    });
   });
 
   it('nobody takes the seed of a shot but the camera, the air and the noise', () => {
+    /** The files of src/ with a match, once for each, but those whose line `but` allows. */
+    const calls = (what: RegExp, but?: RegExp, dir = path.join(paths.root, 'src')): string[] =>
+      fs
+        .readdirSync(dir, { withFileTypes: true })
+        .flatMap((e) => {
+          const file = path.join(dir, e.name);
+          if (e.isDirectory()) return calls(what, but, file);
+          if (!/\.ts$/.test(e.name)) return [];
+          const lines = fs.readFileSync(file, 'utf8').split('\n');
+          return lines.filter((l) => what.test(l) && !but?.test(l)).map(() => path.relative(paths.root, file).split(path.sep).join('/'));
+        })
+        .sort();
     // the seed of the scene is made of it (core/scenes.ts), and each renderer hands it on once, beside that of the scene
-    const calls = (dir: string): string[] =>
-      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-        const file = path.join(dir, e.name);
-        if (e.isDirectory()) return calls(file);
-        if (!/\.ts$/.test(e.name)) return [];
-        return [...fs.readFileSync(file, 'utf8').matchAll(/\bshotSeed\((?!filmSeed)/g)].map(() => path.relative(paths.root, file).split(path.sep).join('/'));
-      });
-    expect(calls(path.join(paths.root, 'src')).sort()).toEqual(['src/core/scenes.ts', 'src/engines/cycles/bake.ts', 'src/engines/cycles/contract.ts', 'src/engines/render/host/render-shot.ts']);
+    expect(calls(/\bshotSeed\((?!filmSeed)/)).toEqual(['src/core/scenes.ts', 'src/engines/cycles/bake.ts', 'src/engines/cycles/contract.ts', 'src/engines/render/host/render-shot.ts']);
+    // who reads it there: the drift of the camera, the particles of a look and what Math.random gives in the page, beside the
+    // particles of the sets (`seed: ctx.payload.seed + n` of a particleField); no material, no prop and no foot metric
+    const runtime = (f: string) => `src/engines/render/runtime/${f}.ts`;
+    expect(calls(/\b(payload|contract)\.seed\b/, /^\s*seed: ctx\.payload\.seed \+ \d+,$/)).toEqual([runtime('camera'), runtime('look'), runtime('main')]);
   });
 });

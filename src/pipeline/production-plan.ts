@@ -135,7 +135,8 @@ export interface CameraPlan {
    * report-only fact: a fixed camera end point, or a place on the way between two of them, below the local floor
    * (floorAt). `points` has the end points and the deepest place of the way that is below; `below` covers the tested
    * places only; `untested` names what has no floor to compare with (an end point on a runtime target, anything outside
-   * the set's walkable area). Null, with the reason, when no end point can be tested.
+   * the set's walkable area). Null, with the reason, when both end points are among those and no place on the way
+   * between them is below its floor.
    */
   belowFloor: Planned<{ below: boolean; points: Array<{ at: string; point: V3; floor: number; surface: string }>; untested: string[] } | null>;
 }
@@ -511,7 +512,7 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
           note: 'the end points, and the way between two fixed ones every 5 cm; report-only, never a QC verdict',
         })
-      : none('derived', 'floorAt (src/engines/render/library/floors.ts)', `no fixed end point to test against a floor (${untested.join('; ')})`);
+      : none('derived', 'floorAt (src/engines/render/library/floors.ts)', `no end point to test against a floor, and nothing below it on the way (${untested.join('; ')})`);
   }
   return {
     rig: planned(sortedCopy(cam.rig), 'spec', `${S}.rig`),

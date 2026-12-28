@@ -24,7 +24,11 @@ function shotLines(s: ShotPlan): string[] {
   const grammar = cam.lensGrammar.value;
   const fl = cam.belowFloor.value;
   const untested = fl?.untested.length ? ` (not tested: ${fl.untested.join('; ')})` : '';
-  const floor = fl === null ? `floor not tested (${cam.belowFloor.reason})` : fl.below ? `BELOW THE FLOOR${untested}` : `above the floor${untested}`;
+  const below = fl?.points
+    .filter((p) => p.point[1] < p.floor)
+    .map((p) => `${p.at} (${p.surface})`)
+    .join(', ');
+  const floor = fl === null ? `floor not tested (${cam.belowFloor.reason})` : fl.below ? `BELOW THE FLOOR at ${below}${untested}` : `above the floor${untested}`;
   const r = s.renderer.value;
   const backend = r.asked.value === r.eligible.value ? r.eligible.value : `${r.eligible.value} (asked ${r.asked.value}: ${r.eligible.note})`;
   const f = s.frameRange.value;

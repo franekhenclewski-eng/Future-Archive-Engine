@@ -6,7 +6,8 @@
  * the preflight writes out only the first five.
  *
  * Regression: the preflight and the run asked the story validator alone, so a hand that cannot reach its key, a seat at
- * another height than its chair and a shot that falls back to Three.js were named by `fae validate` only.
+ * another height than its chair and a shot that falls back to Three.js were named by `fae validate` only. Then a cast
+ * member's character file that cannot be read stopped the backends' check, and with it hid every error of the spec.
  */
 import type { ProductionSpec } from '../core/schema.js';
 import { validateSpec } from '../engines/story/index.js';
@@ -19,4 +20,17 @@ export interface SpecIssue {
   message: string;
 }
 
-export const specIssues = (spec: ProductionSpec): SpecIssue[] => [...backendIssues(spec), ...reachIssues(spec), ...validateSpec(spec)];
+/** A check of the pipeline, or nothing where it cannot read a spec that the story validator refuses: the errors say why. */
+function warnings(check: (spec: ProductionSpec) => SpecIssue[], spec: ProductionSpec, story: SpecIssue[]): SpecIssue[] {
+  try {
+    return check(spec);
+  } catch (e) {
+    if (story.some((i) => i.severity === 'error')) return [];
+    throw e;
+  }
+}
+
+export function specIssues(spec: ProductionSpec): SpecIssue[] {
+  const story = validateSpec(spec);
+  return [...warnings(backendIssues, spec, story), ...warnings(reachIssues, spec, story), ...story];
+}

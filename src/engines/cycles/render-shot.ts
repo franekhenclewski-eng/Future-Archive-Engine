@@ -135,11 +135,11 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
  * cyclesFootContact, with the full report written next to the frames (`<workDir>/foot-contact.json`) and the summary a
  * shot record carries, which names that file relative to the production's output folder (as the Three.js host does).
  */
-export function measureCyclesFeet(m: { raw: Record<string, FootContactSample[]>; plans: ShotPlans; envId: string; seed?: number; fps: number; frames: number; workDir: string; outputDir: string }): {
+export function measureCyclesFeet(m: { spec: ProductionSpec; shotIndex: number; raw: Record<string, FootContactSample[]>; plans: ShotPlans; frames: number; workDir: string; outputDir: string }): {
   report: ContactReport;
   summary: FootContactSummary;
 } {
-  const report = cyclesFootContact(m.raw, m.plans, m.envId, m.fps, m.frames, m.seed);
+  const report = cyclesFootContact(m.raw, m.plans, m.spec.shots[m.shotIndex].environment.template, m.spec.format.fps, m.frames, setSeedOf(m.spec, m.shotIndex));
   const file = path.join(m.workDir, 'foot-contact.json');
   fs.mkdirSync(m.workDir, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(report) + '\n');
@@ -177,11 +177,10 @@ export function measureKeptCyclesFeet(m: {
   const plans = planShot(m.spec, shotIndex);
   return {
     summary: measureCyclesFeet({
+      spec: m.spec,
+      shotIndex,
       raw,
       plans,
-      envId: m.shot.environment.template,
-      seed: setSeedOf(m.spec, shotIndex),
-      fps: m.spec.format.fps,
       frames: m.frames,
       workDir: m.workDir,
       outputDir: m.outputDir,
@@ -387,14 +386,10 @@ export async function renderShotCycles(opts: {
   if (report.footContact && built.plans) {
     // the drawn feet against the plan (P0 limits, contact-metrics.ts)
     const measured = measureCyclesFeet({
+      spec,
+      shotIndex: spec.shots.findIndex((s) => s.id === shot.id),
       raw: report.footContact,
       plans: built.plans,
-      envId: shot.environment.template,
-      seed: setSeedOf(
-        spec,
-        spec.shots.findIndex((s) => s.id === shot.id),
-      ),
-      fps: spec.format.fps,
       frames: total,
       workDir: opts.workDir,
       outputDir: outDir(spec.id).base,

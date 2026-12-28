@@ -226,7 +226,7 @@ Changed and fixed besides:
   cylinder on the pelvis: a bent back opened a dark, ragged band between them. The cloth of the trunk is one surface from
   its hem to the neck now, skinned to the joints by where it lies. Zip, harness, lanyard, pockets, badges, tool and radio
   follow the cloth they lie on instead of standing free in front of it or beside the neck. In a walk the front thigh still
-  comes through the hem of a jacket or a coat for a few frames, by 14 to 25 mm (was 51 to 120 mm).
+  comes through the hem of a jacket or a coat in most frames, by 14 to 25 mm (was 51 to 120 mm).
 - **The laboratory's terminal stands 22 cm further back, behind the keyboard of its console** (lab layout 1.1.0). The
   keyboard stood inside its housing, and so did the hands of whoever typed there.
 - **One set for a scene** (render engine 2.8.0). The dressing, the props, the materials and the open ground take the seed of
@@ -240,6 +240,7 @@ Changed and fixed besides:
   the way between two end points too.
 - **The reference library knows the seed of the scene.** The hash of a reference scene has the shot that gives its set the
   seed, so a shot that joins or leaves the scene before it is reported as a change of the reference.
+- Engine versions: character 3.1.0, render 2.8.0 (contract 1.8.0), cycles 0.10.1, story 2.7.1.
 
 ### Part VI close-out: generated bodies and their keys
 

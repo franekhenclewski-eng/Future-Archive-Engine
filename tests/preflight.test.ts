@@ -279,6 +279,22 @@ describe('the spec', () => {
     expect((await valid(quiet)).detail).toBe('valid, no warning');
   });
 
+  it('names every error of a spec whose Cycles shot has a character file that cannot be read (regression: that file alone, as a check that could not run)', async () => {
+    const broken = clone(loadSpec('testbed-generated-body'));
+    broken.cast[1].body = 'config/characters/testbed/no-such-body.json';
+    broken.shots[2].props.push({ id: 'thing', asset: 'no-such-asset', at: [0, 0, 0], rotationY: 0, scale: 1, params: {} });
+    const r = await run(broken, draft, { validate: defaultProbes.validate });
+    const row = one(r, 'spec.valid');
+    expect(row.severity).toBe('error');
+    expect(row.detail).toMatch(/cast "operator" body "config\/characters\/testbed\/no-such-body\.json"/);
+    expect(row.detail).toMatch(/S03 unknown prop asset "no-such-asset"/);
+    expect(one(r, 'spec.format').severity).toBe('info');
+    const log = new Logger('test', { quiet: true });
+    const said = vi.spyOn(log, 'error');
+    expect(() => checkSpec(broken, log)).toThrow(/^2 story validation error\(s\)$/);
+    expect(said.mock.calls.map(([m]) => m).join(' ')).toMatch(/no-such-body.*no-such-asset/);
+  });
+
   it('the first stage of a run logs the same warnings', async () => {
     const log = new Logger('test', { quiet: true });
     const warned = vi.spyOn(log, 'warn');
