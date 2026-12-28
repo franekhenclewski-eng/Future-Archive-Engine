@@ -76,7 +76,7 @@ export const environments: Record<string, EnvironmentEntry> = {
       console: [-3.75, 0, -0.6],
       consoleOperator: [-2.85, 0, -0.6],
       oscilloscope: [-3.6, 1.12, -1.2],
-      terminal: [-3.62, 1.16, -0.25],
+      terminal: [-3.84, 1.16, -0.25], // the housing behind the keyboard, not over it (layouts/lab-interior.ts)
       racksBack: [1.5, 0, -7.4],
       racksRight: [4.35, 0, -2.0],
       tapeMachine: [4.3, 0, 1.2],
