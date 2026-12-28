@@ -74,21 +74,27 @@ machine), the measurements themselves in the registry, and a committed sheet.
 | volumetric-corridor 3.1.0, exterior-grade 1.3.0 | `20261224-065031` | preview, Cycles `review` | 454dbf2 | the same |
 | night-exterior 2.1.0 | `20261224-071148` | preview, Cycles `review` | 03da9d9 | the same |
 | emergency-smoke 3.0.0 | `20261222-233728` | preview, Cycles `review` | 9c8feb8 | within every limit on 2026-12-24 (run `20261224-065828`), so not recorded again |
+| temporal-walk 2.0.0 | `20261228-135727` | Cycles, 1/4 size, 6 frames, 128-sample reference | b015340 | laboratory layout 1.1.0 |
+| temporal-closeup-push 2.0.0 | `20261228-135727` | Cycles, 1/4 size, 6 frames, 128-sample reference | b015340 | laboratory layout 1.1.0 and one seed for the set of a scene |
 
-All runs are of `testbed-cinematic-reference`, with Blender 5.0.1.
+The temporal runs are of `testbed-temporal-reference` (`output/_bench/temporal/<run>`), all others of
+`testbed-cinematic-reference`; all with Blender 5.0.1. The measurements of the temporal run are in
+[TEMPORAL_QUALITY.md](TEMPORAL_QUALITY.md), its sheet is
+[temporal-reference-20261228.jpg](reference-scenes/temporal-reference-20261228.jpg).
 
-The seven references of 2026-12-28 have a new configuration, not a new look: `check` found every region of the run within the limits
-of the references before it, and the largest move is ΔE 0.6 (the reflective region of metal-glass in Three.js, luminance 0.0608 to
-0.0587). All seven pairs were looked at. The two causes:
+The seven still references of 2026-12-28 have a new configuration, not a new look: `check` found every region of the run within
+the limits of the references before it, and the largest move is ΔE 0.6 (the reflective region of metal-glass in Three.js,
+luminance 0.0608 to 0.0587). All seven pairs were looked at. The two causes:
 
 - the terminal of the laboratory stands 22 cm further back (alone it moves lab, the first shot of its scene, by less than ΔE 0.05);
 - the dressing, the props and the materials of a set take the seed of the first shot of their scene, so the later shots of a scene
   show other stains and objects than before, and the same ones as the first.
 
-What moved from the references of 2026-12-22 and 2026-12-23 to those of 2026-12-24 is the figure: it stands on straight legs, its
-hip 12 mm (researcher) to 13 mm (operator) higher, and in Cycles its arms hang clear of the body. lab and exterior-grade were rendered once more from the code of the old references (4d13283): `check` found both within every
-limit, so nothing in the machine or in Blender moved, and beside the figure the two pictures of these scenes are the same. The figure
-covers other parts of the set, which moves the small regions most:
+What moved from the references of 2026-12-22 and 2026-12-23 to those of 2026-12-24 is the figure: it stands on straight legs,
+its hip 12 mm (researcher) to 13 mm (operator) higher, and in Cycles its arms hang clear of the body. lab and exterior-grade
+were rendered once more from the code of the old references (4d13283): `check` found both within every limit, so nothing in the
+machine or in Blender moved, and beside the figure the two pictures of these scenes are the same. The figure covers other parts
+of the set, which moves the small regions most:
 
 - lab in Cycles: the set from luminance 0.0276 to 0.0351 (ΔE 3.0), the reflective region, 2 % of the frame, from 0.0237 to 0.0811
   (ΔE 17.1); in Three.js the reflective region by ΔE 3.1. The figure is 7 % (Three.js) and 6 % (Cycles) darker, ΔE at most 1.7: that

@@ -1379,7 +1379,7 @@
     },
     {
       "id": "temporal-walk",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "testbed": "testbed-temporal-reference",
       "shot": "S01",
       "covers": [
@@ -1392,7 +1392,7 @@
         "cycles"
       ],
       "kind": "temporal",
-      "configHash": "95a9a7ef933616a8",
+      "configHash": "6dca9067c1d1c49a",
       "limitations": [
         "Reference is a 6-frame window at 1/4 resolution (docs/TEMPORAL_QUALITY.md)."
       ],
@@ -1401,13 +1401,18 @@
           "version": "1.0.0",
           "date": "2026-12-06",
           "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-28",
+          "change": "Laboratory layout 1.1.0: the terminal stands behind its keyboard. Rendered with Blender 5.0.1."
         }
       ],
       "reference": {
-        "run": "output/_bench/temporal/20261206-120502",
+        "run": "output/_bench/temporal/20261228-135727",
         "quality": "cycles 1/4 size (270x480), 6 frames; reference 128 samples denoised, animated seed",
-        "commit": "79cacbb",
-        "image": "docs/reference-scenes/temporal-reference.jpg"
+        "commit": "b015340",
+        "image": "docs/reference-scenes/temporal-reference-20261228.jpg"
       }
     },
     {
@@ -1445,7 +1450,7 @@
     },
     {
       "id": "temporal-closeup-push",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "testbed": "testbed-temporal-reference",
       "shot": "S03",
       "covers": [
@@ -1456,7 +1461,7 @@
         "cycles"
       ],
       "kind": "temporal",
-      "configHash": "07165077275756c7",
+      "configHash": "5aa8ae8b1b00dc48",
       "limitations": [
         "Reference is a 6-frame window at 1/4 resolution."
       ],
@@ -1465,13 +1470,18 @@
           "version": "1.0.0",
           "date": "2026-12-06",
           "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-28",
+          "change": "Laboratory layout 1.1.0 (the terminal stands behind its keyboard) and one seed for the set of a scene; rendered with Blender 5.0.1."
         }
       ],
       "reference": {
-        "run": "output/_bench/temporal/20261206-120502",
+        "run": "output/_bench/temporal/20261228-135727",
         "quality": "cycles 1/4 size (270x480), 6 frames; reference 128 samples denoised, animated seed",
-        "commit": "79cacbb",
-        "image": "docs/reference-scenes/temporal-reference.jpg"
+        "commit": "b015340",
+        "image": "docs/reference-scenes/temporal-reference-20261228.jpg"
       }
     }
   ]

@@ -210,7 +210,7 @@ document):
 | What | Where |
 |---|---|
 | Reference library, 12 scenes, Three.js against Cycles | `docs/reference-scenes/reference-library.jpg` |
-| Temporal sequences (row per setting) | `docs/reference-scenes/temporal-reference.jpg`; the MP4s in `output/_bench/temporal/<run>/` |
+| Temporal sequences (row per setting) | `docs/reference-scenes/temporal-reference.jpg` (2026-12-28: `temporal-reference-20261228.jpg`); the MP4s in `output/_bench/temporal/<run>/` |
 | In-scattering: before, pass, Cycles | `docs/reference-scenes/inscatter.jpg` |
 | Shot QC findings on ARCHIVE 001 | `docs/reference-scenes/shot-qc-archive-001.jpg` |
 | Falloff, probe cap, ambient calibration, look versions | `docs/reference-scenes/*.jpg` |
