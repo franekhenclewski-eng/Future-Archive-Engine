@@ -15,6 +15,7 @@
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
 import { loadRenderConfig, type RenderBackendName } from '../core/config.js';
+import { resolveLook } from '../core/look/index.js';
 import type { RunQuality } from '../engines/cycles/index.js';
 import type { CheckResult } from '../engines/qc/index.js';
 import { RENDER_BACKENDS, backendOf, fallbackBackend } from './render-backends/index.js';
@@ -63,22 +64,45 @@ export function cyclesCandidates(spec: ProductionSpec, enabled: boolean, default
 const optIn = (registry: readonly RenderBackend[]) => registry.filter((b) => !b.fallback);
 
 /**
+ * A film of both renderers whose Cycles shots have no graded look: without one, Cycles develops a shot with AgX and no
+ * grade, and Three.js with ACES Filmic and the grade of the series (docs/LIGHTING.md), so the picture changes at the
+ * cut although nothing in the scene does. Nothing: every shot of the film is drawn by one renderer, or the Cycles shots
+ * name a look with a grade, which both renderers draw from the same curves.
+ */
+function viewMixIssues(spec: ProductionSpec, registry: readonly RenderBackend[], defaultBackend: string): Array<{ severity: 'warning'; shot: string; message: string }> {
+  const cycles = registry.find((b) => b.name === 'cycles');
+  const drawn = cycles ? backendCandidates(spec, cycles, true, defaultBackend).wanted : [];
+  const plain = spec.shots.filter((s) => drawn.includes(s.id) && !resolveLook(spec.look, s.look, s.environment.template)?.grade);
+  const others = spec.shots.filter((s) => !drawn.includes(s.id));
+  if (!plain.length || !others.length) return [];
+  const ids = (shots: typeof plain) => shots.map((s) => s.id).join(', ');
+  return [
+    {
+      severity: 'warning',
+      shot: plain[0].id,
+      message: `Cycles draws ${ids(plain)} without a graded look (AgX, no grade), Three.js draws ${ids(others)}: the picture changes at the cut. Give them a look with a grade, or draw the film with one renderer`,
+    },
+  ];
+}
+
+/**
  * Validator view (`fae validate`): a shot that asks for another backend (by `render.backend`, or by backends.default
- * when it names no backend) but would be drawn by the fallback. Warnings, not errors — the film still renders, on
- * Three.js. Whether a backend is switched on is a property of the session, not the spec, so it is not reported here
- * (the run logs it).
+ * when it names no backend) but would be drawn by the fallback, and a film that changes its picture with its renderer
+ * (viewMixIssues). Warnings, not errors — the film still renders. Whether a backend is switched on is a property of the
+ * session, not the spec, so it is not reported here (the run logs it).
  */
 export function backendIssues(spec: ProductionSpec, registry: readonly RenderBackend[] = RENDER_BACKENDS): Array<{ severity: 'warning'; shot: string; message: string }> {
   const explicit = (id: string) => spec.shots.find((s) => s.id === id)?.render?.backend !== undefined;
   const fallback = fallbackBackend(registry);
   const defaultBackend = loadRenderConfig().backends.default;
-  return optIn(registry).flatMap((b) =>
+  const refused = optIn(registry).flatMap((b) =>
     Object.entries(backendCandidates(spec, b, true, defaultBackend).refused).map(([shot, why]) => ({
       severity: 'warning' as const,
       shot,
       message: `${explicit(shot) ? 'render.backend' : 'backends.default'} "${b.name}" → ${fallback.label}: ${why}`,
     })),
   );
+  return [...refused, ...viewMixIssues(spec, registry, defaultBackend)];
 }
 
 /** Decide the backend of every shot of a run (steps 1–4 above), asking each registered backend. */

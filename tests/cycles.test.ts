@@ -162,14 +162,34 @@ describe('cycles: which shots it may draw', () => {
   });
 
   it('the validator warns about a requested shot the backend cannot draw', () => {
-    const spec = loadTestbed();
-    expect(backendIssues(spec)).toEqual([]);
-    const s = clone(spec);
+    const s = loadTestbed();
     s.shots[0].render = { backend: 'cycles' };
-    const issues = backendIssues(s);
+    const issues = backendIssues(s).filter((i) => !/the picture changes/.test(i.message));
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ severity: 'warning', shot: 'S01' });
     expect(issues[0].message).toMatch(/operate/);
+  });
+
+  it('the validator warns when a film mixes ungraded Cycles shots with Three.js shots', () => {
+    const mix = (s: ProductionSpec) => backendIssues(s).filter((i) => /the picture changes/.test(i.message));
+    const spec = loadTestbed(); // S01 by Three.js, S02 and S03 by Cycles, no look
+    expect(backendIssues(spec)).toEqual([
+      {
+        severity: 'warning',
+        shot: 'S02',
+        message: 'Cycles draws S02, S03 without a graded look (AgX, no grade), Three.js draws S01: the picture changes at the cut. Give them a look with a grade, or draw the film with one renderer',
+      },
+    ]);
+    // one renderer, or one graded look for the Cycles shots, is one picture; a look without a grade is not
+    expect(mix({ ...spec, shots: spec.shots.slice(1) })).toEqual([]);
+    expect(mix({ ...spec, shots: spec.shots.map((s) => ({ ...s, render: { backend: 'threejs' } })) })).toEqual([]);
+    expect(mix({ ...spec, look: { preset: 'lab-clean@1.1.0' } })).toEqual([]);
+    expect(mix({ ...spec, shots: spec.shots.map((s) => (s.id === 'S02' ? { ...s, look: { preset: 'lab-clean@1.1.0' } } : s)) })[0].message).toMatch(/^Cycles draws S03 without/);
+    expect(mix({ ...spec, look: { lighting: 'laboratory@1.1.0' } })).toHaveLength(1);
+    // a Cycles shot that Three.js has to draw instead leaves the film in one hand
+    const refused = clone(spec);
+    refused.shots = [refused.shots[0], { ...clone(refused.shots[0]), id: 'S02', render: { backend: 'cycles' } }];
+    expect(mix(refused)).toEqual([]);
   });
 
   it('no existing film asks for Cycles', () => {
@@ -403,7 +423,10 @@ describe('backends.default (config/render.json) decides for shots that name no b
     const { estimateFilm: estimate, backendIssues: issues } = await withDefault('cycles');
     expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: true, bench }).shots)).toEqual({ S01: 'threejs', S02: 'cycles', S03: 'threejs' });
     expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: false, bench }).shots)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
-    expect(issues(inheritsDefault())).toEqual([{ severity: 'warning', shot: 'S01', message: expect.stringMatching(/^backends\.default "cycles" → Three\.js: not supported .*operate/) }]);
+    expect(issues(inheritsDefault())).toEqual([
+      { severity: 'warning', shot: 'S01', message: expect.stringMatching(/^backends\.default "cycles" → Three\.js: not supported .*operate/) },
+      { severity: 'warning', shot: 'S02', message: expect.stringMatching(/^Cycles draws S02 without a graded look .*Three\.js draws S01, S03/) },
+    ]);
     // an explicit request keeps its own wording
     const s = inheritsDefault();
     s.shots[0].render = { backend: 'cycles' };
