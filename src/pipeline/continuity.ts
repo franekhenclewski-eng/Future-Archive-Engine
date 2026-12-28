@@ -685,7 +685,7 @@ export function continuityCheck(facts: ContinuityFacts, resolved?: ResolvedConti
       ? `identity: one hash per cast member (${members} member(s), ${inv('identity')!.tested} resolved, ${inv('identity')!.untested.length} not)`
       : `identity: one hash per cast member in the spec (${members} member(s); not resolved)`,
     resolved
-      ? `environment: ${inv('environment')!.tested} set(s) compared with one of the same inputs, all equal; ${inv('environment')!.untested.length} scene(s) not tested`
+      ? `environment: ${inv('environment')!.tested} set(s) equal to one of the same inputs (the shot loaded again, or the shot before it in the scene); ${inv('environment')!.untested.length} scene(s) with no set exported twice`
       : 'environment: not resolved',
     resolved ? `sets: ${resolved.sets.length} pair(s) of shots of one scene compared, ${setsDiffer} differ, ${resolved.unmeasuredSets.length} not compared` : 'sets: not resolved',
     resolved ? `state: ${resolved.state.length} cut(s) measured, ${stateReview} for review, ${resolved.unmeasured.length} not measured` : 'state: not resolved',

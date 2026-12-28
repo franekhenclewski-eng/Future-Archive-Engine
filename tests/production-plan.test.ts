@@ -417,6 +417,10 @@ describe('camera facts', () => {
     expect(dolly.value?.below).toBe(false);
     expect(dolly.value?.points.map((p) => p.at)).toEqual(['from.position']);
     expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
+    // the way outside is named beside an end point outside (regression: only when nothing else was untested)
+    const leaves = floorOf({ type: 'dolly', from: { position: [0, 1.6, 0], target: [0, 1, 0] }, to: { position: [20, 1.6, 0], target: [0, 1, 0] } });
+    expect(leaves.value?.points.map((p) => p.at)).toEqual(['from.position']);
+    expect(leaves.value?.untested).toEqual(["to.position: outside the set's walkable area", expect.stringMatching(/^\d+ % of the way: outside the set's walkable area$/)]);
   });
 
   it('a camera that passes below a raised floor between two clear end points is named (regression: end points only)', () => {

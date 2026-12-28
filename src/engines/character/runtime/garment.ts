@@ -97,8 +97,8 @@ export class Wardrobe {
     private readonly J: Record<JointName, THREE.Group>,
     private readonly H: number,
   ) {
-    // Named as the bones of the identity model that have the same part of the body: what measures the drawn body finds the
-    // trunk, the thighs and the arms of either figure by them (carry-fit.ts).
+    // Named as the bones of the identity model that have the same part of the body, so that the part tells itself on either
+    // figure: the four bones of a thigh share its name, and nothing may look for one of them by it.
     const all: THREE.Bone[] = [];
     const bone = (key: string, name: string, joint: JointName, turn: ConstructorParameters<typeof Follower>[2]) => {
       this.bones.push(key);

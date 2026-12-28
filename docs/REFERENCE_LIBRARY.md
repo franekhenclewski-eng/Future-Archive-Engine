@@ -19,7 +19,7 @@ npx tsx src/cli/reference-library.ts record output/testbed-cinematic-reference/l
 | `covers` | The categories of the brief (§6) it tests. |
 | `renderers` | `threejs`, `cycles`, or both. |
 | `kind` | `lookref`: a still compared between the renderers. `temporal`: a moving window against a high-sample reference. |
-| `configHash` | Hash of the shot's visual spec, environment version, cast, format, seed and production look. Narration and descriptions are excluded. |
+| `configHash` | Hash of the shot's visual spec, environment version, cast, format, seed, the shot that gives its scene the seed (where that is another one) and production look. Narration and descriptions are excluded. |
 | `reference` | The run that produced the reference output, its quality and commit, the committed sheet, and the measurements (mean luminance and Lab of the frame, figure, set and reflective regions per renderer). |
 | `limitations` | What the scene does not show, or where the renderers knowingly differ. |
 | `history` | One line per version: date and why. |

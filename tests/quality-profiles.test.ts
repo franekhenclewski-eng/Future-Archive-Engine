@@ -99,8 +99,10 @@ describe('quality profiles: cache keys', () => {
     const { hashJson } = await import('../src/pipeline/production.js');
     const before = visualShotKey(spec, 'S03', 'rt', 'final');
     // the key as it was computed before tier versions existed (Part 3): no profile field; since locomotion 2.0.0 (design
-    // D10) with the plans that the runtime draws, for ARCHIVE 001 too
+    // D10) with the plans that the runtime draws, for ARCHIVE 001 too, and since a scene has one seed (core/scenes.ts) with
+    // the shot that gives it, for a shot that is not the first of its scene
     const { buildTimeline } = await import('../src/core/timeline.js');
+    const { firstOfScene } = await import('../src/core/scenes.js');
     const idx = spec.shots.findIndex((s) => s.id === 'S03');
     const visual: Record<string, unknown> = { ...spec.shots[idx] };
     for (const k of ['beat', 'description', 'narration', 'audio', 'overlays', 'story', 'transitionOut']) delete visual[k];
@@ -118,7 +120,9 @@ describe('quality profiles: cache keys', () => {
       seed: spec.seed,
       idx,
       loco: { v: '2.0.0', plans: hashJson(plan.plans) },
+      setOf: firstOfScene(spec, idx),
     });
+    expect(firstOfScene(spec, idx)).toBeLessThan(idx);
     expect(before).toBe(legacy);
     vi.resetModules();
     vi.doMock('../src/engines/render/index.js', async (orig) => ({ ...(await orig<object>()), QUALITY_VERSIONS: { ...QUALITY_VERSIONS, final: '1.1.0' } }));

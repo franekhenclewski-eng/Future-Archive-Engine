@@ -2,8 +2,8 @@
  * Master reference library (docs/REFERENCE_LIBRARY.md): the controlled scenes every visual change is judged against.
  *
  * `testbeds/reference-library.json` lists each scene: the testbed shot, the categories it covers, its renderers, a
- * hash of its configuration (the shot's visual spec, its environment version, its cast and the production format and
- * seed), its reference output (the run it was measured in and the measurements), its known limitations and its
+ * hash of its configuration (the shot's visual spec, its environment version, its cast, the shot that gives its scene
+ * the seed, and the production format and seed), its reference output (the run it was measured in and the measurements), its known limitations and its
  * history. A changed scene must get a new version with a history entry (tests/reference-library.test.ts compares the
  * hashes), so every change to a reference is traceable.
  *
@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from '../core/paths.js';
+import { firstOfScene } from '../core/scenes.js';
 import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
 import { referenceQc } from '../core/style.js';
 import { environments } from '../engines/render/index.js';
@@ -94,7 +95,10 @@ export function shotConfigHash(spec: ProductionSpec, shotId: string): string {
   delete visual.beat;
   const cast = shot.characters.map((c) => spec.cast.find((m) => m.id === c.cast)?.character ?? c.cast);
   const environmentVersion = environments[shot.environment.template]?.version ?? 'unknown';
-  return hashJson({ visual, cast, environmentVersion, format: spec.format, seed: spec.seed, look: spec.look ?? null }).slice(0, 16);
+  // the set is drawn from the seed of its scene: the shot that gives it, where that is another one (as visualShotKey has it)
+  const idx = spec.shots.indexOf(shot);
+  const first = firstOfScene(spec, idx);
+  return hashJson({ visual, cast, environmentVersion, format: spec.format, seed: spec.seed, ...(first === idx ? {} : { setOf: first }), look: spec.look ?? null }).slice(0, 16);
 }
 
 /** Everything wrong with the library against the testbeds on disk (empty = consistent). */

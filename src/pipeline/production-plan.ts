@@ -506,7 +506,7 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       }
     }
     if (deepest) points.push(deepest);
-    if (outside && !untested.length) untested.push(`${Math.max(1, Math.round((outside / steps) * 100))} % of the way: outside the set's walkable area`);
+    if (outside) untested.push(`${Math.max(1, Math.round((outside / steps) * 100))} % of the way: outside the set's walkable area`);
     belowFloor = points.length
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
           note: 'the end points, and the way between two fixed ones every 5 cm; report-only, never a QC verdict',

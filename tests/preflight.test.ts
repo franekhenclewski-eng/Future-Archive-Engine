@@ -258,6 +258,12 @@ describe('the spec', () => {
     expect(row.detail).toMatch(/^valid, with \d+ warning\(s\) \(npm run fae -- validate testbed-seated-posture\): /);
     const seat = 'S01 operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65';
     expect((row.data as { warnings: string[] }).warnings).toContain(seat);
+    // beside an error it is the same list (regression: a number there)
+    const both = clone(low);
+    both.look = { preset: 'no-such-look@1.0.0' };
+    const refused = await valid(both);
+    expect(refused.severity).toBe('error');
+    expect((refused.data as { warnings: string[] }).warnings).toContain(seat);
     // the same list, and no second one: every reader asks one function
     expect((row.data as { warnings: string[] }).warnings).toEqual(specIssues(low).map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`));
     // ARCHIVE 001 types at a keyboard that the arms do not quite reach (S04, S08): without those targets it has no warning

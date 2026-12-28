@@ -187,6 +187,7 @@ const RUN = [
   'scheduler',
   'shot-qc',
   'shot-render',
+  'spec-issues',
   'staging',
   'state',
 ];

@@ -63,6 +63,15 @@ export function cyclesCandidates(spec: ProductionSpec, enabled: boolean, default
 /** The backends a shot may ask for besides the fallback (in registry order). */
 const optIn = (registry: readonly RenderBackend[]) => registry.filter((b) => !b.fallback);
 
+/** Whether a shot has a graded look; null for a look that cannot be resolved, which is an error that the story validator names. */
+function graded(spec: ProductionSpec, shot: ProductionSpec['shots'][number]): boolean | null {
+  try {
+    return !!resolveLook(spec.look, shot.look, shot.environment.template)?.grade;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A film of both renderers whose Cycles shots have no graded look: without one, Cycles develops a shot with AgX and no
  * grade, and Three.js with ACES Filmic and the grade of the series (docs/LIGHTING.md), so the picture changes at the
@@ -72,7 +81,7 @@ const optIn = (registry: readonly RenderBackend[]) => registry.filter((b) => !b.
 function viewMixIssues(spec: ProductionSpec, registry: readonly RenderBackend[], defaultBackend: string): Array<{ severity: 'warning'; shot: string; message: string }> {
   const cycles = registry.find((b) => b.name === 'cycles');
   const drawn = cycles ? backendCandidates(spec, cycles, true, defaultBackend).wanted : [];
-  const plain = spec.shots.filter((s) => drawn.includes(s.id) && !resolveLook(spec.look, s.look, s.environment.template)?.grade);
+  const plain = spec.shots.filter((s) => drawn.includes(s.id) && graded(spec, s) === false);
   const others = spec.shots.filter((s) => !drawn.includes(s.id));
   if (!plain.length || !others.length) return [];
   const ids = (shots: typeof plain) => shots.map((s) => s.id).join(', ');

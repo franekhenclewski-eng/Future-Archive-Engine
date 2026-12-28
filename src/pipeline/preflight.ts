@@ -657,11 +657,8 @@ export async function preflight(
     issues = probes.validate(spec);
     const errors = issues.filter((i) => i.severity === 'error' && !isFormat(i) && !isProtection(i));
     const warnings = issues.filter((i) => i.severity === 'warning');
-    const named = (list: NonNullable<typeof issues>) =>
-      `${list
-        .slice(0, 5)
-        .map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`)
-        .join('; ')}${list.length > 5 ? '; …' : ''}`;
+    const lines = (list: NonNullable<typeof issues>) => list.map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`);
+    const named = (list: NonNullable<typeof issues>) => `${lines(list.slice(0, 5)).join('; ')}${list.length > 5 ? '; …' : ''}`;
     if (errors.length)
       add({
         id: 'spec.valid',
@@ -669,7 +666,7 @@ export async function preflight(
         severity: 'error',
         detail: `${errors.length} validation error(s): ${named(errors)}`,
         remedy: `fix the spec (npm run fae -- validate ${projectId})`,
-        data: { errors: errors.map((i) => i.message), warnings: warnings.length },
+        data: { errors: errors.map((i) => i.message), warnings: lines(warnings) },
       });
     else if (warnings.length)
       add({
@@ -677,7 +674,7 @@ export async function preflight(
         area: 'spec',
         severity: 'info',
         detail: `valid, with ${warnings.length} warning(s) (npm run fae -- validate ${projectId}): ${named(warnings)}`,
-        data: { warnings: warnings.map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`) },
+        data: { warnings: lines(warnings) },
       });
     else add({ id: 'spec.valid', area: 'spec', severity: 'info', detail: 'valid, no warning' });
   });

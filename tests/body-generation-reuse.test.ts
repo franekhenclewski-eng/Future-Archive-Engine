@@ -363,11 +363,13 @@ describe('what X9 does not change: testbed-generated-body (values computed at pa
     // keys were S01 b88f6f6fcd07b598 8058d205013b9ad2 8a98fd202de29aae, S02 b9cc926cf233ac98 a2211ad0add9fac5
     // 14a31a01e361406c, S03 627d105336356ef2 852909517062d82e c52a85ea78b2bd13 (stripping `loco` from the key gives them
     // back; checked when the entry was added)
-    // The values are those of 5bcaa32, computed there with the same fixed plan.
+    // The values are those of 5bcaa32, computed there with the same fixed plan. S02 and S03 have since got `setOf`, the shot
+    // that gives their scene its seed (core/scenes.ts); without it they are 2ddf5575752d982c 45c796f83ea55883
+    // 6e98a0e761e7e76e and 254d1fbd73d992da 78c2d7a62379c76d 9e81e8c9e3b41a46 (checked when the entry was added)
     const FIXED: Record<string, string[]> = {
       S01: ['7cb896c755d63f9a', '072e7a5c88de6461', '06789831f4fa850b'],
-      S02: ['2ddf5575752d982c', '45c796f83ea55883', '6e98a0e761e7e76e'],
-      S03: ['254d1fbd73d992da', '78c2d7a62379c76d', '9e81e8c9e3b41a46'],
+      S02: ['9869c5a35b2713fa', 'e95dc433176f0929', 'e0d8e203d3f5b1c6'],
+      S03: ['f1d98a8aca01fa89', 'b49248cfc8194445', '97ea027978c7a594'],
     };
     locomotion.fixed = true;
     try {

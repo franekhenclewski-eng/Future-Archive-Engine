@@ -19,6 +19,7 @@ import {
   versionAtLeast,
 } from '../src/engines/cycles/index.js';
 import { backendChecks, backendIssues, cyclesCandidates, planBackends } from '../src/pipeline/backends.js';
+import { specIssues } from '../src/pipeline/spec-issues.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
 import { MEASUREMENTS_FILE, loadMeasurements, measuredCharacters, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { castCharacter, characters, identityHash } from '../src/engines/character/index.js';
@@ -186,6 +187,11 @@ describe('cycles: which shots it may draw', () => {
     expect(mix({ ...spec, look: { preset: 'lab-clean@1.1.0' } })).toEqual([]);
     expect(mix({ ...spec, shots: spec.shots.map((s) => (s.id === 'S02' ? { ...s, look: { preset: 'lab-clean@1.1.0' } } : s)) })[0].message).toMatch(/^Cycles draws S03 without/);
     expect(mix({ ...spec, look: { lighting: 'laboratory@1.1.0' } })).toHaveLength(1);
+    // regression: a look that does not exist is an error of the story validator, and this check threw before anybody saw it
+    for (const look of [{ preset: 'no-such-look@1.0.0' }, { lighting: 'no-such-rig@1.0.0' }]) {
+      expect(mix({ ...spec, look })).toEqual([]);
+      expect(specIssues({ ...spec, look }).filter((i) => i.severity === 'error')[0]?.message).toMatch(/no-such-/);
+    }
     // a Cycles shot that Three.js has to draw instead leaves the film in one hand
     const refused = clone(spec);
     refused.shots = [refused.shots[0], { ...clone(refused.shots[0]), id: 'S02', render: { backend: 'cycles' } }];
