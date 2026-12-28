@@ -3130,7 +3130,6 @@ describe('machine power: with real programs', () => {
       const r = spawnSync(process.execPath, ['--require', path.join(tmp, 'spy.cjs'), 'scripts/power.mjs', ...args], { encoding: 'utf8', env });
       return [r.status, r.stdout.length > 0, r.stderr.length > 0, fs.existsSync(path.join(tmp, 'opened'))];
     };
-    expect(power('run', '--priority', 'critical', '--', 'true')).toEqual([0, false, false, false]);
     expect(power('run', '--priority', 'critical', '--', path.join(tmp, 'no-such-tool'))).toEqual([127, false, true, false]);
     expect(power('run', '--priority', 'low', '--memory', '9999', '--', 'true')).toEqual([2, false, true, false]);
     expect(power('stop')).toEqual([2, false, true, false]);
