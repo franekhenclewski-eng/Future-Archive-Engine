@@ -207,26 +207,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 83; coverage complete 12, partial 43, unknown 28; status completed 65, unfinished 18 |
+| Reviews recorded | 84; coverage complete 12, partial 44, unknown 28; status completed 66, unfinished 18 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 272 = 256 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 235 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 185: 126 real defects, 53 false claims, 6 unconfirmed |
-| Decided claims that held | 126 of 179 (70 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 28, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 53 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 92 |
+| Findings as Graphify counted them | 273 = 257 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 236 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 186: 126 real defects, 54 false claims, 6 unconfirmed |
+| Decided claims that held | 126 of 180 (70 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 28, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 54 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 93 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
 | New in pull request 25 | 5 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 17 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 53 claims (92 rows) |
+| False positives | 54 claims (93 rows) |
 | Repeat rows, not counted again | 50 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 8 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1329 of 6040 (22 %) in 57 reviews |
+| Files inspected, where a review gives both counts | 1333 of 6044 (22 %) in 58 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 39 |
+| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 40 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -335,6 +335,24 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 14 of `b491e30`
+
+Reviewed SHA `b491e3037e12ae14697fadfcac370c47a2c990e4`, requested in our comment 8140947097 on 2026-12-28 at 06:01 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161534485442 ("Graphify",
+success): 4/5, "Review before merging", high impact. Graphify reported 1 finding (P24-15), without an inline comment. It looked
+for new problems only in what was pushed since `5695b14`, the seventh repair of `npm run power` and the eighth one of the turns:
+4 of 4 changed files inspected, two of them with a diff too long to show in full (`scripts/lib/machine-power.mjs`,
+`tests/machine-power-system.test.ts`); 300 changed files unchanged since then were not reviewed again, and 104 files that are not
+source code were not reviewed. Tests were not run by Graphify. It ended at 06:06 UTC.
+
+Coverage: status completed; scope incremental since `5695b14`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 161534485442, summary review 6521981317.
+
+Severity: P24-15 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-15 | `src/engines/character/gait/standing.ts`:344, `mostOf` | When a turn's share no longer changes as its goal ceases to count, its rate of 0 becomes 1e-9, the turn that comes to rest gets as good as no limit, and so the limit does nothing | FALSE_POSITIVE | No limit is the right answer there. `mostOf` looks for the largest turn that still comes to rest soon after its goal has ceased to count; a share that no longer changes means that the body has done its whole turn and stands, whatever the size. The turn stays limited by what is left to the target (`top`). Counted at `b491e30` in 360 random scenes of six kinds, 3784 limits: in 3013 the rate was exactly 0, and in every one of these the share was exactly 1, the goal had counted for at least 0.845 s, and what the body carried on from the goal before no longer turned either. 1e-9 only keeps the division from being one by 0 | summary only | n/a |
 
 ### Review 13 of `5695b14`
 
@@ -1793,7 +1811,7 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 24: P24-1, P24-2 and P24-8 to P24-12 are
+positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12 and P24-15 are
 false positives, and P24-3 to P24-7, P24-13 and P24-14 are fixed with regression tests (2026-12-28). Nor did one of
 pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
 

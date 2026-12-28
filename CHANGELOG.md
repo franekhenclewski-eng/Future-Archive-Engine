@@ -449,6 +449,9 @@ Changed and fixed besides:
   has. The four jobs that need ffmpeg now install it with `scripts/ci-packages.sh`, which downloads in up to three
   attempts of at most 100 s each (the normal run takes 16 to 48 s in all) and then installs from the downloaded files.
   It also prints what it waits for. The Chromium download has a limit of its own.
+- **Nor does a slow one** (2026-12-28: 94 MB at 0.35 MB/s or less stopped two jobs before their tests). An attempt that brought
+  something no longer counts as failed: the next one goes on with the files it has, for up to ten minutes in all. Packages that
+  ffmpeg only recommends stay out, about 40 of the 94 MB. The step has 13 minutes, `static-and-unit` 30.
 
 ### Deformation engine 0.5.0: skinning 2.0.0
 

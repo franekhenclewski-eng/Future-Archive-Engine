@@ -51,7 +51,7 @@ env:
 jobs:
   static-and-unit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,8 +65,8 @@ jobs:
         # before `npm ci`, so a lock that breaks a rule fails before any install script runs (it needs no node_modules)
         run: node scripts/deps-report.mjs --check
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Typecheck
@@ -105,8 +105,8 @@ jobs:
         # before `npm ci`, as in static-and-unit: this job does not wait for that one
         run: node scripts/deps-report.mjs --check
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Heavy unit tests
@@ -127,8 +127,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
@@ -190,8 +190,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
@@ -237,8 +237,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
-        timeout-minutes: 6
+        # a hung package mirror costs one attempt, a slow one time: in every case the script ends before the step's limit
+        timeout-minutes: 13
         run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
