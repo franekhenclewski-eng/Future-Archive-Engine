@@ -180,11 +180,17 @@ describe('the steps of a run', () => {
     const scenes: Array<[who: string, off: number, walk: Partial<Action>, startTurn: number, arrives: number]> = [
       ['mira-solberg', 93.08, { speed: 0.485, path: [[0, 0, 1.251], [0, 0, 3.204], [0, 0, 4.029]], pace: [{ from: 0, speed: 2.144, gait: 'run' }, { from: 1, speed: 1.046 }] }, 0.944, 5.65], // prettier-ignore
       ['researcher-hb04', 44.15, { speed: 0.474, path: [[0, 0, 1.974], [0, 0, 3.844]], pace: [{ from: 0, speed: 2.276, gait: 'run' }] }, 0, 5.312], // prettier-ignore
+      // (another number of steps with less drop holds here, but its first steps would turn the hips 38° over a planted foot)
+      ['kaito-reyes', -55, { speed: 0.614, end: 8.77, path: [[0, 0, 2.008], [0.395, 0, 3.862], [0.603, 0, 4.837]], pace: [{ from: 0, speed: 2.216, gait: 'run' }, { from: 1, speed: 1.025 }] }, 0, 6.187], // prettier-ignore
     ];
     for (const [who, off, walk, startTurn, arrives] of scenes) {
       const p = synthetic({ figure: characters[who], actions: [{ clip: 'walk', start: 0.5, ...walk } as Action], horizon: 14, rotationY: off * DEG });
       expect(p.walks[0].startTurn, who).toBeCloseTo(startTurn, 2);
       expect(p.walks[0].tArrive, who).toBeCloseTo(arrives, 2);
+      expect(
+        p.issues.filter((x) => x.code === 'hip-twist').map((x) => x.detail),
+        who,
+      ).toEqual([]);
     }
   });
 

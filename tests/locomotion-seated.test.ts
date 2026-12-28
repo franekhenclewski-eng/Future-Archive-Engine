@@ -883,6 +883,15 @@ describe('seated characters: the plan', () => {
     expect(front(to, 7).why).toBeUndefined();
     expect(front(to, to + 2).why).toMatch(/let it end at/);
     expect(front(to, to + long).why).toBeUndefined();
+    // (at the first start the figure can sit down as it stands, a later one needs steps: the length that is named holds for each of them)
+    const beside = (start: number, end: number) =>
+      told('operator-ops11', 14, { clip: 'stare', start: 1, end: 3.4, target: round(80, 1.4, 1.4) }, { clip: 'sit', start, end, target: round(150, 0.3, 0.45) });
+    const { why } = beside(2.2, 3.6);
+    const [first, least] = /start the sit at (\d\.\d0)s or later, and let it last at least (\d\.\d\d) s$/.exec(why!)?.slice(1).map(Number) ?? [NaN, NaN];
+    expect(first, why).not.toBeNaN();
+    expect(beside(first, first + 1.45).why).toBeUndefined();
+    expect(beside(tenths(first + 0.5), tenths(first + 0.5) + 1.45).why).toMatch(/let it end at/);
+    for (const later of [0, 0.5, 1]) expect(beside(tenths(first + later), tenths(first + later) + least).why).toBeUndefined();
   });
 
   // regression: of two things done at one place, which are one thing to the body, the first one was named, although it was over long before the sit
