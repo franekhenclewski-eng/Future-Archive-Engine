@@ -2797,15 +2797,20 @@ describe('machine power: the command line', () => {
     for (const line of [...bad, ...more]) expect(() => parseArgs(line.split(' ').filter(Boolean)), line).toThrow();
   });
 
-  elsewhere('says what went wrong with a file, but not where: a path names its account', async () => {
-    const print = vi.spyOn(fs, 'writeSync').mockImplementation((_, text) => text.length);
-    const wrong = Object.assign(new Error("EACCES: permission denied, scandir '/home/me/x'"), { code: 'EACCES', syscall: 'scandir', path: '/home/me/x' });
+  elsewhere('says what went wrong with a file, but not where: a path names its account; and all of it, also into a pipe that takes little at once', async () => {
+    let [out, calls] = ['', 0];
+    const print = vi.spyOn(fs, 'writeSync').mockImplementation((fd, text) => {
+      if (calls++ % 2) throw Object.assign(new Error('full'), { code: 'EAGAIN' });
+      out += `${fd}${String(text).slice(0, 9)}`;
+      return 9;
+    });
+    const wrong = Object.assign(new Error("EACCES: permission denied, scandir '/srv/me/x'"), { code: 'EACCES', syscall: 'scandir', path: '/srv/me/x' });
     const read = () => {
       throw wrong;
     };
     const { world, registry } = simulated();
     expect(await main(['set', 'build', 'low'], { system: world, registry: { ...registry, read } })).toBe(2);
-    expect(print.mock.calls.map(([fd, text]) => [fd, String(text)])).toEqual([[2, 'power: scandir failed (EACCES)\n']]);
+    expect(out).toBe('2power: sc2andir fai2led (EACC2ES)\n');
     print.mockRestore();
   });
 
@@ -3010,7 +3015,7 @@ describe('machine power: with real programs', () => {
       '--',
       '/usr/bin/script',
       '-qec',
-      'echo up; while [ ! -e "$TMPDIR/end" ]; do sleep 0.05; done; echo done; exit 4',
+      'echo up; while [ -d "$TMPDIR" ] && [ ! -e "$TMPDIR/end" ]; do sleep 0.05; done; echo done; exit 4',
       '/dev/null',
     );
     const side = () =>
@@ -3038,7 +3043,7 @@ describe('machine power: with real programs', () => {
 
   elsewhere('holds a shell with job control eight times, and neither its output nor its exit code tells', { timeout: 60_000 }, async () => {
     env.SLICE = '0';
-    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'bash', '-c', 'set -m; while [ ! -e "$TMPDIR/end" ]; do sleep 0.3; done; echo done');
+    const run = power('run', '--priority', 'low', '--name', 'side', '--pausable', '--', 'bash', '-c', 'set -m; while [ -d "$TMPDIR" ] && [ ! -e "$TMPDIR/end" ]; do sleep 0.3; done; echo done');
     let err = '';
     run.child.stderr!.on('data', (d) => (err += d));
     const side = () =>
