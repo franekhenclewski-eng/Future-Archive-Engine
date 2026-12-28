@@ -343,6 +343,27 @@ describe('continuity facts: the designed facts of testbed-production-film', () =
     expect(withRig('laboratory@1.0.0', (s) => ((s.look.subject = [0, 0, 1.9]), (researcher(s).at = [researcher(s).at[0] + 1, 0, researcher(s).at[2]])))).toBe(named);
   });
 
+  // regression: such a cut had equal set inputs and two sets, so the invariant failed a film with nothing wrong in it
+  it('what the cast changes in the set is a set input: a stool that someone stands in, and the entrance that someone comes through', () => {
+    const second = (edit: (operator: Raw) => void) => {
+      const f = factsOf(
+        film(2, (s, i) => {
+          s.look = { ...s.look, lighting: 'laboratory@1.0.0', subject: [0, 0, 1.9] }; // the lights aim at one point in both shots
+          if (!i) return;
+          const operator = { ...structuredClone(read(FILM).shots[0].characters.find((c: Raw) => c.cast === 'operator')), actions: [] };
+          edit(operator);
+          s.characters.push(operator);
+        }),
+      );
+      return f.shots[0].setInputs === f.shots[1].setInputs ? 'equal' : 'other';
+    };
+    expect(second((o) => (o.at = [2, 0, -2.5]))).toBe('equal'); // one more person in the free floor changes nothing of the set
+    expect(second((o) => (o.at = [0.8, 0, -4.15]))).toBe('other'); // the stool of a desk is there: it gives way
+    expect(second((o) => Object.assign(o, { at: [0.8, 0, -4.15], actions: [{ clip: 'sit', start: 0, target: [0.8, 0.65, -4.15] }] }))).toBe('equal'); // and stays for who sits on it
+    expect(second((o) => (o.at = [2, 0.7, 5.5]))).toBe('other'); // in the door
+    expect(second((o) => Object.assign(o, { at: [2, 0.7, 8], actions: [{ clip: 'walk', start: 0, path: [[2, 0.7, 3.4]] }] }))).toBe('other');
+  });
+
   it('a subject named by a part of a cast member other than the feet follows the pose: turning her changes the set inputs, unless the part is the feet', () => {
     const at = (subject: string, rotationY?: number) =>
       factsOf(

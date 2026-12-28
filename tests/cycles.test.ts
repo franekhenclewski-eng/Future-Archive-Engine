@@ -178,14 +178,15 @@ describe('cycles: which shots it may draw', () => {
       {
         severity: 'warning',
         shot: 'S02',
-        message: 'Cycles draws S02, S03 without a graded look (AgX, no grade), Three.js draws S01: the picture changes at the cut. Give them a look with a grade, or draw the film with one renderer',
+        message:
+          'with Cycles on, it draws S02, S03 without a graded look (AgX, no grade) and Three.js draws S01: the picture changes at the cut. Give the Cycles shots a look with a grade, or draw the film with one renderer',
       },
     ]);
     // one renderer, or one graded look for the Cycles shots, is one picture; a look without a grade is not
     expect(mix({ ...spec, shots: spec.shots.slice(1) })).toEqual([]);
     expect(mix({ ...spec, shots: spec.shots.map((s) => ({ ...s, render: { backend: 'threejs' } })) })).toEqual([]);
     expect(mix({ ...spec, look: { preset: 'lab-clean@1.1.0' } })).toEqual([]);
-    expect(mix({ ...spec, shots: spec.shots.map((s) => (s.id === 'S02' ? { ...s, look: { preset: 'lab-clean@1.1.0' } } : s)) })[0].message).toMatch(/^Cycles draws S03 without/);
+    expect(mix({ ...spec, shots: spec.shots.map((s) => (s.id === 'S02' ? { ...s, look: { preset: 'lab-clean@1.1.0' } } : s)) })[0].message).toMatch(/^with Cycles on, it draws S03 without/);
     expect(mix({ ...spec, look: { lighting: 'laboratory@1.1.0' } })).toHaveLength(1);
     // regression: a look that does not exist is an error of the story validator, and this check threw before anybody saw it
     for (const look of [{ preset: 'no-such-look@1.0.0' }, { lighting: 'no-such-rig@1.0.0' }]) {
@@ -431,7 +432,7 @@ describe('backends.default (config/render.json) decides for shots that name no b
     expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: false, bench }).shots)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
     expect(issues(inheritsDefault())).toEqual([
       { severity: 'warning', shot: 'S01', message: expect.stringMatching(/^backends\.default "cycles" → Three\.js: not supported .*operate/) },
-      { severity: 'warning', shot: 'S02', message: expect.stringMatching(/^Cycles draws S02 without a graded look .*Three\.js draws S01, S03/) },
+      { severity: 'warning', shot: 'S02', message: expect.stringMatching(/^with Cycles on, it draws S02 without a graded look .*Three\.js draws S01, S03/) },
     ]);
     // an explicit request keeps its own wording
     const s = inheritsDefault();

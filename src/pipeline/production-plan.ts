@@ -135,7 +135,8 @@ export interface CameraPlan {
    * report-only fact: a fixed camera end point, or a place on the way between two of them, below the local floor
    * (floorAt). `points` has the end points and the deepest place of the way that is below; `below` covers the tested
    * places only; `untested` names what has no floor to compare with (an end point on a runtime target, anything outside
-   * the set's walkable area). Null, with the reason, when no end point can be tested.
+   * the set's walkable area). Null, with the reason, when both end points are among those and no place on the way
+   * between them is below its floor.
    */
   belowFloor: Planned<{ below: boolean; points: Array<{ at: string; point: V3; floor: number; surface: string }>; untested: string[] } | null>;
 }
@@ -482,14 +483,16 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
   else {
     const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
     const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
+    // judged by the heights that the plan hands out: a reader who compares them finds the same places
+    const under = (y: number, floor: number) => r4(floor) - r4(y);
     let depth = 0; // of the deepest place so far under its floor
     for (const { at, point: p } of ends.points) {
       const f = floorAt(shot.environment.template, p[0], p[2], seed);
       // outside the walkable area there is no floor to compare with: the point is named, not judged
       if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
       else {
-        points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: p[1] < f.range[0] });
-        depth = Math.max(depth, f.range[0] - p[1]);
+        points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: under(p[1], f.y) > 0 });
+        depth = Math.max(depth, under(p[1], f.y));
       }
     }
     // the way between them: its deepest place is named when it is deeper than both ends
@@ -500,9 +503,10 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       const p = ends.path!.along(i / steps);
       const f = floorAt(shot.environment.template, p[0], p[2], seed);
       if (f.range === null || f.y === null) outside++;
-      else if (f.range[0] - p[1] > depth) {
-        depth = f.range[0] - p[1];
-        deepest = { at: `${Math.round((i / steps) * 100)} % of the way`, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: true };
+      else if (under(p[1], f.y) > depth) {
+        depth = under(p[1], f.y);
+        // never 0 or 100: those are the end points, and this is a place between them
+        deepest = { at: `${Math.min(99, Math.max(1, Math.round((i / steps) * 100)))} % of the way`, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: true };
       }
     }
     if (deepest) points.push(deepest);
@@ -511,7 +515,11 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
           note: 'the end points, and the way between two fixed ones every 5 cm; report-only, never a QC verdict',
         })
-      : none('derived', 'floorAt (src/engines/render/library/floors.ts)', `no fixed end point to test against a floor (${untested.join('; ')})`);
+      : none(
+          'derived',
+          'floorAt (src/engines/render/library/floors.ts)',
+          `no end point to test against a floor${steps - 1 > outside ? ', and nothing below it on the way' : ''} (${untested.join('; ')})`,
+        );
   }
   return {
     rig: planned(sortedCopy(cam.rig), 'spec', `${S}.rig`),

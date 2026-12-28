@@ -208,26 +208,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 92; coverage complete 13, partial 51, unknown 28; status completed 73, unfinished 19 |
+| Reviews recorded | 95; coverage complete 13, partial 54, unknown 28; status completed 73, unfinished 22 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 290 = 274 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 253 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 201: 134 real defects, 61 false claims, 6 unconfirmed |
-| Decided claims that held | 134 of 195 (69 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 93, ACCEPTED_RISK 8, FALSE_POSITIVE 61 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 100, ACCEPTED_RISK 8, FALSE_POSITIVE 102 |
+| Findings as Graphify counted them | 297 = 281 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 260 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 207: 138 real defects, 63 false claims, 6 unconfirmed |
+| Decided claims that held | 138 of 201 (69 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 97, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 37, VERIFIED 104, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 26 | 9 claims (11 rows) |
+| New in pull request 26 | 15 claims (18 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 93 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 24 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Verified fixes | 97 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 28 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 61 claims (102 rows) |
-| Repeat rows, not counted again | 52 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
+| False positives | 63 claims (104 rows) |
+| Repeat rows, not counted again | 53 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 11, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1419 of 6130 (23 %) in 66 reviews |
+| Files inspected, where a review gives both counts | 1463 of 6174 (24 %) in 69 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 140, test-missing 0, test-file 30, typecheck 6, probe 26, none 51 |
+| Evidence of rows | test 144, test-missing 0, test-file 30, typecheck 6, probe 26, none 54 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -281,6 +281,63 @@ with it.
 The first part of the close-out after the walk: clothes that bend with the trunk, the terminal of the laboratory behind its
 keyboard, one set for the shots of a scene, and checks before a render that say more.
 
+### Review 4 of `7c27ed1`
+
+Reviewed SHA `7c27ed103f4d14ec00f492b51bba5f003d951de0`, requested in our comment 8154779429 on 2026-12-28 at 15:14 UTC; the
+check run ended at 15:18 UTC. One inline thread (review 6532412445); summary review 6530427206; check run 161824021015
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 1 finding (1 P2 bug). It says that the review
+stopped before it finished: the 6 source files changed since `876f86a` were inspected, 26 files that are not source code were not
+reviewed, and 4 earlier findings were not re-checked; all of those are answered. It names no place for the "code outside this pull
+request that may need the same change". Tests were not run by Graphify, and it proved nothing formally about the changed
+functions (2 tried).
+
+Coverage: status unfinished; scope incremental since `876f86a`; changed 6; inspected 6; not inspected 0; non-source 26; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 4; re-raised none; source check run 161824021015, summary review 6530427206.
+
+Severity: P26-18 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+| --- | --- | --- | --- | --- | --- | --- |
+| P26-18 | `src/pipeline/production-plan.ts`:508, `cameraPlan` | The deepest place on a long camera way can be labelled "0 % of the way", which reads as its start | STILL_OPEN State: VERIFIED at `67639fe` (`tests/production-plan.test.ts` "a camera that passes below a raised floor between two clear end points is named (regression: end points only)" fails at `7c27ed1`) | Reproduced: a crane shot of 18.9 m that starts at the foot of the receiver platform's side, 5 cm above the floor, passes under the platform's top at the first place looked at, 5 cm on, and the plan named that place "0 % of the way". The place, its height and its floor were right. Fixed in `b697ecd`: the label stays between 1 and 99 %, at the other end too ("100 % of the way"). `tests/production-plan.test.ts` "a camera that passes below a raised floor between two clear end points is named (regression: end points only)" asks for both and fails on the old code | [r5075510297](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075510297) | yes |
+
+### Review 3 of `876f86a`
+
+Reviewed SHA `876f86afee5399668f8e2db24d9485d8daac30f1`, requested in our comment 8154110313 on 2026-12-28 at 14:50 UTC; the
+check run ended at 14:55 UTC. Three inline threads (review 6532119042); summary review 6530427206; check run 161809454751
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 3 findings (2 P2 bugs, 1 P3 bug), two of them
+the same defect; the first names a second line of the same function. It says that the review stopped before it finished: the 8
+source files changed since `5dfa62d` were inspected, 26 files that are not source code were not reviewed, and 3 earlier findings
+(review 2) were not re-checked; all of those are answered. Tests were not run by Graphify, and it proved nothing formally about
+the changed functions (2 tried).
+
+Coverage: status unfinished; scope incremental since `5dfa62d`; changed 8; inspected 8; not inspected 0; non-source 26; complete no; findings 3 (2 P2 bugs, 1 P3 bug); re-checked unknown; not re-checked 3; re-raised none; source check run 161809454751, summary review 6530427206.
+
+Severity: P26-15 P2, P26-16 P2, P26-17 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+| --- | --- | --- | --- | --- | --- | --- |
+| P26-15 | `src/pipeline/spec-issues.ts`:28, `warnings` | A check of the pipeline that throws is dropped without a word when the story validator has an error, and stops the command when it has none | FALSE_POSITIVE Later: FIXED_LATER in `3601cb3` State: VERIFIED at `5c9d3b7` (`tests/preflight.test.ts` "names every error of a spec whose Cycles shot has a character file that cannot be read (regression: that file alone, as a check that could not run)" fails at `876f86a`) | On purpose, both halves, and no exception is lost. A spec with an error is not drawn, and its author repairs that error first; the same check then runs on the repaired spec, and an exception that is a defect of the check stops the command there. Run with a check that always throws: `specIssues` of testbed-seated-posture throws its error; with an unknown prop asset added to the spec it names the asset. To give the exception out beside the errors would bring back what `d54be5b` repaired, a file that cannot be read in front of the errors that say so. Correction: that it stops the command is on purpose, but the words "without a word" were right. The third check of this package named the same: while a spec has an error, nobody learns that one of the checks did not run. Fixed in `3601cb3`: beside the errors stands a warning, "the check of the render backends could not run", with the cause. `tests/preflight.test.ts` "names every error of a spec whose Cycles shot has a character file that cannot be read (regression: that file alone, as a check that could not run)" asks for it and fails on the old code | [r5075287584](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075287584) | yes |
+| P26-16 | `src/cli/production-plan.ts`:27, `shotLines` | A camera just under a floor is reported as below it, with no place named | STILL_OPEN State: VERIFIED at `bf871ec` (`tests/production-plan.test.ts` "a camera less than a tenth of a millimetre under a floor: the verdict is that of the heights the plan names (regression: "below the floor", and no place)" fails at `876f86a`) | Reproduced: with the camera of a shot 0.01 mm under the floor the summary said "BELOW THE FLOOR at" and nothing after it. The verdict came from the exact heights, the places from the heights of the plan, which are rounded to a tenth of a millimetre. Fixed in `a03ca52`, in `cameraPlan`: the verdict is that of the heights which the plan hands out. `tests/production-plan.test.ts` "a camera less than a tenth of a millimetre under a floor: the verdict is that of the heights the plan names (regression: "below the floor", and no place)" fails on the old code | [r5075287598](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075287598) | yes |
+| P26-17 | `src/cli/production-plan.ts`:27, `shotLines` | The same, in other words | STILL_OPEN; DUPLICATE of P26-16 | The same defect and the same lines in a second thread. Fixed in `a03ca52` with it, and pinned by the same test | [r5075287606](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075287606) | yes |
+
+### Review 2 of `5dfa62d`
+
+Reviewed SHA `5dfa62ddeea1a8d7dda5b0f32b808671c347418f`, requested in our comment 8153805736 on 2026-12-28 at 14:39 UTC; the
+check run ended at 14:44 UTC. Three inline threads (review 6531985393); summary review 6530427206; check run 161802730058
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 3 findings (3 P2 bugs), one of them marked
+as older than this pull request. It says that the review stopped before it finished: the 30 source files changed since `b015340`
+were inspected, 26 files that are not source code were not reviewed, and 11 earlier findings (review 1) were not re-checked; all
+of those are answered. Tests were not run by Graphify, and it proved nothing formally about the changed functions (2 tried).
+
+Coverage: status unfinished; scope incremental since `b015340`; changed 30; inspected 30; not inspected 0; non-source 26; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked 11; re-raised none; source check run 161802730058, summary review 6530427206.
+
+Severity: P26-12 P2, P26-13 P2, P26-14 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P26-12 | `src/engines/render/library/floors.ts`:341, `entranceOpen` | The entrance of the control room stands open for a character who only stands inside, within a metre of it | FALSE_POSITIVE | On purpose, and as on main: this pull request moved the rule here from `src/engines/render/runtime/environments/control.ts` without a change. It is a sliding door. A character whose way begins at its inner side has just come in, and the proposed test would shut the leaves behind them on the cut (testbed-hybrid-control S02 begins 0.7 m inside and walks on). Two committed shots have anybody there, that one and 003 S01, and both walk in. The comment said only "comes through it"; it names the metre now | [r5075176691](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075176691) | yes |
+| P26-13 | `src/pipeline/reference-library.ts`:101, `shotConfigHash` | The hash of a reference shot changes when shots of a testbed are reordered, although the picture does not | FALSE_POSITIVE | The picture does change. The seed of the set comes from the index of the first shot of its scene (`setSeedOf`), not from its id. With S01 and S02 of testbed-temporal-reference exchanged, the set of S03 is drawn from seed 905002 instead of 905001, so its dressing and its materials are others. A hash of the id would call the old picture up to date | [r5075176729](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075176729) | yes |
+| P26-14 | `src/core/math.ts`:63, `shotSeed` | A film with 1000 shots or more shares shot seeds with the film of the next seed | FALSE_POSITIVE | The seed keeps apart the shots of one film, and there it is different for every index, however many there are. Nothing compares or shares the seeds of two films: a frame is cached under its own shot key. A film of the committed format is at most 45 s long and a shot at least 0.5 s. Older than this pull request, which only gave the formula a name | [r5075176741](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075176741) | yes |
+
 ### Review 1 of `b015340`
 
 Reviewed SHA `b0153406397f3cd8cad47faf3c5089f236ecf6ce`, requested in our comment 8150290796 on 2026-12-28 at 12:30 UTC; the
@@ -297,7 +354,7 @@ Severity: P26-1 P2, P26-2 P2, P26-3 P2, P26-4 P2, P26-5 P2, P26-6 P2, P26-7 P2, 
 |---|---|---|---|---|---|---|
 | P26-1 | `src/engines/character/runtime/garment.ts`:120, `Wardrobe` (its bones) | The four bones of a thigh share one name, so whoever looks for a bone by its name finds only the first | FALSE_POSITIVE; SIMILAR to P26-6, P26-8 | Nothing looks for one of these bones by its name: the weights name a bone by its key (`this.bones.indexOf`), and that key is its own for each. The name tells the part of the body, which is the thigh for all four. The comment there named a file that is not in this repository yet; corrected in `56cc6c4` | [r5073952714](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952714) | yes |
 | P26-2 | `src/pipeline/production-plan.ts`:509, the floor fact of a camera (`belowFloor`) | A camera way that leaves the walkable area is not named when an end point is already untested | STILL_OPEN State: VERIFIED at `da15a94` (`tests/production-plan.test.ts` "an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it" fails at `b015340`) | Reproduced: a dolly from a tested point to one outside named the end point alone. Fixed in `56cc6c4`. `tests/production-plan.test.ts` "an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it" fails on the old code | [r5073952723](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952723) | yes |
-| P26-3 | `src/pipeline/backends.ts`:74, `viewMixIssues` | The validator warns that Cycles draws shots although Cycles is switched off | FALSE_POSITIVE; SIMILAR to P26-7, P26-11 | `fae validate` judges the spec, not the session: whether a backend is switched on is not known to it, and the description of `backendIssues` says so. The film asks for both renderers, and the warning says what it will look like then. With Cycles off the run logs each shot that falls back | [r5073952762](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952762) | yes |
+| P26-3 | `src/pipeline/backends.ts`:74, `viewMixIssues` | The validator warns that Cycles draws shots although Cycles is switched off | FALSE_POSITIVE; SIMILAR to P26-7, P26-11 Later: FIXED_LATER in `d6363fc` State: VERIFIED at `4935de5` (`tests/cycles.test.ts` "the validator warns when a film mixes ungraded Cycles shots with Three.js shots" fails at `b015340`) | `fae validate` judges the spec, not the session: whether a backend is switched on is not known to it, and the description of `backendIssues` says so. The film asks for both renderers, and the warning says what it will look like then. With Cycles off the run logs each shot that falls back. Later, at `d6363fc`: the independent review of this pull request found the same and showed who meets it. Cycles is off in the committed configuration, and there a run of testbed-hybrid-control said that Cycles draws two shots, and three lines later that both fall back to Three.js. The claim holds. The warning now names its condition ("with Cycles on, it draws ..."). `tests/cycles.test.ts` "the validator warns when a film mixes ungraded Cycles shots with Three.js shots" fails at `b015340` | [r5073952762](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952762) | yes |
 | P26-4 | `scripts/lib/machine-load.mjs`:474, `tellOn` | `error` and `exit` can both come, so what `during` gave back may run twice | FALSE_POSITIVE | What it gives back only takes listeners off, for both callers (`onSignals` in `scripts/lib/machine-power.mjs`, and `say` in `scripts/load.mjs`), which does nothing the second time, and a promise that is settled stays as it is. No stop, resume or clean-up of a command hangs on it | [r5073952768](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952768) | yes |
 | P26-5 | `scripts/load.mjs`:27, the handler of `EPIPE` | With `--wait` a reader that goes away makes the command end with 0 although there is no room | FALSE_POSITIVE; DUPLICATE of P25-1 | The claim of P25-1, fixed in `58e6102` with a condition in this handler. This pull request (`81e9528`) took the condition out because nothing needs it any more: with `--wait` every line is written by another program (`tell`), so this handler hears of no closed reader there, and the command ends with 3. `tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" pins it | [r5073952780](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952780) | yes |
 | P26-6 | `src/engines/character/runtime/garment.ts`:149, `Wardrobe.wear` | The clothes are drawn too high by the height of the pelvis, because they are made from the root and hang on the pelvis | FALSE_POSITIVE; SIMILAR to P26-1 | A skinned mesh in the attached mode takes its own place off again (`bindMatrixInverse` follows `matrixWorld`), so its parent does not count twice. Measured on all ten people: no vertex is further than 27 mm from where it was cut, and that is the step to the side of a person who stands on one leg; the pelvis is 0.9 to 1.0 m up. Pinned in `da15a94` by `tests/character-outfits.test.ts` "stands at the height that %s was cut for: its bones take their own rest place off again" | [r5073952792](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952792) | yes |
@@ -1955,8 +2012,8 @@ this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
-Nor did one of pull request 26: P26-2, P26-7, P26-9 and P26-10 are fixed with regression tests, and P26-1, P26-3 to P26-6,
-P26-8 and P26-11 are false positives (2026-12-28).
+Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9, P26-10, P26-15, P26-16 and P26-18 are fixed with regression tests, P26-17 is the same
+as P26-16, and P26-1, P26-4 to P26-6, P26-8 and P26-11 to P26-14 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

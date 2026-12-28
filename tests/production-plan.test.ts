@@ -412,6 +412,11 @@ describe('camera facts', () => {
     const outside = floorOf({ type: 'static', position: [20, -3, 0], target: [0, 1, 0] });
     expect(outside.value).toBeNull();
     expect(outside.reason).toMatch(/position: outside the set's walkable area/);
+    // the reason speaks of the way only where one was looked at (regression: "nothing below it on the way" of every such camera)
+    for (const f of [orbit, outside]) expect(f.reason).toMatch(/^no end point to test against a floor \(/);
+    const across = floorOf({ type: 'dolly', from: { position: [-20, 1.6, 0], target: [0, 1, 0] }, to: { position: [20, 1.6, 0], target: [0, 1, 0] } });
+    expect(across.value).toBeNull();
+    expect(across.reason).toMatch(/^no end point to test against a floor, and nothing below it on the way \(/);
     // one end point tested, the other not: the verdict covers the tested one and names the other
     const dolly = floorOf({ type: 'dolly', from: { position: [0, 1.6, -4], target: [0, 1, 0] }, to: { position: '@researcher', target: [0, 1, 0] } });
     expect(dolly.value?.below).toBe(false);
@@ -446,6 +451,11 @@ describe('camera facts', () => {
       expect(clear.below).toBe(false);
       expect(clear.points.map((p) => p.at)).toEqual(['from.position', 'to.position']);
     }
+    // 5 cm behind the start of a long way, or before its end: between the end points (regression: "0 % of the way", "100 %")
+    const foot = -2.6 + 1.499; // the platform's side ends 1.5 m from its middle
+    const far = (from: number[], to: number[]) => floorOf({ type: 'crane', from: { position: from, target: [0, 1, 0] }, to: { position: to, target: [0, 1, 0] } });
+    expect(far([0, 0.05, foot], [0, 0.05, -20]).points.map((p) => p.at)).toEqual(['from.position', '1 % of the way']);
+    expect(far([0, 0.2, -20], [0, 0.05, foot]).points.map((p) => p.at)).toEqual(['to.position', '99 % of the way']);
     // an orbit from one side of it to the other, low
     const orbit = floorOf({ type: 'orbit', center: [0, 0, 0], radius: 2.6, height: 0.05, fromAngle: 120, toAngle: 240 });
     expect(orbit.below).toBe(true);
@@ -455,13 +465,16 @@ describe('camera facts', () => {
   it('an end point in the dunes is compared with the ground of its own scene (regression: it was outside the walkable area)', () => {
     const raw = read(TEMPORAL);
     const shot = { ...raw.shots[0], lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };
-    const ground = [0, 1].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
-    expect(Math.abs(ground[0] - ground[1])).toBeGreaterThan(0.02);
+    // two shots of one place, and one of another: S02 stands on the ground of S01, not on that of its own seed
+    const places = [0, 0, 2];
+    const [first, own, other] = [0, 1, 2].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
+    for (const y of [own, other]) expect(Math.abs(first - y)).toBeGreaterThan(0.02);
+    const ground = [first, first, other];
     const facts = (above: number) => {
-      raw.shots = [0, 1].map((i) => ({
+      raw.shots = places.map((place, i) => ({
         ...shot,
         id: `S0${i + 1}`,
-        environment: { template: 'station-exterior', params: { place: i } },
+        environment: { template: 'station-exterior', params: { place } },
         camera: { size: 'wide', lens: 28, rig: { type: 'static', position: [-4, ground[i] + above, 12], target: [0, 1, 0] } },
       }));
       return plan(raw).shots.map((s) => s.camera.value.belowFloor.value!);
@@ -474,6 +487,26 @@ describe('camera facts', () => {
         expect(f.below).toBe(below);
         expect(f.points).toEqual([expect.objectContaining({ at: 'position', surface: 'ground', floor: expect.closeTo(ground[i], 4) })]);
       });
+  });
+
+  it('a camera less than a tenth of a millimetre under a floor: the verdict is that of the heights the plan names (regression: "below the floor", and no place)', () => {
+    const raw = read(TEMPORAL);
+    const floorOf = (rig: Raw) => {
+      raw.shots[0].camera = { size: 'medium', lens: 35, rig };
+      return plan(raw).shots[0].camera.value.belowFloor.value!;
+    };
+    const still = (y: number) => floorOf({ type: 'static', position: [0, y, 1], target: [0, 1, 0] });
+    // the way over the receiver platform (0.12 m high) from beside it
+    const dolly = (y: number) => floorOf({ type: 'dolly', from: { position: [-2, y, -2.6], target: [0, 1, 0] }, to: { position: [2, y, -2.6], target: [0, 1, 0] } });
+    for (const [facts, below] of [
+      [still(-0.00001), 0],
+      [still(-0.0002), 1],
+      [dolly(0.11999), 0],
+      [dolly(0.1198), 1],
+    ] as const) {
+      expect(facts.points.filter((p) => p.point[1] < p.floor)).toHaveLength(below);
+      expect(facts.below).toBe(below > 0);
+    }
   });
 
   it("an end point on a prop's fixed target is tested where the prop stands", () => {

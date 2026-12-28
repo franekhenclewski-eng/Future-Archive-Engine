@@ -50,6 +50,32 @@ describe('the jacket of a bent trunk', () => {
     expect(furthest).toBeLessThan(0.03);
   });
 
+  // regression: held by both thighs in full, the hem at the zip stood up over the lap as a flap with its inside in sight
+  it.each(['ilse-maren', 'jonah-okafor'])('sinks in between the thighs of %s, who sits or crouches', (id) => {
+    const rig = dressed(id);
+    const v = new THREE.Vector3();
+    for (const hip of [60, 90, 110]) {
+      pose(rig, { hipL: [-hip, 0, 6], hipR: [-hip, 0, -6] });
+      const [zip, thigh]: Array<Array<{ rest: number; at: THREE.Vector3 }>> = [[], []];
+      rig.joints.pelvis.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.visible) return;
+        const { position } = m.geometry.attributes;
+        const worn = (m.material as THREE.Material).name.split(/[:-]/);
+        for (let i = 0; i < position.count; i++) {
+          const [x, y, z] = v.fromBufferAttribute(position, i).toArray();
+          const at = () => ({ rest: y, at: m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld) });
+          if (worn.includes('legs')) thigh.push(at());
+          else if ((m as THREE.SkinnedMesh).isSkinnedMesh && worn.includes('main') && Math.abs(x) < 0.01 && z > 0.02) zip.push(at());
+        }
+      });
+      const hem = zip.sort((a, b) => a.rest - b.rest)[0].at;
+      const beside = thigh.filter(({ at }) => Math.abs(at.z - hem.z) < 0.03).map(({ at }) => at.y);
+      expect(beside.length, 'corners of the trousers beside the hem').toBeGreaterThan(5);
+      expect(100 * (Math.max(...beside) - hem.y), `how far the hem is below the tops of the thighs (cm), hip ${hip}`).toBeGreaterThan(2);
+    }
+  });
+
   it.each(['ilse-maren', 'jonah-okafor'])('has a hood on the shoulders of %s that is closed all round', (id) => {
     const rig = dressed(id);
     const holes = openEdges(shells(rig.joints.pelvis).filter((s) => s.mesh.name === 'hood'));

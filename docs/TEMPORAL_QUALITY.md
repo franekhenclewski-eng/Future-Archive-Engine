@@ -93,8 +93,24 @@ again on 5.0.1, frames 24–29 at 270×480 against the 128-sample reference with
 than 16d (1.33 against 0.82). Frame time 5.7 / 8.0 / 15.4 / 26.9 s, the production sampling 24.1 s, the reference
 108.6 s. Each denoised setting is 0.7–1.2 dB further from its reference than on 4.5.17 and a little less stable (the
 still-pixel mask also differs: 29 % of the frame against 35 %); the recommendation below is unchanged (the denoiser and
-the fixed seed stay). S02 and S03 were not measured again on 5.0.1. The figures and the sheet are in
-[production/RENDERERS.md](production/RENDERERS.md) §6.2; the table above stays as measured on 4.5.17.
+the fixed seed stay). The figures and the sheet are in [production/RENDERERS.md](production/RENDERERS.md) §6.2; the table
+above stays as measured on 4.5.17.
+
+**New references (2026-12-28, run `20261228-135727`, commit b015340).** The laboratory has a new layout (its terminal stands
+behind its keyboard) and the set of S03 takes the seed of S01, the first shot of its scene. S01 and S03 were rendered again on
+Blender 5.0.1, the reference and the production sampling only (`--settings=32d-prod`):
+
+| Shot | Setting | PSNR mean / min (dB) | Temporal error | Static flicker (reference) | Mean drift | 2nd diff (reference) |
+|---|---|---|---|---|---|---|
+| S01 walk | 32d-prod | 39.55 / 39.32 | 3.33 | 0.74 (0.58) | 0.0004 | 20.94 (21.15) |
+| S03 close-up push | 32d-prod | 48.48 / 48.30 | 0.98 | 0.49 (0.47) | 0.0002 | 1.67 (1.79) |
+
+S01 is where it was on 5.0.1 (39.66 dB, 3.25, 0.72), S03 0.6 dB below its value on 4.5.17 and as stable; the
+recommendation does not change. The machine did other work at the same time, so the frame times of this run (31.8 and 13.2
+s, the references 259 and 56 s) are no benchmark. The run is marked `dirty` for the history line of the run before it, not
+for a change of code. S02 (the control centre) was not touched by the change and has not been measured on 5.0.1.
+Sheet, reference on the left and 32d-prod on the right, first and last frame of each:
+[temporal-reference-20261228.jpg](reference-scenes/temporal-reference-20261228.jpg).
 
 ### What the sequences show
 

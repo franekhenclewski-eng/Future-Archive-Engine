@@ -258,6 +258,13 @@ describe('the spec', () => {
     expect(row.detail).toMatch(/^valid, with \d+ warning\(s\) \(npm run fae -- validate testbed-seated-posture\): /);
     const seat = 'S01 operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65';
     expect((row.data as { warnings: string[] }).warnings).toContain(seat);
+    // it writes out five of them: what the picture will show comes before what the story validator says
+    const beats = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'] as const;
+    const wordy = clone(low);
+    wordy.shots = beats.map((beat, k) => ({ ...clone(low.shots[0]), id: `S0${k + 1}`, beat }));
+    for (const shot of wordy.shots.slice(1)) shot.characters[0].actions = [];
+    expect(specIssues(wordy).filter((i) => !/ sit target height /.test(i.message)).length).toBeGreaterThan(5);
+    expect((await valid(wordy)).detail).toContain(seat);
     // beside an error it is the same list (regression: a number there)
     const both = clone(low);
     both.look = { preset: 'no-such-look@1.0.0' };
@@ -270,6 +277,24 @@ describe('the spec', () => {
     const quiet = clone(loadArchive001());
     for (const typing of quiet.shots.flatMap((s) => s.characters.flatMap((c) => c.actions.filter((x) => x.clip === 'type')))) delete typing.target;
     expect((await valid(quiet)).detail).toBe('valid, no warning');
+  });
+
+  it('names every error of a spec whose Cycles shot has a character file that cannot be read (regression: that file alone, as a check that could not run)', async () => {
+    const broken = clone(loadSpec('testbed-generated-body'));
+    broken.cast[1].body = 'config/characters/testbed/no-such-body.json';
+    broken.shots[2].props.push({ id: 'thing', asset: 'no-such-asset', at: [0, 0, 0], rotationY: 0, scale: 1, params: {} });
+    const r = await run(broken, draft, { validate: defaultProbes.validate });
+    const row = one(r, 'spec.valid');
+    expect(row.severity).toBe('error');
+    expect(row.detail).toMatch(/cast "operator" body "config\/characters\/testbed\/no-such-body\.json"/);
+    expect(row.detail).toMatch(/S03 unknown prop asset "no-such-asset"/);
+    // and the check that the file stopped is named, not left out without a word
+    expect((row.data as { warnings: string[] }).warnings.filter((w) => /could not run/.test(w))).toEqual([expect.stringMatching(/^the check of the render backends could not run: .*no-such-body/)]);
+    expect(one(r, 'spec.format').severity).toBe('info');
+    const log = new Logger('test', { quiet: true });
+    const said = vi.spyOn(log, 'error');
+    expect(() => checkSpec(broken, log)).toThrow(/^2 story validation error\(s\)$/);
+    expect(said.mock.calls.map(([m]) => m).join(' ')).toMatch(/no-such-body.*no-such-asset/);
   });
 
   it('the first stage of a run logs the same warnings', async () => {

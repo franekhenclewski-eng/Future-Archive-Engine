@@ -192,9 +192,12 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   within 1.5 mm into the ground and 2.5 mm over it, is refused (`steep`, `uneven-floor`). Up to 90 m from the station the
   dunes are at most 6 degrees steep; the ridges beyond them (12 to 23 degrees) are not walkable. The gait is that of a level
   floor: the body neither leans into the hill nor changes its speed or step length. No set has a ramp.
-- The ground of the station exterior is drawn from the shot's seed, so two shots have different dunes, and a character at
-  the same place stands at another height (at `ridge` up to 0.35 m between seeds). Its anchors keep the height 0, and the
-  story composer stages its characters on the pad.
+- The ground of the station exterior is drawn from the seed of the scene: the shots of one scene show the same dunes, two
+  scenes (other `params`) and two films do not, and a character at the same place stands at another height there (at `ridge`
+  up to 0.35 m between seeds). Its anchors keep the height 0, and the story composer stages its characters on the pad.
+- The stools of the control room follow the cast of the shot, not of the scene: where someone stands in the place of a stool,
+  it is 65 cm further along, and in a shot without them it is back at its desk. The continuity check lists it
+  ([CONTINUITY.md](production/CONTINUITY.md#the-set-across-a-cut)).
 - No action may turn the body toward a target that moves (the dish of the array exterior, the probe of the research platform); looking
   at it is allowed.
 - A tight corner slows a walk down around itself, to at most 30° of turn in a step. Between two short stretches there is no
@@ -281,6 +284,14 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   13 mm in his sleeve. `tests/cast-clear-of-set.test.ts` names both; every other pair of characters keeps 10 cm.
 - An operator's stool that nobody sits on stands 65 cm further aside in a shot in which a character starts within 10 cm of its rim. A
   character that only walks through its place does not move it, and the validator warns about it.
+- **Trousers come through the hem of a jacket, a parka or a lab coat.** In a walk at 1.3 m/s the front thigh shows in most
+  frames as a dark patch at the hem, by 14 to 25 mm and up to about 125 cm²; a seated, kneeling or crouching thigh shows at the
+  hip. The cloth of a procedural figure follows its joints and does not know the leg under it
+  (`src/engines/character/runtime/garment.ts`). For the same reason two corners of a parka's hem stand 5 to 31 mm above the
+  thighs of a person who sits or crouches, with the end of the zip loose between them; the two front corners of a lab coat's
+  skirt stand up over the lap of a seated person, and its sides reach over hands that hang beside it, whose fingers show
+  through. A scarf worn with a parka has its tail below the hood and its ring on top of it, apart from each other. From
+  behind, the two ends of a parka's hood read as separate lumps behind the neck.
 - Nothing is drawn behind the entrance door of the biotech laboratory, where characters wait out of the picture; the floor table gives
   the height of the room there.
 - **The committed measurements follow the character builder by hand.** A change of an identity source, also by a merge,

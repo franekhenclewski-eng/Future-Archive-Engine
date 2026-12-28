@@ -64,10 +64,13 @@ Details that follow from the code:
   default there, which the spec does not state) and is not marked for review.
 - **Set inputs** (`ShotFacts.setInputs`) are what the spec gives the runtime to build the set from: the environment
   (template, params, set version), the props, the lighting preset, the value of every track except `post.*` on
-  frame 0, and the places the look's spot and directional lights aim at. The exported set holds those light targets
+  frame 0, what the cast changes in the set, and the places the look's spot and directional lights aim at. The cast
+  changes two things, both in the control room: a stool that someone stands in is pushed aside, and the entrance stands
+  open for someone who comes through it or is within a metre of its inner side (`movedBy`,
+  `src/engines/render/library/floors.ts`, the rule that the set is built with). The exported set holds the light targets
   (empty nodes at `subject + (0, aimHeight, 0)`, `resolveRig` in `src/core/look/lighting.ts`); their subject is the
   look's `subject`, else the first-listed cast member's place on frame 0, else the static camera's target on the
-  floor, so the cast's order and place are set inputs when the look has an aimed light. The look's light rig counts
+  floor, so the cast's order and place are set inputs of their own when the look has an aimed light. The look's light rig counts
   only through those targets (how many it aims and at which height): two rigs that aim alike give equal set inputs,
   and a rig without a spot or directional light adds none. A subject named by a runtime target is kept by its name; for
   a part of a cast member other than the feet (the chest, the head, a hand) with the whole placement, as that part
@@ -93,7 +96,8 @@ Details that follow from the code:
 
 ## The set across a cut
 
-The shots of one scene show one set. `buildPayload` gives the runtime two seeds:
+The shots of one scene show one set, but for what the spec changes in it (below). `buildPayload` gives the runtime two
+seeds:
 
 - `seed`, the shot's own (`spec.seed × 1000 + shot index + 1`, `shotSeed` in `src/core/math.ts`): the drift of a handheld
   camera, the particles in the air (dust, haze, snow, rain) and the noise of the render passes;
@@ -117,7 +121,9 @@ lower in the next shot.
 What still differs between two shots of a scene is what the spec changes. S01 without the operator moves two empty nodes
 from the operator's place to the researcher's: the look's spot and directional light targets (at 1.35 m above the subject)
 aim at the first-listed cast member. They are set inputs (previous section). S04 lists the researcher first, so S03→S04
-is a change of the light targets, and it is listed.
+is a change of the light targets, and it is listed. In the control room a stool is 65 cm further along in the shot in which
+someone stands in its place, and back in the next one without them: a change that is listed too, and that a viewer can see
+when both shots show that desk. Give the person another place, or both shots the same people.
 
 - **invariant `environment`**: the first exported shot of each scene is loaded again after the other shots and its set
   exported a second time, and the two hashes must be equal (the set is reproducible); and two consecutive shots of a scene

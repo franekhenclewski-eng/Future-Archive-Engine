@@ -93,7 +93,7 @@ character changes are not in it.
 
 ## Changelog
 
-- 3.0.1: sits ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), "Which way it sits"). No export and no shot key changes: every
+- 3.1.1: sits ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), "Which way it sits"). No export and no shot key changes: every
   committed sit runs from second 0.
   - Every `sit` is judged by one heading: the back to the seat, or over the seat what a `turn` (or something faced for
     more than 1.2 s) says that goes on through the sit, else the character's own. A `turn` that began 0.4 to 0.9 s before a
@@ -104,6 +104,11 @@ character changes are not in it.
   - A `turn` that begins while the character still looks at the same place no longer ends with that look for a sit after it.
   - A sit that is written for before its walk comes to rest is judged as the character stands, by what was asked of it until
     then: its refusal names a start, and a character that the walk's last steps have turned as asked sits down.
+- 3.1.0 — close-out of global stage 4 (Part VI). Contract unchanged. **The clothes of the procedural figure bend with its
+  trunk** (`runtime/garment.ts`): the cloth of the trunk is one surface from the hem to the neck, skinned to bones of its own that
+  follow the joints; zip, harness, lanyard, pockets, badges, tool and radio take their place from the cloth under them. Before, a
+  bent back opened a ragged band between a stiff jacket and its stiff skirt. The locomotion plan takes the slope of open
+  ground from the seed of the scene. Every Three.js picture with a procedural figure changes.
 - 3.0.0 + contract 2.0.0 — Stage III Part VI (global stage 4), P0 locomotion ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)).
   The versions 2.9.0 and 2.10.0 and the contracts 1.6.0 and 1.7.0 named steps of this work and were never released.
   **Breaking:** `measureFootContact` and its types, the joint measurement of contact models 1–3 (`foot-contact.ts`), are gone;

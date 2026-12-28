@@ -127,8 +127,9 @@ settings equal `QUALITY`, the Cycles render size equals `renderSize(profileFor(â
   lists the end points and, when the way goes deeper under a floor than they do, its deepest place ("14 % of the way").
   `below` covers the tested places only; `untested` names what has no floor to compare with: an end point on a runtime
   target (`@castâ€¦`, an orbit around a character), and an end point or a share of the way outside the set's walkable
-  area. With no tested end point the fact is `null` with that reason, never "above the floor". A track or POV camera follows a character, so its position is known only per frame in the runtime (`null`,
-  with that reason).
+  area. With nothing tested (no end point, and no place of the way under a floor) the fact is `null` with that reason, never
+  "above the floor". A track or POV camera follows a character, so its position is known only per frame in the runtime
+  (`null`, with that reason).
 
 ## Keys
 
