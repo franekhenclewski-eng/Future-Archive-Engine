@@ -1098,7 +1098,9 @@ body exports, mm:
 The bound is 1 m/s relative to the head: 41.7 mm a frame at 24 frames a second, 33.3 at 30, 16.7 at 60. While the head
 turns, the body moves in the frame of the head too and takes along what lies on it (66.7 mm, 1.6 m/s, is the largest of the 30).
 After the stop one of the 30 goes beyond the bound, a braid on e2e-03 by 46.0 mm at 24 frames a second: a point that
-would stand in a body is led out of it. The late slips off a shoulder go at the speed of a fall, and a lock that goes
+would stand in a body is led out of it. The same happens in the test's fixture, whose hair is grown without the shoulders:
+a strand in the groove between the neck and a shoulder goes 53.6 mm in one frame, 1.2 s after the stop (the bound is
+33.3 mm at 30 frames a second). The late slips off a shoulder go at the speed of a fall, and a lock that goes
 over from one side of a hood to the other now takes some frames for it. No segment is more than 0.49 % off its length,
 and no guide ends inside a body. `tests/character-detail-hair-trunk.test.ts` holds the same bounds on the fixture
 (42.5, 76.4 and 45.1 mm after the stop with e49b7e3, at most 41.7 now; a nod of

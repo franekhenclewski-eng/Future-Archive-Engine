@@ -388,8 +388,9 @@ item comes off; those describe 1.7.0 and earlier.
   come to rest with friction 0.3, so that is 0.4 now (estimates both; 0.5 was no better). The proposed way, an
   `ftlVelocity` per style, is not needed: the case that kept it opt-in, an afro moving on under a hood, comes to rest
   with the other two. While a hood goes up the velocity is held back, but not what the length correction hands back: a
-  point at rest has that too. The price is a larger single step of some afros while the hood goes up than with 1.7.0
-  (e2e-01 with 100 guides 11.4 → 11.8 mm, in the helmet 6.2 → 6.4 mm); long hair takes smaller ones. Tried with the
+  point at rest has that too. The price is a slightly larger single step of an afro while a helmet goes on than with
+  1.7.0 (e2e-01-helmet 6.2 → 6.8 mm); under a hood that step is smaller now (e2e-01 with 100 guides 11.4 → 6.7 mm), and
+  long hair takes smaller ones too. Tried with the
   first version of 1.8.0: handing it back only as the wall closes gave a smaller step on two of three heads, a larger
   one on the third, and more motion after it; no share at all while an item is worn gave 1.7.0's steps again, and under
   a nod of ±1° the braid in the fixture's hood (400 guides) went round its cycle again.
