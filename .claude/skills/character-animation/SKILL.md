@@ -165,12 +165,12 @@ Status table. What matters when staging:
   0.65 m/s) loses 0.8 s on average at a corner of 45 to 90° with 0.6 to 1.3 m behind it, 3.0 s at most.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps, 50° in a second. One that is over before the body has come round is turned to as far as its time allows
-  (50° in 1.5 s, 100° in 2.5 s), so give a look, point or press behind the figure 3 to 5 s. The next action takes the
-  turn over from it when it begins within 0.4 s, by the shorter way round from where the body has come to (a body that has come round
-  sets off for it 0.4 s before the first one ends); the body stays with the last one until 0.4 s before its end and then turns back, over
-  up to 1.1 s: give a walk that
-  must start on time that much room. One that begins well before its walk ends and is over less than 0.2 s after it
-  does not turn the body: let it last longer. A body cannot turn toward a moving target; use `look`.
+  (50° in 1.5 s, 100° in 2.5 s; one of 0.5 s hardly turns the body), so give a look, point or press behind the figure 3
+  to 5 s. The body turns to one thing at a time: to an action until that lets go of it, 0.4 s before its end, then to
+  the next one when it begins within 0.4 s, by the shorter way round from where the body has come to, else back home,
+  over up to 1.1 s: give a walk that must start on time that much room. One that begins well before its walk ends and is
+  over less than 0.2 s after it does not turn the body: let it last longer. A body cannot turn toward a moving target;
+  use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,
   36° at 0.4), about 1 s for the next 50°, another second per further 50°.
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
