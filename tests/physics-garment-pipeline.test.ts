@@ -456,6 +456,19 @@ describe('benchmark harness', () => {
     const at = runs[0].poses.map((p) => p.result.garments.shirt.positions);
     const long = at.slice(1).flatMap((x, f) => Array.from({ length: x.length / 3 }, (_, i) => Math.hypot(...[0, 1, 2].map((k) => x[i * 3 + k] - at[f][i * 3 + k]))));
     expect(report.stepM).toBeCloseTo(Math.max(...long), 12);
+    expect(report.back!.count).toBe(0);
+  });
+
+  // Regression (fourth review of this step): the largest step says nothing about its direction, so cloth that flickers by a few
+  // millimetres had the numbers of cloth that slides
+  it('tells cloth that goes there and back from cloth that slides', () => {
+    const there = blendedSequence(syntheticDressed({ layers: false, arm: false }), ['still', 'bulge', 'still', 'still'], 1);
+    const { report, runs } = runBenchCase({ id: 's', title: 'sequence', inputs: [{ d: there, options: { sequence: false } }], sequence: true }, tmp());
+    const [rest, up] = runs[0].poses.map((p) => p.result.garments.shirt.positions);
+    const over = Array.from({ length: rest.length / 3 }, (_, i) => Math.hypot(...[0, 1, 2].map((k) => up[i * 3 + k] - rest[i * 3 + k])));
+    expect(report.back!.count).toBe(over.filter((x) => x > 0.002).length);
+    expect(report.back!.count).toBeGreaterThan(0);
+    expect(report.back!.maxM).toBeCloseTo(report.stepM!, 12);
   });
 
   // Regression (second review of the blend): the difference of two lengths was the only number of a motion, and cloth that
