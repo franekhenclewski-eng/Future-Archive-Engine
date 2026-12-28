@@ -419,6 +419,35 @@ describe('camera facts', () => {
     expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
   });
 
+  it('a camera that passes below a raised floor between two clear end points is named (regression: end points only)', () => {
+    const raw = read(TEMPORAL); // S01 lab-interior: the receiver platform, 0.12 m high, is a disc of 1.45 m around (0, -2.6)
+    const floorOf = (rig: Raw) => {
+      raw.shots[0].camera = { size: 'medium', lens: 35, rig };
+      return plan(raw).shots[0].camera.value.belowFloor.value!;
+    };
+    const dolly = (y: number, z = -2.6, type = 'dolly') =>
+      floorOf({ type, from: { position: [-2, y, z], target: [0, 1, 0] }, to: { position: [2, y, z], target: [0, 1, 0] }, easing: 'easeInOutCubic' });
+    for (const type of ['dolly', 'crane']) {
+      const low = dolly(0.05, -2.6, type);
+      expect(low.below, type).toBe(true);
+      expect(low.points.map((p) => [p.at, p.floor, p.surface])).toEqual([
+        ['from.position', 0, 'floor'],
+        ['to.position', 0, 'floor'],
+        [expect.stringMatching(/^\d+ % of the way$/), 0.12, expect.stringMatching(/receiver platform$/)],
+      ]);
+      expect(Math.hypot(low.points[2].point[0], low.points[2].point[2] + 2.6)).toBeLessThan(1.5); // the foot of its side
+    }
+    // above the platform, or past it: the end points alone
+    for (const clear of [dolly(0.2), dolly(0.05, -0.5)]) {
+      expect(clear.below).toBe(false);
+      expect(clear.points.map((p) => p.at)).toEqual(['from.position', 'to.position']);
+    }
+    // an orbit from one side of it to the other, low
+    const orbit = floorOf({ type: 'orbit', center: [0, 0, 0], radius: 2.6, height: 0.05, fromAngle: 120, toAngle: 240 });
+    expect(orbit.below).toBe(true);
+    expect(orbit.points[2].surface).toMatch(/receiver platform$/);
+  });
+
   it('an end point in the dunes is compared with the ground of its own scene (regression: it was outside the walkable area)', () => {
     const raw = read(TEMPORAL);
     const shot = { ...raw.shots[0], lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };

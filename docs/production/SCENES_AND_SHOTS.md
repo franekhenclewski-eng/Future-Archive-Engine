@@ -122,11 +122,12 @@ settings equal `QUALITY`, the Cycles render size equals `renderSize(profileFor(�
 
 - `lensGrammar`: the allowed focal range of the shot size and whether the lens is inside it (the validator warns outside).
 - `belowFloor`: the fixed end points of the camera (static position; dolly and crane from and to; orbit at both angles,
-  with the runtime's orbit formula) against the floor under them (`floorAt`; the dunes of the station exterior are those
-  of the scene's seed). Report only: never a QC verdict. `below` covers the tested end points only; `untested` names the
-  end points that have no floor to compare with: one on a runtime target (`@cast…`, an orbit around a character) or one
-  outside the set's walkable area. With no tested end point the fact is `null` with that reason, never "above the
-  floor". A track or POV camera follows a character, so its position is known only per frame in the runtime (`null`,
+  with the runtime's orbit formula), and every 5 cm of the way between two of them, against the floor under them
+  (`floorAt`; the dunes of the station exterior are those of the scene's seed). Report only: never a QC verdict. `points`
+  lists the end points and, when the way goes deeper under a floor than they do, its deepest place ("14 % of the way").
+  `below` covers the tested places only; `untested` names what has no floor to compare with: an end point on a runtime
+  target (`@cast…`, an orbit around a character), and an end point or a share of the way outside the set's walkable
+  area. With no tested end point the fact is `null` with that reason, never "above the floor". A track or POV camera follows a character, so its position is known only per frame in the runtime (`null`,
   with that reason).
 
 ## Keys
@@ -149,7 +150,7 @@ strict canonical encoding ([ADR-049](adr/ADR-049-canonical-hashing.md)): a numbe
 | **No light linking.** Brief §5.4 "light linking or equivalent" is not built per object. | Neither backend links lights to objects. The equivalent in use is the light group: every look rig light has a `group` (key, fill, rim, ambient; the scene contract's light `group`), and `npx tsx src/cli/lookref.ts <id> preview --lights=S01` renders each group alone in both renderers. | Per-object linking would need a contract field and both adapters (Blender light linking, Three.js layers). |
 | Scenes by exact params equality | A one-character change in an environment param makes a second scene (`#2`), as it would build a different set. | An explicit `scenes[]` (below). |
 | Sequences only by cuts | A dissolve joins two shots editorially, but the plan does not treat it as continuous action. | Continuity across a dissolve, if wanted, is a separate rule of the continuity package. |
-| Camera floor fact at end points only | Dolly and crane paths are not sampled between the end points; track and POV cameras, end points on a runtime target and end points outside the set's walkable area are not tested (named as untested). | The per-frame camera continuity check samples the runtime camera. |
+| Camera floor fact for fixed cameras only | Track and POV cameras, a way from or to a runtime target and places outside the set's walkable area are not tested (named as untested); the drift of a handheld camera is not in the fact. | The per-frame camera continuity check samples the runtime camera. |
 | Materials are not per shot | The spec chooses no material; the set and the prop assets do. | A material override would be a spec field and a look component. |
 
 ## Extension path to an explicit `scenes[]`
@@ -175,7 +176,7 @@ That change needs the owner of the schema and the validator; this package does n
   and both Cycles switches; scene and sequence derivation; scene keys under non-visual, cast and lighting edits;
   byte-identical JSON over two calls and with the spec's keys reversed; deep freeze; every number against its single
   source (the Cycles kept-frames folder against the render code that writes it); the shot-QC detector list against
-  `analyseShot`; scene keys under a transition edit and under another output folder; untested camera end points;
+  `analyseShot`; scene keys under a transition edit and under another output folder; untested camera end points; a camera's way under a raised floor;
   failure paths (an unknown quality, shot, environment, anchor, lighting preset, cast member, look reference, an
   unreadable generated body, a built-in property name such as `toString`, a duplicate shot id, an empty shot selection
   throws, naming the shot and the field); the command in a child process prints the same bytes as the function in the
