@@ -69,6 +69,19 @@ function family(seed: number, n: number, count: (rnd: () => number) => number, o
   });
 }
 
+/** the scenes in which the turning rate of the hips changes by 32°/s or more from one frame at 30 fps to the next */
+function uneven(scenes: readonly Scene[]): string[] {
+  const frame = Math.round(1 / 30 / GRID_DT);
+  return scenes.flatMap((s) => {
+    const plan = planOf(s);
+    const h = Array.from({ length: Math.floor((after(s) - 3) / GRID_DT) }, (_, k) => heading(plan, k * GRID_DT));
+    const rate = h.slice(1).map((x, k) => (x - h[k]) / GRID_DT);
+    const change = rate.slice(frame).map((r, k) => Math.abs(r - rate[k]));
+    const most = Math.max(...change);
+    return most < 32 ? [] : [`${name(s)}: the rate changes by ${most.toFixed(1)}°/s in a frame at ${(change.indexOf(most) * GRID_DT).toFixed(2)} s`];
+  });
+}
+
 describe('looks in a row', () => {
   it('the body ends facing what is still looked at at the end of the shot', () => {
     const scenes: Scene[] = [
@@ -256,16 +269,98 @@ describe('looks in a row', () => {
         return { seen: [[Math.round(deg), round(start), round(end)] as Look, [Math.round(deg + more), round(next), round(next + 1.4 + rnd())] as Look], walk: [round(speed), round(length)] };
       }),
     ];
-    const frame = Math.round(1 / 30 / GRID_DT);
-    const uneven = scenes.flatMap((s) => {
+    expect(uneven(scenes)).toEqual([]);
+  });
+
+  // regression: the way home had the same time whether the hips still turned toward the look or not, and 41 to 50°/s of their rate went in a frame
+  it('a look that lets go as its walk ends: hips that still turn toward it turn back as evenly', () => {
+    const scenes: Scene[] = [
+      { seen: looks('30@1.55-2.75'), walk: [1.3, 1.5] },
+      { seen: looks('30@1.9-2.9'), walk: [1, 1.5] },
+      { seen: looks('30@2.71-3.71'), walk: [1.3, 3] },
+      { seen: looks('60@3.4-4.4'), walk: [1, 3] },
+    ];
+    expect(uneven(scenes)).toEqual([]);
+  });
+
+  // regression: a turn to a look was planned to its end although the next one was already there, and what the body was asked for after that was
+  // asked from where it should have been by then: it went on turning to a look that was over, by up to 150° and once all the way round
+  it('the body only ever turns to what counts now, by the shorter way, and stays with it', () => {
+    const rnd = prng(4113);
+    const scenes: Scene[] = [
+      { seen: looks('150@3.55-5.05 0@5.45-7.45'), walk: [1.07, 3] },
+      { seen: looks('150@1-2.2 0@2.6-4.6') },
+      { seen: looks('123@3.74-5.19 -71@5.59-8.43'), walk: [0.9, 2.54] },
+      { seen: looks('105@1-4 -95@4-8') },
+      { seen: looks('150.9@7.57-10.45 129.5@11.25-15.35') },
+      { seen: looks('-172@3.03-3.3'), walk: [1, 2.76] },
+      { seen: looks('150@1-1.3') },
+      // the first look too short for its turn, the second near the front or on the other side
+      ...Array.from({ length: 18 }, (_, i): Scene => {
+        const start = i % 3 ? 3.2 : 1;
+        const end = round(start + 1.2 + 0.8 * rnd());
+        const next = round(end + 0.4 * rnd());
+        const seen: Look[] = [
+          [Math.round(120 + 30 * rnd()), start, end],
+          [pick(rnd, [0, -20, -40, -71]), next, round(next + 2)],
+        ];
+        return { seen, ...(i % 3 ? { walk: [1, 2.6] as [number, number] } : {}) };
+      }),
+      // one to four looks of 0.2 to 5 s, to any side, that overlap, touch or are apart
+      ...Array.from({ length: 45 }, (_, i): Scene => {
+        const [speed, length] = [0.6 + 0.6 * rnd(), 1 + 2 * rnd()];
+        let at = i % 3 ? 0.4 + length / speed + pick(rnd, [-0.6, -0.2, 0, 0.2, 0.5, 1]) : 0.3 + rnd();
+        const seen = Array.from({ length: 1 + Math.floor(4 * rnd()) }, (): Look => {
+          const lasts = pick(rnd, [0.2, 0.6, 1.2, 1.2, 2.2, 3.5]) * (1 + 0.45 * rnd());
+          const look: Look = [Math.round(360 * rnd() - 180), round(at), round(at + lasts)];
+          at += lasts + pick(rnd, [-0.4 * Math.min(1, lasts), -0.2 * Math.min(1, lasts), 0, 0, 0.2, 0.4, 0.8, 1.8]);
+          return look;
+        });
+        return { seen, height: round(1.5 + 0.5 * rnd()), ...(i % 3 ? { walk: [round(speed), round(length)] as [number, number] } : {}) };
+      }),
+    ];
+    const wrong = scenes.flatMap((s) => {
       const plan = planOf(s);
-      const h = Array.from({ length: Math.floor((after(s) - 3) / GRID_DT) }, (_, k) => heading(plan, k * GRID_DT));
-      const rate = h.slice(1).map((x, k) => (x - h[k]) / GRID_DT);
-      const change = rate.slice(frame).map((r, k) => Math.abs(r - rate[k]));
-      const most = Math.max(...change);
-      return most < 32 ? [] : [`${name(s)}: the rate changes by ${most.toFixed(1)}°/s in a frame at ${(change.indexOf(most) * GRID_DT).toFixed(2)} s`];
+      const rest = plan.walks[0]?.tArrive ?? 0;
+      // (a look turns the body until 0.4 s before its end, from 0.6 s before the walk is over at the earliest)
+      const turns = s.seen.map(([deg, start, end]) => ({ deg, from: Math.max(start, plan.walks.length ? rest - 0.6 : 0), until: end! - 0.4 })).filter((x) => x.until > x.from);
+      // what counts at t: the last look that began, in a gap the next one when it begins within 0.4 s, else the way home
+      const counts = (t: number) => {
+        const over = Math.max(-1, ...turns.filter((x) => x.until <= t).map((x) => x.until));
+        return turns.filter((x) => x.from <= t && t < x.until).at(-1) ?? turns.find((x) => x.from > t && x.from <= over + 0.8 + 1e-6);
+      };
+      const found: string[] = [];
+      for (let t = rest; t < after(s);) {
+        const what = counts(t);
+        const start = t;
+        const turn = short(heading(plan, start), what?.deg ?? 0);
+        const h: number[] = [];
+        for (; t < after(s) && counts(t) === what; t += 2 * GRID_DT) h.push(heading(plan, t));
+        // how far the body goes away again from where it has got to: 5° to come to rest, 8° at the end of a walk; and once it is under way
+        const away = [turn, turn - 360 * Math.sign(turn)].slice(0, Math.abs(turn) > 168 ? 2 : 1).map((to) => {
+          let [near, nearer, most, more] = [Infinity, Infinity, 0, 0];
+          h.forEach((x, k) => {
+            const off = Math.abs(x - h[0] - to);
+            near = Math.min(near, off);
+            most = Math.max(most, off - near);
+            if (k * 2 * GRID_DT < 0.6) return;
+            nearer = Math.min(nearer, off);
+            more = Math.max(more, off - nearer);
+          });
+          return Math.max(most - (start - rest < 0.6 && s.walk ? 8 : 5.5), more - 1.5);
+        });
+        if (Math.min(...away) > 0) found.push(`${name(s)}: from ${start.toFixed(2)} s on ${Math.min(...away).toFixed(1)}° too far away from ${what ? `${what.deg}°` : 'home'}`);
+        // the steps to something land while it lasts, or 0.4 s after it has let go
+        for (const st of plan.stances) {
+          if (st.reason !== 'turn-step' || st.hs < start + 0.4 || st.hs >= t) continue;
+          const before = plan.stances.filter((x) => x.side === st.side && x.hs < st.hs).at(-1)!;
+          const [was, is] = [before, st].map((x) => Math.abs(short(x.footprint.yaw / DEG, what?.deg ?? 0)));
+          if (is > was + 5 && was < 165) found.push(`${name(s)}: a step at ${st.hs.toFixed(2)} s goes away from ${what ? `${what.deg}°` : 'home'} by ${(is - was).toFixed(0)}°`);
+        }
+      }
+      return found;
     });
-    expect(uneven).toEqual([]);
+    expect(wrong).toEqual([]);
   });
 
   // regression: the feet set off for the way back as soon as it came into view, up to a second before the look let go of the body
@@ -371,6 +466,31 @@ describe('looks in a row', () => {
       return Math.abs(short(h, s.target)) <= Math.max(0, Math.abs(s.target) - 20) + 12 ? [] : [`${JSON.stringify(s)}: at ${h.toFixed(1)}°`];
     });
     expect(off).toEqual([]);
+  });
+
+  // regression: hips on held feet had to be at rest again by the end of the pose, and set off for it up to 0.7 s before the pose let go of them
+  it('a kneel or a crouch stays with its target until it lets go of the body', () => {
+    const left = ['kneel', 'crouch-inspect'].flatMap((clip) =>
+      [40, 70, 100, 130].flatMap((look) =>
+        [
+          { lasts: 1.5, gap: 0, side: 0, holds: 2.6 },
+          { lasts: 1.5, gap: 0.4, side: 20, holds: 2.6 },
+          { lasts: 2.5, gap: 0, side: -30, holds: 4 },
+          { lasts: 3.5, gap: 0.8, side: 50, holds: 2.6 },
+        ].flatMap(({ lasts, gap, side, holds }) => {
+          const start = 1 + lasts + gap;
+          const to = (deg: number, y: number) => [1.5 * Math.sin(deg * DEG), y, 1.5 * Math.cos(deg * DEG)];
+          const actions = [
+            { clip: 'stare', start: 1, end: 1 + lasts, target: to(look, 1.3) },
+            { clip, start, end: start + holds, target: to(look - side, 0.6) },
+          ] as SyntheticOpts['actions'];
+          const off = headings(synthetic({ height: 1.75, actions, horizon: start + holds + 3 }), start, start + holds - 0.4).map((x) => Math.abs(short(x, look - side)));
+          const back = off[off.length - 1] - Math.min(...off);
+          return back <= 1.5 ? [] : [`${clip} at ${look - side}° for ${holds} s, ${gap} s after a look at ${look}° for ${lasts} s: ${back.toFixed(0)}° away again before it lets go`];
+        }),
+      ),
+    );
+    expect(left).toEqual([]);
   });
 
   // regression: the hips went over from one target to the next at once, and the arm that came back passed through the trunk (Blender)

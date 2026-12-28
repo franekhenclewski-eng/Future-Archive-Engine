@@ -218,17 +218,20 @@ The causes are structural:
   `pace-lost` with the speed that the walk has there. Rejected: to refuse it, because walks that older versions accepted would then
   fail; to let a first or last stretch always take its room, because a run between short ends then loses the room for its two flights
   and is refused (`layWalks` leaves the short end out instead).
-- **A turn is asked for from where the body is.** (2026-12-27) The heading that the actions ask for was one function of time, laid down
-  before the plan knew how far hips and feet get: which way round a second look turns, and how the body goes home after the last one, was
-  decided for a body that had made every turn. A look that ended early, or two on opposite sides behind the figure, then left the body with
-  its back to the second one, or spun it by nearly a whole turn. Now the plan asks again as often as it has laid a piece of the heading
-  (`Authored.from` in `gait/standing.ts`), and every turn goes the shorter way from there. How far hips and feet get
-  is reckoned with their own pace (`comesTo`): with hips that were taken to turn at once, about one row in 100 of looks on opposite sides went the
-  longer way, with the face away from its target. The step back from a look begins as the hips or the asked heading leave it, not at the first
-  move of either, which let a single look go up to a second early. Rejected: a rule per pair of looks, which each
-  repaired the reported scenes and broke a neighbouring family. A kneel or crouch holds the feet, so what comes before it counts as well:
-  steps toward a look that is over before they are made are left out, and a turn that is too fast for the hips takes longer (made smaller, it
-  stopped short of its target).
+- **A turn is asked for from where the body is.** (2026-12-27) The heading that the actions ask for was one function of
+  time, laid down before the plan knew how far hips and feet get: which way round a second look turns, and how the body goes
+  home after the last one, was decided for a body that had made every turn. A look that ended early, or two on opposite
+  sides behind the figure, then left the body with its back to the second one, or spun it by nearly a whole turn. Now the
+  plan asks again as often as it has laid a piece of the heading (`Authored.from` in `gait/standing.ts`), and every turn
+  goes the shorter way from there. What it asks for is one thing at a time (`goalsOf`; 2026-12-28): the action that runs
+  until it lets go of the body, in a gap of at most 0.4 s the next one, else the way home. Steps to a target are made only
+  when they land while it counts, and what no longer counts does not lead the body on: it comes to rest within about 5°.
+  Before that, all actions together shaped one heading: a body that was late still went for a first look that was over, up
+  to a whole turn round, and one that was to turn on for the next look passed the first one before that let go. That rule
+  replaces two older ones, the forecast of how far hips and feet get and the list of steps to leave out before a kneel or a
+  crouch. Rejected: a rule per pair of looks, which each repaired the reported scenes and broke a neighbouring family.
+  Rejected: to leave out turns of less than 5°: a figure that looks at one thing after the other then stood still. The price
+  is that a body turns less far to a look that is over early, and that the way to the next one begins only then.
 - New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
   them with them.
 - Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail

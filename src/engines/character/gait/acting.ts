@@ -223,8 +223,8 @@ interface Standing {
   pieces: HeadingPiece[];
   pos: V3;
   t: number;
-  /** go on to time x with the feet free for turn steps (`held`: until a kneel or crouch holds them), or held for the action */
-  free: (x: number, held?: boolean) => void;
+  /** go on to time x with the feet free for turn steps, or held for the action */
+  free: (x: number) => void;
   held: (x: number) => void;
 }
 
@@ -342,9 +342,9 @@ export function issuePostures(b: Builder, input: PlanInput, walks: ReadonlyArray
  * (`issuePostures` finds the ones that no standing sees).
  */
 export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
-  const go = (plan: (from: number, x: number, held?: boolean) => void) => (x: number, held?: boolean) => {
+  const go = (plan: (from: number, x: number) => void) => (x: number) => {
     if (x <= s.t) return;
-    plan(s.t, x, held);
+    plan(s.t, x);
     s.t = x;
   };
   const s: Standing = {
@@ -353,12 +353,12 @@ export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput
     pieces,
     pos,
     t: t0,
-    free: go((from, x, held) => stand(b, pieces, pos, from, x, false, demand, held)),
+    free: go((from, x) => stand(b, pieces, pos, from, x, false, demand)),
     held: go((from, x) => holdFeet(b, pieces, from, x, demand)),
   };
   for (const h of holdsIn(input, t0, t1)) {
     if (Math.max(h.t0, s.t) >= t1) break;
-    s.free(h.t0, h.kind !== 'balance');
+    s.free(h.t0);
     if (h.kind === 'balance') {
       balance(s, h, t1);
       continue;
