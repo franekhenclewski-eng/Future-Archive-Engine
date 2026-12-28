@@ -102,6 +102,10 @@ character changes are not in it.
   - A refused sit names a start that works in more cases: together with what begins with it, before the action that holds the
     character away, for a second sit soon after the first, and with a later end where the authored one leaves too little time.
   - A `turn` that begins while the character still looks at the same place no longer ends with that look for a sit after it.
+  - What begins in the last 1.2 s before a sit (was 0.4 s) and goes on through it no longer turns the character away from its
+    seat: it sat down up to 20° askew when the work beside the chair began 0.45 to 1 s before, or was refused.
+  - A run with only just room for its two flights after a slow walk no longer takes the hips 16 cm down (19 round a corner)
+    in the step before it: the walk takes one step more or less where that makes the room.
   - A sit that is written for before its walk comes to rest is judged as the character stands, by what was asked of it until
     then: its refusal names a start, and a character that the walk's last steps have turned as asked sits down.
   - A cast member's character file that is not valid is named in one line, path and reason.

@@ -379,8 +379,11 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
     d.walks.pop();
   };
   const [kMin, kMax] = PLAN_WALK.cadenceScale;
-  let best: { c: Candidate; cost: number } | null = null;
+  let best: { c: Candidate; cost: number; drop: number } | null = null;
   for (const c of solutions(courses, L)) {
+    // (one whose run begins too early holds, with the hips far down before it: of the numbers of steps that hold on its course the one with the least drop)
+    const held = best && best.cost <= 1e-9 ? best : null;
+    if (held && c.profile !== held.c.profile) break;
     if (!repair) {
       walkLeg(d, leg, c);
       return { c, drop: dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1), cost: 0, due };
@@ -393,10 +396,10 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
     // (over steps: with the swings that clear them)
     const over = kappaOut > 1e-9 || !c.over || placeSwings(b, d.input.drawers, { procedural: pitchOf(d, 'procedural'), identity: pitchOf(d, 'identity') }, tGo);
     if (kappaOut <= 1e-9 && drop <= PLAN_WALK.maxDropFrac) drop = dropOver(d, leg.start, settle, 1);
-    const room = d.walks[d.walks.length - 1].phase.run?.room ?? true;
+    const { room, early } = d.walks[d.walks.length - 1].phase.run ?? { room: true, early: false };
     const cost = Math.max(0, drop - PLAN_WALK.maxDropFrac) / PLAN_WALK.maxDropFrac + 10 * kappaOut + (over ? 0 : 1) + (room ? 0 : 5);
-    if (cost <= 1e-9) return { c, drop, cost, due };
-    if (!best || cost < best.cost) best = { c, cost };
+    if (cost <= 1e-9 && !early && !held) return { c, drop, cost, due };
+    if (!best || cost < best.cost || (cost <= 1e-9 && drop < best.drop)) best = { c, cost, drop };
     undo();
   }
   const { c, cost } = best!;

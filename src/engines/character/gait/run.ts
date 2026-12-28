@@ -100,7 +100,7 @@ export function runSteps(p: SpeedProfile, L: number, phi: (t: number) => number,
   }
   const changes: GaitChange[] = [];
   const flights: Array<[number, number]> = [];
-  let room = true;
+  let [room, early] = [true, false];
   let [soonest, from] = [0, 0];
   for (const c of gaitChanges(p, L)) {
     const k = Math.round(phi(c.t));
@@ -111,6 +111,7 @@ export function runSteps(p: SpeedProfile, L: number, phi: (t: number) => number,
     }
     const to = Math.min(k, steps + 1 - PLAN_RUN.stepsAfter);
     // (without room for both flights the run takes the step before it as well)
+    early ||= from > to - PLAN_RUN.minFlights;
     from = Math.max(soonest, Math.min(from, to - PLAN_RUN.minFlights));
     if (to - from < PLAN_RUN.minFlights) {
       room = false;
@@ -131,7 +132,7 @@ export function runSteps(p: SpeedProfile, L: number, phi: (t: number) => number,
   }
   // (footprint 0: the foot that still stands when the other one has lifted)
   const beats = d.slice(0, steps + 1).map((ds, k) => ({ down: k === 0 ? tOf(0) : tOf(k - ds), up: tOf(k + 1) }));
-  return { support: d, run, changes, flights, room, bob: runBob(beats) };
+  return { support: d, run, changes, flights, room, early, bob: runBob(beats) };
 }
 
 /** Contact of one foot in a run: from its heel strike to its toe off (s). */

@@ -8,6 +8,7 @@ import { prng } from '../src/core/math.js';
 import type { CharacterPlacement } from '../src/core/schema.js';
 import { measureFootContact, summarize, type ContactReport, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 import { footContactIssues } from '../src/engines/character/contact-text.js';
+import { characters } from '../src/engines/character/characters.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { hipJoints } from '../src/engines/character/gait/pelvis.js';
 import { gaitChanges, runBob, runLimits, runStep } from '../src/engines/character/gait/run.js';
@@ -145,6 +146,32 @@ describe('the steps of a run', () => {
       return { says: `${v.toFixed(2)} m/s, ${l.toFixed(2)} m, then ${fast.toFixed(2)} m/s: ${deeper.toFixed(0)} mm lower`, deeper };
     });
     expect(lunges.filter((x) => x.deeper > 10).map((x) => x.says)).toEqual([]);
+  });
+
+  // regression: with only just room for its flights the run began before the body had its speed, although one step more would have made the room: the hips
+  // went 158 to 192 mm down over the last walking step, up to 96 mm lower than in the run
+  it('takes one step more where a run has only just room after a slow walk, and stays as high as in the run', () => {
+    const scenes: Array<[string, number, V3[], number, number]> = [
+      ['jonah-okafor', 0.55, [[0, 0, 1.7], [0, 0, 3.7], [0, 0, 5.3]], 2.1, 1], // prettier-ignore
+      ['teodor-vance', 0.37, [[0, 0, 1.804], [0, 0, 3.421], [0, 0, 5.321]], 2.31, 0.6], // prettier-ignore
+      ['jonah-okafor', 0.45, [[0, 0, 2.3], [-1.256, 0, 3.321], [-2.671, 0, 4.472]], 2.17, 1.09], // prettier-ignore
+    ];
+    for (const [who, speed, path, fast, back] of scenes) {
+      const walk: Action = { clip: 'walk', start: 0.3, speed, path, pace: [{ from: 0, speed: fast, gait: 'run' }, { from: 1, speed: back }] }; // prettier-ignore
+      const p = synthetic({ figure: characters[who], actions: [walk], horizon: 16 });
+      const low = (x: Stance) => {
+        let y = Infinity;
+        for (let t = x.hs; t < x.to; t += GRID_DT) y = Math.min(y, sampleAt(p, t, 'procedural').pelvis.offset[1]);
+        return 1000 * y;
+      };
+      const s = steps(p);
+      const first = s.findIndex((x) => x.kind === 'run');
+      const stands = 1000 * sampleAt(p, 0, 'procedural').pelvis.offset[1];
+      expect(p.issues.filter((i) => i.code !== 'pace-lost')).toEqual([]);
+      expect(p.walks[0].run!.flights.length).toBe(PLAN_RUN.minFlights);
+      expect(Math.min(...s.slice(first).map(low)) - low(s[first - 1]), who).toBeLessThan(25);
+      expect(stands - Math.min(...s.map(low)), who).toBeLessThan(110);
+    }
   });
 
   // regression: a walk and a run that a corner held to one speed had a ramp between them that began inside the one before it, and the body jumped up
