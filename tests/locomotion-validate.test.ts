@@ -143,10 +143,10 @@ describe('locomotion validation: productions are planned', () => {
 
   describe('changes of speed inside a walk (`pace`)', () => {
     /** the researcher of S02 walks 5 m through two path points at 0.8 m/s, changed by `edit` */
-    const paced = (edit: (walk: any) => void) =>
+    const paced = (edit: (walk: any) => void, duration = 9) =>
       film((s) => {
         const r = researcher(s, 'S02');
-        shot(s, 'S02').duration = 9;
+        shot(s, 'S02').duration = duration;
         r.at = [-3, 0, -5];
         r.actions = [
           {
@@ -196,6 +196,27 @@ describe('locomotion validation: productions are planned', () => {
       expect(e.filter((i) => i.severity === 'error').map((i) => i.message)).toEqual([
         'researcher: walk at 0s (0.80 m) has no room for its changes of speed: they are left out; give them a longer path or fewer speeds',
       ]);
+    });
+
+    it('warns of a speed that has no room between two corners, with the one the walk has there', () => {
+      const e = S02(
+        paced((w) => {
+          w.path = [
+            [-1, 0, -5],
+            [-0.7, 0, -5.6],
+            [2, 0, -5.6],
+          ];
+          pace([0, 1.4], [1, 0.8])(w);
+        }, 11),
+      );
+      expect(e.filter((i) => /no room/.test(i.message))).toEqual([
+        {
+          severity: 'warning',
+          shot: 'S02',
+          message: expect.stringMatching(/^researcher: walk at 0s has no room for its 1\.29 m\/s from path point 0 on: it goes at 0\.\d\d m\/s there$/),
+        },
+      ]);
+      expect(e.filter((i) => i.severity === 'error')).toEqual([]);
     });
 
     it('refuses a speed from the last point, points that do not increase, pace on another action, and an unknown field', () => {

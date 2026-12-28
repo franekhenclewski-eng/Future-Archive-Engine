@@ -126,6 +126,27 @@ describe('the steps of a run', () => {
     expect(rootAt(p, p.walks[0].tArrive).speed).toBeCloseTo(0, 9);
   });
 
+  // regression: the run began at the landing nearest to the change, up to half a step before the body had the speed of a run; a slow walk
+  // then stood on its last walking foot for up to 0.74 s, with the hips up to 55 mm lower than anywhere in the run
+  it('goes from a slow walk into a run without a lunge: the hips are at most 1 cm lower over the last walking step than in the run', () => {
+    const rnd = prng(6602);
+    const lunges = Array.from({ length: 24 }, (_, i) => {
+      const [v, fast, l] = [0.35 + 0.85 * rnd(), 1.9 + rnd(), 1.2 + 1.2 * rnd()];
+      const p = plan([{ clip: 'walk', start: 0.3, speed: v, path: [[0, 0, l], [0, 0, l + 5], [0, 0, l + 7]], pace: [{ from: 0, speed: fast, gait: 'run' }, { from: 1, speed: 1 }] }], HEIGHTS[i % 3]); // prettier-ignore
+      expect(p.walks[0].run!.flights.length).toBeGreaterThanOrEqual(PLAN_RUN.minFlights);
+      const s = steps(p);
+      const hips = (x: Stance) => {
+        let y = Infinity;
+        for (let t = x.hs; t < x.to; t += GRID_DT) y = Math.min(y, sampleAt(p, t, 'procedural').pelvis.offset[1]);
+        return y;
+      };
+      const first = s.findIndex((x) => x.kind === 'run');
+      const deeper = 1000 * (Math.min(...s.filter((x) => x.kind === 'run').map(hips)) - hips(s[first - 1]));
+      return { says: `${v.toFixed(2)} m/s, ${l.toFixed(2)} m, then ${fast.toFixed(2)} m/s: ${deeper.toFixed(0)} mm lower`, deeper };
+    });
+    expect(lunges.filter((x) => x.deeper > 10).map((x) => x.says)).toEqual([]);
+  });
+
   // regression: a walk and a run that a corner held to one speed had a ramp between them that began inside the one before it, and the body jumped up
   // to 23 cm in a frame; a first stretch too short for its start was slowed down until it fitted, with all that followed: 0.02 m/s for 24 s
   it('at a corner between a walk and a run the body neither jumps nor creeps, however short the walk before or after it is', () => {

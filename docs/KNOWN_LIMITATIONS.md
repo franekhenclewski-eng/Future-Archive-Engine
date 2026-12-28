@@ -201,7 +201,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   room to be fast again: 2 m + 2 m with a 90° corner at 1.42 m/s reaches 0.99 m/s and arrives 1.5 s later; with 3 m on one
   side it reaches its speed. The validator reports the shift and the speed at the corner. A slow walk loses time there too: with
   2 m before a corner of 45 to 90° and 0.6 to 1.3 m behind it, it arrives 0.8 s late on average at 0.45 to 0.65 m/s, and up to
-  3.0 s where the corner has room for no arc and is a stop and a turn on the spot. Leave a corner 1.3 m or more on both sides.
+  3.0 s where the corner has room for no arc and is a stop and a turn on the spot. Leave a corner 1.3 m or more on both sides. A speed
+  of `pace` that has no room between two corners, or between one and an end of the walk, is walked slower there, and the validator
+  warns with the speed that is left.
 - **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models)
   were compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3810 comparisons, 3 outside:
   at 0.65 m/s three figures take steps of 0.449 m, and the shortest recorded there is 0.459. The count holds for these speeds
@@ -220,7 +222,7 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   60 mm and 1000 over the corner of a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a
   fast one and 32° at full speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
   In the first or last step of a short walk (1 to 2.5 m) the rear ankle bends by up to 32° before its heel rises and the hips dip
-  by up to 7 cm (at 1 to 1.4 m/s; up to 0.8 m/s 28° and 6 cm, and in the stop of a walk of five footprints or more 3.4 cm at up to
+  by up to 7.1 cm (at 1 to 1.4 m/s; up to 0.8 m/s 28° and 6 cm, up to 0.9 m/s 6.4 cm, and in the stop of a walk of five footprints or more 3.4 cm at up to
   0.7 m/s, 4.6 cm, at up to 0.28 m/s, at 0.7 to 0.9 m/s, and 4.9 cm, at up to 0.3 m/s, where the walk got faster to 0.7 to
   0.9 m/s on its way): a whole number of steps makes them up to a fifth longer than wanted.
 - **How suddenly a knee turns outside a steady walk** (largest change of its turn from one frame to the next, 30 fps; recorded walks

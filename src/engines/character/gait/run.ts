@@ -3,7 +3,7 @@
  *
  * A walk action runs where it says so (`gait: 'run'`, on the action or on a level of its `pace`). It starts and ends as a
  * walk: a body at rest cannot take off, so every run has a walk before and after it. The gait changes where the change of
- * speed passes the speed at which people change it (PLAN_RUN.changeFroude), at a heel strike.
+ * speed passes the speed at which people change it (PLAN_RUN.changeFroude): into a run at the first heel strike after that, back at the nearest one.
  *
  * The schedule is that of the walk (steps.ts): footprint k lands at φ = k − dₖ and lifts at φ = k + 1, where dₖ is the share
  * of a step that both feet are down. A running step has dₖ < 0: it lands |dₖ| steps after the other foot has left the ground,
@@ -101,15 +101,17 @@ export function runSteps(p: SpeedProfile, L: number, phi: (t: number) => number,
   const changes: GaitChange[] = [];
   const flights: Array<[number, number]> = [];
   let room = true;
-  let from = 0;
+  let [soonest, from] = [0, 0];
   for (const c of gaitChanges(p, L)) {
     const k = Math.round(phi(c.t));
     if (c.to === 'run') {
-      // (footprint 1 is the first step out of standing)
-      from = Math.min(Math.max(2, k), steps);
+      // a landing before the body has the speed would give a long, deep last stance before the first flight (footprint 1 is the first step out of standing)
+      [soonest, from] = [k, Math.ceil(phi(c.t))].map((x) => Math.min(Math.max(2, x), steps));
       continue;
     }
     const to = Math.min(k, steps + 1 - PLAN_RUN.stepsAfter);
+    // (without room for both flights the run takes the step before it as well)
+    from = Math.max(soonest, Math.min(from, to - PLAN_RUN.minFlights));
     if (to - from < PLAN_RUN.minFlights) {
       room = false;
       continue;

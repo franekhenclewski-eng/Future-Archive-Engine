@@ -167,6 +167,8 @@ export interface PlanWalkParams extends GaitParams {
   rampMax: number;
   /** a walk comes to a stop over at least this many of its steps, a slow one over more (stopStretch) */
   stopSteps: number;
+  /** on a path with slow stretches, a first or last speed too short for its start or stop takes the room that it lacks from the one beside it; false: it is left out */
+  shortEnds: boolean;
   /** first part of the acceleration ramp, both feet planted (s) */
   weightShift: number;
   /** the lowest cadence of a walk (steps/s), unless its cruise cadence is lower */
@@ -225,6 +227,7 @@ export const PLAN_WALK: PlanWalkParams = {
   rampMin: 0.5,
   rampMax: 0.9,
   stopSteps: 1.07,
+  shortEnds: true,
   weightShift: 0.15,
   minCadence: 1.6,
   firstStepMin: 0.15,
@@ -446,10 +449,12 @@ export function stopStretch(v: number, L: number, gait: PlanWalkParams = PLAN_WA
 }
 
 /**
- * The walk without what a slow one does otherwise (slowWalk, stopStretch): steps by Alexander's law at every speed, and a stop as quick as the
- * start. For a walk that would be refused for them (walks.ts layWalks).
+ * What a walk gives up when it would be refused otherwise (walks.ts layWalks), one after the other: 0 nothing; 1 what a slow one does otherwise
+ * (slowWalk, stopStretch), so its steps go by Alexander's law at every speed and its stop is as quick as its start; 2 also a first or last speed
+ * that is too short for its start or stop.
  */
-export const plainWalk = (gait: PlanWalkParams): PlanWalkParams => ({ ...gait, slowStep: 0, stopSteps: 0 });
+export type GivenUp = 0 | 1 | 2;
+export const walkWithout = (gait: PlanWalkParams, less: GivenUp): PlanWalkParams => (less === 0 ? gait : { ...gait, slowStep: 0, stopSteps: 0, shortEnds: gait.shortEnds && less < 2 });
 
 /** Absolute speed band (m/s): [minSpeed, min(maxSpeed, the Froude limit)]. The reach limit of a character is `speedBand` in plan.ts. */
 export function froudeSpeedLimit(L: number, gait: PlanWalkParams = PLAN_WALK): number {

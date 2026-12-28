@@ -62,8 +62,15 @@ The plan:
   nobody sees (ARCHIVE 001 S03, 003 S01).
 - **A walk of any stretches stays even.** At a corner between a walk and a run the body jumped by up to 23 cm in one frame (67 of 384
   walks), and a first stretch too short for its own start held the whole walk to 2 to 26 cm/s for up to 24 s; both are gone. A walk that the
-  longer steps of a slow walk would have refused (off the body's heading, with a stop at a corner, or slowing down at its end) takes
-  the usual ones.
+  longer steps of a slow walk would have refused (off the body's heading, with a stop at a corner, slowing down at its end, or before a kneel,
+  crouch or sit that begins soon after it) takes the usual ones.
+- **No speed of a walk is lost in silence.** A stretch of `pace` that has no room for its speed between two corners, or between a corner
+  and an end of the walk, took the slower speed beside it without a word, or let a run go on into the stop. Now it takes the room that it
+  lacks from a neighbour that is no slower and goes at the highest speed that is left, and `fae validate` warns with that speed when it is more
+  than 15 % off.
+- **A slow walk goes into a run without a lunge.** The run began at the heel strike nearest to the change of speed, up to half a step too
+  early, and the last walking foot carried the body for up to 0.74 s with the hips 17 cm down; it begins at the first one after the change, and
+  they go down by up to 12 cm, as in the run (14 cm at most, in 2 of 270 such walks).
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
   the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
 - **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m

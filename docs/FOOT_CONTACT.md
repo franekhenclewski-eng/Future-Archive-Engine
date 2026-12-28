@@ -117,7 +117,7 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   fewer of them than that law gives, as recorded walkers do (up to 13.5 %, `slowWalk`; from about 0.95 m/s on, nothing changes).
   The walk accelerates and decelerates. A slow walk takes longer to stop than to start: at least 1.07 of its steps, and more
   by as much as they are longer than that law (`stopStretch`), so that in a walk of five footprints or more the last step is
-  no longer than the ones before it up to 0.7 m/s and at most 4 % longer at 0.7 to 0.9 m/s. The hips sink in it by up to 2.8 cm
+  no longer than the ones before it up to 0.7 m/s and at most 4 % longer at 0.7 to 0.9 m/s. The hips sink in it by up to 3.4 cm
   up to 0.7 m/s and by up to 4.6 cm, at up to 0.28 m/s, at 0.7 to 0.9 m/s. One walk can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second
   point listed in `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of
   them: up to the first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around
@@ -125,18 +125,21 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   and the stop those of the last one, for which it is timed; in between, the slowest speed says how long the steps may get.
   A walk that gets faster on its way, to 0.7 to 0.9 m/s, sinks by up to 4.9 cm, at up to 0.3 m/s, in its stop (6.9 cm
   with the cadence of its first speed), little more than a walk of one speed (400 random walks of each kind, 1 to 4.4 m long,
-  five footprints or more; with three or four footprints both sink by up to 5.7 cm). A walk without `pace`, or with the same
+  five footprints or more; with three or four footprints both sink by up to 6.4 cm). A walk without `pace`, or with the same
   speed at every point, has one speed.
 - **Arrival.** The body comes to rest at path length / speed + 0.25 s after the start, as the specs were timed before
   locomotion 2.0.0, or at the action's `end` when it has one. To pay for the acceleration, the cruise speed may change by up to
-  15 %, and where whole steps do not fit into that time, the walk starts, stops and changes its speed over up to 1.4 times as long; if
+  15 %, and where whole steps do not fit into that time, the walk starts and stops over up to 1.4 times as long; if
   that is not enough, the arrival moves and the validator says by how much. A walk over steps, or one with a run in it,
   has no such arrival to keep: it takes the time its steps need, and only an authored `end` is held (or refused with the
   earliest one that is possible). The longer steps and the longer stop of a slow walk need more room and more time, also at a stop and a
-  turn on its way. A walk that would be refused for that, because it misses its `end` or that of the shot or has no room to change its speed,
-  takes the usual steps and the usual stop instead, all of it (`plainWalk`, `layWalks`), and so does the walk before it, if it is
-  that one's arrival that it waits for: no `end`, shot or change of speed is refused that the usual steps can walk. The hips
-  then sink by up to 38 mm in the last step (120 random walks of 0.4 to 0.8 m/s, a third of them round a corner). A walk that
+  turn on its way. A walk that would be refused for that, because it misses its `end` or that of the shot, comes to rest too late for a
+  kneel, crouch or sit that follows it, or has no room to change its speed, takes the usual steps and the usual stop instead, all of it
+  (`walkWithout`, `layWalks`), and so does the walk before it, if it is that one's arrival that it waits for. If that does not help, it
+  leaves out a first or last speed that is too short for its start or stop, and the validator names that speed (see Corners). So nothing is
+  refused that the usual steps can walk: no `end`, no shot, no change of speed and nothing that follows the walk. A speed that
+  has its room is never given up for the time: an `end`, a shot or a kneel that comes too early for it is refused, with the time that the walk
+  needs. With the usual steps the hips sink by up to 38 mm in the last step (120 random walks of 0.4 to 0.8 m/s, a third of them round a corner). A walk that
   arrives after the shot although its speeds alone would not is an error that names both times. A walk that the end of the shot cuts
   on its way, without an `end`, has no arrival to keep either: it cruises at the speed it was given, so at the cut the character is
   where the shot was framed for (`shotEnd` of the plan's input).
@@ -147,8 +150,12 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   slows the walk down around itself (`SpeedZone` in `gait/profile.ts`): the ramps of `pace` lead into the arc and out of it, and
   the straights before and after it are walked at their own speed as far as they have room for the ramps (1.2 m + 3 m with a 90°
   corner at 1.42 m/s reaches its speed and arrives 2.8 s late; when the arc set the speed of the whole walk, it was walked at
-  0.38 m/s and arrived 7.7 s late). A first or last stretch that is too short to come up to its speed, or to stop from it, goes with the
-  stretch beside it, and at a corner takes the room it lacks from that one: it never holds the rest of the walk to a creep. The body eases into and out of the arc: its turning rate rises and falls over 0.2 s instead of
+  0.38 m/s and arrived 7.7 s late). On a path with such an arc, or with steps, every speed of `pace` is walked where
+  there is room for it. A first or last stretch that is too short to come up to its speed, or to stop from it, takes the room that it lacks
+  from the one beside it, if that one is no slower, so its change comes earlier or later than the path point (the validator warns above
+  0.25 m). A stretch without room for its speed is walked at the highest speed that it has room for, and never slower than the faster of
+  its slower neighbours: no short stretch holds the rest of the walk to a creep. A speed that the walk comes no nearer to than 15 % is
+  a warning with the speed that it goes there instead. The body eases into and out of the arc: its turning rate rises and falls over 0.2 s instead of
   jumping at the ends of the arc.
 - **Turns.** A walk that starts off the body's heading turns in its first steps, up to 60° at 0.7 m/s or more. The shorter
   steps of a slower one turn less: about 55° at 0.65 m/s, 47° at 0.6, 40° at 0.5 and 36° at 0.4. Beyond that the body turns
@@ -270,9 +277,12 @@ also in a `pace` entry after a run (`src/engines/character/gait/run.ts`, numbers
   run is 1.36 to 1.48 m/s, by the length of the legs; one that is given slower is run at that speed.
 - **The steps** are those of a schedule with negative double support: a running foot lands after the other one has left the floor.
   At 2.5 m/s a character of 1.75 m takes 2.69 steps/s, with 0.29 s on the floor and 0.09 s in the air.
-- **From walk to run and back.** A body at rest cannot take off, so a run begins and ends as a walk. The gait changes at a heel
-  strike, where the change of speed passes Froude number 0.42 (1.96 m/s for that character), as people do. Over the steps around
-  it the double support goes, for example, from 0.20 through 0.06 to -0.10 and -0.17: no step is exactly between the two. A run has
+- **From walk to run and back.** A body at rest cannot take off, so a run begins and ends as a walk. The gait changes where the
+  change of speed passes Froude number 0.42 (1.96 m/s for that character), as people do: into the run at the first heel strike after
+  that, back at the nearest one. (Where the run too began at the nearest one, a slow walk stood on its last foot for up to 0.74 s before the
+  first flight, with the hips 17 cm down. Now they go down by up to 12 cm, as in the run, and by 14 cm at most, in 2 of 270 such walks.
+  A run that has only just room for its two flights still begins at the nearest one, with up to 13 cm.) Over the steps around the
+  change the double support goes, for example, from 0.20 through 0.06 to -0.10 and -0.17: no step is exactly between the two. A run has
   at least two flights and two walking steps after them; a path without room for that is refused.
 - **The body falls and springs.** In a flight the pelvis moves on a parabola of 9.81 m/s². In a stance the floor pushes it back
   up, with half a sine of force; contact and flight time give the bounce, 84 to 97 mm at 2.5 m/s. The floor never pulls. Height and
@@ -330,7 +340,7 @@ take a turn step then. A turn to its target that would be too fast for the hips 
 as far as they reach. Before a kneel or crouch the feet do what they can: a body that is still on its way to something else sets off for
 the new target as the other action lets go of it, and takes no steps toward a look that is over before they are made. Between two things
 that the hands do during the kneel the hips come back, so the arms pass the raised thigh and the helmet. The feet carry one of these at a time: a kneel or crouch cannot overlap a walk, a sit or another
-kneel or crouch, a recoil cannot begin during a kneel, and a kneel lasts at least 0.8 s (0.4 s until the foot has
+kneel or crouch (one that ends before the closing foot is down, up to 0.18 s after the arrival, would not be drawn at all and is refused), a recoil cannot begin during a kneel, and a kneel lasts at least 0.8 s (0.4 s until the foot has
 stepped back and the knee is down, 0.4 s up again), longer when the foot is still on another step.
 
 **Sitting.** Every `sit` of a shot is planned (`gait/sitting.ts`). Seated, both feet stand flat where the seated legs of
@@ -399,8 +409,8 @@ and drifted 54 to 63 mm, and the planted sole stood 18 mm too high.
 
 | Severity | Finding |
 |---|---|
-| error | a speed outside the band of its gait, on the action or in `pace`; a `pace` speed without room for its ramp; a run on steps or on ground that is not level, or without room for two flights; a walk over steps or with a run in it that arrives after the shot although its speeds alone would not; a walk off the floor; steps that cannot be walked: a riser above 200 mm, a tread that holds too little of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, too little room before or behind them, up and down again without a place to stand, a walk that leaves a flight at its side (the text names the way the steps go, their middle and how wide they are for both feet); a foot on open ground steeper than 8 degrees; a foot on an uneven place or through a part of the set; a foot beyond the leg's reach; hips twisted more than 35°; an `end` that cannot be met; a walk that arrives after the shot although path length / speed + 0.25 s is inside it; an action that turns the body toward a moving target; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that begins during a kneel; a kneel too short to step back and up again; a sit without the time to sit down and get up again, without a seat point, or with a seat that is not behind the character |
-| warning | an arrival moved by more than one frame; for a walk over steps or with a run in it also how much later than its speeds alone it arrives, with the reason: the slowest speed at a corner, or how long the character stands between two parts of the way; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set; a walk whose path has no length (the character stays where it stands) |
+| error | a speed outside the band of its gait, on the action or in `pace`; on a path without a tight corner and without steps, a `pace` speed without room for its ramp (none of them is walked then); a run on steps or on ground that is not level, or without room for two flights; a walk over steps or with a run in it that arrives after the shot although its speeds alone would not; a walk off the floor; steps that cannot be walked: a riser above 200 mm, a tread that holds too little of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, too little room before or behind them, up and down again without a place to stand, a walk that leaves a flight at its side (the text names the way the steps go, their middle and how wide they are for both feet); a foot on open ground steeper than 8 degrees; a foot on an uneven place or through a part of the set; a foot beyond the leg's reach; hips twisted more than 35°; an `end` that cannot be met; a walk that arrives after the shot although path length / speed + 0.25 s is inside it; an action that turns the body toward a moving target; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that begins during a kneel; a kneel too short to step back and up again; a sit without the time to sit down and get up again, without a seat point, or with a seat that is not behind the character |
+| warning | an arrival moved by more than one frame; for a walk over steps or with a run in it also how much later than its speeds alone it arrives, with the reason: the slowest speed at a corner, or how long the character stands between two parts of the way; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; at a tight corner or steps, a `pace` speed without room, with the one that the walk has there; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set; a walk whose path has no length (the character stays where it stands) |
 | note | a cruise speed changed by more than 2 % |
 
 The message of a refused sit, kneel or crouch names what it needs: the earliest `end`, the earliest start of the next

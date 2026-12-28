@@ -3,7 +3,6 @@
  * truth for root motion, footprints, contact windows, foot poses and the pelvis. `planCharacter` is a function of its
  * `PlanInput` only (no fps, no clock, no caches); `sampleAt` is stateless and reads only the plan.
  */
-import { issuePostures } from './acting.js';
 import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
 import { climbAt } from './flight.js';
@@ -93,7 +92,6 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const h0 = input.initialHeading;
   const d = layWalks(() => begin(input), repair);
   const { b, origin } = d;
-  issuePostures(b, input, d.planned);
   const headingAt = (t: number) => headingOf(d, t);
   const twist = hipTwist(b.stances, headingAt, 0, input.horizon);
   if (twist.angle > HIP_TWIST_MAX + 1e-6)
