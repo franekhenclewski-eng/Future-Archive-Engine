@@ -166,9 +166,12 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   `gait/standing.ts`): an action from its start until it lets go of the body, 0.4 s before its end; in a pause the next
   action, at once, when it begins within 0.4 s, or within 1.2 s and the body's own heading is not on the way to it;
   otherwise the way home, to its own heading. So in a pause of up to 1.2 s the body does not turn away from what comes
-  next and back again; in a longer one, or when it kneels, crouches or sits in between, it goes home. An action that begins
-  as the character sits down, or after that, or less than 0.4 s before, does not turn it away from its seat (one that begins
-  up to 1 s before the sit and goes on through it does: end it 0.4 s or more before). The body also goes home when a
+  next and back again; in a longer one, or when it kneels or crouches in between, it goes home. Before a sit nothing that is
+  over or yet to come turns the body away from its seat. In a pause with a sit in it or at its end the body goes home only
+  when that brings its back nearest to the seat: a figure that works at a place whose chair stands behind it, and sits down
+  there, stays as it stands, however long the pause is. An action that begins as the character sits down, or after that, or
+  less than 0.4 s before, does not turn it away either (one that begins up to 1 s before the sit and goes on through it does:
+  end it 0.4 s or more before). The body also goes home when a
   `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
   nearer to the body's own heading. (An action far to the side after such a look then needs the time of its whole turn again:
   about 2 s at 90°, 3 s at 120 to 150°.) In a short pause the body therefore turns before the next action begins, up to 1.6 s
@@ -823,12 +826,15 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   the warning begins at 35°. Leave a kneel after such looks its time.
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` without an end before the sit
   brings the back to it, and needs its time: 1.5 s before the sit for 60°, 2 s for 90°, 2.5 s for 120° and 3.5 s for 150°
-  (all figures of the library, from standing). With less the character sits down askew, by up to 27°, or the sit is refused.
+  (all figures of the library, from standing; one of them still sits 6° to 9° askew after 75° to 80° in 2 s). With less the
+  character sits down askew, by up to 28°, or the sit is refused. Work at a place turns the back to a seat behind it in the
+  same way, without a `turn`; after a kneel or a crouch the body goes home, and needs one.
 - A sit soon after a look to the side needs the time in which the body turns back, and no `turn` makes that shorter: after a
   look of 2 s at 70 or 120° leave 0.6 s before the sit, after one of 3 s at 120° leave 1.8 s. Too early, the sit is refused,
   and the message names the first start that works. Something that begins with the sit or soon after it may turn the body
   away again when the sit begins later: where the starts of a second from the first one on do not all work, the message
-  says how much later the sit may begin.
+  says how much later the sit may begin. For a sit that begins before its walk has come to rest, with something to the side
+  that begins with it, a start before the named one may work as well: the last steps of the walk stay as they are.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
   under its seat draws its legs through the chair until it has stepped out; a crouch closer than about half a metre to the
   riser of a higher floor puts a knee into it (27 mm in one random shot), and the hem of a coat goes into the edge of the

@@ -179,8 +179,9 @@ Status table. What matters when staging:
   back to the seat: give the body time to turn back between a look to the side and a sit (0.6 s after
   2 s at 70 or 120°, 1.8 s after 3 s at 120°; a refused sit names the first start that works), or set its back to the seat
   with a `turn` without an end (1.5 s before the sit for 60°, 2 s for 90°, 3.5 s for 150°), and let nothing to the side
-  begin 0.4 to 1 s before a sit and go on through it: the figure sits askew. A body cannot turn toward
-  a moving target; use `look`.
+  begin 0.4 to 1 s before a sit and go on through it: the figure sits askew. A figure that works at a place whose chair is
+  behind it and then sits down there stays as it stands and needs no `turn`, unless it kneels or crouches in between. A
+  body cannot turn toward a moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,
   36° at 0.4), about 1 s for the next 50°, another second per further 50°.
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back

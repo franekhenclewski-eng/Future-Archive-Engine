@@ -420,6 +420,58 @@ describe('seated characters: the plan', () => {
     }
   });
 
+  // regression: a figure whose own heading is not that of the seat went home in the pause before a sit, so it turned away from the seat that it already
+  // had its back to, stepped back in front of it and sat down late and askew, or the sit was refused
+  it('a figure that works at a place and sits down there does not turn away from its seat before', () => {
+    const at = (deg: number, far: number, y: number, z = 0): V3 => [far * Math.sin((deg * Math.PI) / 180), y, z + far * Math.cos((deg * Math.PI) / 180)];
+    for (const [walked, deg] of [
+      [0, 30],
+      [0, -49],
+      [2, 30],
+    ]) {
+      const before = walked ? [{ clip: 'walk', start: 0, path: [[0, 0, walked]] }] : [];
+      const from = walked ? 2.6 : 1;
+      for (const pause of [0, 0.5, 1, 3]) {
+        const start = from + 2 + pause;
+        for (const [clip, lead, end] of [
+          ['type', 0, 4],
+          ['type', 0.4, 4],
+          ['type', -0.2, 4],
+          ['type', -2, 4],
+          ['turn', 0, undefined],
+          ['none', 0, 0],
+        ] as const) {
+          const after = clip === 'none' || lead > pause ? [] : [{ clip, start: start - lead, ...(end ? { end: start + end } : {}), target: at(deg, 0.6, 1.05, walked) }];
+          const actions = [...before, { clip: 'press', start: from, end: from + 2, target: at(deg, 0.7, 1.15, walked) }, { clip: 'sit', start, target: at(deg + 180, 0.42, 0.47, walked) }, ...after];
+          const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 14, actions: actions.sort((a, b) => a.start - b.start) as never });
+          const name = `place at ${deg}°, walk of ${walked} m, sit ${pause} s after the work, ${clip} ${lead} s before it`;
+          expect(
+            plan.issues.filter((i) => i.code !== 'arrival-shift'),
+            name,
+          ).toEqual([]);
+          expect(
+            plan.stances.filter((x) => x.kind === 'seated' && x.hs > 0),
+            name,
+          ).toEqual([]);
+          expect(Math.abs((rootAt(plan, start + 3).heading * 180) / Math.PI - deg), name).toBeLessThan(1.5);
+        }
+      }
+    }
+    // a `turn` that has the back almost at the seat keeps it when work beside the seat begins just before the sit
+    const plan = synthetic({
+      height: H,
+      at: [0, 0, 0],
+      horizon: 10,
+      actions: [
+        { clip: 'turn', start: 0.5, target: at(-135, 2, 1.4) },
+        { clip: 'type', start: 3.1, end: 5.1, target: at(-94, 0.76, 1.1) },
+        { clip: 'sit', start: 3.5, target: at(45, 0.42, 0.47) },
+      ] as never,
+    });
+    expect(plan.issues.filter((i) => i.code !== 'turn-slow')).toEqual([]);
+    expect(Math.abs((rootAt(plan, 6.5).heading * 180) / Math.PI + 135)).toBeLessThan(5);
+  });
+
   // regression: what the character faces depends on when it sits down, but later starts were tried with what it faces when it sits at the authored one
   it('a refused sit names the first start that works, whatever begins with it', () => {
     const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
