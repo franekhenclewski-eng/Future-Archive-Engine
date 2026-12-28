@@ -212,27 +212,27 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 290 = 274 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 253 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 201: 134 real defects, 61 false claims, 6 unconfirmed |
-| Decided claims that held | 134 of 195 (69 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 93, ACCEPTED_RISK 8, FALSE_POSITIVE 61 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 100, ACCEPTED_RISK 8, FALSE_POSITIVE 102 |
+| Distinct claims | 201: 135 real defects, 60 false claims, 6 unconfirmed |
+| Decided claims that held | 135 of 195 (69 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 33, VERIFIED 93, ACCEPTED_RISK 8, FALSE_POSITIVE 60 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 37, VERIFIED 100, ACCEPTED_RISK 8, FALSE_POSITIVE 101 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
 | New in pull request 26 | 9 claims (11 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 93 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 24 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 61 claims (102 rows) |
+| Fixed, not verified | 22 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| False positives | 60 claims (101 rows) |
 | Repeat rows, not counted again | 52 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
 | Awaiting reproduction | 6 rows holding 27 findings |
 | Files inspected, where a review gives both counts | 1419 of 6130 (23 %) in 66 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 140, test-missing 0, test-file 30, typecheck 6, probe 26, none 51 |
+| Evidence of rows | test 141, test-missing 0, test-file 30, typecheck 6, probe 26, none 50 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P26-3, P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -297,7 +297,7 @@ Severity: P26-1 P2, P26-2 P2, P26-3 P2, P26-4 P2, P26-5 P2, P26-6 P2, P26-7 P2, 
 |---|---|---|---|---|---|---|
 | P26-1 | `src/engines/character/runtime/garment.ts`:120, `Wardrobe` (its bones) | The four bones of a thigh share one name, so whoever looks for a bone by its name finds only the first | FALSE_POSITIVE; SIMILAR to P26-6, P26-8 | Nothing looks for one of these bones by its name: the weights name a bone by its key (`this.bones.indexOf`), and that key is its own for each. The name tells the part of the body, which is the thigh for all four. The comment there named a file that is not in this repository yet; corrected in `56cc6c4` | [r5073952714](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952714) | yes |
 | P26-2 | `src/pipeline/production-plan.ts`:509, the floor fact of a camera (`belowFloor`) | A camera way that leaves the walkable area is not named when an end point is already untested | STILL_OPEN State: VERIFIED at `da15a94` (`tests/production-plan.test.ts` "an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it" fails at `b015340`) | Reproduced: a dolly from a tested point to one outside named the end point alone. Fixed in `56cc6c4`. `tests/production-plan.test.ts` "an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it" fails on the old code | [r5073952723](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952723) | yes |
-| P26-3 | `src/pipeline/backends.ts`:74, `viewMixIssues` | The validator warns that Cycles draws shots although Cycles is switched off | FALSE_POSITIVE; SIMILAR to P26-7, P26-11 | `fae validate` judges the spec, not the session: whether a backend is switched on is not known to it, and the description of `backendIssues` says so. The film asks for both renderers, and the warning says what it will look like then. With Cycles off the run logs each shot that falls back | [r5073952762](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952762) | yes |
+| P26-3 | `src/pipeline/backends.ts`:74, `viewMixIssues` | The validator warns that Cycles draws shots although Cycles is switched off | FALSE_POSITIVE; SIMILAR to P26-7, P26-11 Later: FIXED_LATER in `d6363fc` | `fae validate` judges the spec, not the session: whether a backend is switched on is not known to it, and the description of `backendIssues` says so. The film asks for both renderers, and the warning says what it will look like then. With Cycles off the run logs each shot that falls back. Later, at `d6363fc`: the independent review of this pull request found the same and showed who meets it. Cycles is off in the committed configuration, and there a run of testbed-hybrid-control said that Cycles draws two shots, and three lines later that both fall back to Three.js. The claim holds. The warning now names its condition ("with Cycles on, it draws ..."). `tests/cycles.test.ts` "the validator warns when a film mixes ungraded Cycles shots with Three.js shots" fails at `b015340` | [r5073952762](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952762) | yes |
 | P26-4 | `scripts/lib/machine-load.mjs`:474, `tellOn` | `error` and `exit` can both come, so what `during` gave back may run twice | FALSE_POSITIVE | What it gives back only takes listeners off, for both callers (`onSignals` in `scripts/lib/machine-power.mjs`, and `say` in `scripts/load.mjs`), which does nothing the second time, and a promise that is settled stays as it is. No stop, resume or clean-up of a command hangs on it | [r5073952768](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952768) | yes |
 | P26-5 | `scripts/load.mjs`:27, the handler of `EPIPE` | With `--wait` a reader that goes away makes the command end with 0 although there is no room | FALSE_POSITIVE; DUPLICATE of P25-1 | The claim of P25-1, fixed in `58e6102` with a condition in this handler. This pull request (`81e9528`) took the condition out because nothing needs it any more: with `--wait` every line is written by another program (`tell`), so this handler hears of no closed reader there, and the command ends with 3. `tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" pins it | [r5073952780](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952780) | yes |
 | P26-6 | `src/engines/character/runtime/garment.ts`:149, `Wardrobe.wear` | The clothes are drawn too high by the height of the pelvis, because they are made from the root and hang on the pelvis | FALSE_POSITIVE; SIMILAR to P26-1 | A skinned mesh in the attached mode takes its own place off again (`bindMatrixInverse` follows `matrixWorld`), so its parent does not count twice. Measured on all ten people: no vertex is further than 27 mm from where it was cut, and that is the step to the side of a person who stands on one leg; the pelvis is 0.9 to 1.0 m up. Pinned in `da15a94` by `tests/character-outfits.test.ts` "stands at the height that %s was cut for: its bones take their own rest place off again" | [r5073952792](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952792) | yes |
@@ -1955,8 +1955,8 @@ this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
-Nor did one of pull request 26: P26-2, P26-7, P26-9 and P26-10 are fixed with regression tests, and P26-1, P26-3 to P26-6,
-P26-8 and P26-11 are false positives (2026-12-28).
+Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9 and P26-10 are fixed with regression tests, and P26-1, P26-4 to
+P26-6, P26-8 and P26-11 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
