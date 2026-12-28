@@ -1095,6 +1095,22 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
   });
 
+  it('leaves a program alone that got the number of one that was asked to stop', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const [job, slow] = [0, 0].map(() => world.add({ ppid: side.pid, sid: side.pid })) as [Sim, Sim];
+    const { kill } = world;
+    world.kill = (pid, signal) => {
+      // it ends, and somebody else has stopped the one that has its number now
+      if (pid === job.pid && signal === 'SIGSTOP') world.add({ pid, stopped: true });
+      // the hold is given up, since this one does not stand still
+      else if (pid !== slow.pid || signal !== 'SIGSTOP') kill(pid, signal);
+    };
+    await memory(false, 14);
+    expect([side.stopped, task().state, world.procs.get(job.pid)]).toMatchObject([false, 'running', { ppid: 1, stopped: true }]);
+    expect(world.signals.filter(([pid]) => Math.abs(pid) === job.pid)).toEqual([]);
+    await end();
+  });
+
   it('stops nobody before the program knows that would let it go after the end of the `run`', async () => {
     const { world, side, memory, end } = await beside();
     const { spawn } = world;
@@ -1247,19 +1263,25 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
   });
 
-  it('stops also a program of the group that began while the processes were listed', async () => {
+  it('stops also a program of the group that began while the processes were listed, and one that this one started in the same way', async () => {
     const { world, side, memory, end } = await beside();
-    const { list } = world;
-    let late: Sim | undefined;
+    const { list, kill } = world;
+    let [late, later]: Sim[] = [];
     world.list = (dir) => {
       const found = list(dir);
-      if (dir === '/proc' && side.stopped) late ??= world.add({ ppid: side.pid, sid: side.pid });
+      if (dir !== '/proc' || !side.stopped) return found;
+      late ??= world.add({ ppid: side.pid, sid: side.pid });
+      if (later || !world.signals.some(([pid]) => pid === late?.pid)) return found;
+      later = world.add({ ppid: late.pid, sid: side.pid });
+      kill(late.pid, 'SIGSTOP');
       return found;
     };
+    // it was asked, and stands still a moment later
+    world.kill = (pid, signal) => (pid === late?.pid && !later ? void world.signals.push([pid, signal as string]) : kill(pid, signal));
     await memory(false, 3);
-    expect([side.stopped, late?.stopped]).toEqual([true, true]);
+    expect([side, late, later].map((p) => p?.stopped)).toEqual([true, true, true]);
     await memory(true, 15);
-    expect([side.stopped, late?.stopped]).toEqual([false, false]);
+    expect([side, late, later].map((p) => p?.stopped)).toEqual([false, false, false]);
     await end();
   });
 
@@ -3261,8 +3283,9 @@ describe('machine power: with real programs', () => {
     ['SIGTERM', '30', 143],
     ['SIGINT', '30', 130],
     ['its time is over', '0.01', 3],
+    ['it cannot start', '30', 127],
   ])('ends as it should also while nobody reads what it says: %s', async (how, minutes, code) => {
-    fs.writeFileSync(path.join(tmp, 'full'), '');
+    if (code !== 127) fs.writeFileSync(path.join(tmp, 'full'), '');
     const { reader, writer } = pipe();
     for (const size of [4096, 1])
       try {
@@ -3272,10 +3295,12 @@ describe('machine power: with real programs', () => {
       }
     // where a signal has to end it, the message would still wait
     env.PATIENCE = how.startsWith('SIG') ? '600000' : '200';
-    const child = into(writer, 'run', '--priority', 'low', '--name', 'side', '--wait', minutes, '--', 'true');
-    // it writes its task, and at once says that it waits
-    await until('the task', () => registry().read().tasks.length);
-    if (how.startsWith('SIG')) child.kill(how as NodeJS.Signals);
+    const child = into(writer, 'run', '--priority', 'low', '--name', 'side', '--wait', minutes, '--', code === 127 ? path.join(tmp, 'no-such-tool') : 'true');
+    if (how.startsWith('SIG')) {
+      // it writes its task, and at once says that it waits
+      await until('the task', () => registry().read().tasks.length);
+      child.kill(how as NodeJS.Signals);
+    }
     expect(await end(child)).toBe(code);
     expect(registry().read().tasks).toEqual([]);
     // nobody is left who would still say it later
