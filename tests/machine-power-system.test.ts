@@ -1092,6 +1092,30 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
   });
 
+  // regression: a program that never read of the hold kept that half minute going for the whole task, for as long as it did not read
+  it('leaves what somebody stops long after a hold as it is, though a program never reads of the hold: also that program, half a minute after it stood still', async () => {
+    const { world, side, memory, end } = await beside();
+    const deaf = world.add({ ppid: side.pid, echoes: true, busy: true });
+    const [below, next] = [world.add({ ppid: deaf.pid }), world.add({ ppid: side.pid })];
+    await memory(false, 16);
+    await memory(true, 60);
+    expect([[deaf, below, next].map((p) => p.stopped), deaf.told]).toEqual([[false, false, false], 'stopped']);
+    const others = [side, below, next];
+    for (const p of others) p.stopped = true;
+    await pass(world, 40);
+    expect([others.map((p) => p.stopped), deaf.told]).toEqual([[true, true, true], 'stopped']);
+    // it can have read of the hold, stopped itself because of it, and hear of something else already
+    deaf.stopped = true;
+    await pass(world, 3);
+    expect(deaf.stopped).toBe(false);
+    await pass(world, 40);
+    deaf.stopped = true;
+    await pass(world, 40);
+    expect([deaf.stopped, deaf.told]).toEqual([true, 'stopped']);
+    for (const p of [deaf, ...others]) p.stopped = false;
+    await end();
+  });
+
   it('forgets the task of a `run` that was killed at the first look, though a shell in it starts one short program after the other', () => {
     const { world, registry } = simulated();
     const side = world.add({ stopped: true, noted: () => true });

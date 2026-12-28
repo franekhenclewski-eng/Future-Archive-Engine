@@ -1092,27 +1092,33 @@ export async function run(
   let wake;
   const interrupted = new Promise((done) => (wake = done));
 
-  /** The programs of the last hold (`all`), those that have not read of it yet (`unheard`), and until when any of them can stop itself because of it. */
-  let owed = { until: 0, all: new Set(), unheard: new Set() };
+  /** Until when each program of the last hold can stop itself because of it (`until`), and those that have not read of it yet (`unheard`). */
+  let owed = { until: new Map(), unheard: new Set() };
   const letGo = (list = processes(system)) => {
     if (me.state !== 'held') return;
     goOn(system, list, me.groups);
     // one with the groups as its arguments: what goes through a pipe gets there only after this has returned, and Ctrl+Z stops this program before
     tail = quiet(() => guardOf(system, same(list, me.groups)));
     guard?.stdin.write('\n');
-    const all = new Set(inside(list, me.groups).map(keyOf));
-    owed = { until: performance.now() + times.slice, all, unheard: all };
+    const until = performance.now() + times.slice;
+    const all = inside(list, me.groups).map(keyOf);
+    owed = { until: new Map(all.map((key) => [key, until])), unheard: new Set(all) };
     me = { ...me, state: 'running', held: null, freed: Date.now(), calm: null, groups: [] };
   };
   /**
    * As the guard does, but for as long as it takes: one that waits for whoever reads its output reads of the hold when that is over,
-   * stops itself, and whoever started it may do the same then. What it has to read after that is about something else.
+   * stops itself, and whoever started it may do the same then. What it has to read after that is about something else. Nobody else
+   * stops because of it, however long it does not read.
    */
   const again = (procs) => {
     const at = performance.now();
-    owed.unheard = new Set(procs.filter((p) => p.unheard && owed.unheard.has(keyOf(p))).map(keyOf));
-    if (owed.unheard.size) owed.until = at + times.slice;
-    if (at < owed.until) for (const p of procs) if (p.state === 'T' && owed.all.has(keyOf(p))) quiet(() => system.kill(p.pid, 'SIGCONT'));
+    const by = new Map(procs.map((p) => [p.pid, p]));
+    const due = procs.filter((p) => owed.unheard.has(keyOf(p)));
+    // one that stands still has read of it too, and may hear of something else by now
+    const waits = due.filter((p) => p.unheard && p.state !== 'T');
+    for (const p of due) if (!waits.includes(p)) for (let q = p; q; q = by.get(q.ppid)) if (owed.until.has(keyOf(q))) owed.until.set(keyOf(q), at + times.slice);
+    owed.unheard = new Set(waits.map(keyOf));
+    for (const p of procs) if (p.state === 'T' && at < owed.until.get(keyOf(p))) quiet(() => system.kill(p.pid, 'SIGCONT'));
   };
   const hold = async (groups, hurry) => {
     // the one of the last hold may not be done yet
