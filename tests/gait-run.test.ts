@@ -174,6 +174,20 @@ describe('the steps of a run', () => {
     }
   });
 
+  // regression: where one of the other numbers of steps had no start blend slow enough for the trailing foot, the whole start was given up, although the first
+  // one held: the walk turned in place for another 0.94 s and arrived that much later
+  it('a run with only just room that begins off its heading starts and arrives as with its first number of steps', () => {
+    const scenes: Array<[who: string, off: number, walk: Partial<Action>, startTurn: number, arrives: number]> = [
+      ['mira-solberg', 93.08, { speed: 0.485, path: [[0, 0, 1.251], [0, 0, 3.204], [0, 0, 4.029]], pace: [{ from: 0, speed: 2.144, gait: 'run' }, { from: 1, speed: 1.046 }] }, 0.944, 5.65], // prettier-ignore
+      ['researcher-hb04', 44.15, { speed: 0.474, path: [[0, 0, 1.974], [0, 0, 3.844]], pace: [{ from: 0, speed: 2.276, gait: 'run' }] }, 0, 5.312], // prettier-ignore
+    ];
+    for (const [who, off, walk, startTurn, arrives] of scenes) {
+      const p = synthetic({ figure: characters[who], actions: [{ clip: 'walk', start: 0.5, ...walk } as Action], horizon: 14, rotationY: off * DEG });
+      expect(p.walks[0].startTurn, who).toBeCloseTo(startTurn, 2);
+      expect(p.walks[0].tArrive, who).toBeCloseTo(arrives, 2);
+    }
+  });
+
   // regression: a walk and a run that a corner held to one speed had a ramp between them that began inside the one before it, and the body jumped up
   // to 23 cm in a frame; a first stretch too short for its start was slowed down until it fitted, with all that followed: 0.02 m/s for 24 s
   it('at a corner between a walk and a run the body neither jumps nor creeps, however short the walk before or after it is', () => {

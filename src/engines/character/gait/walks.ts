@@ -381,7 +381,8 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
   const [kMin, kMax] = PLAN_WALK.cadenceScale;
   let best: { c: Candidate; cost: number; drop: number } | null = null;
   for (const c of solutions(courses, L)) {
-    // (one whose run begins too early holds, with the hips far down before it: of the numbers of steps that hold on its course the one with the least drop)
+    // (one whose run begins too early holds, with the hips far down before it: of the numbers of steps that hold on its course, their start blend too, the one
+    // with the least drop)
     const held = best && best.cost <= 1e-9 ? best : null;
     if (held && c.profile !== held.c.profile) break;
     if (!repair) {
@@ -390,7 +391,13 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
     }
     const kappaOut = Math.max(0, kMin - c.kappa, c.kappa - kMax);
     if (kappaOut > 1e-9 && best) continue;
-    if (!walkLeg(d, leg, c) && giveUp) return { c, drop: Infinity, cost: Infinity, due };
+    if (!walkLeg(d, leg, c)) {
+      if (held) {
+        undo();
+        continue;
+      }
+      if (giveUp) return { c, drop: Infinity, cost: Infinity, due };
+    }
     const settle = d.walks[d.walks.length - 1].settle;
     let drop = dropOver(d, leg.start, settle, 4);
     // (over steps: with the swings that clear them)
