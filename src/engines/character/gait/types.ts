@@ -329,6 +329,8 @@ export interface RunSteps extends PlannedRun {
   run: number[];
   /** the run has its flights, and walking steps before and after them */
   room: boolean;
+  /** it has no room for them after the first heel strike that follows the change, and begins before that */
+  early: boolean;
   /** height of the pelvis (m) at time t over the mean one of the lift-offs and landings of the run */
   bob: (t: number) => number;
 }
