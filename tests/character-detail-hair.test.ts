@@ -26,6 +26,7 @@ import {
   type ScalpFixture,
 } from '../src/engines/character-detail/hair/scalp.js';
 import {
+  COLLISION_MARGIN,
   bodyJointsFromRest,
   bodyJointsToLocal,
   containerHolds,
@@ -77,6 +78,7 @@ import {
   meanColour,
   measuredBudget,
   representationChecks,
+  resolveStrandCollisions,
   shellOffset,
   smoothCardWidths,
   strandArea,
@@ -684,6 +686,41 @@ describe('representations', () => {
     }
     expect(feasible).toBe(0);
     expect(outside / (s.positions.length / 3)).toBeLessThan(0.01);
+  });
+
+  it('a child is led out of a trunk beside its guide (the ray from the centre threw it along the upright wall: 32 mm off, back in one frame)', () => {
+    // an upright wall of 150 mm radius around the centre: far below it the ray runs steeply down in the wall
+    const RADIUS = 0.15,
+      A = 72,
+      E = 81,
+      el = (j: number): number => ((-80 + 2 * j) * Math.PI) / 180;
+    const radius = Float64Array.from({ length: A * E }, (_, i) => RADIUS / Math.cos(el(Math.floor(i / A))));
+    const wall: HairCollider = { kind: 'radial', id: 'trunk', center: [0, 0, 0], azimuths: A, elevations: E, elMin: el(0), elMax: el(E - 1), radius, source: 'an upright wall' };
+    const DOWN = -0.35;
+    // a guide lying on the wall and a child 8 mm beside it that goes 12 mm into the wall in steps of 0.25 mm and out again
+    const child = (depth: number, clump?: number[]): V3 => {
+      const P = Float64Array.from([RADIUS + 0.05, 0, 0, RADIUS + 0.0015, 0, DOWN, RADIUS + 0.05, 0, 0, RADIUS - depth, 0.008, DOWN]);
+      resolveStrandCollisions(P, 1, 1, 2, [wall], undefined, clump);
+      return [P[9], P[10], P[11]];
+    };
+    const guide: V3 = [RADIUS + 0.0015, 0, DOWN];
+    const off = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let largest = 0;
+    let before = child(-0.004, [0]);
+    for (let k = 1; k <= 64; k++) {
+      const depth = -0.004 + k * 0.00025;
+      const p = child(depth, [0]);
+      expect(penetration(wall, p), `${depth}`).toBeLessThanOrEqual(-COLLISION_MARGIN + 1e-6);
+      // never farther from the guide than it stood (and the margin it is led out by)
+      expect(off(p, guide), `${depth}`).toBeLessThanOrEqual(off([RADIUS - depth, 0.008, DOWN], guide) + COLLISION_MARGIN);
+      largest = Math.max(largest, off(p, before));
+      before = p;
+    }
+    // without its guide the projection alone, along the ray
+    expect(off(child(0.012), guide)).toBeGreaterThan(0.03);
+    expect(largest).toBeLessThan(0.003);
+    // it keeps its distance along the wall: the clump is not drawn together on the guide
+    expect(before[1]).toBeCloseTo(0.008, 4);
   });
 
   it('style presets render enough strands to cover the scalp (groom 1.3.0 RENDER_THICKNESS: buzz 1.02, was 0.34; short 6.6, was 2.2)', () => {

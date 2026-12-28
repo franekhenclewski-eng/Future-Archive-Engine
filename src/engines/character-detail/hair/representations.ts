@@ -18,7 +18,7 @@
  *
  * Children are projected out of the solid colliders and into the containers of the input (`colliders`), with
  * COLLISION_MARGIN: interpolation between contained guides does not keep children contained (measured in 1.0.0: up to
- * 11 mm inside the head and 7 mm outside a hood).
+ * 11 mm inside the head and 7 mm outside a hood). A child stays beside its guide while it is led out (1.5.1, besideGuide).
  *
  * Colour: every element carries a tint factor around 1 (seeded, ±8 %) and its colour is spec.colour × tint. Tints are
  * normalised so that their mean, weighted by what each element covers (strand length × width, triangle area), is 1 at
@@ -31,7 +31,7 @@
  */
 import { characterSystem } from '../../character/index.js';
 import { HAIR_STYLES, type DetailCheck, type GroomSpec, type HairRepresentation, type HairStyle, type LodLevel, type RigidFrame, type V3 } from '../contracts.js';
-import { COLLISION_MARGIN, frameToLocal, frameToWorld, projectInPlace, type HairCollider } from './collision.js';
+import { COLLISION_MARGIN, frameToLocal, frameToWorld, penetration, projectInPlace, surfaceNormal, touches, violates, type HairCollider } from './collision.js';
 import { childStrands, HAIR_LAYER, resample, STYLE_PRESETS, stream, type ChildBinding, type Groom } from './groom.js';
 import { directionRaster } from './measures.js';
 import type { ScalpMesh } from './scalp.js';
@@ -39,7 +39,7 @@ import type { ScalpMesh } from './scalp.js';
 const { catalogItem } = characterSystem.appearance;
 type CatalogItem = ReturnType<typeof catalogItem>;
 
-export const REPRESENTATIONS_VERSION = '1.5.0';
+export const REPRESENTATIONS_VERSION = '1.5.1';
 
 /** Render level → representation (hybrid is an alternative to cards, chosen by the caller). */
 export const HAIR_LEVEL_REPRESENTATION: Readonly<Record<LodLevel, HairRepresentation | null>> = { L0: 'strands', L1: 'clumps', L2: 'cards', L3: 'shell', off: null };
@@ -244,19 +244,73 @@ export interface RepresentationInput {
 /** Rounds of projection over the colliders (a point pushed out of the head can be pushed back by a container). */
 export const CHILD_COLLISION_ROUNDS = 3;
 
+/** besideGuide: looks along the way to the guide, and halvings of the way out along the normal (0.2 mm of a 12 mm clump). */
+const BESIDE = { looks: 24, halvings: 6 } as const;
+
+/**
+ * The way out of the solids for a point `from` of a child whose guide is at g, outside them: along the normal of the
+ * surface the guide lies on, as far as it takes and no higher than the guide, so that the child keeps what of its distance
+ * from the guide runs along the surface. Where that is no way out (a hollow), as far from the guide as the way to it is free.
+ */
+function besideGuide(solids: readonly HairCollider[], g: V3, from: V3): V3 {
+  const inside = (p: V3): boolean => solids.some((c) => touches(c, p, COLLISION_MARGIN - 1e-7));
+  let deepest: HairCollider | null = null,
+    depth = -Infinity;
+  for (const c of solids) {
+    const d = touches(c, from, COLLISION_MARGIN - 1e-7) ? penetration(c, from) : -Infinity;
+    if (d > depth) [deepest, depth] = [c, d];
+  }
+  if (!deepest) return from;
+  let to = from;
+  const n = surfaceNormal(deepest, g);
+  const height = n ? (g[0] - from[0]) * n[0] + (g[1] - from[1]) * n[1] + (g[2] - from[2]) * n[2] : 0;
+  if (n && height > 0) {
+    const lifted = (h: number): V3 => [from[0] + n[0] * h, from[1] + n[1] * h, from[2] + n[2] * h];
+    to = lifted(height);
+    if (!inside(to)) {
+      let low = 0,
+        high = height;
+      for (let i = 0; i < BESIDE.halvings; i++) {
+        const h = (low + high) / 2;
+        if (inside(lifted(h))) low = h;
+        else high = h;
+      }
+      return lifted(high);
+    }
+  }
+  let free = g;
+  for (let i = 1; i <= BESIDE.looks; i++) {
+    const u = i / BESIDE.looks;
+    const p: V3 = [g[0] + (to[0] - g[0]) * u, g[1] + (to[1] - g[1]) * u, g[2] + (to[2] - g[2]) * u];
+    if (inside(p)) break;
+    free = p;
+  }
+  return free;
+}
+
 /**
  * Project points 1… of strands [first, first + count) out of the solid colliders and into the containers (in place);
  * where both cannot hold, the solids win (see the loop).
  * Positions are in the hair head frame, or in the world with `frame`. Roots stay. Returns the number of points moved.
+ *
+ * `clump`: the strand of P each strand of the range follows (its guide; itself for a guide). The projections run along the
+ * ray from a surface's centre, and along the upright wall of a trunk that ray runs in the surface: children 2 to 12 mm under
+ * it were thrown up to 95 mm along it and came back in one frame (84 mm where no guide moved more than 47). A child whose
+ * guide is outside the solids therefore takes the shorter of two ways out, the projection or the way out beside its guide
+ * (besideGuide), the second only where the containers hold it; a projection of no more than COLLISION_MARGIN is kept.
  */
-export function resolveStrandCollisions(P: Float64Array, first: number, count: number, points: number, colliders: readonly HairCollider[], frame?: RigidFrame): number {
+export function resolveStrandCollisions(P: Float64Array, first: number, count: number, points: number, colliders: readonly HairCollider[], frame?: RigidFrame, clump?: ArrayLike<number>): number {
   if (!colliders.length) return 0;
   let moved = 0;
   const q = [0, 0, 0];
+  const local = (o: number): V3 => (frame ? frameToLocal(frame, [P[o], P[o + 1], P[o + 2]]) : [P[o], P[o + 1], P[o + 2]]);
+  const solids = colliders.filter((c) => c.kind !== 'container');
+  const containers = colliders.filter((c) => c.kind === 'container');
   for (let s = first; s < first + count; s++) {
+    const guide = clump && clump[s - first] !== s ? clump[s - first] : -1;
     for (let t = 1; t < points; t++) {
       const o = 3 * (s * points + t);
-      const l = frame ? frameToLocal(frame, [P[o], P[o + 1], P[o + 2]]) : [P[o], P[o + 1], P[o + 2]];
+      const l = local(o);
       q[0] = l[0];
       q[1] = l[1];
       q[2] = l[2];
@@ -280,6 +334,21 @@ export function resolveStrandCollisions(P: Float64Array, first: number, count: n
       }
       if (!any) continue;
       moved++;
+      if (guide >= 0) {
+        // (from where the containers put it: the way into a hood is not the solids')
+        const from: V3 = [l[0], l[1], l[2]];
+        for (const c of containers) projectInPlace(from, 0, c, COLLISION_MARGIN);
+        const way = len(sub(q, from));
+        const g = local(3 * (guide * points + t));
+        if (way > COLLISION_MARGIN && !solids.some((c) => touches(c, g, 0))) {
+          const out = besideGuide(solids, g, from);
+          if (len(sub(out, from)) < way && !containers.some((c) => violates(c, out))) {
+            q[0] = out[0];
+            q[1] = out[1];
+            q[2] = out[2];
+          }
+        }
+      }
       const w = frame ? frameToWorld(frame, q) : q;
       P[o] = w[0];
       P[o + 1] = w[1];
@@ -299,7 +368,7 @@ export function buildStrands(inp: RepresentationInput): StrandLevel {
   const positions = new Float64Array(count * np * 3);
   positions.set(guides.subarray(0, g * np * 3), 0);
   positions.set(kids, g * np * 3);
-  const resolvedPoints = resolveStrandCollisions(positions, g, binding.count, np, inp.colliders ?? [], frame);
+  const resolvedPoints = resolveStrandCollisions(positions, g, binding.count, np, inp.colliders ?? [], frame, binding.clump);
   const clump = new Int32Array(count);
   for (let i = 0; i < g; i++) clump[i] = i;
   clump.set(binding.clump, g);
@@ -337,7 +406,7 @@ export function buildClumps(inp: RepresentationInput, l0: StrandLevel = buildStr
   });
   // fewer points turn a bend around the skull into a chord through it (measured up to 3.9 mm inside before): resolve
   // the resampled strands, guides included, against the same colliders as L0, before the widths are set
-  const resolvedPoints = resolveStrandCollisions(positions, 0, keep.length, p1, inp.colliders ?? [], frame);
+  const resolvedPoints = resolveStrandCollisions(positions, 0, keep.length, p1, inp.colliders ?? [], frame, clump);
   for (let j = 0; j < keep.length; j++) lenL1 += strandLength(positions, j, p1);
   const width = new Float64Array(keep.length).fill(lenL1 > 0 ? areaL0 / lenL1 : groom.spec.thickness);
   const w = new Float64Array(keep.length);
