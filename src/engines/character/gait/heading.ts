@@ -39,6 +39,12 @@ export const CARRY = release(0.25);
 /** How far (rad) a heading that turns at `rate` goes on before it rests, where the hips have room: a fast one takes longer to stop (`followTime`). */
 export const carryOf = (rate: number): number => rate * followTime(rate) * CARRY;
 
+/** The fastest rate (rad/s) from which a heading comes to rest within `turn` (rad): the other way round. */
+export const rateToRest = (turn: number): number => {
+  const rate = turn / (FOLLOW * CARRY);
+  return rate <= FOLLOW_RATE ? rate : Math.sqrt(rate * FOLLOW_RATE);
+};
+
 /** Where a heading that is given up at t comes to rest. */
 export function carriedTo(fn: (t: number) => number, t: number): number {
   return fn(t) + carryOf((fn(t) - fn(t - RATE_DT)) / RATE_DT);
@@ -111,8 +117,11 @@ export const FOLLOW_TIMES = [FOLLOW, FOLLOW / 2, FOLLOW / 4];
 /** Hips that turn faster than this (rad/s) need longer than FOLLOW to stop without a jerk: over FOLLOW a rate loses 0.45 of itself in one frame at 30 fps. */
 const FOLLOW_RATE = 60 * DEG;
 
-/** How long a heading that turns at `rate` keeps some of it where the hips have room. */
-export const followTime = (rate: number): number => FOLLOW * Math.max(1, Math.abs(rate) / FOLLOW_RATE);
+/** How long a rate takes to fade when it is lost at the pace at which FOLLOW_RATE is lost over FOLLOW: a slow one is gone in less. */
+export const fadeTime = (rate: number): number => (FOLLOW * Math.abs(rate)) / FOLLOW_RATE;
+
+/** How long hips that turn at `rate` take to follow another heading: FOLLOW, a fast one longer. */
+export const followTime = (rate: number): number => Math.max(FOLLOW, fadeTime(rate));
 
 /** The times a fast turn is tried with before FOLLOW_TIMES (none for a slow one). */
 export const slowerTimes = (rate: number): number[] => (followTime(rate) > FOLLOW ? [followTime(rate), 0.85 * followTime(rate)] : []);
