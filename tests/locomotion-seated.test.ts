@@ -954,18 +954,21 @@ describe('seated characters: the plan', () => {
     expect(front(2, 2.6).why).toMatch(/it has not come round to the `examine` at 1\.5s yet; leave the end of the `examine` at 1\.5s out, and leave it more time before the sit$/);
     expect(front(5).why).toBeUndefined();
     // over it: the `press` that began with the `turn` counts again when the `examine` is over
-    const above = (start: number, end?: number) =>
+    const above = (start: number, end?: number, from = 0.5) =>
       told(
         'operator-ops11',
         14,
         { ...turn, start: 0.5, target: round(180, 2, 1.4) },
-        { clip: 'press', start: 0.5, ...(end === undefined ? {} : { end }), target: round(-60, 1.5, 1.2) },
+        { clip: 'press', start: from, ...(end === undefined ? {} : { end }), target: round(-60, 1.5, 1.2) },
         { clip: 'examine', start: 1.5, end: 2.6, target: round(170, 1.5, 1.4) },
         { clip: 'sit', start, target: [0, 0.47, 0] },
       );
-    expect(above(2).why).toMatch(/it has not come round to the `turn` at 0\.5s yet; leave it more time before the sit, and end the `press` at 0\.5s, which turns it away by then$/);
+    expect(above(2).why).toMatch(
+      /it has not come round to the `turn` at 0\.5s yet; leave it more time before the sit, and the `press` at 0\.5s, which turns it away by then, an earlier end or a start with the sit$/,
+    );
     expect(above(5).why).toMatch(/the `press` at 0\.5s goes on through the sit and turns it away/);
     expect(above(5, 1.8).why).toBeUndefined();
+    expect(above(5, undefined, 5).why).toBeUndefined();
   });
 
   it('what a figure begins during its walk says which way it sits once the body could turn to it for 1.2 s', () => {

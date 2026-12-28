@@ -339,7 +339,10 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       const found = own !== null ? { start: s.start, along: [], lasts: own, more: 0 } : (nearest ?? firstStart(1, true) ?? (led ? null : firstStart(-1, false)));
       const back = !its.by && !sitsBack(its.own, its.way) ? 'to turn its back to the seat' : 'to turn back, or start it with the sit';
       // (more time alone does not help when what it has to come round to is over by then, or when something else turns it away then)
-      const [first, then] = seen && seen.end !== undefined ? [`leave the end of ${the(seen)} out, and `, ''] : ['', holds ? `, and end ${the(holds)}, which turns it away by then` : ''];
+      const [first, then] =
+        seen && seen.end !== undefined
+          ? [`leave the end of ${the(seen)} out, and `, '']
+          : ['', holds ? `, and ${the(holds)}, which turns it away by then, an earlier end or a start with the sit` : ''];
       const time = `${first}leave it more time before the sit${then}`;
       const none = !led ? time : its.now ? `end that earlier, so that it has the time ${back}` : place;
       if (!found) return refuse(`${is}${why}; ${none}`, far);
