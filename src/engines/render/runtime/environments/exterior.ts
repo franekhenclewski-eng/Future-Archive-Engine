@@ -58,7 +58,7 @@ function skyDome(ctx: BuildContext) {
 
 /** The ground: the heights of library/terrain.ts, which the floor table gives to feet. */
 function terrain(ctx: BuildContext) {
-  const { size, cells, heights } = stationTerrain(ctx.payload.seed);
+  const { size, cells, heights } = stationTerrain(ctx.payload.setSeed);
   const geo = new THREE.PlaneGeometry(size, size, cells, cells);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -116,7 +116,7 @@ export function buildExterior(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.night;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`ext.${k}`, v);
-  const rand = prng(ctx.payload.seed + 202);
+  const rand = prng(ctx.payload.setSeed + 202);
   scene.fog = new THREE.FogExp2('#16212d', 0.022);
   const sky = skyDome(ctx);
   terrain(ctx);

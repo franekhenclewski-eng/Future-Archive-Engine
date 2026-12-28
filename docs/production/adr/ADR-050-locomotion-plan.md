@@ -122,7 +122,7 @@ The causes are structural:
     the 608 shot keys of the 13 specs, all are the keys of before when the locomotion entry is left out of the key, except
     those of the specs this stage edited (`testbed-hybrid-control`, `testbed-production-film`) and of the two generated
     bodies (`testbed-generated-body` S02 and S03), whose keys now name what the bodies are made from.
-17. **Slopes.** Open ground is a pure function of the shot's seed on the drawn triangles, not on the noise. The plane under
+17. **Slopes.** Open ground is a pure function of the seed (of the scene since the close-out of Part VI, `src/core/scenes.ts`; before, of the shot) on the drawn triangles, not on the noise. The plane under
     the sole belongs to the footprint, so both renderers get it through the quaternion of the sole and the contract does not
     change. The plane is fitted to the whole sole with the smallest largest distance, not taken from the slope at one point:
     a sole of 285 mm spans several triangles of a 2 m grid at their edges.
@@ -245,7 +245,7 @@ The causes are structural:
 - Between a recoil, kneel or crouch and a walk the feet need time: a kneel or crouch that overlaps a walk is refused.
 - Arms and chest swing a quarter cycle after the leg phase of the plan (`cyclePhase + 0.25`), which puts the opposite hand
   forward at heel strike. The clip library counts its phase from mid-stance, the plan from heel strike.
-- The ground of a set is one level surface per walkable area, or open ground (`FloorSample.slope`), a pure function of the shot's seed
+- The ground of a set is one level surface per walkable area, or open ground (`FloorSample.slope`), a pure function of the scene's seed
   that the mesh is built from: what is painted is part of it (`levelFloor`), what has a
   height is in the floor table as a level or as an object. A new set that lays a plane over its floor fails
   `tests/floor-parity.test.ts`.

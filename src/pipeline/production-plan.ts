@@ -27,7 +27,7 @@ import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { hashOf, sortedJson } from '../core/canonical.js';
-import { shotSeed } from '../core/math.js';
+import { sceneKeyOf, setSeedOf } from '../core/scenes.js';
 import { lensGrammar } from '../core/style.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
@@ -319,8 +319,6 @@ function shotLook(spec: ProductionSpec, shot: ShotSpec): ResolvedLook | undefine
   }
 }
 
-const envKey = (shot: ShotSpec) => JSON.stringify(sortedCopy({ template: shot.environment.template, params: shot.environment.params }));
-
 /** The visual configuration of a shot: the shot without the fields that never reach its pixels (cache.ts NON_VISUAL_SHOT_FIELDS). */
 function visualShot(shot: ShotSpec): Record<string, unknown> {
   const v: Record<string, unknown> = { ...shot };
@@ -338,7 +336,7 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
   const groups = new Map<string, ShotSpec[]>();
   for (const shot of spec.shots) {
     requireEnvironment(shot);
-    const k = envKey(shot);
+    const k = sceneKeyOf(shot);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(shot);
   }
@@ -650,7 +648,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
           note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
         },
       ),
-      camera: planned(cameraPlan(shot, quality, look, shotSeed(spec.seed, index)), 'spec', `${S}.camera`),
+      camera: planned(cameraPlan(shot, quality, look, setSeedOf(spec, index)), 'spec', `${S}.camera`),
       lighting: planned(
         {
           preset: shot.lighting.preset,

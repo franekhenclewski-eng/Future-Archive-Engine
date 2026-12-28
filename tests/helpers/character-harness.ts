@@ -58,7 +58,7 @@ export interface HarnessOpts {
   /** the identity model that draws a character, by cast id (helpers/skinned-rig.ts, or a loaded GLB); a function when
    *  more than one rig is built from the options (runRuntime): a rig takes its model over */
   models?: Record<string, THREE.Group | (() => THREE.Group)>;
-  /** the shot's seed: a set with open ground has the ground of that seed (floors.ts) */
+  /** the scene's seed (core/scenes.ts): a set with open ground has the ground of that seed (floors.ts) */
   seed?: number;
   /** plans built before (harnessPlans of the same characters and options): reused instead of planning again */
   plans?: Record<string, CharacterPlan>;

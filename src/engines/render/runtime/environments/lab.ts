@@ -39,7 +39,7 @@ export function buildLab(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.work;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`lab.${k}`, v);
-  const rand = prng(ctx.payload.seed + 101);
+  const rand = prng(ctx.payload.setSeed + 101);
   // story text baked into the set (signage, terminal); see catalog params
   const envParams = ctx.shot.environment.params;
   const station = String(envParams.station ?? 'Meridian');
@@ -378,7 +378,7 @@ export function buildLab(ctx: BuildContext) {
     new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: '#ffffff', emissiveIntensity: 2.5 }),
     rackLedPositions.length,
   );
-  const ledRand = prng(ctx.payload.seed + 9);
+  const ledRand = prng(ctx.payload.setSeed + 9);
   const ledPhase = rackLedPositions.map(() => [ledRand(), ledRand() * 3 + 0.5, Math.floor(ledRand() * 3)] as const);
   rackLedPositions.forEach((p, i) => {
     dummy.position.copy(p);

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CASES, casesNamed, exported, main, refusals, specFor, subjectsOf, table, type Row } from '../src/cli/foot-contact.js';
 import { loadSpec } from '../src/pipeline/production.js';
-import { shotSeed } from '../src/core/math.js';
+import { setSeedOf } from '../src/core/scenes.js';
 import { cyclesBlockers } from '../src/engines/cycles/index.js';
 import { floorAt } from '../src/engines/render/index.js';
 import { planShot, type ContactReport } from '../src/engines/character/index.js';
@@ -22,7 +22,7 @@ describe('foot-contact cases', () => {
     expect(refusals(spec)).toEqual([]);
     const { template } = spec.shots[0].environment;
     const [x, y, z] = c.place?.at ?? [0, 0, 0.6];
-    const seed = shotSeed(spec.seed, 0);
+    const seed = setSeedOf(spec, 0);
     const open = floorAt(template, x, z, seed).slope !== undefined;
     expect(open ? 0 : floorAt(template, x, z).y).toBe(y);
     const plan = Object.values(planShot(spec, 0).plans)[0];

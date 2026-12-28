@@ -3,7 +3,7 @@
  * its vertices on the triangles that are drawn. Pure numbers (no three, no DOM): the set's builder makes its mesh from
  * the same heights (runtime/environments/exterior.ts), the floor table reads them for a foot (floors.ts `ground`).
  *
- * The dunes come from noise of the shot's seed (core/math.ts shotSeed), so the ground has a height only for a shot.
+ * The dunes come from noise of the scene's seed (core/scenes.ts setSeedOf), so the ground has a height only for a shot of a film.
  */
 import { noiseField } from '../../../core/math.js';
 

@@ -39,7 +39,7 @@ export function buildControlCenter(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.operations;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`ctl.${k}`, v);
-  const rand = prng(ctx.payload.seed + 404);
+  const rand = prng(ctx.payload.setSeed + 404);
   const params = ctx.shot.environment.params;
   const centre = String(params.centre ?? 'Northern Array Control');
   const target = String(params.target ?? 'SECTOR 7 / LIVE');
@@ -159,7 +159,7 @@ export function buildControlCenter(ctx: BuildContext) {
     place(ctx, r.group, [X[0] + 0.45, 0, -8.6 + i * 0.65], Math.PI / 2);
     rackLeds.push(...toWorld(r.group, r.leds));
   }
-  const leds = ledField(ctx, rackLeds, [palette.phosphorGreen, '#7d9bc4', palette.sodiumAmber], ctx.payload.seed + 41);
+  const leds = ledField(ctx, rackLeds, [palette.phosphorGreen, '#7d9bc4', palette.sodiumAmber], ctx.payload.setSeed + 41);
   const eastMon = monitor(ctx, 'radar', 0.9, 0.9, text, { depth: 0.08 });
   place(ctx, eastMon.group, [X[1] - 0.06, 1.3, -6.5], -Math.PI / 2);
   monitors.push(eastMon.handle);

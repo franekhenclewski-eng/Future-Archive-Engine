@@ -419,13 +419,18 @@ describe('camera facts', () => {
     expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
   });
 
-  it('an end point in the dunes is compared with the ground of its own shot (regression: it was outside the walkable area)', () => {
+  it('an end point in the dunes is compared with the ground of its own scene (regression: it was outside the walkable area)', () => {
     const raw = read(TEMPORAL);
-    const shot = { ...raw.shots[0], environment: { template: 'station-exterior', params: {} }, lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };
+    const shot = { ...raw.shots[0], lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };
     const ground = [0, 1].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
     expect(Math.abs(ground[0] - ground[1])).toBeGreaterThan(0.02);
     const facts = (above: number) => {
-      raw.shots = [0, 1].map((i) => ({ ...shot, id: `S0${i + 1}`, camera: { size: 'wide', lens: 28, rig: { type: 'static', position: [-4, ground[i] + above, 12], target: [0, 1, 0] } } }));
+      raw.shots = [0, 1].map((i) => ({
+        ...shot,
+        id: `S0${i + 1}`,
+        environment: { template: 'station-exterior', params: { place: i } },
+        camera: { size: 'wide', lens: 28, rig: { type: 'static', position: [-4, ground[i] + above, 12], target: [0, 1, 0] } },
+      }));
       return plan(raw).shots.map((s) => s.camera.value.belowFloor.value!);
     };
     for (const [above, below] of [

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { loadRenderConfig } from '../../core/config.js';
 import type { Logger } from '../../core/logger.js';
 import { shotSeed } from '../../core/math.js';
+import { setSeedOf } from '../../core/scenes.js';
 import { SCENE_CONTRACT_VERSION, SceneContract } from '../../core/scene-contract.js';
 import type { ProductionSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
@@ -65,7 +66,7 @@ export async function bakeShotFeet(
     opts.signal?.throwIfAborted();
     if (run.code !== 0 || !fs.existsSync(at('report.json'))) throw new Error(`Blender could not bake ${spec.id} ${contract.shot} (exit ${run.code}):\n${run.lines.slice(-12).join('\n')}`);
     const { footContact, warnings } = JSON.parse(fs.readFileSync(at('report.json'), 'utf8')) as CyclesReport;
-    return { report: cyclesFootContact(footContact ?? {}, plans, contract.environment.template, contract.fps, contract.frames, contract.seed), frames: contract.frames, warnings };
+    return { report: cyclesFootContact(footContact ?? {}, plans, contract.environment.template, contract.fps, contract.frames, setSeedOf(spec, shotIndex)), frames: contract.frames, warnings };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

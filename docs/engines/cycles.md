@@ -388,7 +388,7 @@ docs/character-visual/07-production-integration.md.
   contract 2.1.0: `LocomotionFrame.pace`, optional; a scene without it is drawn as before, and the fingerprint keeps only the contract's
   major, so finished shots without a run stay valid. `legs.py` bends the knee in the plane of the plan instead of that of the rest
   knee: the drawn knee moves, hips, ankles and feet do not. The identity assets keep their geometry; their names change with
-  `legs.py`. `bakeShotFeet` uses the seed of the shot (it was the constant 1). Every frame's drawn feet are measured with the CORE metrics
+  `legs.py`. `bakeShotFeet` uses the seed of the shot (it was the constant 1); the ground under the feet comes from the seed of the scene. Every frame's drawn feet are measured with the CORE metrics
   (`report.footContact`, `foot-contact.json`, a warning outside the P0 limits). The identity asset version is 4 (the
   measurements carry each identity's rest foot and leg) and `PRODUCTION_RIG_BONES` includes `toe3-1.L/R`. The
   engine depends on contract ^2.0.0 of the character engine. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer

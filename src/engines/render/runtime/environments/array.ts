@@ -78,15 +78,15 @@ export function buildArray(ctx: BuildContext) {
   const { scene, materials: M } = ctx;
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.dusk;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`arr.${k}`, v);
-  const rand = prng(ctx.payload.seed + 808);
+  const rand = prng(ctx.payload.setSeed + 808);
   const params = ctx.shot.environment.params;
   const name = String(params.facility ?? 'Kessler Deep Array');
 
   const fog = new THREE.FogExp2('#43404a', 0.0045);
   scene.fog = fog;
   const sky = skyDome(ctx, { top: '#101b33', horizon: '#5d5a78', stars: 0.6, glow: { azimuth: -2.4, color: '#ff9a5a', strength: 1.2, width: 1.4 } });
-  ridgeRing(ctx, 420, 38, '#2a2a33', ctx.payload.seed % 17);
-  ridgeRing(ctx, 300, 18, '#3a3740', (ctx.payload.seed % 13) + 5);
+  ridgeRing(ctx, 420, 38, '#2a2a33', ctx.payload.setSeed % 17);
+  ridgeRing(ctx, 300, 18, '#3a3740', (ctx.payload.setSeed % 13) + 5);
 
   // ------------------------------------------------------------------ ground
   const salt = M.surface('saltFlat', { repeat: [120, 120] });

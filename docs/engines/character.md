@@ -122,7 +122,7 @@ character changes are not in it.
     upward no faster than recorded. A leg may reach 0.999 of its length in a walk (`PLAN_REACH`, knee 5°) and 0.9962 standing
     (`STAND_REACH`, knee 10°). `LEG_REACH` 0.985 is the motion engine's own.
   - **Open ground** (`gait/ground.ts`): `Footprint.tilt`, `PlannedWalk.ground`, `FloorSample.slope`, the issue `steep`.
-    `floorSampler(envId, seed)` and the memo of the plans know the shot's seed; a set without open ground ignores it, so the plan of
+    `floorSampler(envId, seed)` and the memo of the plans know the seed of the scene (`src/core/scenes.ts`; the shot's until the close-out of Part VI); a set without open ground ignores it, so the plan of
     such a shot does not depend on the seed.
   - **The body:** `body-geometry.ts` owns the proportions and boot dimensions and what `runtime/outfits.ts` draws around the
     knee (`KNEE`: cap, folds, ribs, pad) and the leg looseness; `kneeOutline` and `kneelingKnee` turn it into `leg.knee`, the

@@ -170,13 +170,14 @@ class Triangles {
 }
 
 /**
- * Set `envId` built for `seed`. `props`: the props of a shot in it, placed as runtime/main.ts does; `characters`: those of
- * the shot (not built: a set may look at where they are).
+ * Set `envId` built for the scene's seed `setSeed`. `props`: the props of a shot in it, placed as runtime/main.ts does;
+ * `characters`: those of the shot (not built: a set may look at where they are); `seed`: the shot's own.
  */
-export async function builtShot(envId: string, seed = 7001, { props = [] as PropPlacement[], characters = [] as CharacterPlacement[] } = {}): Promise<BuildContext> {
+export async function builtShot(envId: string, setSeed = 7001, { props = [] as PropPlacement[], characters = [] as CharacterPlacement[], seed = setSeed } = {}): Promise<BuildContext> {
   const preset = Object.keys(environments[envId].lightingPresets)[0];
   const payload = {
     seed,
+    setSeed,
     fps: 30,
     quality: QUALITY.draft,
     shot: { environment: { template: envId, params: {} }, lighting: { preset }, tracks: {}, characters, props, camera: {} },

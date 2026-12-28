@@ -20,7 +20,7 @@
  *            whole of its star, a module on stilts with every stilt. The validator warns of a foot in one
  *            (src/engines/story/furniture.ts) and the story generator puts nobody there. Walls, doors in them, and what
  *            is placed by the film's seed (the antennas) or at its props are not here
- *   ground   open terrain around `area`, drawn from the shot's seed (terrain.ts): with the seed the whole of it is floor,
+ *   ground   open terrain around `area`, drawn from the scene's seed (terrain.ts): with the seed the whole of it is floor,
  *            with a height and a slope at every point; without one only `area` is, which is level whatever the seed
  */
 import type { CharacterPlacement, Vec3 } from '../../../core/schema.js';
@@ -352,7 +352,7 @@ function acrossOf(s: Shape): FloorHere['steps'] {
   return undefined;
 }
 
-/** The floor under (x, z) in set `envId`; `seed` of the shot (core/math.ts shotSeed): the open ground of a set has no height without it. */
+/** The floor under (x, z) in set `envId`; `seed` of the scene (core/scenes.ts setSeedOf): the open ground of a set has no height without it. */
 export function floorAt(envId: string, x: number, z: number, seed?: number): FloorHere {
   const f = FLOORS[envId] ?? {};
   if (f.ground && seed !== undefined) {

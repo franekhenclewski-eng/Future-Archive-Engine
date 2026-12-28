@@ -81,7 +81,8 @@ the same with `--quality preview`; the same with `--quality high --frames png`; 
   review, covering the three designed changes (S02→S03 look and light, lab-clean to low-key-mystery; S03→S04 tablet
   grip carry to read; S04→S05 place control-center to lab-interior). Identity 9 compared, 0 violations; state at all six
   cast cuts 0 m; **S02→S03 researcher 0 m and 0.0007°** (limit 5 cm); S03→S04 operator heading 25.8° for review (the
-  operator is off screen in S04; known X12 F2); the set differs at three cuts (per-shot seeds, known X12 F1). Camera:
+  operator is off screen in S04; known X12 F2); the set differs at three cuts (per-shot seeds, known X12 F1; one
+  set for a scene since the close-out, CONTINUITY.md). Camera:
   0 findings.
 - **Shot QC** (`npx tsx src/cli/shot-qc.ts testbed-production-film --quality high`, 0.65 min): S02 popping f28 8.84
   and f29 10.15 against 8 (a boot lifting across a floor tile, seen on the frames); S04 popping f13 26.53 and f14 14.37

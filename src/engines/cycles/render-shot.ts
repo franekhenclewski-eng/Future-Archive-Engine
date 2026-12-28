@@ -15,7 +15,7 @@ import path from 'node:path';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
-import { shotSeed } from '../../core/math.js';
+import { setSeedOf } from '../../core/scenes.js';
 import { loadRenderConfig } from '../../core/config.js';
 import { outDir, outputTail } from '../../core/paths.js';
 import { encodeShotFromFrames, partialFile } from '../../lib/media/encode-frames.js';
@@ -107,8 +107,8 @@ export interface CyclesShotResult extends RenderShotResult {
 /**
  * Measure the feet Blender drew (report.footContact) against the shot's locomotion plans: the planned heel, ball and
  * tip of each frame (footPointsOf the plan's foot pose, identity drawer), the contact windows and the set's floor.
- * `frames`: the frames of the shot, every one of which has to be sampled. `seed` of the shot: the open ground of a set
- * is drawn from it (floors.ts).
+ * `frames`: the frames of the shot, every one of which has to be sampled. `seed` of the scene (core/scenes.ts setSeedOf): the open
+ * ground of a set is drawn from it (floors.ts).
  */
 export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number, frames: number, seed?: number): ContactReport {
   const samples: FootContactSample[] = [];
@@ -180,7 +180,7 @@ export function measureKeptCyclesFeet(m: {
       raw,
       plans,
       envId: m.shot.environment.template,
-      seed: shotSeed(m.spec.seed, shotIndex),
+      seed: setSeedOf(m.spec, shotIndex),
       fps: m.spec.format.fps,
       frames: m.frames,
       workDir: m.workDir,
@@ -390,7 +390,10 @@ export async function renderShotCycles(opts: {
       raw: report.footContact,
       plans: built.plans,
       envId: shot.environment.template,
-      seed: built.contract.seed,
+      seed: setSeedOf(
+        spec,
+        spec.shots.findIndex((s) => s.id === shot.id),
+      ),
       fps: spec.format.fps,
       frames: total,
       workDir: opts.workDir,

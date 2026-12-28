@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { PropPlacement, ShotSpec, Track, Vec3 } from '../../../core/schema.js';
-import { prng, sampleTrack } from '../../../core/math.js';
+import { sampleTrack } from '../../../core/math.js';
 import { environments, resolveAnchor, resolveTarget } from '../library/catalog.js';
 import { alongSlope, objectsIn, restingPlace, type SetObject } from '../library/floors.js';
 import type { CharacterDef } from '../../character/characters.js';
@@ -32,7 +32,10 @@ export interface RuntimeShot {
   shot: ShotSpec;
   cast: Record<string, CharacterDef>;
   fps: number;
+  /** the shot's own seed: handheld camera, particles in the air, noise of the passes */
   seed: number;
+  /** the scene's seed (core/scenes.ts setSeedOf): dressing, props, materials and open ground, the same in every shot of it */
+  setSeed: number;
   quality: QualityProfile;
   /** cast id → URL of the identity's shared model (cinematic identities; absent = procedural character) */
   models?: Record<string, string>;
@@ -122,7 +125,6 @@ export class BuildContext {
   /** cast id → loaded identity model (payload.models), filled by FAE.load before characters are added */
   readonly models = new Map<string, THREE.Group>();
   readonly envId: string;
-  readonly rand: () => number;
   readonly renderer: THREE.WebGLRenderer;
 
   constructor(
@@ -132,8 +134,7 @@ export class BuildContext {
     this.renderer = renderer;
     this.envId = payload.shot.environment.template;
     this.controls = new ControlBus(payload.shot.tracks);
-    this.rand = prng(payload.seed);
-    this.materials = new MaterialLibrary(payload.seed, payload.quality.textureSize, renderer);
+    this.materials = new MaterialLibrary(payload.setSeed, payload.quality.textureSize, renderer);
   }
 
   get shot() {
@@ -155,7 +156,7 @@ export class BuildContext {
   placeProp(obj: THREE.Object3D, p: PropPlacement): void {
     const at = this.anchor(p.at);
     // (a prop at an `@` target stands on something: it is there already)
-    const seed = typeof p.at === 'string' && p.at.startsWith('@') ? undefined : this.payload.seed;
+    const seed = typeof p.at === 'string' && p.at.startsWith('@') ? undefined : this.payload.setSeed;
     const rest = restingPlace(this.envId, at.toArray(), seed);
     obj.position.set(...rest.at);
     obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...alongSlope([0, 1, 0], rest.slope)));
@@ -171,7 +172,7 @@ export class BuildContext {
   /** A point of the spec while the set is built, before the props and the characters; null: only the running shot knows it. */
   private placeOf(ref: Vec3 | string): Vec3 | null {
     if (typeof ref !== 'string' || !ref.startsWith('@')) return resolveAnchor(this.envId, ref);
-    const target = resolveTarget(this.envId, ref, { props: this.shot.props, cast: this.shot.characters, seed: this.payload.seed });
+    const target = resolveTarget(this.envId, ref, { props: this.shot.props, cast: this.shot.characters, seed: this.payload.setSeed });
     return target.kind === 'static' ? target.position : null;
   }
 
