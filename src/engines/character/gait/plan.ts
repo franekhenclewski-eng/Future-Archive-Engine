@@ -80,6 +80,7 @@ function begin(input: PlanInput): Draft {
       turning.filter((a) => a.start < Math.min(input.horizon, ...walking)),
       () => h0,
       0,
+      0,
       (t) => rootOf(d, t),
     ),
   });

@@ -711,6 +711,7 @@ describe('starting off the heading', () => {
       actions,
       () => 0,
       -1,
+      0,
       () => [0, 0, 0],
     );
     for (const h of [asked, asked.ahead![0].to]) {

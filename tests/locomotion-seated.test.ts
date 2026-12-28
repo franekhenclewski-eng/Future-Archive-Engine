@@ -700,6 +700,36 @@ describe('seated characters: the plan', () => {
     expect(off(first.heading, 90)).toBeLessThan(28.5);
   });
 
+  // regression: a sit that is written for before its walk comes to rest was judged at that time, at which the body could face nothing yet: a `turn` that
+  // waited for the end of the walk was not known, and no start was named, or a figure that had turned as asked was refused
+  it('a sit that is written for before the walk ends is judged as the figure stands, by what was asked of it until then', () => {
+    const DEG = Math.PI / 180;
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    const plan = (who: string, actions: object[]) => {
+      const plan = synthetic({ figure: characters[who], at: [0, 0, 0], horizon: 14, actions: actions as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: rootAt(plan, 13.9).heading / DEG };
+    };
+    const work = [
+      { clip: 'walk', start: 0.3, speed: 0.979, path: [[0, 0, 2.1]] },
+      { clip: 'turn', start: 2.2, target: [0, 1.4, 0.1] },
+      { clip: 'operate', start: 2.6, end: 5.6, target: [0.16, 1.05, 1.52] },
+    ];
+    const { why } = plan('security-sec02', [...work, { clip: 'sit', start: 2.6, end: 7.6, target: [0, 0.47, 2.1] }]);
+    expect(why).toMatch(/still has \d+° to turn: it has not come round to the `turn` at 2\.2s yet; start the sit at \d\.\d0s or later$/);
+    const start = Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]);
+    const first = plan('security-sec02', [...work, { clip: 'sit', start, end: start + 5, target: [0, 0.47, 2.1] }]);
+    expect(first.why).toBeUndefined();
+    expect(off(first.heading, 180)).toBeLessThan(28.5);
+    // the closing steps of the walk have made most of the turn when the figure stands; both are written for before that
+    const seated = plan('teodor-vance', [
+      { clip: 'walk', start: 0.3, speed: 0.9 / characters['teodor-vance'].gait, path: [[0, 0, 2]] },
+      { clip: 'turn', start: 2.3, target: [2 * Math.sin(50 * DEG), 1.4, 2 + 2 * Math.cos(50 * DEG)] },
+      { clip: 'sit', start: 2.3, target: [0, 0.47, 2] },
+    ]);
+    expect(seated.why).toBeUndefined();
+    expect(off(seated.heading, 50)).toBeLessThan(28.5);
+  });
+
   // regression: nearer to the seat than its feet stand when it sits (0.42 m) the 0.2 m by which the seat may be beside it are more than 28°
   it('a figure between the floor point under the seat and the place in front of it sits down within 28° of the seat too', () => {
     const askew = (deg: number) => {

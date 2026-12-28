@@ -215,25 +215,27 @@ export function legsOnSeat(input: PlanInput, seatHeight: number): SeatedLegs {
 }
 
 /**
- * What counts for a standing body, from `gate` on: the action that runs, from its start until it lets go (the last one that began, where several
- * run); in a pause the next action, when it begins within ACTION_BLEND of the end of the one before, or within PAUSE of it and the way home does not
- * come first (`homeFirst`), nor something to look at meanwhile for which the body has to come home (`looksFromHome`); else the way home. An action that
- * lets go before the body could begin to turn to it does not count, nor one that has waited for the gate for longer than it has left before that
- * moment, when it has less than ACTION_BLEND left. In a pause during a kneel or a crouch the way home counts: its hips come back between two things
- * that the hands do, and the arms, which go with the hips, pass the raised thigh and the helmet. Before a sit nothing that is over or yet to come turns
- * the character away from its seat: what begins as it sits down, or after that, or less than ACTION_BLEND before, counts from the sit on, and in a
- * pause before the sit the body stays as it is when it has its back to the seat (`beforeSit`). The seat holds it so, and the pause to the next action
- * is measured from the moment at which it is up again (`upAt`).
+ * What counts for a standing body, from `gate` on (its feet stand from `stands` on: a sit that is written for before that begins then): the action that
+ * runs, from its start until it lets go (the last one that began, where several run); in a pause the next action, when it begins within ACTION_BLEND of the
+ * end of the one before, or within PAUSE of it and the way home does not come first (`homeFirst`), nor something to look at meanwhile for which the body has
+ * to come home (`looksFromHome`); else the way home. An action that lets go before the body could begin to turn to it does not count, nor one that has
+ * waited for the gate for longer than it has left before that moment, when it has less than ACTION_BLEND left. In a pause during a kneel or a crouch the way
+ * home counts: its hips come back between two things that the hands do, and the arms, which go with the hips, pass the raised thigh and the helmet. Before a
+ * sit nothing that is over or yet to come turns the character away from its seat: what begins as it sits down, or after that, or less than ACTION_BLEND
+ * before, counts from the sit on, and in a pause before the sit the body stays as it is when it has its back to the seat (`beforeSit`). The seat holds it
+ * so, and the pause to the next action is measured from the moment at which it is up again (`upAt`).
  */
 function goalsOf(
   input: PlanInput,
   actions: readonly Action[],
   base: (t: number) => number,
   gate: number,
+  stands: number,
   root: (t: number) => V3,
 ): { goals: Goal[]; way: (sit: number) => { at: number; way: number; by?: Action } | undefined } {
-  /** where the character stands when a sit begins, or once it has come to rest */
-  const standAt = (sit: Action) => root(Math.max(sit.start, gate + FACING_LEAD));
+  /** when a sit can begin, and where the character stands then */
+  const sitAt = (sit: Action): number => Math.max(sit.start, stands);
+  const standAt = (sit: Action) => root(sitAt(sit));
   /** whether a sit has a seat that stays where it is and that the character reaches from there; one without is refused (sitting.ts) */
   const hasSeat = (sit: Action): boolean => {
     const seat = sit.target !== undefined && input.targets[pointKey(sit.target)]?.kind === 'static' && targetPosition(input, sit.target, sit.start);
@@ -244,29 +246,29 @@ function goalsOf(
   // what the character does, in time order; a sit that has no such seat is not among it
   const done = input.placement.actions.filter((a) => a.clip !== 'sit' || hasSeat(a)).sort((a, b) => a.start - b.start);
   const turns: Goal[] = [];
-  const sits = done.filter((a) => a.clip === 'sit');
   const seatOf = (sit: Action): V3 => targetPosition(input, sit.target, sit.start)!;
   /** when a character is up from a seat: at the end of the sit, or as it walks off or sits down on another seat (a sit without an end lasts until then) */
   const upAt = (sit: Action): number => {
     const leaves = done.find((a) => a.start > sit.start && (a.clip === 'walk' || (a.clip === 'sit' && !sameSeat(seatOf(a), seatOf(sit)))));
     return Math.min(sit.end ?? Infinity, leaves?.start ?? Infinity);
   };
+  const sits = done.filter((a) => a.clip === 'sit' && upAt(a) > stands);
   /**
    * The way of a sit. In front of a seat the seat says it. Over the seat nothing but the character does: it is what goes on through the sit and was there
-   * before it, a `turn` that began before the sit, or else another action that began more than PAUSE before (what begins later is what the hands take up
-   * as it sits down); with none its own heading.
+   * before it, a `turn` that began before the character can sit down, or else another action that it could turn to for more than PAUSE before that (what
+   * begins later is what the hands take up as it sits down); with none its own heading.
    */
   const wayOf = (sit: Action): { way: number; by?: Action } => {
-    const [pos, seat] = [standAt(sit), seatOf(sit)];
+    const [t, pos, seat] = [sitAt(sit), standAt(sit), seatOf(sit)];
     if (!overSeat(pos, seat)) return { way: backTo(pos, seat) };
-    const on = actions.filter((a) => a.start < sit.start && (a.end ?? Infinity) - ACTION_BLEND > sit.start && targetPosition(input, a.target, sit.start));
-    const by = on.filter((a) => a.clip === 'turn').at(-1) ?? on.filter((a) => Math.max(a.start, gate) < sit.start - PAUSE - 1e-9).at(-1);
-    return by ? { way: headingTo(pos, targetPosition(input, by.target, sit.start)!), by } : { way: base(sit.start) };
+    const on = actions.filter((a) => a.start < t && (a.end ?? Infinity) - ACTION_BLEND > t && targetPosition(input, a.target, t));
+    const by = on.filter((a) => a.clip === 'turn').at(-1) ?? on.filter((a) => Math.max(a.start, gate) < t - PAUSE - 1e-9).at(-1);
+    return by ? { way: headingTo(pos, targetPosition(input, by.target, t)!), by } : { way: base(t) };
   };
   /** how far a heading is off the way of a sit */
   const offOf = (sit: Action) => offWay(wayOf(sit).way);
   /** whether a walk, a kneel or a crouch comes between the thing `x` and a sit */
-  const between = (x: Goal, sit: Action): boolean => done.some((a) => a.start < sit.start && (a.clip === 'walk' ? a.start > x.from : FEET_HELD.includes(a.clip) && (a.end ?? Infinity) > x.fall));
+  const between = (x: Goal, sit: Action): boolean => done.some((a) => a.start < sitAt(sit) && (a.clip === 'walk' ? a.start > x.from : FEET_HELD.includes(a.clip) && (a.end ?? Infinity) > x.fall));
   const toSeats = new Map<Action, Goal>();
   /**
    * What counts before a sit for a body that did `last` before, and stands as `now` has it: it stays so when it has its back to the seat; else its own
@@ -277,8 +279,8 @@ function goalsOf(
     if (between(last, sit) || overSeat(standAt(sit), seatOf(sit))) return home;
     const off = offOf(sit);
     const still = !now.a || input.targets[pointKey(now.a.target)]?.kind === 'static';
-    if (still && off(now.toward(Math.min(sit.start, now.fall))) <= AT_SEAT) return now;
-    if (off(base(sit.start)) <= NEAR_SEAT) return home;
+    if (still && off(now.toward(Math.min(sitAt(sit), now.fall))) <= AT_SEAT) return now;
+    if (off(base(sitAt(sit))) <= NEAR_SEAT) return home;
     if (!toSeats.has(sit)) {
       const seat = backTo(standAt(sit), seatOf(sit));
       toSeats.set(sit, { from: -Infinity, fall: Infinity, seat, toward: () => seat });
@@ -291,13 +293,13 @@ function goalsOf(
     const at = targetPosition(input, a.target, t);
     const last = turns.at(-1);
     const off = offOf(sit);
-    return !!at && off(headingTo(root(t), at)) < off((last ? beforeSit(sit, last, last) : home).toward(sit.start));
+    return !!at && off(headingTo(root(t), at)) < off((last ? beforeSit(sit, last, last) : home).toward(sitAt(sit)));
   };
   for (const a of actions) {
     const start = Math.max(a.start, gate);
     // (one that begins within ACTION_BLEND before a sit leaves the body no time before that; one that brings it nearer to its way may use what there is)
-    const sit = sits.find((x) => x.start >= start && x.start <= start + ACTION_BLEND + 1e-9);
-    const from = sit && wayOf(sit).by !== a && !nearerSeat(a, sit, start) ? sit.start : start;
+    const sit = sits.find((x) => sitAt(x) >= start && sitAt(x) <= start + ACTION_BLEND + 1e-9);
+    const from = sit && wayOf(sit).by !== a && !nearerSeat(a, sit, start) ? sitAt(sit) : start;
     const fall = (a.end ?? Infinity) - ACTION_BLEND;
     if (fall <= from || fall - from < Math.min(ACTION_BLEND, from - a.start)) continue;
     if (!targetPosition(input, a.target, from)) continue;
@@ -340,13 +342,13 @@ function goalsOf(
     const next = turns.find((x) => x.from > t);
     if (!last || held(last.fall)) return home;
     // the seat holds the body as it sat down; when it is up again, the pause begins there
-    const sat = sits.filter((a) => a.start <= t && upAt(a) > last.fall).at(-1);
-    const now = sat ? counts(sat.start - GRID_DT / 2) : last;
+    const sat = sits.filter((a) => sitAt(a) <= t && upAt(a) > last.fall).at(-1);
+    const now = sat ? counts(sitAt(sat) - GRID_DT / 2) : last;
     if (sat && t < upAt(sat)) return now;
-    const sit = sits.find((a) => a.start > t && a.start <= (next?.from ?? Infinity) + ACTION_BLEND + 1e-9);
+    const sit = sits.find((a) => sitAt(a) > t && sitAt(a) <= (next?.from ?? Infinity) + ACTION_BLEND + 1e-9);
     if (sit) return beforeSit(sit, last, now);
     if (!next) return home;
-    const [rest, at] = sat ? [upAt(sat), now.toward(Math.min(sat.start, now.fall))] : [last.fall, last.toward(last.fall)];
+    const [rest, at] = sat ? [upAt(sat), now.toward(Math.min(sitAt(sat), now.fall))] : [last.fall, last.toward(last.fall)];
     const pause = next.from - Math.max(last.fall + ACTION_BLEND, sat ? rest : -Infinity) - GRID_DT / 2;
     return pause <= ACTION_BLEND || (pause <= PAUSE && !homeFirst(rest, at, next) && !looksFromHome(rest, at, next)) ? next : home;
   };
@@ -357,7 +359,7 @@ function goalsOf(
     return fixed && Math.abs(wrap(headingTo(root(t), targetPosition(input, a.target, t)!) - headingTo(root(t), targetPosition(input, c.target, t)!))) < ONE_WAY;
   };
   const goals = [home];
-  const events = [...turns.flatMap((x) => [x.from, x.fall]), ...sits.flatMap((a) => [a.start, upAt(a)]).filter((t) => turns.length && t > turns[0].from)];
+  const events = [...turns.flatMap((x) => [x.from, x.fall]), ...sits.flatMap((a) => [sitAt(a), upAt(a)]).filter((t) => turns.length && t > turns[0].from)];
   for (const t of events.sort((p, q) => p - q)) {
     if (t === Infinity) break;
     const g = counts(t);
@@ -368,7 +370,7 @@ function goalsOf(
     goals,
     way: (start) => {
       const sit = sits.find((x) => x.start === start);
-      return sit && { at: sit.start, ...wayOf(sit) };
+      return sit && { at: sitAt(sit), ...wayOf(sit) };
     },
   };
 }
@@ -419,15 +421,15 @@ interface Way {
 }
 
 /**
- * The facing layer over a base heading: the body turns to what counts (`goalsOf`), one after the other, each from where it is when that begins to
- * count. To an action by its weight × smoothstep(0, turnTime), home over `backTime`. So nothing that is over leads it on: it only comes to rest.
+ * The facing layer over a base heading: the body turns to what counts (`goalsOf`), one after the other, each from where it is when that begins to count. To
+ * an action by its weight × smoothstep(0, turnTime), home over `backTime`. So nothing that is over leads it on: it only comes to rest.
  *
- * Which way round is chosen as it sets off: the shorter way from where it is. `from` says where that is, whenever the plan has laid a piece of the
- * heading, because hips and feet do not always get as far as they were asked to. `among`: all actions of which `actions` are the first ones; what
- * begins to count with one of the others is left out.
+ * Which way round is chosen as it sets off: the shorter way from where it is. `from` says where that is, whenever the plan has laid a piece of the heading,
+ * because hips and feet do not always get as far as they were asked to. `stands`: from when on it can sit down. `among`: all actions of which `actions` are
+ * the first ones; what begins to count with one of the others is left out.
  */
-export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3, among = actions): Authored {
-  const all = goalsOf(input, among, base, gate, root);
+export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, stands: number, root: (t: number) => V3, among = actions): Authored {
+  const all = goalsOf(input, among, base, gate, stands, root);
   const goals = all.goals.filter((g) => !g.a || actions.includes(g.a) || g.from < g.a.start);
   const goalAt = (t: number) => goals.filter((g) => g.from <= t).length - 1;
 
@@ -558,7 +560,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
   /** the same with the sit that begins at `sit` beginning at `t` */
   const later = (sit: number, t: number): Authored => {
     const moved = input.placement.actions.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : a));
-    return facing({ ...input, placement: { ...input.placement, actions: moved } }, actions, base, gate, root, among);
+    return facing({ ...input, placement: { ...input.placement, actions: moved } }, actions, base, gate, stands, root, among);
   };
   const way = (sit: number): SitWay | undefined => {
     const its = all.way(sit);
