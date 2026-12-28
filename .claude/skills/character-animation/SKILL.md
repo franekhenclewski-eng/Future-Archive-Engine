@@ -159,7 +159,8 @@ Status table. What matters when staging:
   shot's seed, and the plan puts the feet and the body on it. The slope of the first 90 m is below 6°.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
   the second point of `path` on (`from` counts the listed points from 0). The change is a ramp of 0.5 to 0.9 s around
-  that point, so leave about 0.6 m on both sides. Two walks one after the other stop between them.
+  that point, so leave about 0.6 m on both sides. Between two corners, or between a corner and an end of the walk, a speed without that room is
+  walked slower: `fae validate` warns with the speed that it has there. Two walks one after the other stop between them.
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
   a turn. The walk slows down around a corner without room and is at its own speed again behind it. A slow walk (0.45 to
   0.65 m/s) loses 0.8 s on average at a corner of 45 to 90° with 0.6 to 1.3 m behind it, 3.0 s at most.

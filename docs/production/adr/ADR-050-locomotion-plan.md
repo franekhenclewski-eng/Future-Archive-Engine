@@ -206,10 +206,18 @@ The causes are structural:
   A slow walk stops over a time that is counted in its steps (`stopStretch`): with the ramp of the start, 0.6 of a step at 0.55 m/s, the
   last step was up to 1.2 times as long as the others and the hips sank by up to 6 cm in it. That stop takes longer, and so
   does a turn or a stop on the way, and the slow steps ask for more room: a walk that would be refused for that takes the usual steps and
-  the usual stop (`plainWalk`), and so does the walk before it that it waits for (`layWalks` lays the walks once, and again where one is
-  refused; 2026-12-27). Rejected: to choose by the arrival at the speeds alone, inside one leg of the walk: slow walks off the body's
+  the usual stop (`walkWithout`), and so does the walk before it that it waits for (`layWalks` lays the walks once, and again where one is
+  refused; 2026-12-27). What follows a walk counts like its end: a kneel, a crouch or a sit that it leaves too little time. Rejected: to choose by the arrival at the speeds alone, inside one leg of the walk: slow walks off the body's
   heading, with a corner stop or slowing down at their end were refused although the usual steps walk them. Rejected: a shorter stop of
   the longer steps, in which the hips sink further than with one step more.
+- **No speed is lost in silence.** (2026-12-27) On a path with a tight corner or steps, a stretch of `pace` without room for its speed was
+  first held to a creep and later joined to the slower one beside it, without a word: in 118 random runs with corners between a slower first and
+  last stretch, all three speeds were walked in 25, and about 90 lost one unseen. One rule now stands for the special cases (`zonedProfile`): a
+  stretch takes the room that it lacks from a neighbour that is no slower, and goes at the highest speed that is left (all three walked in
+  47, and none lost unseen). What comes out more than 15 % off, the most that the arrival rule may move a speed, is the warning
+  `pace-lost` with the speed that the walk has there. Rejected: to refuse it, because walks that older versions accepted would then
+  fail; to let a first or last stretch always take its room, because a run between short ends then loses the room for its two flights
+  and is refused (`layWalks` leaves the short end out instead).
 - **A turn is asked for from where the body is.** (2026-12-27) The heading that the actions ask for was one function of time, laid down
   before the plan knew how far hips and feet get: which way round a second look turns, and how the body goes home after the last one, was
   decided for a body that had made every turn. A look that ended early, or two on opposite sides behind the figure, then left the body with
