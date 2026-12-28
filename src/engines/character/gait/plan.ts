@@ -101,15 +101,15 @@ function tryStart(input: PlanInput, first: SitStart, repair: boolean): SitStart 
   const { actions } = input.placement;
   let start = first;
   for (let k = 0; k < START_TRIES; k++) {
-    const { sit, to, along, end } = start;
-    const move = sitLater(sit, to, along);
-    const scene = move(actions).map((a) => (a.clip === 'sit' && a.start === to && a.end !== undefined && end !== undefined ? { ...a, end } : a));
+    const { sit, to, along, lasts } = start;
+    const scene = sitLater(sit, to, along, lasts)(actions);
     const refused = layWalks(() => begin({ ...input, placement: { ...input.placement, actions: scene } }), repair).b.issues.find((i) => i.code === 'sit-room' && i.t === to);
     if (!refused) return start;
     if (!refused.start) return null;
     const next = refused.start;
     const names = (a: Action) => next.along.some((x) => x.clip === a.clip && Math.abs(x.start - a.start) < 1e-9);
-    start = { ...next, sit, along: actions.filter((a) => along.includes(a) || names(a)), ...(next.end === undefined && end !== undefined ? { end } : {}), none: first.none };
+    const longest = Math.max(lasts ?? 0, next.lasts ?? 0);
+    start = { ...next, sit, along: actions.filter((a) => along.includes(a) || names(a)), ...(longest ? { lasts: longest } : {}), none: first.none };
   }
   return null;
 }

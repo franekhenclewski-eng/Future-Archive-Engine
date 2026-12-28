@@ -425,8 +425,8 @@ export interface SitStart {
   to: number;
   /** the actions that have to move by as much with it */
   along: readonly Action[];
-  /** the end that the sit needs then, when its own is too early (s) */
-  end?: number;
+  /** how long the sit has to last at the least, when its own end is too early for one of these starts (s) */
+  lasts?: number;
   /** for how many tenths of a second later starts work as well (at most ten) */
   more: number;
   /** what the message says when there is no such start */

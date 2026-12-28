@@ -100,7 +100,8 @@ character changes are not in it.
     sit over the seat left the figure on its old heading, up to 162° off the turn; it is refused, with the action
     at fault and the first start that works.
   - A refused sit names a start that works in more cases: together with what begins with it, before the action that holds the
-    character away, for a second sit soon after the first, and with a later end where the authored one leaves too little time.
+    character away, for a second sit soon after the first, and with the time that it has to last where the authored end is too
+    early for one of the starts that are named.
   - A `turn` that begins while the character still looks at the same place no longer ends with that look for a sit after it.
   - What begins in the last 1.2 s before a sit (was 0.4 s) and goes on through it no longer turns the character away from its
     seat: it sat down up to 20° askew when the work beside the chair began 0.45 to 1 s before, or was refused.

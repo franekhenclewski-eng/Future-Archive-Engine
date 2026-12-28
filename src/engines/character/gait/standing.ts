@@ -198,7 +198,7 @@ export const offWay = (way: number) => (heading: number) => Math.abs(wrap(headin
 /**
  * The one heading that a sit asks for, its `way`, by which alone it is judged (sitting.ts), and the action that says it (`by`; none: the seat does, or the
  * character's own heading, `own`). What the body is led to as the sit begins (`to`), by the action `now` (none: the way home, or to the seat), and the
- * last action that it was led to before.
+ * action that was over last before that (`last`).
  */
 export interface SitWay {
   way: number;
@@ -234,7 +234,7 @@ function goalsOf(
   gate: number,
   stands: number,
   root: (t: number) => V3,
-): { goals: Goal[]; way: (sit: number) => { at: number; way: number; by?: Action; now?: Action } | undefined } {
+): { goals: Goal[]; way: (sit: number) => { at: number; way: number; by?: Action; now?: Action; last?: Action } | undefined } {
   /** when a sit can begin, and where the character stands then */
   const sitAt = (sit: Action): number => Math.max(sit.start, stands);
   const standAt = (sit: Action) => root(sitAt(sit));
@@ -319,10 +319,12 @@ function goalsOf(
     if (Math.abs(wrap(then - at)) <= ONE_WAY) return false;
     return Math.min(Math.abs(back), Math.abs(on)) <= ONE_WAY || (back * on > 0 && Math.abs(back + on) <= Math.PI + UNWIND);
   };
+  /** the action that has let go of the body last, at the time t */
+  const overLast = (t: number) => turns.filter((x) => x.fall <= t).reduce<Goal | undefined>((l, x) => (l && l.fall > x.fall ? l : x), undefined);
   const counts = (t: number): Goal => {
     const runs = turns.filter((x) => x.from <= t && t < x.fall).at(-1);
     if (runs) return runs;
-    const last = turns.filter((x) => x.fall <= t).reduce<Goal | undefined>((l, x) => (l && l.fall > x.fall ? l : x), undefined);
+    const last = overLast(t);
     const next = turns.find((x) => x.from > t);
     if (!last || held(last.fall)) return home;
     // the seat holds the body as it sat down; when it is up again, the pause begins there
@@ -381,8 +383,10 @@ function goalsOf(
     goals,
     way: (start) => {
       const sit = sits.find((x) => x.start === start);
-      // (two things at one place are one goal; the one that counts is the one that runs)
-      return sit && { at: sitAt(sit), now: counts(sitAt(sit) - GRID_DT / 2).a, ...wayOf(sit) };
+      if (!sit) return undefined;
+      const before = sitAt(sit) - GRID_DT / 2;
+      // (two things at one place are one goal; the one that counts is the one that runs, or that was over last)
+      return { at: sitAt(sit), now: counts(before).a, last: overLast(before)?.a, ...wayOf(sit) };
     },
   };
 }
@@ -397,12 +401,13 @@ const fadeInto =
     return hold + (then(t) - hold) * smoother(u);
   };
 
-/** A list of actions with the sit at `sit` at `to` instead, and the actions `along` moved with it. */
-export function sitLater(sit: number, to: number, along: readonly Action[]): (list: readonly Action[]) => Action[] {
+/** A list of actions with the sit at `sit` at `to` instead, for `lasts` seconds at the least, and the actions `along` moved with it. */
+export function sitLater(sit: number, to: number, along: readonly Action[], lasts = 0): (list: readonly Action[]) => Action[] {
   // (as an author writes them: what began with the sit still does to the last digit)
   const by = (t: number) => r6(t + to - sit);
   const moved = new Map(along.map((a) => [a, { ...a, start: by(a.start), ...(a.end === undefined ? {} : { end: by(a.end) }) }]));
-  return (list) => list.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: to } : (moved.get(a) ?? a))).sort((p, q) => p.start - q.start);
+  const its = (a: Action) => ({ ...a, start: to, ...(a.end === undefined ? {} : { end: Math.max(a.end, r6(to + lasts)) }) });
+  return (list) => list.map((a) => (a.clip === 'sit' && a.start === sit ? its(a) : (moved.get(a) ?? a))).sort((p, q) => p.start - q.start);
 }
 
 /** A heading, or a share of a turn, at time t. */
@@ -586,9 +591,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     const its = all.way(sit);
     if (!its) return undefined;
     const { at, ...found } = its;
-    const now = goalAt(at - GRID_DT / 2);
-    const last = goals.slice(0, now).filter((g) => g.a);
-    return { ...found, own: base(at), to: goals[now].toward(at), last: last.at(-1)?.a };
+    return { ...found, own: base(at), to: goals[goalAt(at - GRID_DT / 2)].toward(at) };
   };
   return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, way });
 }
