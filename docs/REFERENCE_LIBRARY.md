@@ -64,20 +64,29 @@ Images are not stored in git beyond small sheets in `docs/reference-scenes/` (do
 reference is the run directory under `output/` that the measurements came from (rebuilt with `lookref` on any
 machine), the measurements themselves in the registry, and a committed sheet.
 
-### Newest references (2026-12-22 to 2026-12-24)
+### Newest references (2026-12-22 to 2026-12-28)
 
 | Entries | Run | Quality | Commit | Why |
 |---|---|---|---|---|
-| lab 1.3.0, direct-indirect 1.3.0 | `20261224-061802` | preview, Cycles `review` | b85ccae | straight legs, arms clear of the body; the shadow maps of the laboratory go to the ceiling lamps over the characters |
-| suit-character 1.3.0, dof-composition 1.3.0 | `20261224-062754` | preview, Cycles `review` | b85ccae | straight legs, arms clear of the body |
+| lab 2.0.0, metal-glass 2.0.0, material-closeup 2.0.0, direct-indirect 2.0.0 | `20261228-123947` | preview, Cycles `review` | b015340 | laboratory layout 1.1.0: the terminal stands behind its keyboard; one seed for the set of a scene |
+| dof-composition 2.0.0, rim-steam-metal 3.0.0, industrial 4.0.0 | `20261228-123947` | preview, Cycles `review` | b015340 | one seed for the set of a scene |
+| suit-character 1.3.0 | `20261224-062754` | preview, Cycles `review` | b85ccae | straight legs, arms clear of the body |
 | volumetric-corridor 3.1.0, exterior-grade 1.3.0 | `20261224-065031` | preview, Cycles `review` | 454dbf2 | the same |
-| rim-steam-metal 2.2.0 | `20261224-065828` | preview, Cycles `review` | 454dbf2 | the same |
-| industrial 3.1.0, night-exterior 2.1.0 | `20261224-071148` | preview, Cycles `review` | 03da9d9 | the same |
+| night-exterior 2.1.0 | `20261224-071148` | preview, Cycles `review` | 03da9d9 | the same |
 | emergency-smoke 3.0.0 | `20261222-233728` | preview, Cycles `review` | 9c8feb8 | within every limit on 2026-12-24 (run `20261224-065828`), so not recorded again |
 
-All runs are of `testbed-cinematic-reference`, with Blender 5.0.1. What moved since the references of 2026-12-22 and 2026-12-23 is the
-figure: it stands on straight legs, its hip 12 mm (researcher) to 13 mm (operator) higher, and in Cycles its arms hang clear of the
-body. lab and exterior-grade were rendered once more from the code of the old references (4d13283): `check` found both within every
+All runs are of `testbed-cinematic-reference`, with Blender 5.0.1.
+
+The seven references of 2026-12-28 have a new configuration, not a new look: `check` found every region of the run within the limits
+of the references before it, and the largest move is ΔE 0.6 (the reflective region of metal-glass in Three.js, luminance 0.0608 to
+0.0587). All seven pairs were looked at. The two causes:
+
+- the terminal of the laboratory stands 22 cm further back (alone it moves lab, the first shot of its scene, by less than ΔE 0.05);
+- the dressing, the props and the materials of a set take the seed of the first shot of their scene, so the later shots of a scene
+  show other stains and objects than before, and the same ones as the first.
+
+What moved from the references of 2026-12-22 and 2026-12-23 to those of 2026-12-24 is the figure: it stands on straight legs, its
+hip 12 mm (researcher) to 13 mm (operator) higher, and in Cycles its arms hang clear of the body. lab and exterior-grade were rendered once more from the code of the old references (4d13283): `check` found both within every
 limit, so nothing in the machine or in Blender moved, and beside the figure the two pictures of these scenes are the same. The figure
 covers other parts of the set, which moves the small regions most:
 
@@ -88,7 +97,7 @@ covers other parts of the set, which moves the small regions most:
 - every other region stayed within ΔE 2 and is reported for its luminance alone, most of them nearly black (direct-indirect 0.0009
   to 0.0024, dof-composition 0.0002 to 0.0009).
 
-The pairs of all ten entries were looked at: figure, set and light read as before. The versions of the sets lab-interior,
+The pairs of all ten entries of 2026-12-24 were looked at: figure, set and light read as before. The versions of the sets lab-interior,
 control-center and observatory rise together with the last change of the sets; the entries that use them are recorded again then.
 
 The references before these (2026-12-22 and 2026-12-23) followed the stance that locomotion 2.0.0 plans and the sets whose painted
