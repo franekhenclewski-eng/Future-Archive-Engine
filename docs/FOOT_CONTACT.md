@@ -170,12 +170,12 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   over or yet to come turns the body away from its seat. A body with its back to the seat (within 5°) stays as it stands,
   however long the pause before the sit is: a figure that works at a place whose chair stands behind it sits down there
   without a turn. Another one goes home when its own heading has the back within 15° of the seat, and else turns its back to
-  the seat (after a walk, a kneel or a crouch it goes home). While it sits it does not turn, and the pause to the next action
-  counts from the moment at which it is up again: a figure that gets up and works on at its place within 1.2 s does not turn
-  away from it, and after a longer pause it goes home. An action that begins as the character sits down, or after that, or
-  less than 0.4 s before, does not turn it away either (one that begins up to 1 s before the sit and goes on through it does:
-  end it 0.4 s or more before). The body also goes home when a
-  `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
+  the seat. After a walk, a kneel or a crouch it goes home, and so it does on the floor point under the seat, where its own
+  heading alone says which way it sits. A sit whose seat is out of reach is refused and turns nobody. While it sits it does
+  not turn, and the pause to the next action counts from the moment at which it is up again, or walks off: a figure that gets
+  up and works on at its place within 1.2 s does not turn away from it, and after a longer pause it goes home. An action that
+  begins as the character sits down, or after that, or less than 0.4 s before, does not turn it away either (one that begins
+  up to 1 s before the sit and goes on through it does: end it 0.4 s or more before). The body also goes home when a `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
   nearer to the body's own heading. (An action far to the side after such a look then needs the time of its whole turn again:
   about 2 s at 90°, 3 s at 120 to 150°.) In the pause before a sit it does not: there the face stops short of such a target,
   and no warning says so. Look at it before the work, or let it lie within 70° of the place. In a short pause the body therefore turns before the next action begins, up to 1.6 s
@@ -836,7 +836,9 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   has knelt, crouched or walked since.
 - A sit soon after a look to the side needs the time in which the body turns back, and no `turn` makes that shorter: after a
   look of 2 s at 70 or 120° leave 0.6 s before the sit, after one of 3 s at 120° leave 1.8 s. Too early, the sit is refused,
-  and the message names the first start that works. Something that begins with the sit or soon after it may turn the body
+  and the message names the first start that works. On the floor point under the seat it needs up to 1 s after a look of 2 s,
+  and after one of 3 s 1.8 s at 90° and 2.5 s at 120 or 150°; there too it sits down askew by up to 28°, or the sit is
+  refused. Something that begins with the sit or soon after it may turn the body
   away again when the sit begins later: where the starts of a second from the first one on do not all work, the message
   says how much later the sit may begin. For a sit that begins before its walk has come to rest, with something to the side
   that begins with it, a start before the named one may work as well: the last steps of the walk stay as they are.

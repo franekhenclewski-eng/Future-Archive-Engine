@@ -566,24 +566,136 @@ describe('seated characters: the plan', () => {
     expect(soon).toBeGreaterThan(4);
   });
 
-  it('a sit without a seat, which is refused, leaves the turns to other actions as they are', () => {
+  it('a figure that stands over its seat turns back to its own heading before it sits down', () => {
+    const at = (deg: number): V3 => [1.5 * Math.sin((deg * Math.PI) / 180), 1.3, 1.5 * Math.cos((deg * Math.PI) / 180)];
+    const degrees = (plan: ReturnType<typeof synthetic>, t: number) => (rootAt(plan, t).heading * 180) / Math.PI;
+    for (const deg of [40, 60, -90, 120])
+      for (const pause of [1, 2.5]) {
+        const actions = [
+          { clip: 'stare', start: 1, end: 3, target: at(deg) },
+          { clip: 'sit', start: 3 + pause, target: [0, 0.47, 0] },
+        ];
+        const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 10, actions: actions as never });
+        const name = `looked at ${deg}°, sits down ${pause} s later`;
+        expect(
+          plan.issues.map((i) => i.code).filter((c) => c !== 'turn-slow'),
+          name,
+        ).toEqual([]);
+        expect(Math.abs(degrees(plan, 9)), name).toBeLessThan(1);
+      }
+  });
+
+  it('a figure over its seat that has no time to turn back is refused, with the first start that works', () => {
+    const at = (deg: number): V3 => [1.5 * Math.sin((deg * Math.PI) / 180), 1.3, 1.5 * Math.cos((deg * Math.PI) / 180)];
+    const plan = (deg: number, start: number) => {
+      const actions = [
+        { clip: 'stare', start: 1, end: 4, target: at(deg) },
+        { clip: 'sit', start, target: [0, 0.47, 0] },
+      ];
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 12, actions: actions as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], off: Math.abs((rootAt(plan, 11).heading * 180) / Math.PI) };
+    };
+    for (const deg of [90, -120, 150]) {
+      const { why } = plan(deg, 4.2);
+      expect(why).toMatch(/on the floor point under the seat and still has \d+° to turn: it has not turned back yet .* start the sit at \d+\.\d\ds or later$/);
+      const first = Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]);
+      expect(first).toBeLessThan(7);
+      for (const start of [first, first + 0.5, first + 1]) {
+        const later = plan(deg, Math.round(start * 10) / 10);
+        expect(later.why, `${deg}° at ${start}`).toBeUndefined();
+        expect(later.off, `${deg}° at ${start}`).toBeLessThan(28.5);
+      }
+    }
+    // (what it faces as it sits down may be set by a `turn` without an end, and it needs its time as well)
+    const turned = (start: number) => {
+      const actions = [
+        { clip: 'turn', start: 1, target: at(120) },
+        { clip: 'sit', start, target: [0, 0.47, 0] },
+      ];
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 9, actions: actions as never });
+      return { codes: plan.issues.map((i) => i.code).filter((c) => c !== 'turn-slow'), heading: (rootAt(plan, 8).heading * 180) / Math.PI };
+    };
+    expect(turned(4.5).codes).toEqual([]);
+    expect(turned(4.5).heading).toBeCloseTo(120, 0);
+    expect(turned(2).codes).toEqual(['sit-room']);
+  });
+
+  it('a sit without an end is over when the character walks off', () => {
+    const degrees = (plan: ReturnType<typeof synthetic>, t: number) => (rootAt(plan, t).heading * 180) / Math.PI;
+    const place = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, 2.5 + far * Math.cos((deg * Math.PI) / 180)];
+    const plan = (end: { end?: number }, ...later: object[]) =>
+      synthetic({ height: H, at: [0, 0, 0], horizon: 14, actions: [{ clip: 'sit', start: 0, ...end, target: [0, 0.47, -0.42] }, { clip: 'walk', start: 3, path: [[0, 0, 2.5]] }, ...later] as never });
+    // (works at a place and sits down there; works there twice in a row)
+    for (const deg of [40, 60, -80])
+      for (const later of [
+        [
+          { clip: 'operate', start: 6.5, end: 9, target: place(deg, 0.7, 1.15) },
+          { clip: 'sit', start: 10, target: place(deg + 180, 0.42, 0.47) },
+        ],
+        [
+          { clip: 'operate', start: 6.5, end: 9, target: place(deg, 0.7, 1.15) },
+          { clip: 'press', start: 9.8, end: 12, target: place(deg, 0.7, 1.15) },
+        ],
+      ]) {
+        const [open, written] = [plan({}, ...later), plan({ end: 2.2 }, ...later)];
+        const name = `place at ${deg}°, then ${(later[1] as { clip: string }).clip}`;
+        expect(
+          open.issues.map((i) => i.code).filter((c) => c === 'sit-room'),
+          name,
+        ).toEqual([]);
+        for (let t = 8; t < 11.5; t += 0.25) expect(Math.abs(degrees(open, t) - degrees(written, t)), `${name}, at ${t} s`).toBeLessThan(0.5);
+        expect(Math.abs(degrees(open, 11) - deg), name).toBeLessThan(1.5);
+      }
+  });
+
+  it('the order in which the actions are written does not matter', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const actions = [
+      { clip: 'press', start: 0.5, end: 2, target: at(40, 0.7, 1.1) },
+      { clip: 'sit', start: 3.5, end: 6, target: at(205, 0.42, 0.47) },
+      { clip: 'sit', start: 9.5, target: at(150, 0.42, 0.47) },
+    ];
+    const headings = (list: object[]) => {
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 13, actions: list as never });
+      return [plan.issues.map((i) => i.detail), Array.from({ length: 130 }, (_, k) => rootAt(plan, k / 10).heading)];
+    };
+    expect(headings([...actions].reverse())).toEqual(headings(actions));
+  });
+
+  /** the heading of a character that looks at two things in turn, and what the plan reports, with these sits among them */
+  const besideTwo = (...sits: object[]) => {
     const at = (deg: number): V3 => [1.4 * Math.sin((deg * Math.PI) / 180), 1.3, 1.4 * Math.cos((deg * Math.PI) / 180)];
     const others = [
       { clip: 'stare', start: 1, end: 3, target: at(60) },
       { clip: 'stare', start: 3.7, end: 6, target: at(70) },
     ];
-    const headings = (...sits: object[]) => {
-      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 8, actions: [...others, ...sits].sort((x, y) => (x as { start: number }).start - (y as { start: number }).start) as never });
-      return { codes: plan.issues.map((i) => i.code), at: Array.from({ length: 80 }, (_, k) => rootAt(plan, k / 10).heading) };
-    };
-    const free = headings();
+    const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 8, actions: [...others, ...sits].sort((x, y) => (x as { start: number }).start - (y as { start: number }).start) as never });
+    return { codes: plan.issues.map((i) => i.code), at: Array.from({ length: 80 }, (_, k) => rootAt(plan, k / 10).heading) };
+  };
+
+  it('a sit without a seat, which is refused, leaves the turns to other actions as they are', () => {
+    const free = besideTwo();
     expect(Math.max(...free.at)).toBeGreaterThan(1);
     // (just after the first action begins, in the pause between the two, and as the second one begins)
     for (const start of [1.3, 3.3, 3.7]) {
-      const refused = headings({ clip: 'sit', start });
+      const refused = besideTwo({ clip: 'sit', start });
       expect(refused.codes, `sit at ${start}`).toContain('sit-room');
       expect(refused.at, `sit at ${start}`).toEqual(free.at);
     }
+  });
+
+  it('a sit whose seat is out of reach, which is refused, turns nobody toward it', () => {
+    const free = besideTwo();
+    // (0.7 m to the left and 2 m behind; the last one after both actions, on the way home)
+    for (const target of [
+      [0.7, 0.47, 0],
+      [0, 0.47, -2],
+    ])
+      for (const start of [1.3, 3.3, 3.7, 7]) {
+        const refused = besideTwo({ clip: 'sit', start, target });
+        expect(refused.codes, `sit at ${start} on ${target}`).toContain('sit-room');
+        expect(refused.at, `sit at ${start} on ${target}`).toEqual(free.at);
+      }
   });
 
   // the join of the seat (sitting.ts) and the feet that answer an action (acting.ts): neither lane tested both in one shot

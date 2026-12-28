@@ -21,12 +21,11 @@
  * sit that leaves no time for it, a seat that is not behind the character. A sit that a walk delays or cuts short is a
  * `sit-shift` issue. A kneel or crouch that overlaps a sit is an `acting-walk` issue: the seat holds the body.
  */
-import { seatedLegs, type LegChain } from '../posture.js';
 import { standActing } from './acting.js';
 import { DEG, fwd, leftOf, unwrapNear } from './frame.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
-import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, offSeat, type Authored } from './standing.js';
+import { SEAT_BEYOND, TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, legsOnSeat, offSeat, overSeat, type Authored } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
 import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
 
@@ -48,7 +47,9 @@ const SIT_REST = 0.2;
 /** A foot stays where it stands when it is this near its seated footprint: closer to the seat, further from it, sideways (m). */
 const STAND = { back: 0.15, ahead: 0.08, side: 0.06 } as const;
 /** How far the character's place may be from the floor point under the seat: behind it, further ahead than its feet, sideways (m). */
-const REACH = { behind: 0.1, beyond: 0.15, side: 0.2 } as const;
+const REACH = { behind: 0.1, beyond: SEAT_BEYOND, side: 0.2 } as const;
+/** Over the seat every heading fits: there a character may sit down this far off what it has to face (rad), about what `side` allows in front of a seat. */
+const ASKEW = 28 * DEG;
 /** Two places closer than this are one (m). */
 const SAME = 0.02;
 const SIDES = ['L', 'R'] as const satisfies readonly Side[];
@@ -151,9 +152,6 @@ const span = (steps: readonly Step[]): [number, number] | null => (steps.length 
  * the next walk, or the horizon with `open` true.
  */
 export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInput, sits: readonly Sit[], pos: V3, t0: number, t1: number, open: boolean, demand: Authored): void {
-  const { leg, foot } = input.drawers.procedural;
-  const height = input.body.height;
-  const chain: LegChain = { hipHeight: leg.hipHeight, thigh: leg.thigh, shin: leg.shin, ankleHeight: foot.ankle };
   /** planned up to here; where the hips are then, off the root: over feet that still stand in front of the last seat */
   let t = t0;
   let hips: XZ = [0, 0];
@@ -191,12 +189,13 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
    * so for later ones, at most a second]; null when there is none before `until`. What the character faces depends on when it sits down (standing.ts
    * `goalsOf`), so each start is planned by itself. `undo` takes the plan back to where it stood before it stands.
    */
-  const standsBack = (s: Sit, until: number, undo: () => void, fits: (h: number) => boolean): [number, number] | null => {
+  const standsBack = (s: Sit, until: number, undo: () => void, fits: (h: number, t: number, by: Authored) => boolean): [number, number] | null => {
     let first: number | null = null;
     for (let n = Math.floor(s.start * 10 + 1e-6) + 1; n / 10 < until; n++) {
       undo();
-      standTo(n / 10, s, demand.later?.(s.start, n / 10));
-      const works = t <= n / 10 + 1e-9 && fits(headingAt(pieces, n / 10));
+      const by = demand.later?.(s.start, n / 10) ?? demand;
+      standTo(n / 10, s, by);
+      const works = t <= n / 10 + 1e-9 && fits(headingAt(pieces, n / 10), n / 10, by);
       if (first !== null && (!works || n >= first + 10)) return [first / 10, (works ? n - first : n - 1 - first) / 10];
       if (works) first ??= n;
     }
@@ -232,20 +231,26 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     const yaw = headingAt(pieces, from);
     const [f, l] = [fwd(yaw), leftOf(yaw)];
     const seat: XZ = [s.seat[0] - pos[0], s.seat[2] - pos[2]];
-    const { hipY, footForward } = seatedLegs(chain, s.seat[1] - pos[1], height);
+    const { hipY, footForward } = legsOnSeat(input, s.seat[1] - pos[1]);
     /** how far the seat is behind a character with this heading, and whether it can sit down on it */
     const behind = (h: number) => -(seat[0] * fwd(h)[0] + seat[1] * fwd(h)[2]);
-    const sitsBack = (h: number) => behind(h) >= -REACH.behind && behind(h) <= footForward + REACH.beyond && Math.abs(seat[0] * leftOf(h)[0] + seat[1] * leftOf(h)[2]) <= REACH.side;
+    const reaches = (h: number) => behind(h) >= -REACH.behind && behind(h) <= footForward + REACH.beyond && Math.abs(seat[0] * leftOf(h)[0] + seat[1] * leftOf(h)[2]) <= REACH.side;
+    const above = overSeat(pos, s.seat);
+    const sitsBack = (h: number, at: number, by = demand) => reaches(h) && !(above && (by.left?.(at, h) ?? 0) > ASKEW);
     // when it has to be up again: by its own end, the next sit on another seat, or in time for the next walk
     const next = sits.slice(k + 1).find((x) => !x.done && x.start < t1);
-    if (!sitsBack(yaw)) {
+    if (!sitsBack(yaw, from)) {
       const far = Math.hypot(...seat);
       const off = Math.acos(Math.max(-1, Math.min(1, behind(yaw) / far))) / DEG;
-      const is = `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it`;
+      const is = above
+        ? `the character stands on the floor point under the seat and still has ${((demand.left?.(from, yaw) ?? 0) / DEG).toFixed(0)}° to turn`
+        : `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it`;
       const back = away() ? null : standsBack(s, Math.min(next?.start ?? Infinity, t1, b.horizon), undo, sitsBack);
       return refuse(
         back === null
-          ? `${is}; let it stand (its \`at\`, or the end of its walk) ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`
+          ? above
+            ? `${is}; leave it more time before the sit, or let it stand ${footForward.toFixed(2)} m in front of the seat`
+            : `${is}; let it stand (its \`at\`, or the end of its walk) ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`
           : `${is}: it has not turned back yet from what it faced before; start the sit at ${s2(back[0])}${back[1] >= 1 ? ' or later' : back[1] > 0 ? ` or up to ${back[1].toFixed(1)} s later` : ''}`,
         far,
       );
