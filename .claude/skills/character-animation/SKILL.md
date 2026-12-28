@@ -181,7 +181,8 @@ Status table. What matters when staging:
   with a `turn` without an end (1.5 s before the sit for 60°, 2 s for 90°, 3.5 s for 150°), and let nothing to the side
   begin 0.4 to 1 s before a sit and go on through it: the figure sits askew. A figure that works at a place whose chair is
   behind it and then sits down there stays as it stands and needs no `turn`, unless it kneels, crouches or walks in
-  between. One whose `at` is the floor point under the seat turns back to its own heading: give it 1 s after 2 s to the side,
+  between. One whose `at` is the floor point under the seat sits facing what a `turn` without an end says, however shortly before
+  the sit that begins (too shortly: the sit is refused), else its own heading: give it 1 s to turn back after 2 s to the side,
   2.5 s after 3 s at 120°. When it is up again and works on there within 1.2 s, it stays with the place. In the pause before a
   sit the body does not turn for a `look` either: keep it within 70° of the place, or put it before the work. A body cannot
   turn toward a moving target; use `look`.

@@ -317,7 +317,7 @@ describe('seated characters: the plan', () => {
     }
     expect(named).toBeGreaterThan(5);
     expect(refused(plan([...looks[0], sitAt(5)]))).toEqual([
-      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 39° off it: it has not turned back yet from what it faced before; start the sit at 5\.80s or later$/),
+      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 39° off it: it has not turned back yet from the `stare` at 1s; start the sit at 5\.80s or later$/),
     ]);
     // the times that docs/FOOT_CONTACT.md gives: how long after a look (its side, its length) the sit can begin
     for (const [deg, lasts, gap] of [
@@ -664,6 +664,51 @@ describe('seated characters: the plan', () => {
       expect(sitAt(first).why, name).toBeUndefined();
       expect(off(sitAt(first).heading), name).toBeLessThan(28.5);
     }
+  });
+
+  // regression: over the seat the own heading would do as well as what a `turn` asked for: 0.4 to 0.9 s after the turn began the figure sat down up to 162° off
+  // it, often without a word, and one that then faced something else sat facing that
+  it('a `turn` that goes on through a sit over the seat says which way the figure sits, however shortly before it began', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    const plan =
+      (seat: V3, ...actions: { clip: string; start: number; end?: number; target: V3 }[]) =>
+      (start: number) => {
+        const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 14, actions: [...actions, { clip: 'sit', start, target: seat }].sort((x, y) => x.start - y.start) as never });
+        return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: (rootAt(plan, 13).heading * 180) / Math.PI };
+      };
+    // (so near to the floor point under the seat its place says nothing either)
+    for (const seat of [[0, 0.47, 0] as V3, [0, 0.47, -0.15] as V3])
+      for (const deg of [seat[2] ? 60 : 180, 120, -90])
+        for (const lead of [0.1, 0.4, 0.6, 0.9]) {
+          const sitAt = plan(seat, { clip: 'turn', start: 1, target: at(deg, 2, 1.4) });
+          const name = `turn to ${deg}° ${lead} s before the sit on ${seat[2]}`;
+          const { why } = sitAt(1 + lead);
+          expect(why, name).toMatch(
+            /^sit at 1\.\ds: the character stands (?:on|0\.15 m from) the floor point under the seat and still has \d+° to turn: it has not come round to the `turn` at 1s yet; start the sit at \d\.\d0s or later$/,
+          );
+          const first = sitAt(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]));
+          expect(first.why, name).toBeUndefined();
+          expect(off(first.heading, deg), name).toBeLessThan(28.5);
+        }
+    // the figure faces something else as it sits down: that is not where the chair looks
+    const beside = plan([0, 0.47, 0], { clip: 'turn', start: 1, target: at(90, 2, 1.4) }, { clip: 'stare', start: 3, end: 7, target: at(-10, 2, 1.4) });
+    const { why } = beside(5);
+    expect(why).toMatch(/still has \d+° to turn: the `stare` at 3s goes on through the sit and turns it away; start the sit at \d\.\d0s or later$/);
+    const first = beside(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]));
+    expect(first.why).toBeUndefined();
+    expect(off(first.heading, 90)).toBeLessThan(28.5);
+  });
+
+  // regression: nearer to the seat than its feet stand when it sits (0.42 m) the 0.2 m by which the seat may be beside it are more than 28°
+  it('a figure between the floor point under the seat and the place in front of it sits down within 28° of the seat too', () => {
+    const askew = (deg: number) => {
+      const seat: V3 = [-0.25 * Math.sin((deg * Math.PI) / 180), 0.47, -0.25 * Math.cos((deg * Math.PI) / 180)];
+      return synthetic({ height: H, at: [0, 0, 0], horizon: 6, actions: [{ clip: 'sit', start: 1, target: seat }] as never }).issues.map((i) => i.detail);
+    };
+    expect(askew(27)).toEqual([]);
+    for (const deg of [30, -45])
+      expect(askew(deg)).toEqual([expect.stringMatching(/^sit at 1s: the character stands 0\.25 m from the seat with its back \d\d° off it; let it stand .* and turn its back to the seat/)]);
   });
 
   it('a sit without an end is over when the character walks off', () => {

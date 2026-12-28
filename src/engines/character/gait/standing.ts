@@ -183,13 +183,29 @@ interface Goal {
 /** Whether two seat points are one seat. */
 export const sameSeat = (a: V3, b: V3): boolean => a.every((v, i) => Math.abs(v - b[i]) < 0.02);
 
-/** Whether a body at `pos` stands over a seat, on the floor point under it. */
-export const overSeat = (pos: V3, seat: V3): boolean => Math.hypot(pos[0] - seat[0], pos[2] - seat[2]) < 0.1;
+/** How far the character's place may be from the floor point under its seat: behind it, further ahead than its feet, sideways (m). */
+export const REACH = { behind: 0.1, beyond: 0.15, side: 0.2 } as const;
 
-/** How far (rad) the back of a body at `pos` is off a seat, by its heading; 0 when it stands over the seat, where it can sit down with any heading. */
-export function offSeat(pos: V3, seat: V3): (heading: number) => number {
-  const yaw = headingTo([seat[0], pos[1], seat[2]], pos);
-  return overSeat(pos, seat) ? () => 0 : (h) => Math.abs(wrap(h - yaw));
+/** Whether a body at `pos` stands over a seat: so near to the floor point under it that its place does not say which way the seat faces. */
+export const overSeat = (pos: V3, seat: V3): boolean => Math.hypot(pos[0] - seat[0], pos[2] - seat[2]) < REACH.side;
+
+/** The heading that has the back of a body at `pos` to a seat in front of which it stands. */
+export const backTo = (pos: V3, seat: V3): number => headingTo([seat[0], pos[1], seat[2]], pos);
+
+/** How far (rad) a heading is off another one. */
+export const offWay = (way: number) => (heading: number) => Math.abs(wrap(heading - way));
+
+/**
+ * The one heading that a sit asks for, its `way`, by which alone it is judged (sitting.ts), and the action that says it (`by`; none: the seat does, or the
+ * character's own heading). What the body is led to as the sit begins (`to`), by the action `now` (none: the way home, or to the seat), and the last
+ * action that it was led to before.
+ */
+export interface SitWay {
+  way: number;
+  by?: Action;
+  to: number;
+  now?: Action;
+  last?: Action;
 }
 
 /** The legs of the character on a seat of this height above its floor (m). */
@@ -197,9 +213,6 @@ export function legsOnSeat(input: PlanInput, seatHeight: number): SeatedLegs {
   const { leg, foot } = input.drawers.procedural;
   return seatedLegs({ hipHeight: leg.hipHeight, thigh: leg.thigh, shin: leg.shin, ankleHeight: foot.ankle }, seatHeight, input.body.height);
 }
-
-/** How much further from the floor point under its seat than its seated feet a character may stand to sit down (m). */
-export const SEAT_BEYOND = 0.15;
 
 /**
  * What counts for a standing body, from `gate` on: the action that runs, from its start until it lets go (the last one that began, where several
@@ -212,7 +225,13 @@ export const SEAT_BEYOND = 0.15;
  * pause before the sit the body stays as it is when it has its back to the seat (`beforeSit`). The seat holds it so, and the pause to the next action
  * is measured from the moment at which it is up again (`upAt`).
  */
-function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Goal[] {
+function goalsOf(
+  input: PlanInput,
+  actions: readonly Action[],
+  base: (t: number) => number,
+  gate: number,
+  root: (t: number) => V3,
+): { goals: Goal[]; way: (sit: number) => { at: number; way: number; by?: Action } | undefined } {
   /** where the character stands when a sit begins, or once it has come to rest */
   const standAt = (sit: Action) => root(Math.max(sit.start, gate + FACING_LEAD));
   /** whether a sit has a seat that stays where it is and that the character reaches from there; one without is refused (sitting.ts) */
@@ -220,7 +239,7 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const seat = sit.target !== undefined && input.targets[pointKey(sit.target)]?.kind === 'static' && targetPosition(input, sit.target, sit.start);
     if (!seat) return false;
     const pos = standAt(sit);
-    return Math.hypot(seat[0] - pos[0], seat[2] - pos[2]) <= legsOnSeat(input, seat[1] - pos[1]).footForward + SEAT_BEYOND;
+    return Math.hypot(seat[0] - pos[0], seat[2] - pos[2]) <= legsOnSeat(input, seat[1] - pos[1]).footForward + REACH.beyond;
   };
   // what the character does, in time order; a sit that has no such seat is not among it
   const done = input.placement.actions.filter((a) => a.clip !== 'sit' || hasSeat(a)).sort((a, b) => a.start - b.start);
@@ -232,15 +251,27 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const leaves = done.find((a) => a.start > sit.start && (a.clip === 'walk' || (a.clip === 'sit' && !sameSeat(seatOf(a), seatOf(sit)))));
     return Math.min(sit.end ?? Infinity, leaves?.start ?? Infinity);
   };
-  /** how far a heading is off the seat of a sit where the character stands then */
-  const offOf = (sit: Action) => offSeat(standAt(sit), seatOf(sit));
+  /**
+   * The way of a sit. In front of a seat the seat says it. Over the seat nothing but the character does: it is what goes on through the sit and was there
+   * before it, a `turn` that began before the sit, or else another action that began more than PAUSE before (what begins later is what the hands take up
+   * as it sits down); with none its own heading.
+   */
+  const wayOf = (sit: Action): { way: number; by?: Action } => {
+    const [pos, seat] = [standAt(sit), seatOf(sit)];
+    if (!overSeat(pos, seat)) return { way: backTo(pos, seat) };
+    const on = actions.filter((a) => a.start < sit.start && (a.end ?? Infinity) - ACTION_BLEND > sit.start && targetPosition(input, a.target, sit.start));
+    const by = on.filter((a) => a.clip === 'turn').at(-1) ?? on.filter((a) => Math.max(a.start, gate) < sit.start - PAUSE - 1e-9).at(-1);
+    return by ? { way: headingTo(pos, targetPosition(input, by.target, sit.start)!), by } : { way: base(sit.start) };
+  };
+  /** how far a heading is off the way of a sit */
+  const offOf = (sit: Action) => offWay(wayOf(sit).way);
   /** whether a walk, a kneel or a crouch comes between the thing `x` and a sit */
   const between = (x: Goal, sit: Action): boolean => done.some((a) => a.start < sit.start && (a.clip === 'walk' ? a.start > x.from : FEET_HELD.includes(a.clip) && (a.end ?? Infinity) > x.fall));
   const toSeats = new Map<Action, Goal>();
   /**
    * What counts before a sit for a body that did `last` before, and stands as `now` has it: it stays so when it has its back to the seat; else its own
    * heading when that has, near enough; else it turns its back to the seat. After a walk, kneel or crouch it is its own heading, and so it is over
-   * the seat, where nothing but that says which way the seat faces.
+   * the seat, where nothing that runs says which way it faces (`wayOf`).
    */
   const beforeSit = (sit: Action, last: Goal, now: Goal): Goal => {
     if (between(last, sit) || overSeat(standAt(sit), seatOf(sit))) return home;
@@ -249,14 +280,13 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     if (still && off(now.toward(Math.min(sit.start, now.fall))) <= AT_SEAT) return now;
     if (off(base(sit.start)) <= NEAR_SEAT) return home;
     if (!toSeats.has(sit)) {
-      const [pos, at] = [standAt(sit), seatOf(sit)];
-      const seat = headingTo([at[0], pos[1], at[2]], pos);
+      const seat = backTo(standAt(sit), seatOf(sit));
       toSeats.set(sit, { from: -Infinity, fall: Infinity, seat, toward: () => seat });
     }
     return toSeats.get(sit)!;
   };
   const home: Goal = { from: -Infinity, fall: Infinity, toward: base };
-  /** whether an action brings the back of the body nearer to the seat of a sit than what counts before that */
+  /** whether an action brings the body nearer to the way of a sit than what counts before that */
   const nearerSeat = (a: Action, sit: Action, t: number): boolean => {
     const at = targetPosition(input, a.target, t);
     const last = turns.at(-1);
@@ -265,9 +295,9 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
   };
   for (const a of actions) {
     const start = Math.max(a.start, gate);
-    // (one that begins within ACTION_BLEND before a sit leaves the body no time before that; one that brings the back to the seat may use what there is)
+    // (one that begins within ACTION_BLEND before a sit leaves the body no time before that; one that brings it nearer to its way may use what there is)
     const sit = sits.find((x) => x.start >= start && x.start <= start + ACTION_BLEND + 1e-9);
-    const from = sit && !nearerSeat(a, sit, start) ? sit.start : start;
+    const from = sit && wayOf(sit).by !== a && !nearerSeat(a, sit, start) ? sit.start : start;
     const fall = (a.end ?? Infinity) - ACTION_BLEND;
     if (fall <= from || fall - from < Math.min(ACTION_BLEND, from - a.start)) continue;
     if (!targetPosition(input, a.target, from)) continue;
@@ -334,7 +364,13 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const last = goals[goals.length - 1];
     if (g.a && last.a ? !same(g.a, last.a, t) : g.a !== last.a || g.seat !== last.seat) goals.push({ ...g, from: t });
   }
-  return goals;
+  return {
+    goals,
+    way: (start) => {
+      const sit = sits.find((x) => x.start === start);
+      return sit && { at: sit.start, ...wayOf(sit) };
+    },
+  };
 }
 
 /** A heading that is at `h` and turns at `rate` at the time `from`, on its way into `then`: it comes to rest over `T` and goes over to it in `slow` times that. */
@@ -359,9 +395,8 @@ interface Ahead {
 /**
  * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `home`: whether that is the body's own heading, and not
  * an action's target; `ahead`: what counts now and after it, for turn steps.
- * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one when the sit at `sit` begins at `t` instead; `asked`:
- * the actions that the body has been asked to face before the time t and that are not over; `left`: how far (rad) a body at the heading `h` is at t off
- * the nearest of what it is to face: those of the actions `by` that are not over, or its own heading. (A plain function counts all the time.)
+ * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one when the sit at `sit` begins at `t` instead; `way`: the
+ * way of the sit at `sit` (`SitWay`; none for one without a seat that the character reaches). (A plain function counts all the time.)
  */
 export type Authored = ((t: number) => number) & {
   ahead?: readonly Ahead[];
@@ -369,8 +404,7 @@ export type Authored = ((t: number) => number) & {
   home?: boolean;
   from?: (t: number, h: number) => Authored;
   later?: (sit: number, t: number) => Authored;
-  asked?: (t: number) => readonly Action[];
-  left?: (t: number, h: number, by: readonly Action[]) => number;
+  way?: (sit: number) => SitWay | undefined;
 };
 
 /**
@@ -393,7 +427,8 @@ interface Way {
  * begins to count with one of the others is left out.
  */
 export function facing(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3, among = actions): Authored {
-  const goals = goalsOf(input, among, base, gate, root).filter((g) => !g.a || actions.includes(g.a) || g.from < g.a.start);
+  const all = goalsOf(input, among, base, gate, root);
+  const goals = all.goals.filter((g) => !g.a || actions.includes(g.a) || g.from < g.a.start);
   const goalAt = (t: number) => goals.filter((g) => g.from <= t).length - 1;
 
   /** Where `to` is for a body at `at`: on the way that it has begun (at most UNWIND more than the shorter one), else on the shorter one. */
@@ -525,17 +560,15 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     const moved = input.placement.actions.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : a));
     return facing({ ...input, placement: { ...input.placement, actions: moved } }, actions, base, gate, root, among);
   };
-  /** the goals that count or still run at t, of those that began to count before; what begins at t is not among them */
-  const facedAt = (t: number): Goal[] => {
-    const now = goalAt(t - GRID_DT / 2);
-    return goals.slice(0, now + 1).filter((g, k) => g.a && (k === now || g.fall > t));
+  const way = (sit: number): SitWay | undefined => {
+    const its = all.way(sit);
+    if (!its) return undefined;
+    const { at, ...found } = its;
+    const now = goalAt(at - GRID_DT / 2);
+    const last = goals.slice(0, now).filter((g) => g.a);
+    return { ...found, to: goals[now].toward(at), now: goals[now].a, last: last.at(-1)?.a };
   };
-  const asked = (t: number): Action[] => facedAt(t).map((g) => g.a!);
-  const left = (t: number, h: number, by: readonly Action[]): number => {
-    const ways = facedAt(t).filter((g) => by.includes(g.a!));
-    return Math.min(...[base, ...ways.map((g) => g.toward)].map((to) => Math.abs(wrap(h - to(t)))));
-  };
-  return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, asked, left });
+  return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, way });
 }
 
 /** Yaws of the two standing footprints, unwrapped near `ref`. */
@@ -958,7 +991,7 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
  * Standing at `pos` over [t0, t1): the heading follows the authored one (`demand`) within the hip range and turns in
  * steps beyond it. The steps to something are made while it counts, or something after it that is on the same way (`stepsAhead`), and those that do
  * not fit are not begun. `t1` is the start of the next walk (its start turn takes over), of a kneel or crouch (no foot steps from then on) or of a
- * sit (`seat`: how far a heading is off it, `offSeat`; nothing turns the body after that), or the horizon with `open` true. Pushes the heading pieces.
+ * sit (`seat`: how far a heading is off its way, `offWay`; nothing turns the body after that), or the horizon with `open` true. Pushes the heading pieces.
  */
 export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored, seat?: (heading: number) => number): void {
   lay(b, pieces, t0, t1, authored, (t, end, demand, anew) => {
@@ -977,7 +1010,7 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const rests = (fn: (t: number) => number) => (open && end === t1) || (Math.abs(carriedTo(fn, end) - yaw) <= range && restsSoon(fn, t, end, rate, next));
     // (nor may they set out on a turn that the next walk or hold cuts short, nor, once their steps are made, on what is left of it when that is soon
     // over; hips that already turn may go on, but not faster than HIP_RATE, and before a sit they may set out as well on their way home or nearer to the
-    // seat, since nothing cuts that turn short: it is over by then, or it is not made alone)
+    // way of the sit, since nothing cuts that turn short: it is over by then, or it is not made alone)
     const short = end - t < TOO_LATE && (end === t1 ? !open : !anew);
     const ref = followFrom(pieces, demand, t);
     const sits = !!seat && end === t1 && (!!demand.home || seat(demand(end)) < seat(here));
