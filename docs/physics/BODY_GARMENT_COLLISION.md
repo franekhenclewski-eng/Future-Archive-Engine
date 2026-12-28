@@ -185,9 +185,11 @@ hem, a finger), and is left to the last step; raising the whole face after it mo
 under, and a part beside it is then clear of the cloth although it lies below it. A bound change under 20 µm is ignored.
 A garment has settled when a round finds nothing to correct or moves no bound by more than `settleToleranceM`. After
 `maxRounds` rounds without that, the rounds stop and the garment is reported as not settled (G02 fails). A face that
-only a corner far from the contact can lift needs many: with 3 % of the weight there it takes 38 rounds from 0.3 mm. The
-24 rounds of fit 1.0.0 were too few for single frames of the e2e-02 motions; `maxRounds` is 48, the tolerance is
-unchanged.
+only a corner far from the contact can lift needs many: with 3 % of the weight there it takes 38 rounds from 0.3 mm. One
+that no rise clears goes on to its cap: 66 rounds for a layer face (6.55 mm) at just over the tolerance. The 24 rounds
+of fit 1.0.0 were too few for single frames of the e2e-02 motions, and 48 for one pose of 466 in the cup track of the
+motion engine (it settles in round 49; seven frames failed G02 for it). `maxRounds` is 96, the tolerance is unchanged;
+poses that settled before end in the same state.
 
 **Order.** Each garment is solved innermost first. The body alone is settled before any layer asks for more room;
 then layers and body together. Where an outer layer could not rise (no room, or no priority), the layer below then
@@ -298,7 +300,7 @@ defect that the checks allow, cloth far from a failing check, a pose whose own s
 | --- | --- | --- | --- |
 | `maxSweeps` | 400 | `frameReach` | 0.06 m |
 | `tolerance` | 1e-6 m | `ownReach` | 0.08 m |
-| `maxRounds` | 48 | `ownCos` | 0.03 |
+| `maxRounds` | 96 | `ownCos` | 0.03 |
 | `settleToleranceM` | 1e-4 m | `layerReach` | 0.02 m |
 | `spread` | 1/16 | `pokeReach` | 0.015 m |
 | `spreadBendRefNm` | 8e-6 N·m | `layerPokeReach` | 0.006 m |

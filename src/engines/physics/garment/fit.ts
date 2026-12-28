@@ -83,7 +83,8 @@ export interface FitOptions {
   /**
    * Rounds of the coarse-face correction per garment and phase (the body, then the layers). It ends work that would not
    * end and is no tolerance: a face that only a corner of weight w can lift comes up by w of what is missing in a round,
-   * so with w = 0.03 the correction needs 38 rounds from 0.3 mm to under the settle tolerance.
+   * so with w = 0.03 the correction needs 38 rounds from 0.3 mm to under the settle tolerance. And one that no rise clears
+   * goes on to its cap: a face over a layer, 6.55 mm with the default gap, takes 66 rounds at just over that tolerance.
    */
   maxRounds: number;
   /**
@@ -148,7 +149,7 @@ export interface FitOptions {
 export const DEFAULT_FIT_OPTIONS: FitOptions = {
   maxSweeps: 400,
   tolerance: 1e-6,
-  maxRounds: 48,
+  maxRounds: 96,
   settleToleranceM: 1e-4,
   spread: 1 / 16,
   spreadBendRefNm: 8e-6,
@@ -224,7 +225,7 @@ export interface FitGarmentStats {
   converged: boolean;
   /** the coarse-face corrections ended with nothing left to correct (false: stopped at maxRounds) */
   settled: boolean;
-  /** the largest change of a bound in the last round of corrections, m (0 when nothing was left to correct) */
+  /** the largest change of a bound in the last round of corrections, m (0 when nothing was left to correct); in a motion, of every pose that `settled` counts */
   lastCorrectionM: number;
   residualM: number;
 }
@@ -1187,7 +1188,7 @@ export class GarmentFit {
    * The first frame is corrected from the blend without a limit. A frame therefore depends on the whole motion before it
    * and the few frames after it that the blend reads, and on nothing else: not on the frames asked for before. The frames
    * between the last one asked for and this one are placed on the way. The sweeps and rounds of the result are those of
-   * the frame's own height fit, and it has converged when every height fit of its blend has.
+   * the frame's own height fit, and it has converged and settled when every height fit of its blend has.
    */
   motion(m: FitMotion): (frame: number) => FitResult {
     const spacing = this.options.motionSpacing;
@@ -1225,6 +1226,7 @@ export class GarmentFit {
           ...copy(c),
           converged: frames.every((f) => alone.get(f)!.cloths[i].converged),
           settled: frames.every((f) => alone.get(f)!.cloths[i].settled),
+          lastCorrection: Math.max(...frames.map((f) => alone.get(f)!.cloths[i].lastCorrection)),
         })),
         lift: Object.fromEntries(parts.map((id, i) => [id, lift[i]])),
         projection,

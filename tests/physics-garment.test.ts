@@ -41,6 +41,7 @@ import {
   toMesh,
   toRenderer,
   type DressedPoses,
+  type FitOptions,
 } from '../src/engines/physics/index.js';
 
 const one = syntheticDressed({ layers: false, arm: false });
@@ -471,10 +472,8 @@ describe('the options of a layer relation and of a body region', () => {
     expect(wide).toBeGreaterThan(-0.004);
   });
 
-  it('a face that only a corner far from the overlap can lift is lifted until it settles', () => {
-    // Regression (a motion of e2e-02 at 24 frames per second): one frame was still 0.104 mm from settled when its rounds ran
-    // out, which failed G02 in the seven frames it decides. Here the free corner has 3 % of the weight at the overlap, so
-    // every round takes 3 % of the 0.3 mm that are missing: 38 rounds until a round corrects less than 0.1 mm
+  /** a sheet over a triangle; a face `over` it lies 0.3 mm too low there, and only its far corner, with `weight` at the overlap, is free to lift it */
+  const farCorner = (weight: number, options?: Partial<FitOptions>) => {
     const n = 24;
     const skin: number[] = [];
     const tris: number[] = [];
@@ -499,7 +498,7 @@ describe('the options of a layer relation and of a body region', () => {
     const inner = triangle(
       'inner',
       [
-        [0.04, 0.0024],
+        [0.04, weight * 0.08],
         [0.035, -0.01],
         [0.045, -0.01],
       ],
@@ -521,11 +520,36 @@ describe('the options of a layer relation and of a body region', () => {
       garments: [inner, outer],
       relations: [LayerRelationSchema.parse({ inner: 'inner', outer: 'outer', gapM })],
       order: ['inner', 'outer'],
+      options,
     });
-    const { settled, rounds, lastCorrectionM } = fit.solve(skin, { inner: inner.bind, outer: outer.bind }).stats.garments.outer;
+    return { fit, skin, inner: inner.bind, outer: outer.bind };
+  };
+
+  // Regression (motions of e2e-02): single poses were still 0.104 mm (at 24 rounds) and 0.136 mm (at 48, a frame of the
+  // motion engine) from settled when their rounds ran out, which failed G02 in the seven frames each decides. Every round
+  // takes the weight of what is missing, until a round corrects less than 0.1 mm or the corner is at its cap (9.5 mm: the
+  // second one, as in that frame)
+  it.each([
+    [0.03, 38],
+    [0.0175, 54],
+  ])('a face that only a corner far from the overlap can lift, with %s of the weight, is lifted until it settles', (weight, expected) => {
+    const { fit, skin, inner, outer } = farCorner(weight);
+    const { settled, rounds, lastCorrectionM } = fit.solve(skin, { inner, outer }).stats.garments.outer;
     expect(settled).toBe(true);
-    expect(rounds).toBe(38);
+    expect(rounds).toBe(expected);
     expect(lastCorrectionM).toBeLessThan(1e-4);
+  });
+
+  it('a frame that has not settled says by how much, whichever pose of its blend it is', () => {
+    // Regression: four of the seven frames failed G02 with "last 0.00 mm" or less than the tolerance, the number of their own pose
+    const { fit, skin, inner, outer } = farCorner(0.03, { maxRounds: 10 });
+    const clear = outer.map((v, i) => (i % 3 === 2 ? v + 0.001 : v));
+    const solve = fit.motion({ first: 0, last: 2, at: (f) => ({ body: skin, targets: { inner, outer: f === 1 ? outer : clear }, colliders: [] }) });
+    for (const f of [0, 1, 2]) {
+      const { settled, lastCorrectionM } = solve(f).stats.garments.outer;
+      expect(settled).toBe(false);
+      expect(lastCorrectionM).toBeGreaterThan(1e-4);
+    }
   });
 
   describe('the skin a particle lies over, between a flat trunk and a bar that passes over it', () => {
