@@ -210,10 +210,10 @@ describe('the trunk (torso 1.2.0)', () => {
 
 describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
   it(
-    'a head that nods by 1° in 4 s does not make it creep: no point moves 1 mm a frame (4.6 mm, 81 of 100 tips above 1 mm, before IN_BODY and PACE)',
+    'a head that nods by 1° in 4 s does not make it creep: no point moves 1 mm a frame (11 mm with the rest pull dropped at once inside the body and the whole pace)',
     () => {
-      // either of the two alone holds it, so this test does not guard the rest pull that fades inside the body: that is the one
-      // on the ponytail in the plain hood in tests/character-detail-dynamics.test.ts
+      // either of the two alone holds it (IN_BODY 0.3 mm, PACE 0.6 mm), so this test does not guard the rest pull that fades
+      // inside the body: that is the one on the ponytail in the plain hood in tests/character-detail-dynamics.test.ts
       const fps = 24,
         N = 7 * fps;
       const head = Array.from({ length: N }, (_, f) => posed(0, Math.sin((2 * Math.PI * f) / (4 * fps))));
