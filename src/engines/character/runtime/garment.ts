@@ -123,16 +123,14 @@ export class Wardrobe {
     this.reach = new THREE.Sphere(new THREE.Vector3(), 0.8 * H);
   }
 
-  /** Put on a piece that is made in the rest pose (m, from the root), bound by `rule`; a `stiff` one goes by its middle as a whole. */
-  wear(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], rule: Rule, stiff = false): THREE.SkinnedMesh {
+  /** Put on a piece that is made in the rest pose (m, from the root), bound by `rule`; one that does not bend goes as a whole with the point `at`. */
+  wear(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], rule: Rule, at?: THREE.Vector3): THREE.SkinnedMesh {
     const { position } = geometry.attributes;
     const index = new Uint16Array(position.count * 4);
     const weight = new Float32Array(position.count * 4);
-    const middle = new THREE.Vector3();
-    if (stiff) new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute).getCenter(middle);
     const p = new THREE.Vector3();
     for (let i = 0; i < position.count; i++) {
-      if (stiff) p.copy(middle);
+      if (at) p.copy(at);
       else p.fromBufferAttribute(position, i);
       const hold = rule(p.x / this.H, p.y / this.H - PROPORTIONS.pelvis, p.z / this.H)
         .sort((a, b) => b[1] - a[1])
@@ -150,20 +148,5 @@ export class Wardrobe {
     mesh.boundingSphere = this.reach; // (its own would be that of the pose in which it is asked for first)
     this.J.pelvis.add(mesh);
     return mesh;
-  }
-
-  /** Sew on what was put on the pelvis, the waist and the chest as a stiff part of the joint. */
-  sew() {
-    const { pelvis, spine, chest } = this.J;
-    pelvis.parent!.updateMatrixWorld(true);
-    for (const joint of [pelvis, spine, chest])
-      for (const part of [...joint.children]) {
-        if (!(part as THREE.Mesh).isMesh || (part as THREE.SkinnedMesh).isSkinnedMesh) continue;
-        joint.remove(part);
-        part.traverse((o) => {
-          const { isMesh, geometry, material, matrixWorld, name } = o as THREE.Mesh;
-          if (isMesh) this.wear(geometry.clone().applyMatrix4(matrixWorld), material, joint === pelvis ? HANGING : TRUNK, !!part.userData.stiff).name = name;
-        });
-      }
   }
 }

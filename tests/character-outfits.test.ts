@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { characters } from '../src/engines/character/characters.js';
 import { THREE } from './helpers/character-harness.js';
-import { around, dressed, openEdges, pose, shells, standingEdges, trunkRing } from './helpers/outfit-shells.js';
+import { around, dressed, liftOff, openEdges, pose, shells, standingEdges, tallest, trunkRing } from './helpers/outfit-shells.js';
 
 /** The jackets and coats that are worn over something, and half of the angle that they are open in front (deg). */
 const OVER: Record<string, number> = { 'ilse-maren': 0, 'jonah-okafor': 0, 'teodor-vance': 31, 'ana-petrov': 24 };
@@ -58,5 +58,36 @@ describe('the jacket of a bent trunk', () => {
       if (mm > worst.mm) worst = { mm, at: String(arm) };
     }
     expect(worst.mm, worst.at).toBeLessThan(1);
+  });
+});
+
+describe('what is sewn or strapped on', () => {
+  /** What lies flat on the cloth of a trunk: the zip, webbing and cords (by the key of their material). */
+  const FLAT = ['zip', 'strap', 'lanyard'];
+  const worn = Object.keys(characters).filter((id) => id !== 'ana-petrov'); // (she wears none)
+
+  it.each(worn)('lies on the cloth of %s, however the trunk bends', (id) => {
+    const rig = dressed(id);
+    const { shoulderL, shoulderR, neck, hipL, hipR } = rig.joints;
+    for (const bend of [{}, ...BENDS.filter(({ spine: [x, , z], chest: [, y] }) => x === 35 && z >= 0 && y >= 0)]) {
+      pose(rig, bend);
+      const trunk = shells(rig.joints.pelvis, [shoulderL, shoulderR, neck, hipL, hipR]);
+      const flat = trunk.filter((s) => FLAT.includes(s.cloth) && !(s.mesh.geometry instanceof THREE.TorusGeometry));
+      expect(flat.length, 'strips').toBeGreaterThan(0);
+      for (const piece of flat) {
+        const on = tallest(trunk, piece.cloth === 'lanyard' ? 'under' : 'main');
+        const off = liftOff(piece, on).map((m) => 1000 * m);
+        expect(Math.max(...off), `${piece.cloth} ${JSON.stringify(bend)}`).toBeLessThanOrEqual(5);
+        expect(Math.min(...off), `${piece.cloth} ${JSON.stringify(bend)}`).toBeGreaterThan(-1);
+      }
+    }
+  });
+
+  it.each(worn.filter((id) => characters[id].outfit.base !== 'expedition-parka' && !OVER[id]))('ends the zip of %s over the belt', (id) => {
+    const rig = dressed(id);
+    const belt = rig.joints.spine.getWorldPosition(new THREE.Vector3()).y;
+    const zip = shells(rig.joints.pelvis).find((s) => s.cloth === 'zip')!;
+    const lowest = Math.min(...zip.tris.filter((_, i) => i % 3 === 1));
+    expect(lowest).toBeGreaterThan(belt);
   });
 });

@@ -167,7 +167,6 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
   dress(tailor);
   for (const side of ['L', 'R'] as const) shoe(tailor, side, P.ankle * H);
   gear(tailor, head);
-  tailor.wardrobe.sew();
 
   // hands
   const gloveMat = def.outfit.gloves ? tailor.mat('gloves', def.outfit.gloves, def.outfit.base === 'biosuit' ? 'rubber' : 'leather') : skin;

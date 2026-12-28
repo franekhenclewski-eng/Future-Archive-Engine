@@ -22,23 +22,23 @@ export type Row = readonly [y: number, across: number, deep: number];
 /** The rings of a profile [[y, r]] whose depth is `depth` of its width. */
 export const rows = (profile: ReadonlyArray<readonly [number, number]>, depth: number): Row[] => profile.map(([y, r]) => [y, r, r * depth]);
 
-/**
- * The cloth over the rings of a garment, from the lowest to the highest, with a smooth line through them (a ring at least
- * every `step`, so that the cloth can bend). `open`: how far it is open in front at a height (rad); such a garment is seen from inside too.
- */
-export function mantle(rings: readonly Row[], opts: { open?: (y: number) => number; segments?: number; step?: number } = {}): THREE.BufferGeometry {
-  const { open, segments = 40, step = 0.012 } = opts;
+/** The rings of a garment, from the lowest to the highest, with a smooth line through them: one at least every `step`, so that the cloth can bend. */
+export function outline(rings: readonly Row[], step = 0.012): Row[] {
   const line = new THREE.CatmullRomCurve3(
     rings.map(([y, across, deep]) => new THREE.Vector3(across, y, deep)),
     false,
     'centripetal',
   );
-  const along = line.getSpacedPoints(Math.max(rings.length, Math.ceil(line.getLength() / step)));
+  return line.getSpacedPoints(Math.max(rings.length, Math.ceil(line.getLength() / step))).map(({ x, y, z }): Row => [y, Math.max(0, x), Math.max(0, z)]);
+}
+
+/** The cloth over the rings of a garment. `open`: how far it is open in front at a height (rad); such a garment is seen from inside too. */
+export function mantle(along: readonly Row[], open?: (y: number) => number, segments = 40): THREE.BufferGeometry {
   const at = (j: number, i: number) => {
-    const { x, y, z } = along[Math.min(along.length - 1, Math.max(0, j))];
+    const [y, across, deep] = along[Math.min(along.length - 1, Math.max(0, j))];
     const gap = open?.(y) ?? 0;
     const a = gap / 2 + ((2 * Math.PI - gap) * (open ? Math.min(segments, Math.max(0, i)) : i)) / segments;
-    return new THREE.Vector3(Math.max(0, x) * Math.sin(a), y, Math.max(0, z) * Math.cos(a));
+    return new THREE.Vector3(across * Math.sin(a), y, deep * Math.cos(a));
   };
   const [position, normal, uv, index]: number[][] = [[], [], [], []];
   for (let j = 0; j < along.length; j++)

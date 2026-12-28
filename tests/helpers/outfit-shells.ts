@@ -9,7 +9,7 @@ type Rig = ReturnType<typeof build>['rig'];
 /** A drawn mesh in the world: nine numbers a triangle. */
 export interface Shell {
   mesh: THREE.Mesh;
-  /** the key that outfits.ts gives the material: main, coat-open, legs, under, seam … */
+  /** the key that outfits.ts gives the material: main, coat-open, legs, under, seam, zip … */
   cloth: string;
   tris: Float64Array;
 }
@@ -42,7 +42,8 @@ export function shells(from: THREE.Object3D, leave: readonly THREE.Object3D[] = 
       const tris = new Float64Array(n * 3);
       for (let i = 0; i < n; i++) tris.set(at[index ? index.getX(i) : i], i * 3);
       const name = (mesh.material as THREE.Material).name;
-      out.push({ mesh, cloth: /[-:](main|coat-open|legs|under)(?::|$)/.exec(name)?.[1] ?? name, tris });
+      // (character.ts names a material '<two words>-<key>' or '<character>:<key>:<colour>:<kind>')
+      out.push({ mesh, cloth: name.includes(':') ? name.split(':')[1] : name.split('-').slice(2).join('-'), tris });
     }
     o.children.forEach(visit);
   };
@@ -124,6 +125,42 @@ export function trunkRing(rig: Rig, y: number): Ring {
         ? spine.localToWorld(new THREE.Vector3(0, y * H, 0))
         : chest.localToWorld(new THREE.Vector3(0, Math.min(y * H - chest.position.y, neck.position.y), 0));
   return { centre, up: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), front: new THREE.Vector3(0, 0, 1).applyQuaternion(turn) };
+}
+
+/** The cloth of a kind that covers the trunk: the tallest shell of it (a hood or a collar is made of the same). */
+export function tallest(list: readonly Shell[], cloth: string): Shell {
+  const height = ({ tris }: Shell) => {
+    let [lo, hi] = [Infinity, -Infinity];
+    for (let i = 1; i < tris.length; i += 3) [lo, hi] = [Math.min(lo, tris[i]), Math.max(hi, tris[i])];
+    return hi - lo;
+  };
+  return list.filter((s) => s.cloth === cloth).sort((a, b) => height(b) - height(a))[0];
+}
+
+/** How far each corner of `piece` is out of `cloth` (m; negative: inside). */
+export function liftOff(piece: Shell, cloth: Shell): number[] {
+  const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  const flat = new THREE.Triangle(...tri);
+  const [q, near, n, out] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const seen = new Map<string, number>();
+  for (let v = 0; v < piece.tris.length; v += 3) {
+    const p = new THREE.Vector3().fromArray(piece.tris, v);
+    const key = p.toArray().map((x) => x.toFixed(5)).join(); // prettier-ignore
+    if (seen.has(key)) continue;
+    let best = Infinity;
+    for (let i = 0; i < cloth.tris.length; i += 9) {
+      if (Math.abs(cloth.tris[i + 1] - p.y) > best + 0.06) continue;
+      tri.forEach((t, k) => t.fromArray(cloth.tris, i + k * 3));
+      flat.closestPointToPoint(p, q);
+      const d = q.distanceTo(p);
+      if (d >= best) continue;
+      best = d;
+      near.copy(q);
+      flat.getNormal(n);
+    }
+    seen.set(key, best * (out.copy(p).sub(near).dot(n) < 0 ? -1 : 1));
+  }
+  return [...seen.values()];
 }
 
 interface Edge {
