@@ -64,8 +64,8 @@ change. The gate is **not met in full**:
 - **No renderer** draws the fitted garments: S3-2, S3-3 and S3-4 are NOT VERIFIED in a render (Part VI).
 
 Limits were not changed. C5 is still judged by the internal Stage 2 (global stage 3) definition (2 mm, 2 % of covered
-vertices per item per pose). The case-by-case table is in the
-[Part II section of the handover reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
+vertices per item per pose). The case-by-case table is in the [Part II section of the handover
+reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
 
 **Closed in Part VI (engine 0.3.0).** The rows above are the record of Part II. Since then, with unchanged limits:
 
@@ -76,11 +76,11 @@ vertices per item per pose). The case-by-case table is in the
 - **Addendum T case 6** (e2e-02 collar) has its own test: no neck vertex is counted through either suit in any pose;
 - a frame of a motion is placed from the frame before it: g6 pop 3.36 mm (16.11 mm in Part II), a held pose holds the
   cloth, also on a figure that travels, and no check fails in any frame of the four committed motions; on two layers
-  that sit down a step of up to 6.84 mm in a frame stays (g9), and one of 7.68 mm where a fingertip goes through a loose
+  that sit down a step of up to 6.78 mm in a frame stays (g9), and one of 7.10 mm where a fingertip goes through a loose
   hem (g7);
 - between the exported poses a check can still fail in a pose that is fitted alone: with the joints turned 4 of 316
-  poses of two characters (G12, a hand on its way through a loose hem; as frames of a motion they pass), and 3 of 465
-  blends in which the vertices move in a straight line, which shortens an arm to a fifth of its length;
+  poses of two characters (G12, a hand on its way through a loose hem; as frames of a motion they pass, there and back),
+  and 3 of 465 blends in which the vertices move in a straight line, which shortens an arm to a fifth of its length;
 - `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of
   the character and motion engines, and the physics engine gets no grasp of its own.
 
@@ -128,8 +128,8 @@ Whether correctives change the e2e-02 `sit` layer failure: measured, they do not
 
 ## Part IV — Animation layer and dynamic grasp (S3-5, S3-6)
 
-*Status:* implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled
-in production; not accepted ([motion/README.md](../motion/README.md), [deformation/README.md](../deformation/README.md)).
+*Status:* implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled in
+production; not accepted ([motion/README.md](../motion/README.md), [deformation/README.md](../deformation/README.md)).
 The plan below is kept as written.
 
 - **Posture offsets** on clips.
