@@ -316,7 +316,7 @@ describe.skipIf(!have('e2e-03'))('re-run on the export: e2e-03 (needs output/_ph
     }
   }, 240_000);
 
-  it('a fingertip goes through the loose hem between `walk` and `reach` (g7): no check fails in any frame, and no particle leaves its skinned position by more than 8 mm in one', () => {
+  it('a fingertip goes through the loose hem between `walk` and `reach` (g7): no check fails in any frame, and none needs a step without a limit', () => {
     // towards the blend no state passes in frame 11, however far the cloth may go; towards the fit of the pose itself one does
     const between = (a: number[], b: number[], u: number) => a.map((v, i) => v + (b[i] - v) * u);
     const { items, results } = motion('e2e-03', 15, (p, f) => (f <= 8 ? between(p.stand, p.walk, f / 8) : between(p.walk, p.reach, f / 8 - 1)));
@@ -326,7 +326,10 @@ describe.skipIf(!have('e2e-03'))('re-run on the export: e2e-03 (needs output/_ph
       const by = at[f].map((v, i) => v - input[f][i] - (at[f - 1][i] - input[f - 1][i]));
       return Math.max(...by.map((_, i) => (i % 3 ? 0 : Math.hypot(by[i], by[i + 1], by[i + 2]))));
     };
-    for (let f = 1; f < at.length; f++) expect(step(f), `f${f}`).toBeLessThan(0.008);
+    // 12 mm is the last width a frame tries before it lets every particle go as far as it likes, which was 17.12 mm here. No
+    // limit of a check, and not the measured step: that one is 7.68 to 7.70 mm when the last bits of the poses change,
+    // so another processor or build may end elsewhere in there
+    for (let f = 1; f < at.length; f++) expect(step(f), `f${f}`).toBeLessThan(0.012);
   }, 400_000);
 });
 
