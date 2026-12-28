@@ -4,18 +4,23 @@
  * determinism. Runs everywhere: it needs no character data.
  */
 import { describe, expect, it } from 'vitest';
+import type { ZodType } from 'zod';
 import {
   BODY_REGIONS,
   BodyCollisionSchema,
   BodySurface,
   C5_FRACTION_LIMIT,
   DEFAULT_BODY_COLLISION,
+  FootContactSchema,
   GARMENT_MATERIALS,
   GARMENT_QC_THRESHOLDS,
+  GarmentFit,
   GarmentSchema,
   LAYER_CLASSES,
+  LayerRelationSchema,
   MeshBvh,
   QC_THRESHOLDS,
+  RegionParamsSchema,
   SYNTHETIC,
   applyBinding,
   bindMesh,
@@ -26,6 +31,7 @@ import {
   garmentMaterialIssues,
   garmentQc,
   garmentQcSummary,
+  hashNumbers,
   measurePose,
   regionOfBone,
   regionParams,
@@ -35,6 +41,7 @@ import {
   toMesh,
   toRenderer,
   type DressedPoses,
+  type FitOptions,
 } from '../src/engines/physics/index.js';
 
 const one = syntheticDressed({ layers: false, arm: false });
@@ -59,19 +66,33 @@ describe('contracts', () => {
     expect(regionParams(spec, 'chest').skinOffsetM).not.toBe(0.002);
   });
 
-  it('keeps penetration tolerance, margin, thickness, contact offset, render separation and clearance apart', () => {
+  it('keeps penetration tolerance, margin, thickness, contact offset and render separation apart', () => {
     const spec = BodyCollisionSchema.parse(DEFAULT_BODY_COLLISION);
     const p = regionParams(spec, 'chest');
     // contact offset (skin offset), render separation, deepest penetration resolved: per region; collision margin: of the body
     for (const k of ['skinOffsetM', 'renderSeparationM', 'maxDepthM'] as const) expect(typeof p[k]).toBe('number');
     expect(spec.marginM).toBeGreaterThan(p.skinOffsetM);
-    // intentional clearance belongs to the garment, thickness to its material, the penetration tolerance to the measurement
-    const g = GarmentSchema.parse({ id: 'g', layer: 'shirt', material: 'cotton' });
-    expect(g.clearanceM).toBeGreaterThan(0);
+    // thickness belongs to the material of a garment, the penetration tolerance to the measurement
     expect(garmentMaterial('cotton')!.thicknessM).toBeGreaterThan(0);
     expect(one.pokeTolerance).toBe(0.002);
     expect(regionParams(spec, 'wrists').intentionalContact).toBe(true);
     expect(p.intentionalContact).toBe(false);
+  });
+
+  // Each of these fields was in contract 1 and no code read it: a caller that set one got the default back without a word
+  it.each([
+    ['body region', RegionParamsSchema, {}, { friction: 0.4 }],
+    ['body', BodyCollisionSchema, {}, { regions: { wrists: { friction: 0.4 } } }],
+    ['garment', GarmentSchema, { id: 'g', layer: 'shirt', material: 'cotton' }, { kind: 'shoes' }],
+    ['garment', GarmentSchema, { id: 'g', layer: 'shirt', material: 'cotton' }, { clearanceM: 0.003 }],
+    ['garment', GarmentSchema, { id: 'g', layer: 'shirt', material: 'cotton' }, { selfCollision: false }],
+    ['garment', GarmentSchema, { id: 'g', layer: 'shirt', material: 'cotton' }, { meshes: { simulation: { positions: [0, 0, 0], tris: [] } } }],
+    ['garment', GarmentSchema, { id: 'g', layer: 'shirt', material: 'cotton' }, { simulation: 'kinematic' }],
+    ['layer relation', LayerRelationSchema, { inner: 'a', outer: 'b' }, { friction: 0.4 }],
+    ['foot contact', FootContactSchema, {}, { release: { pullFraction: 0.2 } }],
+  ])('refuses a field that nothing reads: %s %#', (_name, schema: ZodType, good: object, more: object) => {
+    expect(schema.safeParse(good).success).toBe(true);
+    expect(schema.safeParse({ ...good, ...more }).success).toBe(false);
   });
 
   it('maps bones to regions deterministically', () => {
@@ -87,8 +108,7 @@ describe('contracts', () => {
     for (const id of ['cotton', 'denim', 'wool', 'polyester', 'nylon', 'leather', 'technical', 'stretch']) {
       const m = garmentMaterial(id)!;
       expect(m, id).toBeTruthy();
-      for (const k of ['arealDensityKgM2', 'shearNPerM', 'bendNm', 'dampingRatio', 'thicknessM', 'friction', 'compressedThicknessFraction', 'compressionRatio'] as const)
-        expect(m[k], `${id}.${k}`).toBeGreaterThan(0);
+      for (const k of ['arealDensityKgM2', 'shearNPerM', 'bendNm', 'dampingRatio', 'thicknessM', 'friction'] as const) expect(m[k], `${id}.${k}`).toBeGreaterThan(0);
       expect(Math.min(...m.stretchNPerM), `${id}.stretchNPerM`).toBeGreaterThan(0);
       expect(m.basis, `${id} says its values are an approximation`).toMatch(/calibrated approximation/);
     }
@@ -109,6 +129,13 @@ describe('body surface', () => {
     s.update(one.body.positions.bulge);
     // the same point is now inside the swollen skin
     expect(s.signed(0, -(R + 0.004), 1.2, 0.05)!.signed).toBeLessThan(0);
+  });
+
+  // Regression: the area-weighted sum was used as it is, about 2π long, so every cosine measured with it was that much
+  // too large and the thresholds of the fit meant other angles than they said
+  it('has vertex normals of length one', () => {
+    const s = new BodySurface(one.body.tris.flat(), one.body.positions.bulge);
+    for (let v = 0; v < s.vertexNormals.length; v += 3) expect(Math.hypot(s.vertexNormals[v], s.vertexNormals[v + 1], s.vertexNormals[v + 2])).toBeCloseTo(1, 9);
   });
 
   // Regression (Graphify review of pull request 1): a triangle exactly `maxDistance` away was not found. The search
@@ -196,9 +223,12 @@ describe('body–cloth collision', () => {
   it('gives every contact a location, region, depth before and after, normal and garment', () => {
     const r = solveDressedPose(one, buildDressedSystem(one), 'bulge');
     expect(r.diagnostics.length).toBeGreaterThan(20);
-    for (const d of r.diagnostics.slice(0, 10)) {
+    // Regression: a particle raised with a face that skin stood through was called a layer contact, in a character with one
+    // garment too. Such a particle was itself clear of the skin (depth 0 before)
+    expect(new Set(r.diagnostics.map((d) => d.kind))).toEqual(new Set(['body-garment']));
+    expect(r.diagnostics.some((d) => d.depthBeforeM === 0)).toBe(true);
+    for (const d of r.diagnostics.filter((x) => x.depthBeforeM > 0).slice(0, 10)) {
       expect(d.garment).toBe('shirt');
-      expect(d.kind).toBe('body-garment');
       expect(BODY_REGIONS).toContain(d.bodyRegion);
       expect(d.durationSteps).toBe(1);
       expect(d.position).toHaveLength(3);
@@ -227,6 +257,12 @@ describe('body–cloth collision', () => {
     const c = solveDressedPose(one, buildDressedSystem(one), 'bulge');
     expect(Array.from(b.positions.shirt)).toEqual(Array.from(a.positions.shirt));
     expect(Array.from(c.positions.shirt)).toEqual(Array.from(a.positions.shirt));
+  });
+
+  it('ends in the recorded state: another fit, contract default or arithmetic shows here', () => {
+    // recorded on x64 Linux; no other CPU architecture has been measured (as in tests/physics-sim.test.ts)
+    const p = solveDressedPose(full, buildDressedSystem(full), 'bulge').positions;
+    expect(Object.fromEntries(Object.entries(p).map(([id, x]) => [id, hashNumbers(x)]))).toEqual({ shirt: '9dafbbb33f73387834716479', jacket: 'a56222ba5a54cc7a1bbad883' });
   });
 
   it('a stiffer fabric spreads a correction over more of the cloth than a soft one', () => {
@@ -301,6 +337,10 @@ describe('layers', () => {
     expect(check(r.c5After, 'shirt.bulge.pokeThrough').measured).toBe(0);
     expect(check(r.c5After, 'jacket.bulge.pokeThrough').measured).toBe(0);
     expect(r.stats.garments.jacket.raisedByLayer).toBeGreaterThan(0);
+    // a layer contact is one with another garment: a shirt particle raised with a face over the skin is none
+    const layer = (id: string) => r.diagnostics.filter((d) => d.kind === 'layer' && d.garment === id).length;
+    expect(layer('jacket')).toBeGreaterThan(0);
+    expect(layer('shirt')).toBeLessThanOrEqual(r.stats.garments.shirt.raisedByLayer);
     // every shirt vertex the jacket covers is under the jacket
     const jacket = new MeshBvh({ positions: r.positions.jacket, tris: Uint32Array.from(full.items.jacket.tris.flat()) });
     const S = r.positions.shirt;
@@ -333,8 +373,10 @@ describe('layers', () => {
     expect(base.limited).toBeGreaterThan(0);
     // without the swept test no particle's line of travel is tested against the arm ahead: no gap bound at all
     expect(solve({ swept: false }).limited).toBe(0);
-    // the arm lies within 5 mm of the cloth here: a 5 mm or a 60 mm margin sees what the default 30 mm sees
-    expect(solve({ marginM: 0.005 }).limited).toBe(base.limited);
+    // the arm lies 3 mm off the torso at its nearest and curves away: a 5 mm margin finds only the nearest of it, and
+    // past the default 30 mm there is nothing more that limits a garment 9 mm off the skin
+    expect(solve({ marginM: 0.005 }).limited).toBeGreaterThan(0);
+    expect(solve({ marginM: 0.005 }).limited).toBeLessThan(base.limited);
     expect(solve({ marginM: 0.06 }).limited).toBe(base.limited);
     // and every change is another input: another fingerprint
     const prints = [{}, { swept: false }, { marginM: 0.005 }, { marginM: 0.06 }].map((c) => solve(c).fingerprint);
@@ -356,7 +398,337 @@ describe('layers', () => {
   });
 });
 
-describe('simulation, render and collision meshes', () => {
+describe('the options of a layer relation and of a body region', () => {
+  // `full` in the pose `bulge`: the shirt is pushed out through the jacket at the back, around z = 1.2 m, where the
+  // region pelvis ends and the region back begins; the shirt itself lies 4 mm above the skin there
+  const solve = (d: DressedPoses, o: Parameters<typeof buildDressedSystem>[1] = {}) => solveDressedPose(d, buildDressedSystem(d, o), 'bulge');
+  const related = (more: object) => solve(full, { relations: [{ inner: 'shirt', outer: 'jacket', ...more }] });
+  /** largest displacement of a garment at the back, m */
+  const moved = (r: ReturnType<typeof solve>, id: string) => {
+    const [P, T] = [r.positions[id], full.items[id].positions.bulge];
+    let far = 0;
+    for (let i = 0; i < P.length; i += 3) if (T[i + 1] > 0.1) far = Math.max(far, Math.hypot(P[i] - T[i], P[i + 1] - T[i + 1], P[i + 2] - T[i + 2]));
+    return far;
+  };
+  /** covered vertices of `inner` that are outside `outer` by more than the tolerance, over and up to z = 1.2 m, and the signed distance of the outermost one */
+  const through = (r: ReturnType<typeof solve>, d = full, inner = 'shirt', outer = 'jacket') => {
+    const bvh = new MeshBvh({ positions: r.positions[outer], tris: Uint32Array.from(d.items[outer].tris.flat()) });
+    const S = r.positions[inner];
+    const out = { above: 0, below: 0, nearest: -Infinity };
+    for (const v of d.items[outer].coverItems[inner]) {
+      const q = bvh.nearest(S[v * 3], S[v * 3 + 1], S[v * 3 + 2], 0.04)!;
+      if (q.lateral > d.coverLateral) continue;
+      out.nearest = Math.max(out.nearest, q.signed);
+      if (q.signed > d.pokeTolerance) out[S[v * 3 + 2] > 1.21 ? 'above' : 'below']++;
+    }
+    return out;
+  };
+  const layer = (r: ReturnType<typeof solve>) => check(r.c5After, 'shirt.under.jacket.bulge');
+
+  it('priority: the layer that yields is the one that moves, and shared moves both', () => {
+    const outer = related({ priority: 'outer-yields' });
+    const inner = related({ priority: 'inner-yields' });
+    const shared = related({ priority: 'shared' });
+    for (const r of [outer, inner, shared]) expect(layer(r).measured).toBe(0);
+    // the overlap is about 4 mm: with outer-yields the jacket takes all of it, with inner-yields the shirt has the room to
+    expect(moved(outer, 'jacket')).toBeGreaterThan(0.002);
+    expect(moved(outer, 'shirt')).toBeLessThan(0.0005);
+    expect(moved(inner, 'shirt')).toBeGreaterThan(0.002);
+    expect(moved(inner, 'jacket')).toBeLessThan(0.0005);
+    expect(moved(shared, 'shirt')).toBeGreaterThan(0.001);
+    expect(moved(shared, 'jacket')).toBeGreaterThan(0.001);
+    expect(moved(shared, 'jacket')).toBeLessThan(moved(outer, 'jacket'));
+  });
+
+  it('collide false: the two pass through each other, and the check says so', () => {
+    const r = related({ collide: false });
+    expect(r.stats.garments.jacket.raisedByLayer).toBe(0);
+    expect(layer(r).measured).toBe(check(r.c5Before, 'shirt.under.jacket.bulge').measured);
+    expect(layer(r).pass).toBe(false);
+  });
+
+  it('regions: the relation holds where it is stated, and only there', () => {
+    // pushed further than in the other tests, so that the half that is corrected does not carry the other with it
+    const far = syntheticDressed({ layerPushM: 0.02 });
+    const at = (more: object) => through(solve(far, { relations: [{ inner: 'shirt', outer: 'jacket', ...more }] }), far);
+    const all = at({ collide: false });
+    expect(all.above).toBeGreaterThan(0);
+    expect(all.below).toBeGreaterThan(0);
+    const upper = at({ regions: ['back'] });
+    expect(upper.above).toBe(0);
+    expect(upper.below).toBeGreaterThan(0);
+    const lower = at({ regions: ['pelvis'] });
+    expect(lower.below).toBe(0);
+    expect(lower.above).toBeGreaterThan(0);
+  });
+
+  it('gapM: the layers keep the stated room between them', () => {
+    const close = through(related({})).nearest;
+    const wide = through(related({ gapM: 0.003 })).nearest;
+    // negative: under the jacket. Without a gap the layers stand their two half thicknesses apart (0.5 mm here)
+    expect(close).toBeLessThan(0);
+    expect(close).toBeGreaterThan(-0.001);
+    expect(wide).toBeLessThan(-0.003);
+    expect(wide).toBeGreaterThan(-0.004);
+  });
+
+  /** a sheet over a triangle; a face `over` it lies 0.3 mm too low there, and only its far corner, with `weight` at the overlap, is free to lift it */
+  const farCorner = (weight: number, options?: Partial<FitOptions>) => {
+    const n = 24;
+    const skin: number[] = [];
+    const tris: number[] = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) skin.push(i * 0.005 - 0.02, j * 0.005 - 0.02, 0);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i;
+        tris.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+      }
+    }
+    const material = garmentMaterial('cotton')!;
+    const gapM = 0.004;
+    const triangle = (id: string, xy: [number, number][], z: number, pinned?: number[]) => ({
+      id,
+      simulation: 'cloth' as const,
+      material,
+      tris: Uint32Array.of(0, 1, 2),
+      bind: Float64Array.from(xy.flatMap(([x, y]) => [x, y, z])),
+      maxDistanceM: 0.05,
+      pinned,
+    });
+    const inner = triangle(
+      'inner',
+      [
+        [0.04, weight * 0.08],
+        [0.035, -0.01],
+        [0.045, -0.01],
+      ],
+      0.004,
+    );
+    const outer = triangle(
+      'outer',
+      [
+        [0, 0],
+        [0.08, 0],
+        [0.04, 0.08],
+      ],
+      0.004 + material.thicknessM + gapM - 0.0003,
+      [1, 1, 0],
+    );
+    const fit = new GarmentFit({
+      body: { tris: Uint32Array.from(tris), bind: Float64Array.from(skin) },
+      collision: BodyCollisionSchema.parse({}),
+      garments: [inner, outer],
+      relations: [LayerRelationSchema.parse({ inner: 'inner', outer: 'outer', gapM })],
+      order: ['inner', 'outer'],
+      options,
+    });
+    return { fit, skin, inner: inner.bind, outer: outer.bind };
+  };
+
+  // Regression (motions of e2e-02): single poses were still 0.104 mm (at 24 rounds) and 0.136 mm (at 48, a frame of the
+  // motion engine) from settled when their rounds ran out, which failed G02 in the seven frames each decides. Every round
+  // takes the weight of what is missing, until a round corrects less than 0.1 mm or the corner is at its cap (9.5 mm: the
+  // second one, as in that frame)
+  it.each([
+    [0.03, 38],
+    [0.0175, 54],
+  ])('a face that only a corner far from the overlap can lift, with %s of the weight, is lifted until it settles', (weight, expected) => {
+    const { fit, skin, inner, outer } = farCorner(weight);
+    const { settled, rounds, lastCorrectionM } = fit.solve(skin, { inner, outer }).stats.garments.outer;
+    expect(settled).toBe(true);
+    expect(rounds).toBe(expected);
+    expect(lastCorrectionM).toBeLessThan(1e-4);
+  });
+
+  it('a frame that has not settled says by how much, whichever pose of its blend it is', () => {
+    // Regression: four of the seven frames failed G02 with "last 0.00 mm" or less than the tolerance, the number of their own pose
+    const { fit, skin, inner, outer } = farCorner(0.03, { maxRounds: 10 });
+    const clear = outer.map((v, i) => (i % 3 === 2 ? v + 0.001 : v));
+    const solve = fit.motion({ first: 0, last: 2, at: (f) => ({ body: skin, targets: { inner, outer: f === 1 ? outer : clear }, colliders: [] }) });
+    for (const f of [0, 1, 2]) {
+      const { settled, lastCorrectionM } = solve(f).stats.garments.outer;
+      expect(settled).toBe(false);
+      expect(lastCorrectionM).toBeGreaterThan(1e-4);
+    }
+  });
+
+  describe('the skin a particle lies over, between a flat trunk and a bar that passes over it', () => {
+    /** 8 round, 24 mm thick, along y; its axis `cx`, `cz` */
+    const bar = (cx: number, cz = 0.016) => Array.from({ length: 32 }, (_, v) => [cx + 0.012 * Math.cos((v * Math.PI) / 8), v < 16 ? -0.06 : 0.06, cz + 0.012 * Math.sin((v * Math.PI) / 8)]).flat();
+    const trunk = Array.from({ length: 49 }, (_, v) => [((v % 7) - 3) * 0.02, (Math.floor(v / 7) - 3) * 0.02, 0]).flat();
+    const tris: number[] = [];
+    for (let v = 0; v < 42; v++) if (v % 7 < 6) tris.push(v, v + 1, v + 8, v, v + 8, v + 7);
+    for (let v = 49; v < 65; v++) {
+      const next = v === 64 ? 49 : v + 1;
+      tris.push(v, v + 16, next, next, v + 16, next + 16);
+    }
+    /** a small patch of cloth, 18 mm over the trunk at `x` */
+    const patch = (x: number) => Float64Array.of(x - 0.001, -0.001, 0.018, x + 0.001, -0.001, 0.018, x, 0.001, 0.018);
+    const tri = patch(0);
+    /** the patch put at `x`, solved with the bar at each place it goes through; the regions of the flat part and of the bar */
+    const solve = (
+      bars: number[][],
+      x = 0,
+      parts: [string, number][] = [
+        ['chest', 0],
+        ['upperArms', 1],
+      ],
+    ) => {
+      const [flat, round] = parts.map(([name, side]) => ({ region: BODY_REGIONS.indexOf(name as (typeof BODY_REGIONS)[number]), side }));
+      const of = (what: 'region' | 'side') => Uint8Array.from({ length: 81 }, (_, v) => (v < 49 ? flat : round)[what]);
+      const fit = new GarmentFit({
+        body: { tris: Uint32Array.from(tris), bind: Float64Array.from([...trunk, ...bar(0.045)]), regions: { region: of('region'), side: of('side'), counts: {} as never } },
+        collision: BodyCollisionSchema.parse({}),
+        garments: [{ id: 'patch', simulation: 'cloth', material: garmentMaterial('cotton')!, tris: Uint32Array.of(0, 1, 2), bind: tri, maxDistanceM: 0.05 }],
+        relations: [],
+        order: ['patch'],
+      });
+      return bars.map((at) => fit.solve(Float64Array.from([...trunk, ...at]), { patch: patch(x) }).positions.patch);
+    };
+    const through = Array.from({ length: 17 }, (_, i) => bar((8 - i) / 1000));
+
+    // Regression (review of the motion solve, a particle of the armpit of e2e-03): the nearest skin that could be its own was
+    // that of the arm, so it left the arm by the nearest side, and by the other side once the arm had moved on by a
+    // millimetre. Here the bar passes sideways through the patch, and leaves 4 mm under it
+    it.each<[string, [string, number][]]>([
+      [
+        'an arm over the trunk',
+        [
+          ['chest', 0],
+          ['upperArms', 1],
+        ],
+      ],
+      [
+        'a leg over the trunk',
+        [
+          ['hips', 0],
+          ['thighs', 2],
+        ],
+      ],
+      [
+        'the left arm over the right one',
+        [
+          ['forearms', 2],
+          ['forearms', 1],
+        ],
+      ],
+      [
+        'the right leg over the left one',
+        [
+          ['calves', 1],
+          ['calves', 2],
+        ],
+      ],
+      [
+        'an arm over a leg',
+        [
+          ['thighs', 1],
+          ['forearms', 1],
+        ],
+      ],
+    ])('cloth that another part of the body has gone through stays on its own side of it, whichever side is nearer: %s', (_, parts) => {
+      solve(through, 0, parts).forEach((at, k) => {
+        for (let i = 0; i < 9; i += 3) {
+          const where = `${8 - k} mm`;
+          expect(Math.hypot(at[i] - tri[i], at[i + 1] - tri[i + 1]), where).toBeLessThan(1e-9);
+          expect(at[i + 2], where).toBeGreaterThan(0);
+          // under the bar: 4 mm at its lowest, 9.5 mm at the particle furthest from there
+          expect(at[i + 2], where).toBeLessThan(0.0095 / 2);
+        }
+      });
+    });
+
+    it('within one limb the nearest skin stays its own: cloth leaves it by the nearest side', () => {
+      // the joints of one arm, and the trunk with the hips: a fold of one part, not another one that has come through
+      const near = (parts: [string, number][]) => solve([bar(0, 0.0065)], 0, parts)[0][8];
+      expect(
+        near([
+          ['upperArms', 1],
+          ['forearms', 1],
+        ]),
+      ).toBeGreaterThan(0.018);
+      expect(
+        near([
+          ['chest', 0],
+          ['hips', 0],
+        ]),
+      ).toBeGreaterThan(0.018);
+      expect(
+        near([
+          ['chest', 0],
+          ['forearms', 1],
+        ]),
+      ).toBeLessThan(0.001);
+    });
+
+    it('beside an arm that has not come through it, cloth keeps to the skin of that arm', () => {
+      // 0.1 to 1.3 mm off the upper side of the bar, 60 degrees over its middle, with the bar between it and the trunk
+      const [a, r] = [Math.PI / 3, 0.0125];
+      const [at] = solve([bar(-r * Math.cos(a), 0.018 - r * Math.sin(a))]);
+      for (let i = 0; i < 9; i++) expect(Math.abs(at[i] - tri[i])).toBeLessThan(0.002);
+    });
+
+    it('where the trunk ends beside a particle and not under it, cloth leaves the arm by the nearest side', () => {
+      // 40 mm past the border of the trunk: its nearest skin there is no floor under the particle
+      const x = 0.1;
+      const [at] = solve([bar(x, 0.0085)], x);
+      for (let i = 2; i < 9; i += 3) expect(at[i]).toBeGreaterThan(0.0205);
+    });
+  });
+
+  it('a masked region is left alone: its skin stands through the shirt as before, and the check says so', () => {
+    // the bulge at the front is centred on the same height; a high one, so that the cloth raised over the lower half of it
+    // does not carry the upper half with it
+    const high = syntheticDressed({ layers: false, arm: false, bulgeM: 0.016 });
+    const poke = (r: ReturnType<typeof solve>) => {
+      const bvh = new MeshBvh({ positions: r.positions.shirt, tris: Uint32Array.from(high.items.shirt.tris.flat()) });
+      const P = high.body.positions.bulge;
+      const out = { chest: 0, pelvis: 0 };
+      for (const v of high.items.shirt.cover) if (bvh.nearest(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], 0.04)!.signed > high.pokeTolerance) out[P[v * 3 + 2] > 1.2 ? 'chest' : 'pelvis']++;
+      return out;
+    };
+    expect(poke(solve(high))).toEqual({ chest: 0, pelvis: 0 });
+    const r = solve(high, { collision: { ...DEFAULT_BODY_COLLISION, regions: { ...DEFAULT_BODY_COLLISION.regions, chest: { enabled: false } } } });
+    const masked = poke(r);
+    expect(masked.pelvis).toBe(0);
+    // 63 as skinned; the cloth is one sheet, so the half that is corrected lifts part of it clear
+    expect(masked.chest).toBeGreaterThan(10);
+    expect(check(r.c5After, 'shirt.bulge.pokeThrough').measured).toBeGreaterThan(0.01);
+    expect(r.diagnostics.some((x) => x.unresolved === 'masked' && x.bodyRegion === 'chest')).toBe(true);
+  });
+
+  it('three layers: a coat over the jacket over the shirt, each over the one below it', () => {
+    // the jacket's own shape 4 mm further out, less than the shirt is pushed
+    const wider = (P: number[]) => P.map((v, k) => (k % 3 === 2 ? v : v * (1 + 0.004 / Math.hypot(P[k - (k % 3)], P[k - (k % 3) + 1]))));
+    const jacket = full.items.jacket;
+    const three: DressedPoses = {
+      ...full,
+      items: {
+        ...full.items,
+        coat: {
+          ...jacket,
+          under: ['shirt', 'jacket'],
+          covers: ['shirt', 'jacket'],
+          coverItems: { shirt: jacket.coverItems.shirt, jacket: Array.from({ length: jacket.positions.bind.length / 3 }, (_, v) => v) },
+          positions: Object.fromEntries(Object.entries(jacket.positions).map(([pose, P]) => [pose, wider(P)])),
+        },
+      },
+    };
+    const sys = buildDressedSystem(three);
+    expect(sys.layerOrder).toEqual(['shirt', 'jacket', 'coat']);
+    expect(sys.layerIssues).toEqual([]);
+    const r = solveDressedPose(three, sys, 'bulge');
+    expect(r.c5Before.filter((c) => !c.pass).map((c) => c.id)).toEqual(expect.arrayContaining(['shirt.under.jacket.bulge']));
+    for (const c of r.c5After) expect(c.measured, c.id).toBe(0);
+    expect(through(r, three, 'jacket', 'coat')).toMatchObject({ above: 0, below: 0 });
+    expect(through(r, three, 'shirt', 'coat')).toMatchObject({ above: 0, below: 0 });
+    // the coat moves because the jacket does: the shirt alone would not reach it everywhere it rises
+    expect(r.stats.garments.jacket.raisedByLayer).toBeGreaterThan(0);
+    expect(r.stats.garments.coat.raisedByLayer).toBeGreaterThan(0);
+  });
+});
+
+describe('simulation and render meshes', () => {
   it('binds a finer render mesh to a coarser simulation mesh and carries a correction over', () => {
     const fine = syntheticDressed({ layers: false, arm: false, shirt: { rings: 32, segments: 64 } });
     const sim = toMesh(one.items.shirt.tris, one.items.shirt.positions.bind);
@@ -373,9 +745,6 @@ describe('simulation, render and collision meshes', () => {
     for (let i = 0; i < moved.length; i += 3) far = Math.max(far, Math.hypot(moved[i] - fine.items.shirt.positions.bind[i], moved[i + 1] - fine.items.shirt.positions.bind[i + 1]));
     expect(far).toBeGreaterThan(0.003);
     expect(far).toBeLessThan(0.008);
-    expect(
-      GarmentSchema.parse({ id: 'g', layer: 'shirt', material: 'cotton', meshes: { simulation: { positions: [0, 0, 0], tris: [] }, render: { positions: [0, 0, 0], tris: [] } } }).meshes?.render,
-    ).toBeTruthy();
   });
 });
 
@@ -429,6 +798,22 @@ describe('garment QC', () => {
     const g03 = garmentQc({ ...s, diagnostics }).find((q) => q.id === 'G03')!;
     expect(g03.status).toBe('fail');
     expect(g03.measured).toBe('deepest after 3.00 mm (before 4.00 mm)');
+  });
+
+  // Regression (review of the crossing check): G08 lost the count of skin inside an opening when G12 got its own check
+  it('G08 reports every count that rose, skin inside an opening included; none of them fails', () => {
+    const s = solveDressedPose(full, sys, 'bulge');
+    const g08 = (change: (shirt: (typeof s.after.items)[string]) => object) => {
+      const items = { ...s.after.items, shirt: { ...s.after.items.shirt, ...change(s.before.items.shirt) } };
+      return garmentQc({ ...s, after: { ...s.after, items } }).find((q) => q.id === 'G08')!;
+    };
+    expect(g08(() => ({})).status).toBe('pass');
+    for (const kind of ['contactInside', 'skinCrossing'] as const) {
+      const key = kind === 'skinCrossing' ? 'pairs' : 'vertices';
+      const more = g08((before) => ({ [kind]: { ...before[kind], [key]: ((before[kind] as Record<string, unknown>)[key] as number) + 1 } }));
+      expect(more.status, kind).toBe('experimental');
+      expect(more.measured, kind).toContain('shirt');
+    }
   });
 
   it('a repeated solve is checked, and a different second state fails', () => {

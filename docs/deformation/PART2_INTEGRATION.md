@@ -201,6 +201,13 @@ it; the Part IV brief forbids both ("Do not optimize H1 by simply reducing the c
 Part II's garment engine"). The threshold stays 2 %. Status: a pre-existing Part II failure, made worse by the
 correction (2.07 → 2.42 %), less than in Part III (2.90 %).
 
+**Fixed since, in the garment engine.** Garment fit 1.1.0 (physics engine 0.3.0, Part VI close-out;
+[ADR-010](../physics/adr/ADR-010-garment-fit.md)) moves cloth sideways where the height fit cannot, and both failures
+of the gate pass: with the default stack of engine 0.7.0 C5 is at 91 of 91, at most 1.38 % (e2e-02 `present`,
+poke-through), the `sit` layer at 1.30 % and the e2e-03 `reach` collar at 0.56 %; G07, G12 and G13 pass in 35 of 35
+poses. The threshold is unchanged. Record: `docs/deformation/benchmarks/part2-gate-part6-fit11.json`, made with the
+command above and the same five files.
+
 ### Skinning 2.0.0 (Part VI, global stage 4)
 
 Part VI wrote the skinning functions again ([ADR-016](adr/ADR-016-skinning.md), amendment); positions move by at most
@@ -226,6 +233,51 @@ as well. The pass recorded in Part IV was one of the few passing cases, and the 
 on. The e2e-02 `sit` check fails in every such run, 8 for each version (0.0237 to 0.0254 with 1.0.0, 0.0231 to 0.0254
 with 2.0.0).
 
+### Default stack of engine 0.6.0 (Part VI, global stage 4)
+
+The gate with the new default stack ([ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)), the same five dressed
+exports and the same rules. The gate judges single poses, so the blend over time plays no part. Record:
+`docs/deformation/benchmarks/part2-gate-part6.json`.
+
+C5 stays at **89 of 91** with the same two failures. Nothing that passed fails; G07 and G13 pass in 35 of 35 poses; no
+garment QC check stops passing. Four values differ from the run with the stack of engine 0.5.0:
+
+| C5 value (limit 0.02) | engine 0.5.0 | engine 0.6.0 |
+| --- | --- | --- |
+| e2e-02 `sit`, inner layer through outer layer | 0.0231 (fails) | 0.0242 (fails) |
+| e2e-01-helmet `overhead` poke-through | 0.0066 | 0.0132 |
+| e2e-03 `walk` poke-through | 0 | 0.0056 |
+| e2e-02 `overhead`, inner layer through outer layer | 0.0018 | 0.0024 |
+
+e2e-03 `reach` collar is unchanged (0.0225, fails).
+
+All four are higher, by five vertices in all. Each was traced by running the pose with the new stages added one by one and
+by comparing the nearest cloth face of the vertex before and after (tolerance 2 mm):
+
+| value | vertices | stage that adds them | what happens there |
+| --- | --- | --- | --- |
+| e2e-02 `sit` | 39 → 41 (left thigh) | shoulder relaxation | rounding: neither the point nor the cloth next to it moves by more than 4e-8 mm. The nearest point of the outer layer lies on an edge between two faces that see the vertex from opposite sides, and both are equally near (17.491785556 mm; 33.636289919 mm at the other vertex). Rounding decides which of the two counts as the nearest, and with it the sign |
+| e2e-03 `walk` | 0 → 1 (right upper arm) | shoulder relaxation | the same: two faces 2.055232 mm away, one on each side; the cloth moves by 8e-8 mm |
+| e2e-01-helmet `overhead` | 1 → 2 (neck) | shoulder relaxation | the skin does not move, the cloth beside it does (2.3 mm), and the nearest point slides onto such an edge: 6.8 mm inside becomes 7.3 mm outside |
+| e2e-02 `overhead` | 3 → 4 (right upper arm) | shoulder relaxation and joint volume together | a real crossing: the skin of the raised arm moves by 16 mm and the inner layer comes out by 2.28 mm, 0.28 mm over the tolerance |
+
+So one of the five is caused by the fuller shoulder. The other four show a property of the check, not of the skin: C5 takes
+the side from the normal of the single nearest face, as internal Stage 2 (global stage 3) defined it
+(`src/engines/physics/garment/mesh.ts`), and that is undecided where the nearest point lies on a fold of the cloth. The
+definition was not changed. The failing e2e-02 `sit` value is above the limit without any correction as well (35 vertices,
+0.0207).
+
+### Default stack of engine 0.7.0 (Part VI, global stage 4)
+
+Run again because the thumb stage changed ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)): the same 91 values as
+with engine 0.6.0, one by one, so **89 of 91** with the same two failures, and what is said above holds. G07 and G13 pass in 35 of 35
+poses. Only the hands are corrected differently: in `present` by up to 7.0 to 12.0 mm instead of 7.3 to 12.1 mm, in the other poses by at
+most 0.5 mm instead of 1.9 to 3.1 mm. Record:
+`docs/deformation/benchmarks/part2-gate-part6b.json`, made with garment fit 1.0.0.
+
+With garment fit 1.1.0 the gate passes: C5 91 of 91, and no garment check fails in any of the 35 poses (record
+`docs/deformation/benchmarks/part2-gate-part6-fit11.json`; "Fixed since, in the garment engine", above).
+
 ### Foot anchoring re-run (I5)
 
 Part III did not re-run the foot anchoring, arguing only that the correction on the feet is 0.00 mm. Part IV re-ran it
@@ -236,8 +288,9 @@ npm run physics -- feet output/_characters/e2e-01-standard/221b1c90684ef97d outp
 ```
 
 All 16 runs (8 cases of two runs each: the four character exports of three bodies, e2e-01 twice as
-standard and field, and the four synthetic cases the command adds, loaded feet and a step) have the state hash and fingerprint of `docs/physics/benchmarks/feet.json`; only the wall-clock times
-differ. This is expected: the foot anchoring builds its proxies from the skeleton and the body's girths, not from skin
+standard and field, and the four synthetic cases the command adds, loaded feet and a step) had the state hash and
+fingerprint of `docs/physics/benchmarks/feet.json` as it was then (physics engine 0.2.0); only the wall-clock times
+differed. The state hashes are still equal with engine 0.3.0, whose version is part of its fingerprints. This is expected: the foot anchoring builds its proxies from the skeleton and the body's girths, not from skin
 positions, so no skin corrective can reach it, and the correction on the feet is 0.00 mm in every gate pose anyway. The
 motion engine's planted-foot checks (foot slide, drift, penetration) are separate and documented in
 [../motion/README.md](../motion/README.md).

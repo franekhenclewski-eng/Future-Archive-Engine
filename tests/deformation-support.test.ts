@@ -94,7 +94,7 @@ describe('deformation support: rig identity and mapping (G3)', () => {
     const extra = fixtureBody({ extraBones: ['ik_hand_target.L', 'prop_socket'] });
     const run = runDeformation(extra, deformationConfig({}), [bindPose(extra)]);
     expect(run.output.body?.unknownBones).toEqual(['ik_hand_target.L', 'prop_socket']);
-    expect(run.poses[0].correctives.map((c) => c.id)).toEqual(['tension-relax', 'skin-contact']);
+    expect(run.poses[0].correctives.map((c) => c.id)).toEqual(['tension-relax', 'tension-relax', 'joint-volume', 'skin-contact']);
   });
 
   it('(d) invalid hierarchies are refused when the body is prepared', () => {
@@ -127,7 +127,7 @@ describe('deformation support: rig identity and mapping (G3)', () => {
         outside.some((m) => m.startsWith(k)),
         k,
       ).toBe(true);
-    expect(run.poses[0].correctives.length).toBe(2);
+    expect(run.poses[0].correctives.length).toBe(4);
     const giant = bodySupport(fixtureBody({ scale: 1.3 })).outsideMeasuredRange;
     expect(giant.some((m) => m.startsWith('thighM'))).toBe(true);
   });

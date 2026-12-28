@@ -24,17 +24,17 @@ float64 bit patterns (`hashNumbers`), so any change of any coordinate shows.
 
 | input | from |
 | --- | --- |
-| garment contract `fae.physics.garment/1` | `GARMENT_CONTRACT` |
-| fit version `1.0.0` | `GARMENT_FIT_VERSION` (`fit.ts`) |
-| garment material table version `1.0.0` | `GARMENT_MATERIALS_VERSION` (`materials.ts`) |
+| garment contract `fae.physics.garment/2` | `GARMENT_CONTRACT` |
+| fit version `1.1.0` | `GARMENT_FIT_VERSION` (`fit.ts`) |
+| garment material table version `1.1.0` | `GARMENT_MATERIALS_VERSION` (`materials.ts`) |
 | body: triangles, bind positions, region and side per vertex, visible-skin mask | the dressed export |
 | body collision spec: margin, swept test, region defaults and per-region overrides | `BodyCollisionSchema` |
-| per garment: id, simulation kind, physical material values, triangles, bind positions, largest distance, pinned particles | the dressed export and the material preset |
+| per garment: id, simulation kind, physical material values, triangles, bind positions, largest distance, pinned particles, what it covers in the bind pose | the dressed export and the material preset |
 | layer relations (inner, outer, collide, gap, priority, regions) and the resolved layer order | `layers.ts` |
 | fit options (defaults merged with the caller's) | `DEFAULT_FIT_OPTIONS` |
 
-The physical material values are density, stretch, shear, bending, damping, thickness, friction, air permeability,
-compressed thickness fraction and compression ratio (`physicalMaterial()`).
+The physical material values are density, stretch, shear, bending, damping, thickness and friction
+(`physicalMaterial()`).
 
 **Pose fingerprint** (`garmentFingerprint`, one per pose):
 
@@ -44,6 +44,14 @@ compressed thickness fraction and compression ratio (`physicalMaterial()`).
 | posed body positions and posed (skinned) garment positions | the dressed export, this pose |
 | every worn part: id, triangles, posed positions, the garments under it, its clearance | `fitCollider()`; `run.ts` adds the parts that do not press on cloth too |
 | every part's attachment contract and seat normal | `run.ts` hashes them with the system fingerprint |
+
+**A frame of a motion** (`sequence: true`, [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)) is placed from the
+frame before it towards a blend of the fits around it, so it depends on every earlier frame of the motion and on up to
+three later ones. Its fingerprint names them all: the hash of the pose fingerprints and the weights of its blend, and of
+the fingerprint of the frame before it. A frame solved alone and the same frame as part of a motion have different
+fingerprints. A change of a frame gives another fingerprint to that frame, to the three before it at most and to every
+later one: a longer motion keeps the results of its earlier frames, a changed one is solved again from there on. Test:
+`tests/physics-garment-pipeline.test.ts`, describe "frames of a motion".
 
 **Not in the fingerprint**, because none of them changes a position: names and descriptions of materials, colours,
 textures, the character's name, appearance id or appearance version, file paths and the run mode.
@@ -60,8 +68,9 @@ textures, the character's name, appearance id or appearance version, file paths 
 | "do not change with appearance: the character’s name, a material’s description, the run mode" | `tests/physics-garment-pipeline.test.ts` | a renamed character with another appearance version, and a preview run against a validation run, give the same fingerprint and the same state hash; the renamed run keeps its own name |
 
 The margin/swept test also shows that the fingerprint is cautious. In that synthetic case `swept: false` removes every
-gap bound, while a 5 mm or a 60 mm margin gives the same gap-limited particle count as the default 30 mm. The
-fingerprint changes all the same: a value that can change a result is an input, whether or not it changes this one.
+gap bound, a 5 mm margin finds only the nearest of the arm and limits fewer particles than the default 30 mm, and a 60 mm
+margin gives the same count as the default. The fingerprint changes all the same: a value that can change a result is an
+input, whether or not it changes this one.
 
 ## The result: `fae.physics.garment-result/1`
 
@@ -100,7 +109,7 @@ yet: DEFERRED to Part VI, NOT VERIFIED in a renderer.
 1. the file exists and parses as JSON;
 2. its `schema` is `fae.physics.garment-result/1`;
 3. its `fingerprint` equals the fingerprint computed for this pose (the file name alone is not trusted);
-4. its `versions.run`, `versions.fit` and `versions.equipment` equal the current `1.0.0` constants.
+4. its `versions.run`, `versions.fit` and `versions.equipment` equal the current constants (below).
 
 Otherwise the file is ignored, the pose is solved again and the file is overwritten. More rules:
 
@@ -127,19 +136,19 @@ Tests (`tests/physics-garment-pipeline.test.ts`, describe "result cache"):
 
 | constant | value | file | role |
 | --- | --- | --- | --- |
-| engine manifest `version` | 0.1.0 → 0.2.0 (contract 1.0.0 unchanged) | `src/engines/physics/manifest.ts` | in every Part I input fingerprint |
-| `GARMENT_CONTRACT` | `fae.physics.garment/1` | `garment/contracts.ts` | in the system fingerprint |
+| engine manifest `version` | 0.1.0 → 0.2.0 (Part II) → 0.3.0 (Part VI, contract 2.0.0) | `src/engines/physics/manifest.ts` | in every Part I input fingerprint |
+| `GARMENT_CONTRACT` | `fae.physics.garment/2` | `garment/contracts.ts` | in the system fingerprint |
 | `GARMENT_RESULT_SCHEMA` | `fae.physics.garment-result/1` | `garment/contracts.ts` | checked on reuse |
-| `GARMENT_FIT_VERSION` | 1.0.0 | `garment/fit.ts` | in the system fingerprint; checked on reuse |
-| `GARMENT_MATERIALS_VERSION` | 1.0.0 | `garment/materials.ts` | in the system fingerprint |
-| `GARMENT_RUN_VERSION` | 1.0.0 | `garment/run.ts` | checked on reuse |
-| `EQUIPMENT_VERSION` | 1.0.0 | `garment/equipment.ts` | checked on reuse |
+| `GARMENT_FIT_VERSION` | 1.1.0 | `garment/fit.ts` | in the system fingerprint; checked on reuse |
+| `GARMENT_MATERIALS_VERSION` | 1.1.0 | `garment/materials.ts` | in the system fingerprint |
+| `GARMENT_RUN_VERSION` | 1.1.0 | `garment/run.ts` | checked on reuse |
+| `EQUIPMENT_VERSION` | 1.1.0 | `garment/equipment.ts` | checked on reuse |
 | `FOOT_CONTACT_VERSION` | 1.0.0 | `foot-contact.ts` | in no fingerprint: the anchors it makes are joints of the world spec, which is |
 | `DRESSED_SCHEMA` | `fae.physics.dressed-poses/1` | `garment/dressed.ts` | checked when an export is read |
 
 The Part I input fingerprint contains the engine version (`inputFingerprint()` in
-`src/engines/physics/fingerprint.ts`). The step from 0.1.0 to 0.2.0 therefore gives every Part I world a new
-fingerprint: a world stored by 0.1.0 is simulated again. The garment fingerprint does not contain the engine version;
+`src/engines/physics/fingerprint.ts`). Every step of it (0.1.0 → 0.2.0 → 0.3.0) therefore gives every Part I world a new
+fingerprint: a world stored by an older engine is simulated again. The garment fingerprint does not contain the engine version;
 it contains the fit and material versions instead.
 
 ## Foot anchors and the Part I cache
@@ -156,15 +165,19 @@ inputs:
 
 | case | poses | first run hits | second run hits | hit rate | mean time of a hit |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment | 7 | 0 | 7 | 100 % | 2.4 ms |
-| g2-layers | 7 | 0 | 7 | 100 % | 4.4 ms |
-| g3-equipment | 7 | 0 | 7 | 100 % | 2.7 ms |
-| g4-combined | 7 | 0 | 7 | 100 % | 4.5 ms |
-| g5-characters | 35 | 0 | 35 | 100 % | 3.4 ms |
-| g6-sequence | 9 | 0 | 9 | 100 % | 2.5 ms |
+| g1-one-garment | 7 | 0 | 7 | 100 % | 8.5 ms |
+| g2-layers | 7 | 0 | 7 | 100 % | 6.2 ms |
+| g3-equipment | 7 | 0 | 7 | 100 % | 3 ms |
+| g4-combined | 7 | 0 | 7 | 100 % | 7.4 ms |
+| g5-characters | 35 | 0 | 35 | 100 % | 6 ms |
+| g6-sequence | 9 | 0 | 9 | 100 % | 8.9 ms |
+| g7-sequence-loose | 17 | 0 | 17 | 100 % | 6.5 ms |
+| g8-sequence-layers | 9 | 0 | 9 | 100 % | 11.1 ms |
+| g9-sequence-second | 25 | 0 | 25 | 100 % | 6.8 ms |
 
-In the first run of the same cases a pose took 211–1291 ms on average (`cases[].ms.mean`; that run solves every pose
-twice for G13: [BENCHMARKS.md](BENCHMARKS.md)). These are single runs in one container (4 CPUs, `environment.cpus`).
+In the first run of the same cases a pose took 1703–6394 ms on average (`cases[].ms.mean`; that run solves every pose
+twice for G13: [BENCHMARKS.md](BENCHMARKS.md)). These are single runs in one container (4 CPUs, `environment.cpus`) that
+did other work at the same time: the hit rate is a property of the engine, the times are not.
 
 ## Character identity
 

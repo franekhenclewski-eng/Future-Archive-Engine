@@ -4,6 +4,7 @@
  * that need a rig export of a generated body are in tests/deformation-c10.test.ts and are skipped where none exists
  * (CI).
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -320,6 +321,12 @@ describe('deformation engine: kinematics and RBF', () => {
   });
 });
 
+/** a stack a sheet of hip skin can carry: the default one also works at the shoulder and the thumb, and refuses a body without them */
+const SHEET_STACK = [
+  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, options: {} },
+  { id: CONTACT_ID, version: CONTACT2_VERSION, options: {} },
+];
+
 /** A flat grid of n × n quads in the plane z = z0, normals along `up` (+Z when true). */
 function sheet(n: number, z0: number, up: boolean, offset: number): { X: number[]; faces: number[][] } {
   const X: number[] = [];
@@ -523,11 +530,18 @@ describe('deformation engine: geometry and correctives', () => {
     expect(() => deformationConfig({ correctives: [{ id: TENSION_RELAX_ID, version: '1.0.0', options: { strain: 1 } }] })).toThrow(/tension-relax\.strain must be a string/);
     expect(deformationConfig({ correctives: [{ id: TENSION_RELAX_ID, version: '1.0.0', options: { bones: ['pelvis'], rings: 2 } }] }).correctives[0].options).toEqual({ bones: ['pelvis'], rings: 2 });
     const base = deformationConfig({});
-    expect(base.correctives.map((c) => c.id)).toEqual([TENSION_RELAX_ID, CONTACT_ID]);
+    expect(base.correctives.map((c) => c.id)).toEqual([TENSION_RELAX_ID, TENSION_RELAX_ID, 'joint-volume', CONTACT_ID]);
+    // the parsed default is a copy: changing it changes no later config
+    (base.correctives[0].options.bones as string[]).push('spine01');
+    expect(deformationConfig({}).correctives[0].options.bones).not.toContain('spine01');
+    (base.correctives[0].options.bones as string[]).pop();
     expect(deformationConfig({ correctives: [] }).correctives).toEqual([]);
     const fp = configFingerprint(base);
     expect(configFingerprint(deformationConfig({}))).toBe(fp);
     expect(configFingerprint(deformationConfig({ skinning: 'linear' }))).not.toBe(fp);
+    // a pose alone is the same under both temporal modes: the mode belongs to the fingerprint of a track (temporal-blend.ts)
+    expect(configFingerprint(deformationConfig({ temporal: 'per-pose' }))).toBe(fp);
+    expect(() => deformationConfig({ temporal: 'sometimes' as 'per-pose' })).toThrow();
     expect(configFingerprint(deformationConfig({ correctives: [{ id: CONTACT_ID, version: CONTACT_VERSION, options: { margin: 1e-3 } }] }))).not.toBe(fp);
     // a disabled corrective does not change the computation, so not the fingerprint
     const withDisabled = deformationConfig({ correctives: [...base.correctives, { id: CONTACT_ID, version: CONTACT_VERSION, enabled: false, options: { margin: 1 } }] });
@@ -572,7 +586,7 @@ describe('deformation engine: geometry and correctives', () => {
     const poses = [{ name: 'bent', boneMatrices: bentPose(rig, 0.6) }];
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deformation-'));
     try {
-      const config = deformationConfig({});
+      const config = deformationConfig({ correctives: SHEET_STACK });
       const first = runDeformation(body, config, poses, { dir, cache: true });
       expect(first.cached).toBe(false);
       const stored = JSON.parse(fs.readFileSync(path.join(dir, 'deformation.json'), 'utf8'));
@@ -595,6 +609,31 @@ describe('deformation engine: geometry and correctives', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('the garment gate looks past a stored export it cannot read, and names it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deformation-'));
+    try {
+      // an export from before the format, in the way of the one a gate looks for: it sorts first and belongs to another body
+      fs.mkdirSync(path.join(dir, '_deformation', 'a-old', 'rig'), { recursive: true });
+      fs.writeFileSync(path.join(dir, '_deformation', 'a-old', 'rig', 'rig.json'), JSON.stringify({ request: 'a-old', generatorVersion: '1.5.0' }));
+      const dressed = path.join(dir, 'dressed.json');
+      const bind = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+      const body = { tris: [[0, 1, 2]], dom: ['root', 'root', 'root'], visible: [true, true, true], positions: { bind } };
+      fs.writeFileSync(
+        dressed,
+        JSON.stringify({ schema: 'fae.physics.dressed-poses/1', appearance: 'none', units: 'm', poses: ['bind'], pokeTolerance: 0.002, coverLateral: 0.01, body, items: {}, equipment: {} }),
+      );
+      const repo = path.join(import.meta.dirname, '..');
+      const r = spawnSync(path.join(repo, 'node_modules', '.bin', 'tsx'), [path.join(repo, 'src', 'cli', 'deformation.ts'), 'part2', dressed], {
+        encoding: 'utf8',
+        env: { ...process.env, FAE_OUTPUT_DIR: dir },
+      });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('no rig export matches this dressed body: export its character first (passed over, not readable: a-old)');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it('the jump probe splits a frame step into sub-steps, tests each corrective alone, and finds no change without correctives', () => {
     const rig = { ...twoBoneRig(), bones: ['pelvis.L', 'upperleg01.L'] };
@@ -631,11 +670,11 @@ describe('deformation engine: geometry and correctives', () => {
       [0.625, 0.6875],
       [0.6875, 0.75],
     ]);
-    const stack = jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 4 }, quiet, 4, 2) as unknown as Probe;
-    expect(stack.configs.map((c) => c.correctives)).toEqual(['tension-relax + skin-contact', 'tension-relax alone', 'skin-contact alone']);
-    expect(stack).toEqual(jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 4 }, quiet, 4, 2));
-    expect(() => jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 5 }, quiet, 4, 2)).toThrow(/frame must be 1–4/);
-    expect(() => jumpProbe('sheet', ex, { from: 'bind', to: 'sit', frame: 1 }, quiet, 4, 2)).toThrow(/has no pose sit/);
+    const stack = jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 4 }, quiet, 4, 2, { correctives: SHEET_STACK }) as unknown as Probe;
+    expect(stack.configs.map((c) => c.correctives)).toEqual(['tension-relax + skin-contact', 'tension-relax alone (1 of 2)', 'skin-contact alone (2 of 2)']);
+    expect(stack).toEqual(jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 4 }, quiet, 4, 2, { correctives: SHEET_STACK }));
+    expect(() => jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 5 }, quiet, 4, 2, { correctives: SHEET_STACK })).toThrow(/frame must be 1–4/);
+    expect(() => jumpProbe('sheet', ex, { from: 'bind', to: 'sit', frame: 1 }, quiet, 4, 2, { correctives: SHEET_STACK })).toThrow(/has no pose sit/);
   });
 
   it('a pose with no correctives is plain skinning, and the bind pose needs no correction', () => {
@@ -651,7 +690,7 @@ describe('deformation engine: geometry and correctives', () => {
     const pose = bentPose(rig, 0.4);
     const plain = deformPose(prepared, deformationConfig({ correctives: [] }), { name: 'bent', boneMatrices: pose });
     expect(Array.from(plain.positions)).toEqual(Array.from(skinDualQuaternion(prepared.body.bind, w, boneDualQuaternions(rig, pose))));
-    const rest = deformPose(prepared, deformationConfig({}), { name: 'bind', boneMatrices: rig.rest });
+    const rest = deformPose(prepared, deformationConfig({ correctives: SHEET_STACK }), { name: 'bind', boneMatrices: rig.rest });
     expect(rest.maxCorrection).toBe(0);
     expect(rest.correctives.map((c) => c.movedVertices)).toEqual([0, 0]);
     // a pose-space model trained on another body (another mesh, or the same mesh in another shape) is refused

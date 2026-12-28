@@ -1,9 +1,12 @@
 {
   "$comment": "Test tiers (docs/TESTING.md). `npm run test:quick` (FAE_TEST_TIER=quick) leaves out the files under `heavy`, `npm run test:heavy` runs only them; `npm test`, `npm run check` and `npm run verify` always run every file, and CI runs the two parts in two jobs. A test file not listed here is in the quick tier. Keys are tracked test files (tests/verify.test.ts checks this); values say why the file is left out of the inner loop. Times are per-file times from CI run 49382085660 (3 workers), except where an entry names another run or says `locally`: a file that skips in CI's unit job (Blender, Chromium) has a local time, measured on 4 vCPU under load.",
   "heavy": {
-    "tests/character-detail-dynamics.test.ts": "169.4 s in CI: checkpointed timeline and guide-strand hair dynamics simulations",
+    "tests/character-detail-dynamics.test.ts": "169.4 s in CI before hair dynamics 1.8.0; 320.6 s locally at load 10 with it and 1223 s at load 14 to 25: checkpointed timeline and guide-strand hair dynamics simulations",
     "tests/motion-scenario.test.ts": "122.8 s in CI: the Part IV reference interaction end to end on the fixture rig",
-    "tests/motion-grasp-bodies.test.ts": "68.2 s in CI: the reference cup scenario on two more end-to-end bodies",
+    "tests/motion-grasp-bodies.test.ts": "68.2 s in CI before motion 0.4.0; 398 to 1124 s locally with it, by the load: the reference cup scenario on two more end-to-end bodies",
+    "tests/motion-walk-run.test.ts": "264 s locally with 162 of its 192 tests: walks and runs of the motion engine on three bodies, at 30 to 960 samples a second, against recorded walkers and runners",
+    "tests/character-detail-hair-trunk.test.ts": "91.5 s locally at load 14 to 25: hair dynamics sequences on the torso and the arms of the e2e-01 fixture (motions of the neck, a figure that breathes, nods, a hood going up over an afro)",
+    "tests/character-detail-hair-hood-rest.test.ts": "10 s locally at load 10: three hair sequences in the hood of the commands, each run until it rests",
     "tests/character-detail-hair-surfaces.test.ts": "44.9 s in CI: hair surfaces measured on the e2e-01 scalp fixture",
     "tests/grasp.test.ts": "21.0 s in CI: grasp engine strategies and adaptation",
     "tests/character-detail-hair.test.ts": "19.4 s in CI: hair system (scalp, colliders, groom, representations)",

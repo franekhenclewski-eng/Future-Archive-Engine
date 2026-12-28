@@ -22,11 +22,20 @@
  * no decision, so the corrective is continuous in the pose. Joints are applied in order, each on the result of the
  * previous one. A joint whose bones are not in the rig is skipped and listed (`skipped`). It is a geometric
  * approximation of tissue volume about a joint, not a simulation; the patch measure is not an anatomical volume.
+ *
+ * Version 1.1.0 never moves the head. The skin of the neck carries some weight on the shoulder bones, so 1.0.0 pulls it
+ * along when an arm is raised (up to 3.5 mm over the sixteen bodies). In 1.1.0 the weights fade to zero at the head part
+ * over the last rings of the mesh before it (`fadeFromHead`), which leaves no step in the neck either. Far from the head,
+ * and with any joint but the shoulder, both versions return the same bits.
  */
 import type { MeshTopology } from '../topology.js';
 
 export const JOINT_VOLUME_ID = 'joint-volume';
 export const JOINT_VOLUME_VERSION = '1.0.0';
+export const JOINT_VOLUME11_VERSION = '1.1.0';
+
+/** mesh rings before the head part over which the weights of 1.1.0 fade to zero */
+const HEAD_FADE_RINGS = 4;
 
 /** Joint regions: the bones whose faces form the patch and the bone whose head is the volume's apex. */
 export interface JointRegion {
@@ -169,6 +178,36 @@ export function jointPatchData(body: JointVolumeBody, joints: readonly string[])
     }
   }
   return { patches, skipped };
+}
+
+/** The patches with their weights faded to zero at the vertices marked in `head` (1.1.0). */
+export function fadeFromHead(patches: readonly JointPatchData[], topo: MeshTopology, head: ArrayLike<number>): JointPatchData[] {
+  const ring = new Int32Array(topo.vertexCount).fill(HEAD_FADE_RINGS);
+  let front: number[] = [];
+  for (let v = 0; v < ring.length; v++)
+    if (head[v]) {
+      ring[v] = 0;
+      front.push(v);
+    }
+  for (let r = 1; r < HEAD_FADE_RINGS; r++) {
+    const next: number[] = [];
+    for (const v of front)
+      for (let k = topo.adjStart[v]; k < topo.adjStart[v + 1]; k++) {
+        const u = topo.adj[k];
+        if (ring[u] <= r) continue;
+        ring[u] = r;
+        next.push(u);
+      }
+    front = next;
+  }
+  return patches.map((p) => {
+    const keep = Array.from(p.vertices.keys()).filter((k) => ring[p.vertices[k]] > 0);
+    const faded = (k: number): number => {
+      const x = ring[p.vertices[k]] / HEAD_FADE_RINGS;
+      return p.weights[k] * x * x * (3 - 2 * x);
+    };
+    return { ...p, vertices: Int32Array.from(keep, (k) => p.vertices[k]), weights: Float64Array.from(keep, faded) };
+  });
 }
 
 /** Area-weighted vertex normals (unit; zero where a vertex has no area). */

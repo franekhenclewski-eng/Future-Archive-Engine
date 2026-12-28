@@ -6,6 +6,12 @@ Garment–body contact engine: body–garment collision, multi-layer clothing, e
 built on the Part I physics engine (`src/engines/physics/`). The sections follow the 24 items of the final report
 the Part II brief asks for (§23).
 
+> **Since engine 0.3.0 (Stage III Part VI).** This page is the report of Part II as it was delivered (engine 0.2.0,
+> commit `f9dfa6f`). Its numbers, versions, test names and open items are those of that commit. The two C5 checks it
+> reports as failing, the cuff, the pop between frames, the benchmark g4 failure and the reserved contract fields
+> (`pullFraction` and others) are closed since; the update is at the top of
+> [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md).
+
 **Status in one line.** Implemented and opt-in, disabled by default. Two C5 checks still fail. Internal Stage 2
 (global stage 3) is not accepted and not frozen.
 

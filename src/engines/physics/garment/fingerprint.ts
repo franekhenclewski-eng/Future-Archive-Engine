@@ -4,7 +4,7 @@
  * another fingerprint, so a stale result is never reused.
  *
  * In: the body's surface and regions, its collision parameters, every garment's mesh, simulation kind, physical
- * material values and largest distance, the layer relations and order, the fit options, the pose (body and garment
+ * material values, largest distance and what it covers, the layer relations and order, the fit options, the pose (body and garment
  * positions), the rigid parts (mesh, pose, which garments lie under them, clearance) and the versions of the fit and
  * of the material table.
  *
@@ -14,7 +14,7 @@
 import { canonicalJson, sha256 } from '../fingerprint.js';
 import type { BodyCollisionSpec, LayerRelation } from './contracts.js';
 import { GARMENT_CONTRACT } from './contracts.js';
-import { DEFAULT_FIT_OPTIONS, GARMENT_FIT_VERSION, type FitCollider, type FitGarment, type FitOptions } from './fit.js';
+import { GARMENT_FIT_VERSION, fitOptions, type FitCollider, type FitGarment, type FitOptions } from './fit.js';
 import { GARMENT_MATERIALS_VERSION, type GarmentMaterial } from './materials.js';
 
 /** hash of numbers as float64 bit patterns: any change of any value shows */
@@ -34,9 +34,6 @@ export function physicalMaterial(m: GarmentMaterial) {
     dampingRatio: m.dampingRatio,
     thicknessM: m.thicknessM,
     friction: m.friction,
-    airPermeability: m.airPermeability,
-    compressedThicknessFraction: m.compressedThicknessFraction,
-    compressionRatio: m.compressionRatio,
   };
 }
 
@@ -53,7 +50,7 @@ export interface GarmentFingerprintInput {
 
 /** what of the system does not change from pose to pose (hash it once per character) */
 export function systemFingerprint(i: Omit<GarmentFingerprintInput, 'pose' | 'colliders'>): string {
-  const options = { ...DEFAULT_FIT_OPTIONS, ...(i.options ?? {}), enable: { ...DEFAULT_FIT_OPTIONS.enable, ...(i.options?.enable ?? {}) } };
+  const options = fitOptions(i.options);
   return sha256(
     canonicalJson({
       contract: GARMENT_CONTRACT,
@@ -74,6 +71,7 @@ export function systemFingerprint(i: Omit<GarmentFingerprintInput, 'pose' | 'col
         bind: hashNumbers(g.bind),
         maxDistanceM: g.maxDistanceM,
         pinned: g.pinned ? hashNumbers(Array.from(g.pinned)) : null,
+        cover: g.cover ? { skin: hashNumbers(g.cover.skin), garments: Object.fromEntries(Object.entries(g.cover.garments ?? {}).map(([id, v]) => [id, hashNumbers(v)])) } : null,
       })),
       relations: i.relations.map((r) => ({ inner: r.inner, outer: r.outer, collide: r.collide, gapM: r.gapM, priority: r.priority, regions: r.regions ?? null })),
       order: i.order,

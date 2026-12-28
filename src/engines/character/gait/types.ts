@@ -329,6 +329,8 @@ export interface RunSteps extends PlannedRun {
   run: number[];
   /** the run has its flights, and walking steps before and after them */
   room: boolean;
+  /** it has no room for them after the first heel strike that follows the change, and begins before that */
+  early: boolean;
   /** height of the pelvis (m) at time t over the mean one of the lift-offs and landings of the run */
   bob: (t: number) => number;
 }
@@ -412,6 +414,23 @@ export interface PlanIssue {
   t: number;
   detail: string;
   value: number;
+  /** of a refused sit, as long as the plan is laid: the start that its message is to name (plan.ts `tryStart`) */
+  start?: SitStart;
+}
+
+/** A start at which a refused sit works. */
+export interface SitStart {
+  /** the start of the sit as it is written, and the one that works (s) */
+  sit: number;
+  to: number;
+  /** the actions that have to move by as much with it */
+  along: readonly Action[];
+  /** how long the sit has to last at the least, when its own end is too early for one of these starts or it is too short for them (s) */
+  lasts?: number;
+  /** for how many tenths of a second later starts work as well (at most ten) */
+  more: number;
+  /** what the message says when there is no such start */
+  none: string;
 }
 
 export interface CharacterPlan {

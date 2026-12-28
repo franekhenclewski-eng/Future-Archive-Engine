@@ -5,6 +5,21 @@ Stage III Part II is work inside global stage 4.
 Every acceptance criterion of the Part II brief (§22 A–G), one row each, and the internal Stage 2 (global stage 3)
 boundaries (§19).
 
+> **Since engine 0.3.0 (Stage III Part VI).** This page is the record of Part II as it was accepted at commit `f9dfa6f`:
+> its numbers, test names and versions are those of engine 0.2.0, and the JSON files it cites held them then. The files
+> now hold the measurement of engine 0.3.0. What changed since:
+>
+> | row | Part II | now | evidence |
+> | --- | --- | --- | --- |
+> | B3, collar cases | e2e-03 FAILS C5; e2e-02 has no test of its own | PASS | `regressions` › 'collar of e2e-03 in `reach`: …', 'collar of e2e-02: …' |
+> | B4, accuracy of the measurement | NOT VERIFIED | PASS | `tests/physics-garment-projection.test.ts` › 'counts the vertices a brute-force search over every triangle counts' |
+> | B6, all generated characters | FAIL | PASS (measurement) | `regressions` › 'C5 gate checks failing: 27 as handed over, none after the fit' |
+> | C2, C3, inner layer through outer | FAIL | PASS (`sit` 0.71 % of at most 2 %) | `regressions` › 'inner layer through outer on e2e-02: …' |
+> | C4, self-collision | NOT VERIFIED; general self-collision DEFERRED | folds that make C5 count a defect: PASS; general self-collision stays DEFERRED | `tests/physics-garment-projection.test.ts` |
+> | C6, stability between frames | DEFERRED (Part IV) | a frame of a motion is placed from the frame before it, so a held pose holds the cloth; no check fails in any frame of four measured motions | GB `cases[g6-…]` to `cases[g9-…]`, `tests/physics-garment-pipeline.test.ts` › 'the frames of a motion' |
+> | D5, equipment and garments | FAIL in benchmark g4 `sit` | PASS | GB `cases[g4-combined].qc.failed` is empty |
+> | F7, G4 | resume of a jointed part and diagnostics NOT VERIFIED | PASS | `equipment`, `tests/physics-garment-diagnostics.test.ts` |
+
 **Status values.**
 
 - **PASS** — tested or measured, with the evidence named in the row.
@@ -80,7 +95,7 @@ visibility NOT VERIFIED, cause not investigated ([PART2_REGRESSION_REPORT.md](PA
 | D1 | A dedicated equipment attachment API exists | PASS | `EquipmentAttachmentSchema`, `seatPart`, `attachmentWorld`, `attachmentDynamics` (`src/engines/physics/garment/equipment.ts`); `equipment` › 'takes every attachment method per piece of equipment' |
 | D2 | The wrist device no longer penetrates clothing in the original `present` case | PASS (physics measurement); in a render NOT VERIFIED (Part VI) | e2e-01-field `present`: 1 vertex 3.15 mm → none; G10 and G11 pass. `regressions` › 'wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after'; R1 SKIPPED without exports |
 | D3 | The belt radio remains free of unintended contact in all seven original poses | PASS | Clear in 7 of 7 before and after, `liftM` 0. `regressions` › 'belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat' |
-| D4 | Equipment does not jitter, drift or detach unexpectedly | PASS on a synthetic moving frame; on an animated character NOT VERIFIED (Part IV) | 0.25 kg part, hip frame swinging, then 6 m/s reversals: drift ≤ 0.0017 mm walking (session measurement). `equipment` › 'fixed, spherical and revolute mounts hold: no drift, no detachment', 'a fixed mount comes to rest without jitter', 'holds under violent motion (6 m/s reversals) and does not tunnel off its anchor', 'a part that may not come off never does, whatever the force' |
+| D4 | Equipment does not jitter, drift or detach unexpectedly | PASS on a synthetic moving frame; on an animated character NOT VERIFIED (Part IV). *Update (Part VI close-out):* PASS on a walking body: a 0.25 kg part on the belt stays within 0.003 mm (`feet` › 'a walk on the ragdoll') | 0.25 kg part, hip frame swinging, then 6 m/s reversals: drift ≤ 0.0017 mm walking (session measurement). `equipment` › 'fixed, spherical and revolute mounts hold: no drift, no detachment', 'a fixed mount comes to rest without jitter', 'holds under violent motion (6 m/s reversals) and does not tunnel off its anchor', 'a part that may not come off never does, whatever the force' |
 | D5 | Equipment-to-garment interaction is validated | PASS on e2e-01-field and the synthetic cases; **FAIL** in benchmark g4 `sit` | e2e-01-field, four parts, 7 poses: G10 and G11 pass (GR). Synthetic: `equipment` › 'both: the cloth is pressed down and the part lifted by what remains', 'a covered part: the garment stated to pass over it is raised over it'. g4 (a part on the outer layer of e2e-02): `sit` G10 and G11 fail, the thigh folds into the hip box (GB `cases[g4-combined].qc.failed`) |
 
 ## E. Foot stability
@@ -92,7 +107,7 @@ visibility NOT VERIFIED, cause not investigated ([PART2_REGRESSION_REPORT.md](PA
 | E3 | P10 is reproduced and tested | PASS | FT original: e2e-03-senior-petite planted slide 12.5 mm (left foot 3.09 mm/s). `feet` › 'P10: e2e-03-senior-petite creeps past 10 mm as handed over, and holds when anchored' (fixture) |
 | E4 | The original foot drift is addressed | PASS | Anchored: P10 1.1 mm on e2e-03; 0.9–1.1 mm on all four bodies (FT) |
 | E5 | Planted-foot behaviour is stable | PASS (standing, 4 s, four bodies) | Anchored runs: `failed` empty on all four bodies (FT); `feet` › 'are windowed spherical joints made where the foot is, two per planted foot, with contact left on' |
-| E6 | Walking and foot release are not broken | PASS on the synthetic step; walking on a generated ragdoll NOT VERIFIED (Part IV) | Step: F01, F02 (0.57 mm), F03 (0.14 mm), P02, P04 pass (FT `cases[foot-step]`); `feet` › 'a foot the animation lifts is let go, follows its track and is anchored again where it lands'. Part I P10 reads the stride as 300 mm with and without anchors (P10 compares every low, slow sample with the first; unchanged) |
+| E6 | Walking and foot release are not broken | PASS on the synthetic step; walking on a generated ragdoll NOT VERIFIED (Part IV). *Update (Part VI close-out):* PASS for a driven 1.2 m walk on three generated ragdolls (F01–F03); the legs are driven, a balancing walk stays NOT VERIFIED | Step: F01, F02 (0.57 mm), F03 (0.14 mm), P02, P04 pass (FT `cases[foot-step]`); `feet` › 'a foot the animation lifts is let go, follows its track and is anchored again where it lands'. Part I P10 reads the stride as 300 mm with and without anchors (P10 compares every low, slow sample with the first; unchanged) |
 | E7 | No threshold has been weakened | PASS | `feet` › 'are those of Part I'; FT `thresholds` asserted equal to `QC_THRESHOLDS` by `regressions` › 'were measured with this engine version and the Part I thresholds'. P04 now measures a windowed joint only inside its window (the threshold is unchanged) |
 
 ## F. Integration

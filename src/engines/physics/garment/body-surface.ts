@@ -108,9 +108,13 @@ export class BodySurface {
         this.edgeN[e + 2] += nz;
       }
     }
+    // the sums have the length of the angle around the vertex (2π on a flat piece): the callers take cosines of them
+    for (let v = 0; v < this.vertN.length; v += 3) {
+      const l = Math.hypot(this.vertN[v], this.vertN[v + 1], this.vertN[v + 2]);
+      if (l > 0) for (let k = v; k < v + 3; k++) this.vertN[k] /= l;
+    }
   }
 
-  /** Unit angle-weighted normal of a vertex (outwards for a closed, outward-wound surface). */
   /** Angle-weighted unit normals of the vertices in the current pose (xyz per vertex; do not write to it). */
   get vertexNormals(): Float64Array {
     return this.vertN;

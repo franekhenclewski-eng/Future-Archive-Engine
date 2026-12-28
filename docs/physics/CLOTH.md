@@ -39,7 +39,7 @@ The Rapier adapter builds an anisotropic mass-spring sheet:
 | run | particles | max strain after 0.5 s | other | wall time per simulated s |
 | --- | --- | --- | --- | --- |
 | e1 hang, cotton, 1 m, pinned corners | 625 | 4.68 % | — | 1.5 s |
-| e2 drape on a 0.3 m sphere | 625 | 2.34 % | min clearance 8.3 mm, no particle inside (P13) | 2.2 s |
+| e2 drape on a 0.3 m sphere | 625 | 2.67 % | min clearance 8.3 mm, no particle inside (P13) | 2.2 s |
 | f2 flag, ripstop, 13 × 9, vertical | 117 | 0.2 % | stretch capped at 480 Hz (warning) | — |
 | audit: solver default softness | 625 | up to 47 % | — | — |
 | Blender 5.0.1 cloth, same hang (audit) | 625 | 2–16 % | repeat run identical | 0.5 s |

@@ -29,7 +29,7 @@
       "id": "a1-free-fall",
       "group": "A-rigid",
       "what": "Sphere (r 0.1 m) released at 10 m, no drag, 1 s. Exact answer of the time integrator: y = y0 − g·dt²·n(n+1)/2; analytic: y0 − g t²/2.",
-      "fingerprint": "fe0947ac05118825e588fa3d",
+      "fingerprint": "43b34252757a95b030b238de",
       "stateHash": "f4b1f6da3e0b7e0df5d4e5d9",
       "measurements": [
         {
@@ -181,7 +181,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.146 s per simulated s (0.61 ms/step)",
+          "measured": "1.301 s per simulated s (5.42 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -200,9 +200,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 146,
-        "msPerStep": 0.6100405999999999,
-        "realtimeFactor": 6.8301464962605225,
+        "wallMs": 1301,
+        "msPerStep": 5.419801375000005,
+        "realtimeFactor": 0.7687858610255183,
         "bodies": 1,
         "particles": 0
       }
@@ -210,8 +210,8 @@
     {
       "id": "a2-incline-friction",
       "group": "A-rigid",
-      "what": "Cube on a 30° plane, μ = 0.6 (concrete on concrete): a = g(sin θ − μ cos θ) is negative, so the cube must stay; then μ = 0.35 polycarbonate slides with s = a t²/2.",
-      "fingerprint": "5baf25f838bdfcd9e9478da3",
+      "what": "Cube on a 30° plane, μ = 0.6 (concrete on concrete): a = g(sin θ − μ cos θ) is negative, so the cube must stay; then polycarbonate (μ 0.35) on concrete, pair μ 0.475, slides; the effective μ is recovered from s = a t²/2.",
+      "fingerprint": "678ea88bf18bf492dcc52b23",
       "stateHash": "045650ee529ae63982bf609d",
       "measurements": [
         {
@@ -361,7 +361,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.016 s per simulated s (0.066 ms/step)",
+          "measured": "0.546 s per simulated s (2.274 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -381,9 +381,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 16,
-        "msPerStep": 0.06630725000000008,
-        "realtimeFactor": 62.838779570358625,
+        "wallMs": 546,
+        "msPerStep": 2.2740003874999957,
+        "realtimeFactor": 1.8323069290447405,
         "bodies": 3,
         "particles": 0
       }
@@ -392,7 +392,7 @@
       "id": "a3-restitution",
       "group": "A-rigid",
       "what": "Rubber sphere (e = 0.7) dropped from 1 m onto concrete (e = 0.2): the pair takes the larger e, so the rebound apex is e²·h = 0.49 m.",
-      "fingerprint": "3c75095d4d338dac0dd9fd20",
+      "fingerprint": "1fce3122920fea03e24b7afe",
       "stateHash": "f66b1b13759b700f85926fff",
       "measurements": [
         {
@@ -524,7 +524,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.005 s per simulated s (0.019 ms/step)",
+          "measured": "0.213 s per simulated s (0.888 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -544,9 +544,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 7,
-        "msPerStep": 0.019356836111111084,
-        "realtimeFactor": 215.25556360292495,
+        "wallMs": 320,
+        "msPerStep": 0.8883540277777785,
+        "realtimeFactor": 4.690322254844278,
         "bodies": 2,
         "particles": 0
       }
@@ -555,7 +555,7 @@
       "id": "a4-stack",
       "group": "A-rigid",
       "what": "Ten 0.2 m concrete cubes stacked, 5 s: the stack must stand (top drop and drift under 1 cm).",
-      "fingerprint": "1aaea80a6a558f91c82128f9",
+      "fingerprint": "337ad26a930bad646d6b4e7b",
       "stateHash": "3733bc3a5ee2a5fb95079893",
       "measurements": [
         {
@@ -697,7 +697,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.027 s per simulated s (0.113 ms/step)",
+          "measured": "0.739 s per simulated s (3.08 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -718,9 +718,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 136,
-        "msPerStep": 0.11315418,
-        "realtimeFactor": 36.82291424556006,
+        "wallMs": 3696,
+        "msPerStep": 3.080359556666669,
+        "realtimeFactor": 1.3526559448714217,
         "bodies": 11,
         "particles": 0
       }
@@ -729,7 +729,7 @@
       "id": "a5-sliding-stop",
       "group": "A-rigid",
       "what": "Cube launched at 3 m/s along a concrete floor (pair μ 0.6): stops after v²/(2μg) = 0.765 m.",
-      "fingerprint": "f4b61b9b96ba490cd1535be0",
+      "fingerprint": "0fcad01ef50e3ba2f6e9282b",
       "stateHash": "4270f46b1994a3c242b8ad77",
       "measurements": [
         {
@@ -860,7 +860,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.005 s per simulated s (0.019 ms/step)",
+          "measured": "0.137 s per simulated s (0.572 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -881,9 +881,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 7,
-        "msPerStep": 0.019042683333333345,
-        "realtimeFactor": 218.80669828569316,
+        "wallMs": 206,
+        "msPerStep": 0.5719997111111095,
+        "realtimeFactor": 7.284385963365114,
         "bodies": 2,
         "particles": 0
       }
@@ -892,7 +892,7 @@
       "id": "a6-free-rotation",
       "group": "A-rigid",
       "what": "Box (0.4 × 0.2 × 0.1 m) spinning at 5 rad/s about its major principal axis in zero gravity: angular speed and energy are conserved.",
-      "fingerprint": "fc2a3ded5e8d8ddebf024a87",
+      "fingerprint": "e137c4cdb3943323f0c2bb65",
       "stateHash": "832c83accff90b0bc94d545d",
       "measurements": [
         {
@@ -1033,7 +1033,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.002 s per simulated s (0.008 ms/step)",
+          "measured": "0.072 s per simulated s (0.3 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -1052,9 +1052,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 7,
-        "msPerStep": 0.007616044791666709,
-        "realtimeFactor": 547.0906199535134,
+        "wallMs": 288,
+        "msPerStep": 0.2997515135416658,
+        "realtimeFactor": 13.900402428118166,
         "bodies": 1,
         "particles": 0
       }
@@ -1063,7 +1063,7 @@
       "id": "b1-ccd-thin-wall",
       "group": "B-collision",
       "what": "Steel sphere (r 5 cm) at 100 m/s toward a 5 mm wall, with CCD on: it must not tunnel (a discrete step moves it 42 cm); the overlap at impact is reported.",
-      "fingerprint": "88d7f464133a18cd31adac56",
+      "fingerprint": "398ffcd074270efae62cdfca",
       "stateHash": "46a6402344a1ee294ec1bbe8",
       "measurements": [
         {
@@ -1198,7 +1198,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.02 s per simulated s (0.086 ms/step)",
+          "measured": "0.2 s per simulated s (0.83 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -1218,9 +1218,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 2,
-        "msPerStep": 0.08647862499999803,
-        "realtimeFactor": 48.181462953033325,
+        "wallMs": 20,
+        "msPerStep": 0.8304121249999904,
+        "realtimeFactor": 5.017588907034221,
         "bodies": 2,
         "particles": 0
       }
@@ -1229,7 +1229,7 @@
       "id": "b2-layers-and-sensor",
       "group": "B-collision",
       "what": "A debris cube whose layer ignores the environment falls through the floor; a prop cube lands; a sensor volume reports the prop entering it.",
-      "fingerprint": "0cd593dafdb6ffdcd737892c",
+      "fingerprint": "014a0b40523cab556b486bda",
       "stateHash": "77552d87662b30163a103dce",
       "measurements": [
         {
@@ -1378,7 +1378,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.005 s per simulated s (0.021 ms/step)",
+          "measured": "0.082 s per simulated s (0.34 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -1398,9 +1398,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 5,
-        "msPerStep": 0.02141407916666651,
-        "realtimeFactor": 194.57603729944947,
+        "wallMs": 82,
+        "msPerStep": 0.3397701083333383,
+        "realtimeFactor": 12.26319374327913,
         "bodies": 4,
         "particles": 0
       }
@@ -1409,7 +1409,7 @@
       "id": "c1-pendulum",
       "group": "C-articulated",
       "what": "Point-like bob on a 1 m spherical joint released at 10°: period 2π√(L/g)(1 + θ²/16 + 11θ⁴/3072).",
-      "fingerprint": "1d1e4d0a3e40a8ee755d1b6e",
+      "fingerprint": "765bfbd1c719060c475cbcb1",
       "stateHash": "f200adb20229f0b0db83ad61",
       "measurements": [
         {
@@ -1540,7 +1540,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.004 s per simulated s (0.017 ms/step)",
+          "measured": "0.098 s per simulated s (0.408 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -1560,9 +1560,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 42,
-        "msPerStep": 0.017344299999999986,
-        "realtimeFactor": 240.23262205258618,
+        "wallMs": 978,
+        "msPerStep": 0.40756581583333323,
+        "realtimeFactor": 10.223297697691484,
         "bodies": 2,
         "particles": 0
       }
@@ -1571,7 +1571,7 @@
       "id": "c2-chain-reduced-vs-maximal",
       "group": "C-articulated",
       "what": "Two 10-link capsule chains released horizontally: reduced coordinates (no stretch possible) and maximal coordinates (constraint drift measured).",
-      "fingerprint": "83d44756764e3e13850919dc",
+      "fingerprint": "0dec44e883d558a6fda60d3d",
       "stateHash": "ba5aaa379891366ed14a2b12",
       "measurements": [
         {
@@ -1713,7 +1713,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.114 s per simulated s (0.476 ms/step)",
+          "measured": "1.686 s per simulated s (7.026 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -1733,9 +1733,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 571,
-        "msPerStep": 0.47553839000000003,
-        "realtimeFactor": 8.761998514287493,
+        "wallMs": 8431,
+        "msPerStep": 7.025824019166669,
+        "realtimeFactor": 0.5930502465333417,
         "bodies": 22,
         "particles": 0
       }
@@ -1744,7 +1744,7 @@
       "id": "c3-hinge-limit-motor",
       "group": "C-articulated",
       "what": "A 1 m door on a vertical hinge: one driven by a position motor to 60°, one pushed open past its 90° limit by an initial spin.",
-      "fingerprint": "19a97b61f1576942f02c3947",
+      "fingerprint": "cfb092477120711b5472c4d4",
       "stateHash": "88b4e1b2a96313f5c8e3c550",
       "measurements": [
         {
@@ -1886,7 +1886,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.004 s per simulated s (0.015 ms/step)",
+          "measured": "0.072 s per simulated s (0.302 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -1906,9 +1906,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 11,
-        "msPerStep": 0.015207526388888622,
-        "realtimeFactor": 273.9871403222448,
+        "wallMs": 217,
+        "msPerStep": 0.3016943277777753,
+        "realtimeFactor": 13.810888316520778,
         "bodies": 4,
         "particles": 0
       }
@@ -1917,7 +1917,7 @@
       "id": "e1-cloth-hang",
       "group": "E-cloth",
       "what": "1 m square of cotton (25 × 25 particles) pinned at two corners, hanging 3 s: structural stretch and stability.",
-      "fingerprint": "1ec2088a0bcc05e06fb0490e",
+      "fingerprint": "3f2ac97c34f3216b2507955c",
       "stateHash": "8a73e68dfbca285522f5ab71",
       "measurements": [
         {
@@ -2049,7 +2049,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "1.505 s per simulated s (6.269 ms/step)",
+          "measured": "7.221 s per simulated s (30.088 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -2071,9 +2071,9 @@
         "sheet: shear springs raised from 73 Hz to 199 Hz (lattice floor: half the stretch frequency)"
       ],
       "perf": {
-        "wallMs": 4514,
-        "msPerStep": 6.269009266666666,
-        "realtimeFactor": 0.6646451599332458,
+        "wallMs": 21663,
+        "msPerStep": 30.087785834722226,
+        "realtimeFactor": 0.13848365876953983,
         "bodies": 0,
         "particles": 625
       }
@@ -2082,12 +2082,12 @@
       "id": "e2-cloth-drape",
       "group": "E-cloth",
       "what": "The same cotton square dropped onto a fixed sphere (r 0.3 m): clearance between particles and the sphere, stretch.",
-      "fingerprint": "7b842fd059065a49c1374280",
-      "stateHash": "3d8e8d6c37fe531ced304596",
+      "fingerprint": "8b92461d02498fb6e103fbaa",
+      "stateHash": "a9692a1f9dd929ca830ba6c8",
       "measurements": [
         {
           "name": "min particle–sphere clearance",
-          "measured": 0.008273322964327923,
+          "measured": 0.008319452749024736,
           "unit": "m",
           "pass": true,
           "note": "particles carry a collision radius, so clearance ≈ that radius"
@@ -2106,7 +2106,7 @@
           "id": "P02",
           "name": "contact penetration",
           "status": "pass",
-          "measured": "resting 0 mm, peak 6.23 mm",
+          "measured": "resting 0 mm, peak 2.87 mm",
           "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
           "why": "overlap is visible as interpenetration on screen"
         },
@@ -2186,7 +2186,7 @@
           "id": "P12",
           "name": "cloth stretch",
           "status": "pass",
-          "measured": "max structural strain after 0.5 s 2.34 %",
+          "measured": "max structural strain after 0.5 s 2.67 %",
           "threshold": "≤ 5 %",
           "why": "woven fabric that stretches more reads as rubber"
         },
@@ -2194,7 +2194,7 @@
           "id": "P13",
           "name": "cloth–collider clearance",
           "status": "pass",
-          "measured": "min particle distance 8.27 mm",
+          "measured": "min particle distance 8.32 mm",
           "threshold": "≥ −2 mm",
           "why": "cloth inside a body or prop is the C5 failure class"
         },
@@ -2210,7 +2210,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "2.157 s per simulated s (8.986 ms/step)",
+          "measured": "12.165 s per simulated s (50.69 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -2233,9 +2233,9 @@
         "sheet: shear springs raised from 73 Hz to 199 Hz (lattice floor: half the stretch frequency)"
       ],
       "perf": {
-        "wallMs": 6470,
-        "msPerStep": 8.98555816388889,
-        "realtimeFactor": 0.4637070497647707,
+        "wallMs": 36496,
+        "msPerStep": 50.689501268055565,
+        "realtimeFactor": 0.08219979606097433,
         "bodies": 2,
         "particles": 625
       }
@@ -2244,7 +2244,7 @@
       "id": "f1-fem-hanging-bar",
       "group": "F-deformable",
       "what": "Soft rubber bar (0.1 × 0.5 × 0.1 m) hanging from its top face: elongation under own weight ρgL²/(2E) (uniaxial; ν = 0.48 shrinks it a little).",
-      "fingerprint": "76d802a824fab6b6c17ccd39",
+      "fingerprint": "d941287431f0146bd9b44453",
       "stateHash": "6f657796f73b8fc68a7431be",
       "measurements": [
         {
@@ -2376,7 +2376,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.27 s per simulated s (1.127 ms/step)",
+          "measured": "1.229 s per simulated s (5.12 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -2394,9 +2394,9 @@
       "pass": true,
       "warnings": [],
       "perf": {
-        "wallMs": 811,
-        "msPerStep": 1.126848041666666,
-        "realtimeFactor": 3.697629593874923,
+        "wallMs": 3687,
+        "msPerStep": 5.120431193055568,
+        "realtimeFactor": 0.813733552814377,
         "bodies": 0,
         "particles": 99
       }
@@ -2405,7 +2405,7 @@
       "id": "f2-determinism-mixed",
       "group": "F-deformable",
       "what": "Mixed scene (40 tumbling boxes, a cloth, a hinge): run twice and resumed from a mid checkpoint; the state hash must match exactly.",
-      "fingerprint": "5764f85a3d58c8f41e1f4fee",
+      "fingerprint": "e5d5ea90e9d95bda6854e085",
       "stateHash": "842b4e64ea0942ecbc433340",
       "measurements": [],
       "qc": [
@@ -2525,7 +2525,7 @@
           "id": "P15",
           "name": "performance budget",
           "status": "pass",
-          "measured": "0.241 s per simulated s (1.006 ms/step)",
+          "measured": "1.167 s per simulated s (4.86 ms/step)",
           "threshold": "≤ 24 s per simulated s",
           "why": "an offline shot budget of 4 min per 10 s of simulation"
         }
@@ -2552,9 +2552,9 @@
         "flag: warp, weft stiffness of technical-ripstop capped at 480 Hz (twice the step rate); measured stretch is in the result"
       ],
       "perf": {
-        "wallMs": 483,
-        "msPerStep": 1.0057686208333356,
-        "realtimeFactor": 4.1427686053819714,
+        "wallMs": 2333,
+        "msPerStep": 4.860124066666655,
+        "realtimeFactor": 0.857316934611589,
         "bodies": 43,
         "particles": 117
       }

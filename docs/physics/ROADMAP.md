@@ -21,9 +21,9 @@ Jolt item, and later that day for the production-integration packages of Part VI
 | Part | scope | S3 items | status | commit |
 | --- | --- | --- | --- | --- |
 | I | physical foundation: solver adapter, cloth adapter, character proxies, physical QC | — (foundations) | done; resolves no S3 item | `0e46a1e` |
-| II | garment–body contact, garment layers, equipment attachment, foot anchoring | S3-2, S3-3, S3-4 | implemented as an opt-in engine, disabled by default; **not complete** by the §22 criteria of the Part II brief ([checklist](PART2_ACCEPTANCE_CHECKLIST.md)); **two C5 checks still fail** | `f9dfa6f` |
-| III | body deformation corrections and skinning | S3-1 | implemented as an opt-in deformation engine, disabled by default; **partial** against the Part III criteria ([checklist](../deformation/PART3_ACCEPTANCE_CHECKLIST.md)); C10 passes with the engine's positions on the three e2e bodies, the generator's own verdict is unchanged; **the two C5 checks still fail** | this branch, after `eb566ea` |
-| IV | animation integration and dynamic grasp | S3-5, S3-6 | implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled in production; **not accepted**: H1 fails on animation (still FAIL for the default deformation stack); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2, completes on all three e2e bodies ([motion](../motion/README.md), [carryover register](../character-detail/CARRYOVER.md)) | release 0.15.0 (CHANGELOG) |
+| II | garment–body contact, garment layers, equipment attachment, foot anchoring | S3-2, S3-3, S3-4 | implemented as an opt-in engine, disabled by default; **not complete** by the §22 criteria of the Part II brief ([checklist](PART2_ACCEPTANCE_CHECKLIST.md)); two C5 checks failed at its end, none since engine 0.3.0 of Part VI (below) | `f9dfa6f` |
+| III | body deformation corrections and skinning | S3-1 | implemented as an opt-in deformation engine, disabled by default; **partial** against the Part III criteria ([checklist](../deformation/PART3_ACCEPTANCE_CHECKLIST.md)); C10 passes with the engine's positions on the three e2e bodies, the generator's own verdict is unchanged; the two C5 checks failed at its end and pass since physics engine 0.3.0 | this branch, after `eb566ea` |
+| IV | animation integration and dynamic grasp | S3-5, S3-6 | implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled in production; **not accepted**: H1 fails on animation (passes for the default deformation stack since its engine 0.7.0, on the three tracks of its rule); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2, completes on all three e2e bodies ([motion](../motion/README.md), [carryover register](../character-detail/CARRYOVER.md)) | release 0.15.0 (CHANGELOG) |
 | V | facial interaction and hair dynamics | S3-7, S3-8 | implemented as the opt-in, validation-only `character-detail` engine, not used by production; **partial** against its acceptance criteria; open items in the [carryover register](../character-detail/CARRYOVER.md) | release 0.16.0 (CHANGELOG) |
 | VI | production integration and a second solver | S3-9 | in progress: batch 1 (pipeline defects from the handover audit) and the production-integration packages of Part VI are in the CHANGELOG's Unreleased section or merged on the integration branch (the [GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#mapping-global-stages-and-internal-work) row lists them); none of them makes physics a production stage. Of the items in the Part VI section below, only the Jolt adapter is delivered: opt-in, and not a production solver ([ADR-034](adr/ADR-034-jolt-adoption.md)). | — |
 
@@ -40,7 +40,8 @@ Jolt item, and later that day for the production-integration packages of Part VI
 - **Mode:** opt-in, `disabled` by default. `production-opt-in` is refused while
   `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)).
 - **Evidence:** [PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md),
-  [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md), [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
+  [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md),
+  [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
 
 **Planned work and what was built.**
 
@@ -63,10 +64,33 @@ change. The gate is **not met in full**:
 - **No renderer** draws the fitted garments: S3-2, S3-3 and S3-4 are NOT VERIFIED in a render (Part VI).
 
 Limits were not changed. C5 is still judged by the internal Stage 2 (global stage 3) definition (2 mm, 2 % of covered
-vertices per item per pose). The case-by-case table is in the
-[Part II section of the handover reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
+vertices per item per pose). The case-by-case table is in the [Part II section of the handover
+reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
 
-**Left for later Parts.** From section 21 of the [implementation report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
+**Closed in Part VI (engine 0.3.0).** The rows above are the record of Part II. Since then, with unchanged limits:
+
+- failing C5 gate checks after the fit: 0. The collar in `reach` is at 0.56 % and the `sit` layer at 0.71 %, limit
+  2 % (fit 1.1.0, [ADR-010](adr/ADR-010-garment-fit.md));
+- **Addendum T case 4** (cuff): the hand goes through the opening and crosses no cloth, in every pose of the five
+  characters (G12);
+- **Addendum T case 6** (e2e-02 collar) has its own test: no neck vertex is counted through either suit in any pose;
+- a frame of a motion is placed from the frame before it: g6 pop 3.36 mm (16.11 mm in Part II), a held pose holds the
+  cloth, also on a figure that travels, and no check fails in any frame of the four committed motions; on two layers
+  that sit down a step of up to 6.78 mm in a frame stays (g9), and one of 7.10 mm where a fingertip goes through a loose
+  hem (g7);
+- between the exported poses a check can still fail in a pose that is fitted alone: with the joints turned 4 of 316
+  poses of two characters (G12, a hand on its way through a loose hem; as frames of a motion they pass, there and back),
+  and 3 of 465 blends in which the vertices move in a straight line, which shortens an arm to a fifth of its length;
+- `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of
+  the character and motion engines, and the physics engine gets no grasp of its own;
+- a driven walk on a generated ragdoll: PASS (F01–F03, three bodies,
+  [motion/README.md](../motion/README.md#the-walk-on-the-ragdoll)).
+
+Still open: no renderer draws the fitted garments; Addendum T case 3 belongs to C10; a balancing walk or a run on a
+ragdoll is NOT VERIFIED and not scheduled in any Part yet.
+
+**Left for later Parts**, as Part II saw it. From section 21 of the [implementation
+report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
 
 | item | status | waits for |
 | --- | --- | --- |
@@ -107,8 +131,8 @@ Whether correctives change the e2e-02 `sit` layer failure: measured, they do not
 
 ## Part IV — Animation layer and dynamic grasp (S3-5, S3-6)
 
-*Status:* implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled
-in production; not accepted ([motion/README.md](../motion/README.md), [deformation/README.md](../deformation/README.md)).
+*Status:* implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled in
+production; not accepted ([motion/README.md](../motion/README.md), [deformation/README.md](../deformation/README.md)).
 The plan below is kept as written.
 
 - **Posture offsets** on clips.
@@ -117,10 +141,11 @@ The plan below is kept as written.
 - **Physics blending** of animation: an active ragdoll driven by clip targets, built on the force-based motors of
   Part I.
 - **From Part II:**
-  - temporal coherence of the garment fit (warm start or filter);
-  - foot release on a pulling force (`pullFraction`);
-  - the hand-held attachment regions, which are an interface only today;
-  - foot anchors on walking and running ragdolls.
+  - temporal coherence of the garment fit (done in Part VI: a frame of a motion is placed from the frame before it);
+  - foot release on a pulling force (the reserved field `pullFraction` was removed in Part VI: nothing read it);
+  - the hand-held attachment regions (decided in Part VI: the grasp of the character and motion engines holds them);
+  - foot anchors on walking and running ragdolls (done in Part VI for a walk whose legs are driven; a balancing walk and a
+    run: NOT VERIFIED).
 
 ## Part V — Face and hair (S3-7, S3-8)
 

@@ -15,20 +15,21 @@
  *   1.0 of this module ports the scratch lodpair.py to the repository's readRgb images).
  */
 import { deltaE, linearToLab, srgbToLinear, type Rgb } from '../../../core/look/color.js';
-import type { Collider, RigidFrame, V3 } from '../contracts.js';
-import { frameToLocal, frameToWorld, type HairCollider } from './collision.js';
-import type { HairDynamics } from './dynamics.js';
+import type { RigidFrame, V3 } from '../contracts.js';
+import { colliderToLocal, colliderToWorld, frameToWorld, type HairCollider, type RadialSurface } from './collision.js';
+import type { BodyCollider, Capsule, HairDynamics } from './dynamics.js';
 import type { ChildBinding, Groom } from './groom.js';
 import { buildStrands, type MeshLevel, type StrandLevel } from './representations.js';
 import type { ScalpMesh } from './scalp.js';
 import { renderGains, type HairLevelName, type LodColourRow, type RenderCalibration } from './render-calibration.js';
 
 /**
+ * 1.3.0: sequenceBody (the shoulders, the torso and the foot of the neck a hair sequence collides with).
  * 1.2.0: sequenceStrands (the L0 strands of a dynamics frame, children against childCollidersAt).
  * 1.1.0 (round F): lodLightness (lightness distribution of the shared hair pixels: percentiles, quantile distance,
  * spread, local contrast) and silhouetteIoU beside lodColour; hair-colour reports them.
  */
-export const HAIR_PIPELINE_VERSION = '1.2.0';
+export const HAIR_PIPELINE_VERSION = '1.3.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Coordinates
@@ -425,13 +426,24 @@ export function lodColourRecord(base: string, level: string, view: string, r: Lo
 }
 
 /**
- * The colliders to grow the groom of a dynamics sequence against: the head-frame solids the sequence gives the dynamics
- * and its frame-0 body capsules (world) in the frame-0 hair head frame. The dynamics settles the groom against these
- * before frame 0 (hair dynamics 1.3.0, settled start); a groom grown without the shoulders settled onto them (long hair,
- * still head: 139 mm before frame 0 and never back after a hood came down), so the groom must already rest on them.
+ * The body of a hair sequence in one frame (world): the shoulder capsules (collision.ts shoulderCapsules) and the upper arms
+ * (torso.ts armCapsules, carried by their bones) of that frame, `limbs`, and what the chest carries,
+ * `onChest` in the frame `chest`: the trunk (torso.ts trunkSurface) and the neck as it stands on the chest. The neck is
+ * there twice, for the head carries its own copy with the head's solids: a head pitched back tilts that one off the foot of
+ * the neck, and hair that lay through the place it had left never came to rest (e2e-03, hood, 3.5 mm a frame for ever).
  */
-export function sequenceGroomColliders(headSolids: readonly HairCollider[], body0: readonly Extract<Collider, { kind: 'capsule' }>[], head0: RigidFrame): HairCollider[] {
-  return [...headSolids, ...body0.map((c) => ({ ...c, a: frameToLocal(head0, c.a), b: frameToLocal(head0, c.b) }))];
+export function sequenceBody(limbs: readonly Capsule[], onChest: { trunk: RadialSurface; neck: Capsule | null }, chest: RigidFrame): BodyCollider[] {
+  return [...limbs, colliderToWorld(onChest.trunk, chest), ...(onChest.neck ? [colliderToWorld(onChest.neck, chest)] : [])];
+}
+
+/**
+ * The colliders to grow the groom of a dynamics sequence against: the head-frame solids the sequence gives the dynamics
+ * and its frame-0 body (world) in the frame-0 hair head frame. The dynamics settles the groom against these
+ * before frame 0 (hair dynamics 1.3.0, settled start); a groom grown without the shoulders settled onto them (long hair,
+ * still head: 139 mm before frame 0 and never back after a hood came down), so the groom must already rest on the body.
+ */
+export function sequenceGroomColliders(headSolids: readonly HairCollider[], body0: readonly BodyCollider[], head0: RigidFrame): HairCollider[] {
+  return [...headSolids, ...body0.map((c) => colliderToLocal(c, head0))];
 }
 
 /**

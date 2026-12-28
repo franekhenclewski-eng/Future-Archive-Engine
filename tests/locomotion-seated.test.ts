@@ -317,7 +317,7 @@ describe('seated characters: the plan', () => {
     }
     expect(named).toBeGreaterThan(5);
     expect(refused(plan([...looks[0], sitAt(5)]))).toEqual([
-      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 39° off it: it has not turned back yet from what it faced before; start the sit at 5\.80s or later$/),
+      expect.stringMatching(/^sit at 5s: the character stands 0\.42 m from the seat with its back 39° off it: it has not turned back yet from the `stare` at 1s; start the sit at 5\.80s or later$/),
     ]);
     // the times that docs/FOOT_CONTACT.md gives: how long after a look (its side, its length) the sit can begin
     for (const [deg, lasts, gap] of [
@@ -664,6 +664,461 @@ describe('seated characters: the plan', () => {
       expect(sitAt(first).why, name).toBeUndefined();
       expect(off(sitAt(first).heading), name).toBeLessThan(28.5);
     }
+  });
+
+  // regression: over the seat the own heading would do as well as what a `turn` asked for: 0.4 to 0.9 s after the turn began the figure sat down up to 162° off
+  // it, often without a word, and one that then faced something else sat facing that
+  it('a `turn` that goes on through a sit over the seat says which way the figure sits, however shortly before it began', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    const plan =
+      (seat: V3, ...actions: { clip: string; start: number; end?: number; target: V3 }[]) =>
+      (start: number) => {
+        const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 14, actions: [...actions, { clip: 'sit', start, target: seat }].sort((x, y) => x.start - y.start) as never });
+        return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: (rootAt(plan, 13).heading * 180) / Math.PI };
+      };
+    // (so near to the floor point under the seat its place says nothing either)
+    for (const seat of [[0, 0.47, 0] as V3, [0, 0.47, -0.15] as V3])
+      for (const deg of [seat[2] ? 60 : 180, 120, -90])
+        for (const lead of [0.1, 0.4, 0.6, 0.9]) {
+          const sitAt = plan(seat, { clip: 'turn', start: 1, target: at(deg, 2, 1.4) });
+          const name = `turn to ${deg}° ${lead} s before the sit on ${seat[2]}`;
+          const { why } = sitAt(1 + lead);
+          expect(why, name).toMatch(
+            /^sit at 1\.\ds: the character stands (?:on|0\.15 m from) the floor point under the seat and still has \d+° to turn: it has not come round to the `turn` at 1s yet; start the sit at \d\.\d0s or later$/,
+          );
+          const first = sitAt(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]));
+          expect(first.why, name).toBeUndefined();
+          expect(off(first.heading, deg), name).toBeLessThan(28.5);
+        }
+    // the figure faces something else as it sits down: that is not where the chair looks
+    const beside = plan([0, 0.47, 0], { clip: 'turn', start: 1, target: at(90, 2, 1.4) }, { clip: 'stare', start: 3, end: 7, target: at(-10, 2, 1.4) });
+    const { why } = beside(5);
+    expect(why).toMatch(/still has \d+° to turn: the `stare` at 3s goes on through the sit and turns it away; start the sit at \d\.\d0s$/);
+    const first = beside(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]));
+    expect(first.why).toBeUndefined();
+    expect(off(first.heading, 90)).toBeLessThan(28.5);
+  });
+
+  // regression: work beside the chair that began 0.45 to 1 s before the sit and went on through it turned the figure, which sat down up to 20° askew or was
+  // refused, although it sits facing its own way when the same work begins with the sit
+  it('what the hands take up in the last 1.2 s before a sit leaves the figure as it sits', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    type Act = { clip: string; start: number; end?: number; target: V3 };
+    const sits = (seat: V3, start: number, ...before: Act[]) => {
+      const actions = [...before, { clip: 'sit', start, target: seat }].sort((x, y) => x.start - y.start);
+      const plan = synthetic({ figure: characters['operator-ops11'], at: [0, 0, 0], horizon: 12, actions: actions as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail), heading: (rootAt(plan, start + 1.5).heading * 180) / Math.PI };
+    };
+    const [over, front]: V3[] = [[0, 0.47, 0], at(180, 0.42, 0.47)];
+    for (const beside of [50, -75, 150])
+      for (const lead of [0.45, 0.6, 0.8, 1, 1.2]) {
+        const name = `work at ${beside}° from ${lead} s before the sit on`;
+        const start = Math.round((3 + lead) * 100) / 100;
+        const work: Act = { clip: 'type', start: 3, target: at(beside, 0.7, 1.1), ...(beside > 100 ? {} : { end: 7 }) };
+        for (const seat of [over, front]) {
+          const { why, heading } = sits(seat, start, work);
+          expect(why, name).toEqual([]);
+          expect(off(heading, 0), name).toBeLessThan(0.5);
+        }
+        // turned to its chair's side by a `turn`, it stays so
+        const turned = sits(over, start, { clip: 'turn', start: 0.5, target: at(-60, 2, 1.4) }, work);
+        expect(turned.why, name).toEqual([]);
+        expect(off(turned.heading, -60), name).toBeLessThan(1.5);
+      }
+    // what brings it nearer to its seat may use the time that there is: the chair stands at 180° from 90°, the key is at 80°
+    const nearer = sits(at(270, 0.42, 0.47), 3.5, { clip: 'press', start: 2.5, end: 6, target: at(80, 0.7, 1.1) });
+    const without = sits(at(270, 0.42, 0.47), 3.5);
+    expect(without.why.join()).toMatch(/with its back 90° off it/);
+    expect(nearer.why.join()).toMatch(/with its back [2-7]\d° off it/);
+    // so does what brings it back from something that is over too late for the turn back
+    const back = sits(over, 4.7, { clip: 'examine', start: 3.5, end: 4.7, target: at(65, 1.8, 1.4) }, { clip: 'stare', start: 3.8, end: 7.8, target: at(0, 1.8, 1.4) });
+    expect(back.why).toEqual([]);
+    expect(off(back.heading, 0)).toBeLessThan(0.5);
+    // begun on the chair, it counts from the moment at which the figure is up, not from its start
+    const again = sits(front, 6.8, { clip: 'sit', start: 1, end: 6, target: front } as Act, { clip: 'type', start: 4, target: at(60, 0.7, 1.1) });
+    expect(again.why).toEqual([]);
+    expect(off(again.heading, 0)).toBeLessThan(0.5);
+  });
+
+  // regression: the start that was named for the second of two sits on one chair lay inside the first one, where the two are one sit
+  it('a refused sit names no start before the sit that comes before it is over', () => {
+    const [chair, away]: V3[] = [
+      [0, 0.47, -0.42],
+      [-0.6, 1.1, -0.36],
+    ];
+    const actions = [
+      { clip: 'reach', start: 1, target: away },
+      { clip: 'sit', start: 4.1, end: 8.1, target: chair },
+      { clip: 'type', start: 4.6, end: 7.1, target: [-0.1, 1.1, 0.69] },
+      { clip: 'sit', start: 8.9, target: chair },
+    ];
+    const plan = synthetic({ figure: characters['mira-solberg'], at: [0, 0, 0], horizon: 14, actions: actions as never });
+    const second = plan.issues.filter((i) => i.code === 'sit-room' && i.t === 8.9).map((i) => i.detail);
+    expect(second).toHaveLength(1);
+    expect(second[0]).toMatch(/the `reach` at 1s goes on through the sit and turns it away; end that earlier/);
+    expect(second[0]).not.toMatch(/start the sit at/);
+  });
+
+  // regression: a sit that no later start mends, as something without an end begins with it and then turns the figure away, was refused with "leave it more
+  // time", and one that something held away with nothing but the advice to end that
+  it('a refused sit names the nearest start that works: with what begins with it, before what holds the figure away, or with a later end', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const sits = (...actions: { clip: string; start: number; end?: number; target: V3 }[]) => {
+      const plan = synthetic({ figure: characters['operator-ops11'], at: [0, 0, 0], horizon: 14, actions: actions.sort((x, y) => x.start - y.start) as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail), heading: (rootAt(plan, 13).heading * 180) / Math.PI };
+    };
+    const over: V3 = [0, 0.47, 0];
+    for (const key of [35, 90, -60]) {
+      const scene = (by: number) =>
+        sits({ clip: 'stare', start: 1, end: 4, target: [1.73, 1.4, -1] }, { clip: 'sit', start: 4.3 + by, target: over }, { clip: 'type', start: 4.3 + by, target: at(key, 0.6, 1.05) });
+      const [why] = scene(0).why;
+      expect(why).toMatch(/it has not turned back yet from the `stare` at 1s; start the sit at \d\.\d0s or later, and move the `type` at 4\.3s by as much$/);
+      const first = scene(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]) - 4.3);
+      expect(first.why).toEqual([]);
+      expect(Math.abs(first.heading)).toBeLessThan(28.5);
+    }
+    // work beside the chair that goes on through the sit: it sits down before that has turned it, however late the sit is written
+    for (const seat of [over, at(180, 0.42, 0.47)]) {
+      const before = seat === over ? [{ clip: 'turn', start: 0.5, target: at(0, 2, 1.4) }] : [];
+      const scene = (start: number) => sits(...before, { clip: 'type', start: 3, target: at(60, 0.7, 1.1) }, { clip: 'sit', start, target: seat });
+      const [why] = scene(6).why;
+      expect(why).toMatch(/the `type` at 3s goes on through the sit and turns it away; start the sit at \d\.\d0s$/);
+      const sooner = scene(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]));
+      expect(sooner.why).toEqual([]);
+      expect(Math.abs(sooner.heading)).toBeLessThan(28.5);
+    }
+    // on the seat again soon after it got up from it, turned since
+    const again = (start: number, end: number) =>
+      sits({ clip: 'sit', start: 0, end: 2, target: over }, { clip: 'turn', start: 1.5, target: at(180, 2, 1.4) }, { clip: 'sit', start, end, target: over });
+    const [why] = again(2.6, 5).why;
+    expect(why).toMatch(/it has not come round to the `turn` at 1\.5s yet; start the sit at \d\.\d0s or later, and let it last at least \d\.\d\d s$/);
+    const [start, lasts] = [.../start the sit at (\d+\.\d\d)s .* at least (\d+\.\d\d) s/.exec(why)!].slice(1).map(Number);
+    expect(again(start, start + lasts).why).toEqual([]);
+    expect(again(start, start + lasts - 0.05).why).toHaveLength(1);
+  });
+
+  /** what a figure over its seat, or in front of it, is told about its last sit, and which way it faces at the end */
+  const told = (who: string, horizon: number, ...actions: { clip: string; start: number; end?: number; target: V3 }[]) => {
+    const plan = synthetic({ figure: characters[who], at: [0, 0, 0], horizon, actions: [...actions].sort((x, y) => x.start - y.start) as never });
+    const last = Math.max(...actions.filter((a) => a.clip === 'sit').map((a) => a.start));
+    const at = Math.min((actions.find((a) => a.clip === 'sit' && a.start === last)!.end ?? Infinity) - 0.6, last + 2);
+    return { why: plan.issues.filter((i) => i.code === 'sit-room' && i.t === last).map((i) => i.detail)[0], heading: (rootAt(plan, at).heading * 180) / Math.PI };
+  };
+  const round = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+  const between = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+  const tenths = (t: number) => Math.round(t * 10) / 10;
+
+  // regression: a chair less than 28° askew that lies more than 0.2 m beside the figure was refused with "leave it more time before the sit", however late
+  // the sit was: the figure stood as it was going to stand
+  it('a chair a little askew behind a figure that nothing turns to it: the message asks for the place or a `turn`, not for time', () => {
+    for (const [far, askew] of [
+      [0.47, 26],
+      [0.5, 25],
+      [0.55, -23],
+    ]) {
+      const chair = { clip: 'sit', target: round(180 + askew, far, 0.45) };
+      for (const start of [2, 10])
+        expect(told('teodor-vance', 14, { ...chair, start }).why).toMatch(
+          /with its back 2\d° off it; let it stand \(its `at`\) 0\.44 m in front of the seat .*, and turn its back to the seat before it sits/,
+        );
+      expect(told('teodor-vance', 14, { ...chair, start: 4 }, { clip: 'turn', start: 1, target: round(askew, 2, 1.4) }).why).toBeUndefined();
+      // work that holds it so is what has to end, and then the figure turns its back to the chair
+      const work = { clip: 'type', start: 0.5, target: round(0, 0.7, 1.1) };
+      expect(told('teodor-vance', 14, { ...chair, start: 6 }, work).why).toMatch(
+        /the `type` at 0\.5s goes on through the sit and turns it away; end that earlier, so that it has the time to turn its back/,
+      );
+      expect(told('teodor-vance', 14, { ...chair, start: 6 }, { ...work, end: 4 }).why).toBeUndefined();
+    }
+    // a `turn` to the chair that comes too late for the sit: the start that gives it its time
+    const late = (start: number) => told('teodor-vance', 14, { clip: 'sit', start, target: round(90, 0.42, 0.45) }, { clip: 'turn', start: 5, target: round(-90, 2, 1.4) });
+    const { why } = late(4);
+    expect(why).toMatch(/with its back 90° off it; start the sit at \d\.\d0s or later$/);
+    const first = late(Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]));
+    expect(first.why).toBeUndefined();
+    expect(between(first.heading, -90)).toBeLessThan(28.5);
+  });
+
+  // regression: before a second sit too short to step away from the chair first the figure does not turn, and it was told to leave more time before the sit
+  it('a second sit that is too short for the figure to turn before it is told how long it has to last', () => {
+    const chair: V3 = [0, 0.47, 0];
+    const again = (start: number, end: number) =>
+      told('operator-ops11', 18, { clip: 'sit', start: 1, end: 4, target: chair }, { clip: 'turn', start: 4.2, target: round(90, 2, 1.4) }, { clip: 'sit', start, end, target: chair });
+    for (const start of [7, 10, 13]) {
+      const { why } = again(start, start + 2);
+      expect(why).toMatch(/it has not come round to the `turn` at 4\.2s yet; let it last at least 2\.\d\d s: before a shorter one its feet wait in front of the seat, and it does not turn$/);
+      const lasts = Number(/at least (\d\.\d\d) s/.exec(why)![1]);
+      expect(again(start, start + lasts - 0.02).why).toBeDefined();
+      for (const longer of [0, 0.5, 2]) {
+        const now = again(start, start + lasts + longer);
+        expect(now.why).toBeUndefined();
+        expect(between(now.heading, 90)).toBeLessThan(28.5);
+      }
+    }
+  });
+
+  // regression: the later starts that a message named were tried with the whole sit moved; with the end where it was written they were refused again
+  it('a refused sit names the time that it has to last where its end is too early for one of the starts that are named', () => {
+    const sit = (start: number, end?: number) =>
+      told('operator-ops11', 14, { clip: 'stare', start: 1, end: 4, target: round(120, 1.8, 1.4) }, { clip: 'sit', start, ...(end === undefined ? {} : { end }), target: [0, 0.47, 0] });
+    expect(sit(4.3).why).toMatch(/start the sit at 5\.80s or later$/);
+    expect(sit(4.3, 9.5).why).toMatch(/start the sit at 5\.80s or later$/);
+    for (const later of [0, 0.5, 1]) expect(sit(tenths(5.8 + later), 9.5).why).toBeUndefined();
+    // (the first one works with its end as it is, the last one does not)
+    for (const end of [8, 8.6]) {
+      const { why } = sit(4.3, end);
+      expect(why).toMatch(/it has not turned back yet from the `stare` at 1s; start the sit at 5\.80s or later, and let it last at least 2\.\d\d s$/);
+      const lasts = Number(/at least (\d\.\d\d) s/.exec(why)![1]);
+      for (const later of [0, 0.5, 1]) expect(sit(tenths(5.8 + later), Math.max(end, tenths(5.8 + later) + lasts)).why).toBeUndefined();
+    }
+    expect(sit(5.8, 8.6).why).toBeUndefined();
+    expect(sit(6.8, 8.6).why).toMatch(/let it end at/);
+    // (one that is too short wherever it is moved to, with an earlier start: half a metre in front of the seat the feet have to step)
+    const front = (start: number, end: number) => told('operator-ops11', 14, { clip: 'examine', start: 3, target: round(120, 1.6, 1.4) }, { clip: 'sit', start, end, target: round(180, 0.55, 0.45) });
+    expect(front(5, 9).why).toMatch(/the `examine` at 3s goes on through the sit and turns it away; start the sit at 4\.\d0s$/);
+    const short = front(5, 7).why!;
+    const [to, long] = /start the sit at (4\.\d0)s, and let it last at least (2\.\d\d) s$/.exec(short)?.slice(1).map(Number) ?? [NaN, NaN];
+    expect(to, short).not.toBeNaN();
+    expect(front(to, 7).why).toBeUndefined();
+    expect(front(to, to + 2).why).toMatch(/let it end at/);
+    expect(front(to, to + long).why).toBeUndefined();
+    // (at the first start the figure can sit down as it stands, a later one needs steps: the length that is named holds for each of them)
+    const beside = (start: number, end: number) =>
+      told('operator-ops11', 14, { clip: 'stare', start: 1, end: 3.4, target: round(80, 1.4, 1.4) }, { clip: 'sit', start, end, target: round(150, 0.3, 0.45) });
+    const { why } = beside(2.2, 3.6);
+    const [first, least] = /start the sit at (\d\.\d0)s or later, and let it last at least (\d\.\d\d) s$/.exec(why!)?.slice(1).map(Number) ?? [NaN, NaN];
+    expect(first, why).not.toBeNaN();
+    expect(beside(first, first + 1.45).why).toBeUndefined();
+    expect(beside(tenths(first + 0.5), tenths(first + 0.5) + 1.45).why).toMatch(/let it end at/);
+    for (const later of [0, 0.5, 1]) expect(beside(tenths(first + later), tenths(first + later) + least).why).toBeUndefined();
+  });
+
+  // regression: of two things done at one place, which are one thing to the body, the first one was named, although it was over long before the sit
+  it('a refused sit names the action that was over last', () => {
+    const at = round(90, 2, 1.5);
+    const sit = (first: number, then: number) =>
+      told('operator-ops11', 12, { clip: 'stare', start: 1, end: first, target: at }, { clip: 'press', start: 3, end: then, target: at }, { clip: 'sit', start: 5.1, target: [0, 0.45, 0] });
+    expect(sit(3, 5).why).toMatch(/it has not turned back yet from the `press` at 3s; start the sit at/);
+    expect(sit(1.5, 5).why).toMatch(/it has not turned back yet from the `press` at 3s; start the sit at/);
+    expect(sit(3, 3.6).why).toBeUndefined();
+    // (the one that began first may be over last)
+    expect(sit(5, 4).why).toMatch(/it has not turned back yet from the `stare` at 1s; start the sit at/);
+  });
+
+  it('a refused sit says for how much later than the first start it works too, and what has to move with it from before the sit', () => {
+    const sits = (start: number) =>
+      told(
+        'teodor-vance',
+        14,
+        { clip: 'stare', start: 0, end: 3, target: [1.154, 1.2, -0.328] },
+        { clip: 'type', start: 0.8, target: [-1.192, 1.2, -0.138] },
+        { clip: 'sit', start, target: [0.012, 0.46, 0] },
+      );
+    // (0.1 s later the `type` has begun more than 1.2 s before the sit, and says its way instead)
+    expect(sits(1.4).why).toMatch(/it has not come round to the `stare` at 0s yet; start the sit at 2\.00s$/);
+    expect(sits(2).why).toBeUndefined();
+    expect(sits(2.1).why).toBeDefined();
+    const keys = (start: number, key: number) =>
+      told(
+        'security-sec02',
+        14,
+        { clip: 'stare', start: 1, end: 4, target: round(120, 2, 1.4) },
+        { clip: 'press', start: key, target: round(-80, 0.7, 1.1) },
+        { clip: 'sit', start, target: [0, 0.47, 0] },
+      );
+    const { why } = keys(4.3, 3.8);
+    expect(why).toMatch(/it has not turned back yet from the `stare` at 1s; start the sit at \d\.\d0s or later, and move the `press` at 3\.8s by as much$/);
+    const by = Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]) - 4.3;
+    for (const later of [0, 0.5, 1]) {
+      const now = keys(tenths(4.3 + by + later), tenths(3.8 + by + later));
+      expect(now.why).toBeUndefined();
+      expect(between(now.heading, 0)).toBeLessThan(28.5);
+    }
+  });
+
+  it('the later starts that a refused sit names after a walk work with the last steps that the walk has then', () => {
+    // (at rest at 7.46 s; its last steps turn to the `examine` when the sit begins later, and not when it begins at 6 s)
+    const sit = (start: number, end: number) => {
+      const actions = [
+        { clip: 'walk', start: 0.6, speed: 0.677, path: [[2.871, 0, -1.072]] },
+        { clip: 'examine', start: 3.7, target: [1.145, 1.4, -1.398] },
+        { clip: 'sit', start, end, target: [2.683, 0.43, -0.672] },
+      ];
+      return synthetic({ figure: characters['mira-solberg'], at: [0, 0, 0], horizon: 20, actions: actions as never }).issues.find((i) => i.code === 'sit-room')?.detail;
+    };
+    const why = sit(6, 8);
+    const named = /start the sit at (\d\.\d\d)s or up to (\d\.\d) s later, and let it last at least (\d\.\d\d) s$/.exec(why ?? '');
+    expect(named, why).not.toBeNull();
+    const [first, more, lasts] = named!.slice(1).map(Number);
+    for (let n = 0; n <= Math.round(more * 10); n++) expect(sit(tenths(first + n / 10), tenths(first + n / 10) + lasts), `${why}: +${n / 10}`).toBeUndefined();
+    expect(sit(tenths(first + more + 0.1), tenths(first + more + 0.1) + lasts)).toMatch(/the `examine` at 3\.7s goes on through the sit and turns it away/);
+  });
+
+  it('a refused sit is not asked for more time alone where something turns the figure away from its seat then', () => {
+    const turn = { clip: 'turn', start: 1, target: round(90, 2, 1.4) };
+    // in front of the seat: what turns the figure to it is over too soon
+    const front = (start: number, end?: number) =>
+      told('operator-ops11', 14, turn, { clip: 'examine', start: 1.5, ...(end === undefined ? {} : { end }), target: round(180, 1.5, 1.4) }, { clip: 'sit', start, target: round(0, 0.42, 0.45) });
+    expect(front(2, 2.6).why).toMatch(/it has not come round to the `examine` at 1\.5s yet; leave the end of the `examine` at 1\.5s out, and leave it more time before the sit$/);
+    expect(front(5).why).toBeUndefined();
+    // over it: the `press` that began with the `turn` counts again when the `examine` is over
+    const above = (start: number, end?: number, from = 0.5) =>
+      told(
+        'operator-ops11',
+        14,
+        { ...turn, start: 0.5, target: round(180, 2, 1.4) },
+        { clip: 'press', start: from, ...(end === undefined ? {} : { end }), target: round(-60, 1.5, 1.2) },
+        { clip: 'examine', start: 1.5, end: 2.6, target: round(170, 1.5, 1.4) },
+        { clip: 'sit', start, target: [0, 0.47, 0] },
+      );
+    expect(above(2).why).toMatch(
+      /it has not come round to the `turn` at 0\.5s yet; leave it more time before the sit, and the `press` at 0\.5s, which turns it away by then, an earlier end or a start with the sit$/,
+    );
+    expect(above(5).why).toMatch(/the `press` at 0\.5s goes on through the sit and turns it away/);
+    expect(above(5, 1.8).why).toBeUndefined();
+    expect(above(5, undefined, 5).why).toBeUndefined();
+  });
+
+  it('what a figure begins during its walk says which way it sits once the body could turn to it for 1.2 s', () => {
+    // (at rest at 2.79 s; the body can turn from 0.6 s before that)
+    const sit = (start: number) => {
+      const actions = [
+        { clip: 'walk', start: 0.3, speed: 1, path: [[0, 0, 2]] },
+        { clip: 'type', start: 1, target: [0.7, 1.1, 2] },
+        { clip: 'sit', start, target: [0, 0.47, 2] },
+      ];
+      const plan = synthetic({ figure: characters['operator-ops11'], at: [0, 0, 0], horizon: 9, actions: actions as never });
+      expect(plan.issues.map((i) => i.code)).not.toContain('sit-room');
+      return (rootAt(plan, 8).heading * 180) / Math.PI;
+    };
+    for (const start of [3, 3.3]) expect(between(sit(start), 0), `sit at ${start}`).toBeLessThan(0.5);
+    for (const start of [3.5, 5]) expect(between(sit(start), 90), `sit at ${start}`).toBeLessThan(28.5);
+  });
+
+  it('what is over as the figure sits down turns it when it begins more than 0.4 s before the sit, and not when it begins later', () => {
+    const facing = (lead: number, end: number) => {
+      const key = { clip: 'reach', start: Math.round((4 - lead) * 100) / 100, end, target: round(60, 0.7, 1.1) };
+      const plan = synthetic({ figure: characters['jonah-okafor'], at: [0, 0, 0], horizon: 8, actions: [key, { clip: 'sit', start: 4, target: round(180, 0.42, 0.47) }] as never });
+      return Math.max(...Array.from({ length: 80 }, (_, k) => (Math.abs(rootAt(plan, k / 10).heading) * 180) / Math.PI));
+    };
+    for (const end of [4.1, 4.35]) expect(facing(1.1, end), `until ${end}`).toBeGreaterThan(5);
+    for (const [lead, end] of [
+      [1.1, 6],
+      [0.35, 4.3],
+    ])
+      expect(facing(lead, end), `from ${lead} s before until ${end}`).toBeLessThan(0.1);
+  });
+
+  // regression: a `turn` to the place that a look has just had is one thing with it for the body, and took over the end of the look with that: over by the
+  // sit, it did not say which way the figure sits, and the press after it had the sit refused
+  it('a `turn` to the place that a look has just had goes on when the look is over', () => {
+    const DEG = Math.PI / 180;
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    for (const deg of [60, 90]) {
+      const target: V3 = [2 * Math.sin(deg * DEG), 1.4, 2 * Math.cos(deg * DEG)];
+      const press = { clip: 'press', start: 4.4, end: 8, target: [0.4, 1.1, -0.57] };
+      const sit = (seat: V3, ...before: object[]) => {
+        const plan = synthetic({ figure: characters['operator-ops11'], horizon: 11.5, actions: [...before, { clip: 'sit', start: 5, target: seat }] as never });
+        return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: rootAt(plan, 7).heading / DEG };
+      };
+      const both = [
+        { clip: 'stare', start: 1, end: 3.4, target },
+        { clip: 'turn', start: 3, target },
+      ];
+      const alone = sit([0, 0.47, 0], { clip: 'turn', start: 1, target }, press);
+      const over = sit([0, 0.47, 0], ...both, press);
+      expect(over.why).toBeUndefined();
+      expect(off(over.heading, deg)).toBeLessThan(28.5);
+      expect(off(over.heading, alone.heading)).toBeLessThan(0.5);
+      // in front of a seat it is the `turn` that is named
+      expect(sit([0, 0.47, -0.42], ...both).why).toMatch(/`turn` at 3s goes on through the sit and turns it away/);
+    }
+  });
+
+  // regression: a sit that is written for before its walk comes to rest was judged at that time, at which the body could face nothing yet: a `turn` that
+  // waited for the end of the walk was not known, and no start was named, or a figure that had turned as asked was refused
+  it('a sit that is written for before the walk ends is judged as the figure stands, by what was asked of it until then', () => {
+    const DEG = Math.PI / 180;
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    const plan = (who: string, actions: object[]) => {
+      const plan = synthetic({ figure: characters[who], at: [0, 0, 0], horizon: 14, actions: actions as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: rootAt(plan, 13.9).heading / DEG };
+    };
+    const work = [
+      { clip: 'walk', start: 0.3, speed: 0.979, path: [[0, 0, 2.1]] },
+      { clip: 'turn', start: 2.2, target: [0, 1.4, 0.1] },
+      { clip: 'operate', start: 2.6, end: 5.6, target: [0.16, 1.05, 1.52] },
+    ];
+    const { why } = plan('security-sec02', [...work, { clip: 'sit', start: 2.6, end: 7.6, target: [0, 0.47, 2.1] }]);
+    expect(why).toMatch(/still has \d+° to turn: it has not come round to the `turn` at 2\.2s yet; start the sit at \d\.\d0s or later, and let it last at least \d\.\d\d s$/);
+    const [start, lasts] = [.../start the sit at (\d+\.\d\d)s .* at least (\d+\.\d\d) s/.exec(why)!].slice(1).map(Number);
+    const first = plan('security-sec02', [...work, { clip: 'sit', start, end: start + lasts, target: [0, 0.47, 2.1] }]);
+    expect(first.why).toBeUndefined();
+    expect(off(first.heading, 180)).toBeLessThan(28.5);
+    // the closing steps of the walk have made most of the turn when the figure stands; both are written for before that
+    const seated = plan('teodor-vance', [
+      { clip: 'walk', start: 0.3, speed: 0.9 / characters['teodor-vance'].gait, path: [[0, 0, 2]] },
+      { clip: 'turn', start: 2.3, target: [2 * Math.sin(50 * DEG), 1.4, 2 + 2 * Math.cos(50 * DEG)] },
+      { clip: 'sit', start: 2.3, target: [0, 0.47, 2] },
+    ]);
+    expect(seated.why).toBeUndefined();
+    expect(off(seated.heading, 50)).toBeLessThan(28.5);
+  });
+
+  // regression: a walk turns with its last steps to what counts then, and what begins shortly before a sit does not. So it ends otherwise when the sit
+  // begins later, and the start that was named, looked for from the end of the walk as it was, was refused again
+  it('the start that a refused sit names works with the walk before it too', () => {
+    const DEG = Math.PI / 180;
+    const off = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    const plan = (who: string, actions: { clip: string; start: number }[]) => {
+      const plan = synthetic({ figure: characters[who], at: [0, 0, 0], horizon: 18, actions: [...actions].sort((a, b) => a.start - b.start) as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: rootAt(plan, 17.9).heading / DEG };
+    };
+    const seat: V3 = [-2.808, 0.47, 0.002];
+    const scenes = [
+      {
+        who: 'security-sec02',
+        way: Math.atan2(-2.39 - seat[0], -0.042 - seat[2]) / DEG,
+        sit: { clip: 'sit', start: 3.37, target: seat },
+        others: [
+          { clip: 'walk', start: 0.3, speed: 1.186, path: [[-2.39, 0, -0.042]] },
+          { clip: 'type', start: 3.57, end: 4.57, target: [-2.5, 1.1, 0.649] },
+        ],
+      },
+      {
+        who: 'teodor-vance',
+        way: Math.atan2(1.273, 0.027 - 1.3) / DEG,
+        sit: { clip: 'sit', start: 2.9, target: [0, 0.47, 1.25] },
+        others: [
+          { clip: 'walk', start: 0.6, speed: 1.353, path: [[0, 0, 1.3]] },
+          { clip: 'turn', start: 2, target: [1.273, 1.4, 0.027] },
+          { clip: 'press', start: 2.5, end: 5, target: [0.45, 1.1, 1.836] },
+          { clip: 'operate', start: 5.3, end: 7.8, target: [-0.629, 1.1, 0.993] },
+        ],
+      },
+    ];
+    for (const { who, way, sit, others } of scenes) {
+      const { why } = plan(who, [...others, sit]);
+      expect(why, who).toMatch(/start the sit at \d+\.\d0s or later$/);
+      const to = Number(/start the sit at (\d+\.\d\d)s/.exec(why)![1]);
+      for (const later of [0, 0.5, 1]) {
+        const now = plan(who, [...others, { ...sit, start: to + later }]);
+        expect(now.why, who).toBeUndefined();
+        expect(off(now.heading, way), who).toBeLessThan(28.5);
+      }
+    }
+  });
+
+  // regression: nearer to the seat than its feet stand when it sits (0.42 m) the 0.2 m by which the seat may be beside it are more than 28°
+  it('a figure between the floor point under the seat and the place in front of it sits down within 28° of the seat too', () => {
+    const askew = (deg: number) => {
+      const seat: V3 = [-0.25 * Math.sin((deg * Math.PI) / 180), 0.47, -0.25 * Math.cos((deg * Math.PI) / 180)];
+      return synthetic({ height: H, at: [0, 0, 0], horizon: 6, actions: [{ clip: 'sit', start: 1, target: seat }] as never }).issues.map((i) => i.detail);
+    };
+    expect(askew(27)).toEqual([]);
+    for (const deg of [30, -45])
+      expect(askew(deg)).toEqual([expect.stringMatching(/^sit at 1s: the character stands 0\.25 m from the seat with its back \d\d° off it; let it stand .* and turn its back to the seat/)]);
   });
 
   it('a sit without an end is over when the character walks off', () => {

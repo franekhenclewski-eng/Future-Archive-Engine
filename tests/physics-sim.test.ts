@@ -9,7 +9,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../src/engines/physics/simulate.js';
 import { simulateCached } from '../src/engines/physics/cache.js';
-import { rapierAdapter } from '../src/engines/physics/adapters/rapier.js';
+import { RENEW_STEPS, rapierAdapter } from '../src/engines/physics/adapters/rapier.js';
 import { parseWorld } from '../src/engines/physics/contracts.js';
 import { SCENARIOS, runScenario } from '../src/engines/physics/scenarios.js';
 import { jointMetrics } from '../src/engines/physics/qc.js';
@@ -33,6 +33,18 @@ const tumble = {
   ],
 };
 
+/** a sheet that falls over a ball held in place (first contact after about 0.1 s), and a stone that bounces beside it */
+const draped = {
+  id: 'draped',
+  time: { durationS: 0.75 },
+  bodies: [
+    { id: 'ball', motion: 'fixed', position: [0, 0, 0], colliders: [{ shape: { type: 'sphere', radius: 0.15 }, material: 'rubber' }] },
+    { id: 'floor', motion: 'fixed', position: [2, -0.1, 0], colliders: [{ shape: { type: 'box', halfExtents: [0.5, 0.1, 0.5] }, material: 'concrete' }] },
+    { id: 'stone', motion: 'dynamic', position: [2, 0.8, 0], colliders: [{ shape: { type: 'sphere', radius: 0.04 }, material: 'rubber' }] },
+  ],
+  cloths: [{ id: 'sheet', grid: { origin: [-0.25, 0.2, -0.25], u: [0.5, 0, 0], v: [0, 0, 0.5], nu: 19, nv: 19 }, material: 'cotton-woven' }],
+};
+
 describe('physics simulation (Rapier adapter)', () => {
   it(
     'is bit-for-bit repeatable, and a run resumed from a checkpoint ends in the same state',
@@ -46,6 +58,53 @@ describe('physics simulation (Rapier adapter)', () => {
       expect(c.stateHash).toBe(a.stateHash);
       expect(c.resumedFromStep).toBe(60);
       expect(a.contacts.some((p) => p.b === 'ground' || p.a === 'ground')).toBe(true);
+    },
+    T,
+  );
+
+  it(
+    'a cloth in contact, resumed from a checkpoint, ends in the state and with the events of the uninterrupted run',
+    async () => {
+      const snaps: Array<{ step: number; snapshot: Uint8Array }> = [];
+      const a = await simulate(draped, { checkpointSteps: [60, 150], onCheckpoint: (step, snapshot) => snaps.push({ step, snapshot }) });
+      expect(snaps.map((s) => s.step)).toEqual([60, 150]);
+      // the sheet falls freely for the first frames and is stretched over the ball at both checkpoints
+      expect(a.cloths[0].maxStrain[1]).toBeLessThan(1e-4);
+      for (const { step } of snaps) expect(a.cloths[0].maxStrain[step / 10]).toBeGreaterThan(0.005);
+      expect(a.events.length).toBeGreaterThan(0);
+      for (const resume of snaps) {
+        const b = await simulate(draped, { resume });
+        expect(b.stateHash).toBe(a.stateHash);
+        expect(b.cloths[0].hash).toBe(a.cloths[0].hash);
+        expect(b.events).toEqual(a.events.filter((e) => e.t > resume.step / 240 + 1e-9));
+      }
+      expect(a.solver.settings.contactRenewalSteps).toBe(RENEW_STEPS);
+      expect((await simulate(tumble)).solver.settings).not.toHaveProperty('contactRenewalSteps');
+    },
+    2 * T,
+  );
+
+  it(
+    'refuses to save a world with cloth off the grid on which a resumed run is exact, and a rigid one nowhere',
+    async () => {
+      const save = (world: unknown, step: number) => simulate(world, { checkpointSteps: [step], onCheckpoint: () => {} });
+      await expect(save(draped, 101)).rejects.toThrow(/draped has cloth or soft bodies and can be saved only every 10 steps.*this is step 101/);
+      await expect(save({ ...draped, time: { ...draped.time, warmupS: 1 / 240 } }, 100)).rejects.toThrow(/this is step 101/);
+      await save({ ...draped, time: { ...draped.time, warmupS: 1 / 240 } }, 99);
+      await save(tumble, 61);
+    },
+    T,
+  );
+
+  it(
+    'ends in the recorded states: a rigid scene and one with a cloth in contact',
+    async () => {
+      // Recorded on x64 Linux. A run that ends elsewhere has another solver build, adapter, scene or arithmetic: find
+      // out which before recording it again. No other CPU architecture has been measured.
+      expect({ rigid: (await simulate(tumble)).stateHash, cloth: (await simulate(draped)).stateHash }).toEqual({
+        rigid: 'c11888a838186b3a7a18c2d3',
+        cloth: 'dbd4870026623b12907182ad',
+      });
     },
     T,
   );

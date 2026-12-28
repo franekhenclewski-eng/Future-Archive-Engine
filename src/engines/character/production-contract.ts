@@ -158,9 +158,9 @@ export const LIMITATIONS = Object.freeze({
   },
   H1: {
     scope: 'upstream',
-    source: 'docs/character-detail/CARRYOVER.md',
-    statement: 'deformation correctives are not continuous along real animation tracks on the default stack (H1 FAIL)',
-    quote: 'H1 FAIL for the default stack',
+    source: 'docs/production/CHARACTER_CARRYOVER.md',
+    statement: 'deformation correctives keep to the motion of the skin (H1) on the three tracks of their rule; not measured on the tracks of motion engine 0.4.0',
+    quote: 'H1 passes for the default on the three tracks of its rule.',
   },
   H2: {
     scope: 'upstream',
@@ -170,20 +170,21 @@ export const LIMITATIONS = Object.freeze({
   },
   C10: {
     scope: 'upstream',
-    source: 'docs/character-detail/CARRYOVER.md',
-    statement: 'deformation in the C10 poses: Blender baseline 71 of 72 (PARTIAL)',
-    quote: '| C10 Blender baseline 71 of 72 | internal Stage 2 (global stage 3), deformation | PARTIAL |',
+    source: 'docs/KNOWN_LIMITATIONS.md',
+    statement:
+      'most generated bodies do not pass C10 in every pose as they are drawn; with the positions of the deformation engine, which no production uses, 381 of 384 checks pass (every one on the three e2e bodies)',
+    quote: "The generator's own C10 verdict is unchanged.",
   },
   C5: {
     scope: 'upstream',
-    source: 'docs/character-detail/CARRYOVER.md',
-    statement: 'garment layer fit on e2e-02 in the sit pose 2.42 % (FAIL, pre-existing)',
-    quote: '| C5 e2e-02 `sit` layer fit 2.42 % | garment engine, Part II | FAIL (pre-existing) |',
+    source: 'docs/KNOWN_LIMITATIONS.md',
+    statement: 'garments that the skinning alone carries fail the layer fit (C5); the fitted ones pass it in the reference poses, and no production uses them',
+    quote: 'The skinned garments still fail C5; the fitted ones do not reach a film.',
   },
   'motion-running': {
     scope: 'upstream',
     source: 'docs/character-detail/CARRYOVER.md',
-    statement: 'the run gait of the motion engine is not validated',
+    statement: 'the run gait of the motion engine is a validation gait (tested against recorded runners), not the run that productions draw',
     quote: '| running | motion, Part IV | not validated |',
   },
   'motion-grasp': {

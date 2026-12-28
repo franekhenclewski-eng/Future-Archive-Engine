@@ -55,7 +55,9 @@ The causes are structural:
    of a procedural body come from the constants that draw it (`body-geometry.ts` `KNEE`), so the plan and the picture
    cannot disagree.
 4. **Reuse from the motion engine.** `GAITS`, `blendGait`, the locomotion constants and the swing and turn timing moved
-   to `gait/params.ts` with the same values, and the motion engine re-exports them. They are character-engine code now.
+   to `gait/params.ts` with the same values. They are character-engine code now. The motion engine re-exports the
+   constants; since its version 0.4.0 its walk differs in the heel strike (15°) and the toe-off (45°), its run is its own,
+   and its `blendGait` leaves a walk as it is ([motion/README.md](../../motion/README.md#locomotion)).
    The motion engine's gate (`production: false`, [ADR-048](ADR-048-engine-activation.md)) still governs motion tracks
    and nothing here: production does not run the motion engine. `planFootsteps`, `footStateAt` and `stance.ts` stay
    there. The plan walks tighter corners than `GAITS.walk` (30° per step instead of 20°, `PLAN_WALK`). The run of the plan has

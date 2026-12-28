@@ -37,7 +37,17 @@ import {
   type Contact4Prepared,
 } from './correctives/contact4.js';
 import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
-import { DEFAULT_JOINT_VOLUME, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, jointVolume, type JointPatchData, type JointVolumeOptions } from './correctives/joint-volume.js';
+import {
+  DEFAULT_JOINT_VOLUME,
+  JOINT_VOLUME_ID,
+  JOINT_VOLUME_VERSION,
+  JOINT_VOLUME11_VERSION,
+  fadeFromHead,
+  jointPatchData,
+  jointVolume,
+  type JointPatchData,
+  type JointVolumeOptions,
+} from './correctives/joint-volume.js';
 
 /** A body as the engine needs it: rig, weights, bind positions, faces and each vertex's dominant bone. */
 export interface DeformationBody {
@@ -214,7 +224,7 @@ const CONTACT_2: CorrectiveImpl = {
   },
 };
 
-/** Head vertices of a prepared body (body part `head`, as 4.x's head segment), for skin-contact 2.1.0. */
+/** Head vertices of a prepared body (body part `head`, as 4.x's head segment), for skin-contact 2.1.0 and joint-volume 1.1.0. */
 const headPinCache = new WeakMap<PreparedBody, Uint8Array>();
 function headPins(prepared: PreparedBody): Uint8Array {
   let r = headPinCache.get(prepared);
@@ -223,7 +233,7 @@ function headPins(prepared: PreparedBody): Uint8Array {
 }
 
 /**
- * skin-contact 2.1.0 (EXPERIMENTAL, opt-in by version only): 2.0.0 with the head pinned as in 3.0.0 and 4.x (head
+ * skin-contact 2.1.0 (the default stack's since engine 0.6.0): 2.0.0 with the head pinned as in 3.0.0 and 4.x (head
  * vertices never test and never move; contact2.ts header). Same options and defaults as 2.0.0.
  */
 const CONTACT_21: CorrectiveImpl = {
@@ -328,31 +338,35 @@ const CONTACT_41: CorrectiveImpl = {
   run: CONTACT_4.run,
 };
 
-/** Joint patches per prepared body and joint list (pose-independent, computed once). */
+/** Joint patches per prepared body, joint list and version (pose-independent, computed once). */
 const jointPatchCache = new WeakMap<PreparedBody, Map<string, { patches: JointPatchData[]; skipped: string[] }>>();
-function patchesFor(prepared: PreparedBody, joints: readonly string[]): { patches: JointPatchData[]; skipped: string[] } {
+function patchesFor(prepared: PreparedBody, joints: readonly string[], version: string): { patches: JointPatchData[]; skipped: string[] } {
   let byKey = jointPatchCache.get(prepared);
   if (!byKey) jointPatchCache.set(prepared, (byKey = new Map()));
-  const key = joints.join(',');
+  const key = `${version}:${joints.join(',')}`;
   let r = byKey.get(key);
   if (!r) {
     const b = prepared.body;
     r = jointPatchData({ faces: b.faces, faceBone: prepared.faceBone, bones: b.rig.bones, rest: b.rig.rest, bind: b.bind, weights: b.weights }, joints);
+    if (version === JOINT_VOLUME11_VERSION) r.patches = fadeFromHead(r.patches, prepared.topo, headPins(prepared));
     byKey.set(key, r);
   }
   return r;
 }
 
-const JOINT_VOLUME_1: CorrectiveImpl = {
-  version: JOINT_VOLUME_VERSION,
+/** joint-volume 1.0.0, and 1.1.0 (the default stack's), whose weights fade to zero at the head (joint-volume.ts header) */
+const jointVolumeImpl = (version: string): CorrectiveImpl => ({
+  version,
   defaults: { ...DEFAULT_JOINT_VOLUME },
   run(ctx, input, options) {
     const o = options as unknown as JointVolumeOptions;
-    const { patches, skipped } = patchesFor(ctx.prepared, o.joints);
+    const { patches, skipped } = patchesFor(ctx.prepared, o.joints, version);
     const r = jointVolume(ctx.prepared.topo, patches, skipped, input, ctx.boneMatrices, o);
     return { positions: r.positions, detail: { joints: r.joints.map((j) => ({ joint: j.joint, before: j.before, after: j.after, offsetM: j.offset })), skipped: r.skipped } };
   },
-};
+});
+const JOINT_VOLUME_1 = jointVolumeImpl(JOINT_VOLUME_VERSION);
+const JOINT_VOLUME_11 = jointVolumeImpl(JOINT_VOLUME11_VERSION);
 
 const POSE_SPACE_1: CorrectiveImpl = {
   version: POSE_SPACE_VERSION,
@@ -388,38 +402,51 @@ export const CORRECTIVE_VERSIONS: Readonly<Record<string, Readonly<Record<string
     [CONTACT41_VERSION]: CONTACT_41,
   },
   [POSE_SPACE_ID]: { [POSE_SPACE_VERSION]: POSE_SPACE_1 },
-  [JOINT_VOLUME_ID]: { [JOINT_VOLUME_VERSION]: JOINT_VOLUME_1 },
+  [JOINT_VOLUME_ID]: { [JOINT_VOLUME_VERSION]: JOINT_VOLUME_1, [JOINT_VOLUME11_VERSION]: JOINT_VOLUME_11 },
 };
 
 /**
  * The version of each corrective that a corrective named without a version gets when the default stack does not name
- * it (src/cli/deformation.ts). skin-contact stays at 2.0.0 here, as in the default stack: 3.0.0 (Part V) is selected only
- * by naming it (`skin-contact@3.0.0`).
+ * it (src/cli/deformation.ts): for the correctives of the default stack the version it uses. 3.0.0 and 4.x are selected
+ * only by naming them (`skin-contact@3.0.0`).
  */
 export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
   [TENSION_RELAX_ID]: TENSION_RELAX_2,
-  [CONTACT_ID]: CONTACT_2,
+  [CONTACT_ID]: CONTACT_21,
   [POSE_SPACE_ID]: POSE_SPACE_1,
-  [JOINT_VOLUME_ID]: JOINT_VOLUME_1,
+  [JOINT_VOLUME_ID]: JOINT_VOLUME_11,
 };
 
 /**
- * The default corrective stack: tension relaxation, then skin contact, in the versions without yes-or-no decisions
- * (Stage III Part IV, H1). Part III's default was tension-relax 1.0.0 then skin-contact 1.0.0. On the motion engine's
- * tracks the stack still fails H1 for animation (docs/deformation/TEMPORAL.md §8.9, §9.1): skin-contact 2.0.0 is
- * continuous at the probed resolution but moves deep sliding contact up to about 35× faster than the skin, which reads
- * as jumps at the frame rate, and tension-relax 2.0.0 has a jump of a few µm that does not shrink with the step (its
- * edge-average divisor).
+ * The default corrective stack (engine 0.6.0, ADR-051; its second stage as in engine 0.7.0, ADR-052), in the versions
+ * without yes-or-no decisions:
+ *
+ * 1. `tension-relax` 2.0.0 at the hips and lower spine (its own default) and at the shoulder;
+ * 2. `tension-relax` 2.0.0 at the base of the thumb, where the skinning alone presses the skin of the hand into itself.
+ *    Three iterations: with the usual 120 one of the sixteen bodies fails its `walk` pairs (403, limit 401). Stretched
+ *    skin only: in a held grip the ball of the thumb is squeezed, and evening that out pushed it into the skin beside it
+ *    (264 pairs inside the hands of e2e-02 instead of 257; 255 without);
+ * 3. `joint-volume` 1.1.0 at the shoulder, on skin that the first stage has evened out: without that any gain folds a face
+ *    on one of the bodies. The gain is the largest in steps of 0.05 with which no C10 check that passed before fails;
+ * 4. `skin-contact` 2.1.0.
+ *
+ * No stage moves a vertex of the head (neck, head, jaw, eyes, face).
+ *
+ * Solved for every pose of a track on its own, the contact stage moves deep sliding contact up to about 35 times faster
+ * than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'path-envelope'` (temporal-blend.ts), the default on a
+ * track, keeps that change inside a budget of the motion of the skin (§12).
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
-  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: {} },
-  { id: CONTACT_ID, version: CONTACT2_VERSION, enabled: true, options: {} },
+  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: [...DEFAULT_TENSION_RELAX2.bones, 'clavicle', 'shoulder01', 'upperarm01'] } },
+  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: ['finger1-1', 'finger1-2', 'metacarpal1'], iterations: 3, strain: 'stretch' } },
+  { id: JOINT_VOLUME_ID, version: JOINT_VOLUME11_VERSION, enabled: true, options: { joints: ['shoulder'], gain: 0.4 } },
+  { id: CONTACT_ID, version: CONTACT21_VERSION, enabled: true, options: {} },
 ];
 
 /** Parse a config; without `correctives` the default stack is used (an explicit empty list means none). */
 export function deformationConfig(input: DeformationConfigInput = {}): DeformationConfig {
   const parsed = DeformationConfigSchema.parse(input);
-  if (input.correctives === undefined) parsed.correctives = DEFAULT_CORRECTIVES.map((c) => ({ ...c, options: {} }));
+  if (input.correctives === undefined) parsed.correctives = structuredClone(DEFAULT_CORRECTIVES);
   for (const c of parsed.correctives) resolvedOptions(c);
   return parsed;
 }
@@ -427,8 +454,8 @@ export function deformationConfig(input: DeformationConfigInput = {}): Deformati
 const optionKind = (x: unknown): string => (Array.isArray(x) ? 'array' : x === null ? 'null' : typeof x);
 
 /**
- * The corrective spec a command line names: `id` (the version in the default stack, else the registered
- * current one) or `id@version` (any registered version).
+ * The corrective spec a command line names: `id` (as in the default stack, its first stage of that name; else the
+ * registered current version with its defaults) or `id@version` (any registered version, with its defaults).
  */
 export function correctiveSpecFromArg(arg: string): CorrectiveSpec {
   const [id, version] = arg.split('@');
@@ -438,7 +465,7 @@ export function correctiveSpecFromArg(arg: string): CorrectiveSpec {
     return { id, version, enabled: true, options: {} };
   }
   const spec = deformationConfig({}).correctives.find((s) => s.id === id);
-  if (spec) return { id: spec.id, version: spec.version, enabled: true, options: { ...spec.options } };
+  if (spec) return structuredClone(spec);
   const impl = CORRECTIVES[id];
   if (!impl) throw new Error(`deformation: unknown corrective "${id}"`);
   return { id, version: impl.version, enabled: true, options: {} };

@@ -14,14 +14,15 @@ import { rootOn } from './path.js';
 import { buildPelvis, pushOffOf, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { paceAt } from './run.js';
-import { sitsOf } from './sitting.js';
-import { facing, issueMovingTargets, leadHeels, turningActions } from './standing.js';
+import { sitsOf, startText } from './sitting.js';
+import { facing, issueMovingTargets, leadHeels, sitLater, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
 import { cycleOf, headingOf, layWalks, pelvisInputs, rootOf, type Draft } from './walks.js';
 import {
   DRAWERS,
   LOCOMOTION_VERSION,
   pointKey,
+  type Action,
   type CharacterPlan,
   type ContactSchedule,
   type ContactWindow,
@@ -33,6 +34,7 @@ import {
   type ReachReport,
   type RootState,
   type RootTrack,
+  type SitStart,
   type V3,
 } from './types.js';
 
@@ -80,10 +82,44 @@ function begin(input: PlanInput): Draft {
       turning.filter((a) => a.start < Math.min(input.horizon, ...walking)),
       () => h0,
       0,
+      0,
       (t) => rootOf(d, t),
     ),
   });
   return d;
+}
+
+/** Starts of a refused sit that are tried with the whole plan, each named by the one before. */
+const START_TRIES = 8;
+
+/**
+ * The start that a refused sit names, tried with everything before it. sitting.ts looks for it from where the character stands before the sit as it is
+ * written, and that can depend on the sit: a walk turns with its last steps to what counts then, and what begins shortly before a sit does not. A start that
+ * the whole plan refuses gives way to the one that it names instead; null when that is none. After a walk the later ones that are named with it are tried so
+ * too, and it goes on only as far as they work.
+ */
+function tryStart(input: PlanInput, first: SitStart, repair: boolean): SitStart | null {
+  const { actions } = input.placement;
+  const refusedAt = ({ sit, along, lasts }: SitStart, to: number) => {
+    const scene = sitLater(sit, to, along, lasts)(actions);
+    return layWalks(() => begin({ ...input, placement: { ...input.placement, actions: scene } }), repair).b.issues.find((i) => i.code === 'sit-room' && i.t === to);
+  };
+  let start = first;
+  for (let k = 0; k < START_TRIES; k++) {
+    const { sit, to, along, lasts } = start;
+    const refused = refusedAt(start, to);
+    if (!refused) {
+      let more = actions.some((a) => a.clip === 'walk' && a.start < sit) ? 0 : start.more;
+      while (more < start.more && !refusedAt(start, r6(to + (more + 1) / 10))) more++;
+      return { ...start, more };
+    }
+    if (!refused.start) return null;
+    const next = refused.start;
+    const names = (a: Action) => next.along.some((x) => x.clip === a.clip && Math.abs(x.start - a.start) < 1e-9);
+    const longest = Math.max(lasts ?? 0, next.lasts ?? 0);
+    start = { ...next, sit, along: actions.filter((a) => along.includes(a) || names(a)), ...(longest ? { lasts: longest } : {}), none: first.none };
+  }
+  return null;
 }
 
 /** `repair` false: walks keep their first solution even when it breaks the reach or cadence rules (speedBand measures it). */
@@ -92,6 +128,11 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const h0 = input.initialHeading;
   const d = layWalks(() => begin(input), repair);
   const { b, origin } = d;
+  b.issues = b.issues.map(({ start, ...i }) => {
+    if (!start) return i;
+    const named = tryStart(input, start, repair);
+    return { ...i, detail: `${i.detail}; ${named ? startText(named) : start.none}` };
+  });
   const headingAt = (t: number) => headingOf(d, t);
   const twist = hipTwist(b.stances, headingAt, 0, input.horizon);
   if (twist.angle > HIP_TWIST_MAX + 1e-6)

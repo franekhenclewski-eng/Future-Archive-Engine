@@ -6,23 +6,29 @@ The opt-in `character-detail` engine (`src/engines/character-detail/`): appearan
 decided per component from coverage and visibility, with facial, eye, oral and hair validation. Validation only;
 renderer integration is Part VI. Engine page: [engines/character-detail.md](../engines/character-detail.md).
 
-**Status (commit cbfff51, every Part V round through T merged, with the final review's documentation corrections).**
-Validation-only, not used by production; partial against the Part V acceptance criteria; H1 FAIL for the default
-deformation stack (this engine reads no corrected positions, so its output does not depend on it). Engine 0.3.0 /
-contract 2.2.0; hair dynamics 1.7.0 (defaults `frictionDepth: 'normal'` and `gravityInBody: 'full'`, chosen in round T
-on collision 1.5.0), collision 1.5.1, groom 1.4.1, torso 1.1.1 (review fixes of PR #1; the measurements in these
-documents are collision 1.5.0 / groom 1.4.0 / torso 1.1.0), representations 1.5.0, hair pipeline 1.2.0, secondary
-1.2.0, `head_export.py` 1.3.0, `detail_views.py` 1.7.0, `HAIR_RENDER_CALIBRATION` 1.2.0. Fixed in the Part V rounds:
-the hood-up jump (hair dynamics 1.4.0, round G), the hood collar flips (collision 1.3.0, round M), the collar exit
-inside the container (1.4.0, round Q), its speed along the eased child wall and the face opening's fallback inside the
-container (1.4.1, round Q2), the hood's wall below the head without steps between azimuth columns (1.5.0, round S);
-with the opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child motion during
-the hood-up transition, the afro children after hood-up (cause not traced), long-hair tips after a head stop with the
-default parameters, the hood jolt at 400 guides, a braid in the hoods and the CLI's e2e-01 still hood not at rest, the
-no-item jolt's 2.832 % segment error with the current defaults (from `bendingInBody: 'skip'`, a default since hair
-dynamics 1.5.0; found in the final review, within the test's 3 %
-bound), the afro L3 shape and card look, the side-view recess nasal of the iris (shallower, not closed), the lookUp
-lash-root line. Register: [CARRYOVER.md](CARRYOVER.md).
+**Status (close-out of global stage 4).** Validation-only, not used by production; partial against the Part V
+acceptance criteria; H1 passes for the default deformation stack since deformation engine 0.7.0, on the three tracks of
+its rule (this engine reads no corrected positions, so its output does not depend on it).
+Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso
+1.2.0, representations 1.5.1, hair pipeline 1.3.0, secondary 1.2.0, `head_export.py` 1.4.0, `detail_views.py` 1.8.0,
+`HAIR_RENDER_CALIBRATION` 1.2.0. The measurements of the Part V rounds are those of the versions they name. Fixed
+since Part V: hair at rest on a still head in every style and item measured (every strand held at the latest two
+seconds after the head and the body last moved) and quiet under a figure that breathes, the segment error after a
+jolt, hair that moved through the chest, the back, a backpack and the shoulders, strands that went faster than hair
+falls (1 m/s relative to the head), the jump when a hood or helmet comes off, the afro strands that went through the
+front of a hood going up (hair dynamics 1.8.0), children thrown along the trunk away from their guides
+(representations 1.5.1), the jump of a radial surface at its lowest row (collision 1.6.0), the missing diagonal gazes
+(`head_export.py` 1.4.0 poses them, and they are checked). Fixed in the Part V rounds: the hood-up jump (round G), the
+hood collar flips (round M), the collar exit inside the container (rounds Q and Q2), the hood's wall below the head
+(round S); with the opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child
+motion during the hood-up transition, single locks that slip off the shoulder late after some neck motions, a hold
+that can stop a strand in the middle of its fall (a rule, not physics), the whip of long hair after a head turn
+(smaller than in Part V, but its criterion, under 5 mm a frame in frame 49, is missed: 25, 30 and 33 mm on the three
+heads), hair between the collar of a garment and the neck, the hood is a rigid container and not a garment (its hem
+stays on the body, the rest turns with the head), no person has judged the animated hair, the afro L3 shape and card
+look, the side-view recess nasal of the iris (shallower, not closed), the lookUp lash-root line, 10 of the 12 diagonal
+gazes of the three e2e heads (PARTIAL with `face-eye-oral@1.4.0`), e2e-03's eye width. Register:
+[CARRYOVER.md](CARRYOVER.md).
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.
@@ -54,6 +60,9 @@ its own `skipIf` condition:
 | `tests/interaction.test.ts` | 1 | the MakeHuman skeleton, `assets/cache/makehuman/default.mhskel` |
 | `tests/gltf-import.test.ts` | 1 | the dressed e2e-03 GLB under `output/_characters/` |
 
+This table is the record of that run. Today's files and the number of gated tests in each (`tests/deformation-c10.test.ts`
+has 4) are in [production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md).
+
 The final review's local `npm run check` at cbfff51, with Blender, the models and those outputs present, passed 1416
 of 1416 (exit 0).
 
@@ -82,7 +91,8 @@ npm run detail -- optics                                        # transmission o
 npm run detail -- bench                                         # planning time, cache, determinism
 npm run detail -- scalp-fixture output/_detail/head/e2e-01.json <out.json> e2e-01   # hair tests' scalp fixture
 npm run detail -- hair-body|hair-export|hair-plan|hair-colour|hair-sequence …   # hair validation pipeline (src/cli/detail-hair.ts)
-npm run detail -- hair-sequence e2e-01 --style long --scenario hood --mode validation   # scenarios: head-turn, head-turn-rigid, jolt, walk (needs --body), helmet-off, hood
+npm run detail -- hair-body <dressed dir> --name e2e-01 --mode validation   # Blender: the torso the hair lies on
+npm run detail -- hair-sequence e2e-01 --style long --scenario hood --body output/_detail/hair/body/e2e-01-body.json --mode validation   # scenarios: head-turn, head-turn-rigid, jolt, walk, helmet-off, hood
 ```
 
 Every command reads and prints; `head-export`, `views` and the writing `hair-*` commands write under `output/` and need

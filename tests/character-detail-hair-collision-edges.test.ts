@@ -76,7 +76,7 @@ describe('a point at the centre of a radial solid', () => {
 
 describe('radialRadius at the edge of the data (collision 1.5.1)', () => {
   it('is continuous across the edge of a solid: the radius fades to 0 instead of jumping', () => {
-    expect(COLLISION_VERSION).toBe('1.5.1');
+    expect(COLLISION_VERSION).toBe('1.6.0');
     const s = surfaceWithGap();
     // sweep the azimuth across the gap's edge at −40° elevation (rows with and without data meet at az 0°)
     let prev = radialRadius(s, dirAt(-30 * deg, -40 * deg));

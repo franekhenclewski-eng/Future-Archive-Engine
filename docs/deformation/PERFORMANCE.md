@@ -202,6 +202,30 @@ instead of 300 ms.
 - `joint-volume` (opt-in) takes 26–41 ms per pose (median of 3, e2e-01/-02/-03 × `P0`, `sit`, `overhead`, timed
   inside the stack with a session script; not stored in a benchmark file).
 
+## Part VI: the default stack of engine 0.6.0
+
+Four stages instead of two ([CORRECTIVES.md](CORRECTIVES.md), "The default stack of engine 0.6.0"). Both stacks were timed
+in one run of `joints` over 16 bodies × 6 poses while other jobs kept the machine at a load of about 25 on 4 vCPU, so only
+the comparison means anything, not the seconds: on average 3.52 s per pose before (engine 0.5.0) and 3.63 s now, and the
+order turns round in the median (3.19 and 3.14 s), so the difference is within the noise. Measured again in CPU time
+instead of clock time, the two stacks in turn on the three e2e bodies × 6 poses, least of five runs each (a session script,
+not stored in a benchmark file): 689 ms per pose before and 696 ms now on average, with a ratio per pose between 0.73 and
+1.15, median 1.04. That is no measurable cost either. In the runs of the three e2e bodies the contact solve takes 71 to
+94 % of the corrective time.
+
+### The path envelope (engine 0.7.0, the default on a track)
+
+A track made in order costs no more solves than `per-pose`, and fewer where a pose is held, because a hold is solved
+once: 379 solves for the 434 frames of e2e-03, 411 for 466 on e2e-02 and 391 for 446 on e2e-01. The envelope itself
+takes a few milliseconds of processor time a frame and the motion near every vertex 37 ms a step on average, 72 ms at
+most (155 steps of e2e-02), beside 0.5 to 0.9 s for a solve.
+
+The first result of a track is dear: a correction that is let go by 0.25 mm a frame can reach a frame far away, so the
+whole track is solved before any frame is returned. That is the 379 to 411 solves above: 198 s of processor time on
+e2e-03, then 5 ms a frame (one run). A renderer that splits a shot should therefore solve the shot's corrections once
+and share them; each is one function of one pose, so they can be solved in parallel. In memory a frame read costs 0.3
+MB.
+
 ## Not measured
 
 - Multi-threaded or GPU execution: the engine is single-threaded TypeScript; nothing was parallelised.

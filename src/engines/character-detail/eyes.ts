@@ -595,7 +595,14 @@ export interface EyeReport {
 const statusIn = (v: number, lo: number, hi: number): CheckStatus => (v >= lo && v <= hi ? 'PASS' : 'FAIL');
 const throughStatus = (d: number): CheckStatus => (d <= EYE_LIMITS.throughCorneaDepthPass ? 'PASS' : d <= EYE_LIMITS.throughCorneaDepthFail ? 'PARTIAL' : 'FAIL');
 
-/** Every eye measurement and check of an export: neutral anatomy and placement, then each look state. */
+/** The four diagonal gaze directions and the signs of their yaw (+ = the character's left) and pitch (+ = up). */
+const DIAGONAL_GAZE: readonly (readonly [string, 1 | -1, 1 | -1])[] = [
+  ['up left', 1, 1],
+  ['up right', -1, 1],
+  ['down left', 1, -1],
+  ['down right', -1, -1],
+];
+
 /**
  * How much deeper a look state puts the eye into the lid lining than neutral (mm, < 0 = deeper): the change of the
  * penetration, min(0, clearance). A lid that stays outside the eye in both poses (clearance ≥ 0) is not in the lining,
@@ -607,6 +614,7 @@ export function liningDeeperMm(neutralMm: number, stateMm: number): number {
   return Math.min(0, stateMm) - Math.min(0, neutralMm);
 }
 
+/** Every eye measurement and check of an export: neutral anatomy and placement, then each look state. */
 export function eyeReport(ex: HeadExport, opts: { states?: string[]; neutral?: string } = {}): EyeReport {
   const neutral = opts.neutral ?? 'neutral';
   const shells = eyeShells(ex, neutral);
@@ -783,6 +791,14 @@ function eyeChecks(
       detail: `requested yaw ${st.requested.yaw} pitch ${st.requested.pitch}; applied L yaw ${st.applied.L.yaw} pitch ${st.applied.L.pitch}, R yaw ${st.applied.R.yaw} pitch ${st.applied.R.pitch} (${rot}); centre shift L ${st.centreShiftMm.L} / R ${st.centreShiftMm.R} mm (${socket}, limit ${L.socketShift}); eye–skin pairs L ${st.contact.L.skinPairs} / R ${st.contact.R.skinPairs}, new vs neutral max ${newPairs} (${pairs}); lid clearance min ${minClr} mm, change vs neutral ${round(deeper, 2)} mm (${lining}); visible lids (${visible}): aperture blobs L ${st.aperture.L.blobs} / R ${st.aperture.R.blobs}, skin through cornea L ${st.aperture.L.skinThroughCorneaPixels} / R ${st.aperture.R.skinThroughCorneaPixels} px, ≤ ${Math.max(st.aperture.L.skinThroughCorneaDepthMm, st.aperture.R.skinThroughCorneaDepthMm)} mm deep, iris visible L ${st.aperture.L.irisVisibleFraction} / R ${st.aperture.R.irisVisibleFraction}`,
     });
   }
+  // the lids are driven by yaw and pitch together: a diagonal gaze is not covered by the two alone
+  const missing = DIAGONAL_GAZE.filter(([, yaw, pitch]) => !states.some((st) => Math.sign(st.requested.yaw) === yaw && Math.sign(st.requested.pitch) === pitch)).map(([name]) => name);
+  if (missing.length)
+    out.push({
+      id: 'eyes.diagonal-gaze',
+      status: 'NOT TESTED',
+      detail: `the export has no combined yaw and pitch state ${missing.join(', ')} (head_export 1.4.0 writes lookUpLeft, lookUpRight, lookDownLeft and lookDownRight)`,
+    });
   return out;
 }
 

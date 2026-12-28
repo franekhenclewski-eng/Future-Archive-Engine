@@ -357,6 +357,19 @@ describe('glTF reader', () => {
     60_000,
   );
 
+  // The gated test below reads what the appearance stage made; a character may wear no hair (CF15: `find(...)!.id` threw
+  // a TypeError there, in this test, not in the importer).
+  const hairModes = (request: { items: Array<{ id: string; kind: string }> }, materials: Array<{ name?: string | null; alphaMode?: string | null }>) =>
+    request.items.filter((i) => i.kind === 'hair').map((i) => ({ material: `fae_${i.id}`, alphaMode: materials.find((m) => m.name === `fae_${i.id}`)?.alphaMode ?? null }));
+  it('an appearance request without hair has no hair material to check; one with hair names it', () => {
+    const shirt = { id: 'shirt', kind: 'garment' };
+    expect(hairModes({ items: [shirt] }, [{ name: 'fae_shirt', alphaMode: 'OPAQUE' }])).toEqual([]);
+    expect(hairModes({ items: [] }, [])).toEqual([]);
+    expect(hairModes({ items: [shirt, { id: 'bob01', kind: 'hair' }] }, [{ name: 'fae_bob01', alphaMode: 'BLEND' }])).toEqual([{ material: 'fae_bob01', alphaMode: 'BLEND' }]);
+    // a hair item without its material is still a failure of the gated test
+    expect(hairModes({ items: [{ id: 'bob01', kind: 'hair' }] }, [])).toEqual([{ material: 'fae_bob01', alphaMode: null }]);
+  });
+
   // Found by pattern: the request-hash directories change with every generator or appearance version, and a literal
   // path then skipped this test for ever without saying why. The appearance stage makes it (Blender):
   // `npx tsx src/cli/character.ts dress <e2e-03 body dir> <appearance.json>`, or scripts/blender-validation.mjs.
@@ -383,10 +396,9 @@ describe('glTF reader', () => {
         const r = readGltf('dressed.glb', new Uint8Array(fs.readFileSync(file)));
         expect(errors(r), file).toEqual([]);
         expect(r.summary!.skins[0]!.joints, file).toBeGreaterThan(100);
-        // the hair item of the appearance request next to the GLB is drawn as blended cards
+        // every hair item of the appearance request next to the GLB is drawn as blended cards
         const request = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'request.json'), 'utf8')) as { items: Array<{ id: string; kind: string }> };
-        const hair = request.items.find((i) => i.kind === 'hair')!;
-        expect(r.summary!.materials.find((m) => m.name === `fae_${hair.id}`)?.alphaMode, `${file}: fae_${hair.id}`).toBe('BLEND');
+        for (const h of hairModes(request, r.summary!.materials)) expect(h.alphaMode, `${file}: ${h.material}`).toBe('BLEND');
         expect(r.summary!.units, file).toBe('metres');
       }
     },

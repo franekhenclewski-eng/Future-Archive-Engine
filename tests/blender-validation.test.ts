@@ -131,7 +131,7 @@ describe('the list of what is validated', () => {
       expect(B.BODY_SPECS.map(B.bodyId)).toContain(d.body);
     }
     expect(items.filter((i) => i.step === 'V4').map((i) => i.id.slice(3))).toEqual(B.BODY_SPECS.map(B.bodyId));
-    expect(items.filter((i) => i.step === 'V5')).toHaveLength(4 * 3);
+    expect(items.filter((i) => i.step === 'V5')).toHaveLength(5 * 3);
     // the gated files are the ones verify knows how to enable
     for (const g of B.GATED_FILES) expect(Object.keys(SKIP_HINTS)).toContain(g.file);
     const poc = fs.readFileSync(B.POC_TESTS, 'utf8');
@@ -213,10 +213,10 @@ export function blenderIt(name: string) { return it.skipIf(!HAS_BLENDER)(name, (
   });
 
   it('the documented C10 result belongs to the default stack the engine runs today', () => {
-    expect(DEFAULT_CORRECTIVES.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(DEFAULT_CORRECTIVES.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'tension-relax@2.0.0', 'joint-volume@1.1.0', 'skin-contact@2.1.0']);
     expect(Object.keys(B.C10_DOCUMENTED).sort()).toEqual([...B.C10_E2E].sort());
-    expect(Object.values(B.C10_DOCUMENTED).reduce((n, d) => n + d.passAfter, 0)).toBe(71);
-    expect(B.STACKS.filter((s) => s.step === 'V5').map((s) => s.name)).toEqual(['3.0.0', 'S4n1', 'S4n2', '2.1.0']);
+    expect(Object.values(B.C10_DOCUMENTED).reduce((n, d) => n + d.passAfter, 0)).toBe(72);
+    expect(B.STACKS.filter((s) => s.step === 'V5').map((s) => s.name)).toEqual(['3.0.0', 'S4n1', 'S4n2', '2.1.0', '0.5.0']);
   });
 
   it('--only selects the named items and what they need; a gated file needs its artefacts', () => {
@@ -318,6 +318,8 @@ describe('C10 rows (production rule c10Checks) and their verdict', () => {
     generated: { ...poses(pose(10, 520, 0.2, 2)), sit: pose(12, 520, 0.1, 2) },
     corrected: { ...poses(pose(10, 500, 0.2, 2)), P0: pose(10, 501, 0.2, 2) },
   };
+  /** the same body with no pair left: what the documented 24 of 24 looks like */
+  const clean = { ...measure, corrected: poses(pose(10, 500, 0.2, 2)) };
   const base = { stack: 'default', run: 'validation-x', fingerprint: 'x', correctives: [], blender: '5.0.1', commit: 'c', generator: 'mh-skeletal@1.5.0', measure };
 
   it('builds the before/after checks of the committed rows with the production rule', () => {
@@ -332,17 +334,20 @@ describe('C10 rows (production rule c10Checks) and their verdict', () => {
   });
 
   it('a default-stack row of an e2e body must reproduce the documented result; other rows are measurements', () => {
-    expect(B.c10Verdict(B.c10Row({ ...base, id: 'e2e-03-senior-petite' }, c10Checks)).status).toBe('pass');
-    const e2e01 = B.c10Verdict(B.c10Row({ ...base, id: 'e2e-01-standard' }, c10Checks));
-    expect(e2e01).toMatchObject({ status: 'fail' });
-    expect(e2e01.reason).toContain('documented 24/24, measured');
+    for (const id of B.C10_E2E) {
+      expect(B.c10Verdict(B.c10Row({ ...base, measure: clean, id }, c10Checks)).status).toBe('pass');
+      // one finger pair over the reference, the result of engine 0.5.0 on e2e-03, is a regression on every body
+      const worse = B.c10Verdict(B.c10Row({ ...base, id }, c10Checks));
+      expect(worse).toMatchObject({ status: 'fail' });
+      expect(worse.reason).toContain('documented 24/24, measured');
+    }
     expect(B.c10Verdict(B.c10Row({ ...base, id: 'bench-04-heavy' }, c10Checks))).toMatchObject({ status: 'pass', reason: expect.stringMatching(/^measured: 16\/24 before, 23\/24 after/) });
     expect(B.c10Verdict(B.c10Row({ ...base, stack: 'S4n2', id: 'e2e-01-standard' }, c10Checks)).status).toBe('pass');
   });
 
   it('regression: a row whose Blender re-measure differs from result.json fails its item and is not written', () => {
     // the runner wrote every measured row to c10.json, also when the re-measure showed it measured another body
-    const row = B.c10Row({ ...base, id: 'e2e-03-senior-petite' }, c10Checks);
+    const row = B.c10Row({ ...base, measure: clean, id: 'e2e-03-senior-petite' }, c10Checks);
     expect(B.c10Result(row, { generated: true, reference: true })).toMatchObject({ status: 'pass', write: true });
     expect(B.c10Result(row, { generated: false, reference: true })).toMatchObject({ status: 'fail', write: false, reason: expect.stringContaining('row not written') });
     expect(B.c10Result(row, null)).toMatchObject({ status: 'fail', write: false });

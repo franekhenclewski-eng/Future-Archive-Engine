@@ -39,7 +39,7 @@ const SHOULDERS_LOCAL = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(ri
 const HOOD = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...SHOULDERS_LOCAL, NECK] });
 
 const I: RigidFrame = { origin: [0, 0, 1.6], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-function rotAbout(axis: V3, deg: number): RigidFrame {
+function rotAbout(axis: V3, deg: number, f: RigidFrame = I): RigidFrame {
   const a = (deg * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a);
@@ -48,7 +48,7 @@ function rotAbout(axis: V3, deg: number): RigidFrame {
     const x: V3 = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
     return [v[0] * c + x[0] * s + axis[0] * d * (1 - c), v[1] * c + x[1] * s + axis[1] * d * (1 - c), v[2] * c + x[2] * s + axis[2] * d * (1 - c)];
   };
-  return { origin: I.origin, x: r(I.x), y: r(I.y), z: r(I.z) };
+  return { origin: f.origin, x: r(f.x), y: r(f.y), z: r(f.z) };
 }
 
 describe('hair at rest in the hood the CLI builds (collision 1.5.0)', () => {
@@ -90,4 +90,39 @@ describe('hair at rest in the hood the CLI builds (collision 1.5.0)', () => {
     expect(move).toBeLessThan(0.00001);
     expect(lenErr).toBeLessThanOrEqual(0.03);
   });
+
+  // A strand at the open collar is held there by the collar's plane, where the way out is nearer than the wall. The groove
+  // solve (hair dynamics 1.8.0) took the wall for its plane all the same, and strands went round between the two for ever.
+  for (const yaw of [-37, -39])
+    it(`after a head pitched −33° and turned ${yaw}° in half a second, the shoulders still, the strands at the collar come to rest by the solve alone (a strand at 10.8 mm a frame for ever in one of the two)`, () => {
+      const fps = 24,
+        stands = 20,
+        N = stands + 4 * fps;
+      const head = Array.from({ length: N }, (_, f) => {
+        const t = Math.min(1, Math.max(0, (f - 8) / 12)),
+          u = t * t * (3 - 2 * t);
+        return rotAbout([0, 0, 1], yaw * u, rotAbout([1, 0, 0], -33 * u));
+      });
+      const body = SHOULDERS_LOCAL.map((c) => colliderToWorld(c, I));
+      const groom = growGroom(groomPreset('long', { guides: 100 }), { scalp: SCALP, head: HEAD, colliders: [NECK, ...SHOULDERS_LOCAL] });
+      const d = new HairDynamics({
+        sequenceId: `hood-collar-${yaw}`,
+        fps,
+        groom,
+        head,
+        headSurface: HEAD,
+        headSolids: [NECK],
+        body: head.map(() => body),
+        equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood: HOOD } },
+        params: { rest: 'creep' },
+      });
+      let last = 0;
+      for (let f = N - fps; f < N; f++) {
+        const A = d.frame(f - 1).local,
+          B = d.frame(f).local;
+        for (let i = 0; i < B.length; i += 3) last = Math.max(last, Math.hypot(B[i] - A[i], B[i + 1] - A[i + 1], B[i + 2] - A[i + 2]));
+      }
+      measure('hood-collar', { yaw, lastSecondMm: Math.round(last * 1e6) / 1000 });
+      expect(last).toBeLessThan(0.00005);
+    }, 180_000);
 });

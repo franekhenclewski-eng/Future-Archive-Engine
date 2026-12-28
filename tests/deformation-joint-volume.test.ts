@@ -5,8 +5,13 @@ import {
   DEFAULT_JOINT_VOLUME,
   JOINT_VOLUME_ID,
   JOINT_VOLUME_VERSION,
+  JOINT_VOLUME11_VERSION,
+  deformPose,
+  deformationConfig,
+  fadeFromHead,
   jointPatchData,
   jointVolume,
+  prepareBody,
   volumeAbout,
   type JointVolumeOptions,
 } from '../src/engines/deformation/index.js';
@@ -66,9 +71,12 @@ const maxDelta = (A: ArrayLike<number>, B: ArrayLike<number>): number => {
 };
 
 describe('joint-volume corrective', () => {
-  it('is registered but not part of the validation default stack', () => {
-    expect(CORRECTIVES[JOINT_VOLUME_ID]?.version).toBe(JOINT_VOLUME_VERSION);
-    expect(DEFAULT_CORRECTIVES.map((c) => c.id)).not.toContain(JOINT_VOLUME_ID);
+  it('is in the default stack for the shoulder alone, after the skin there has been relaxed and before the contacts', () => {
+    expect(CORRECTIVES[JOINT_VOLUME_ID]?.version).toBe(JOINT_VOLUME11_VERSION);
+    expect(DEFAULT_CORRECTIVES.map((c) => c.id)).toEqual(['tension-relax', 'tension-relax', JOINT_VOLUME_ID, 'skin-contact']);
+    expect(DEFAULT_CORRECTIVES[0].options.bones).toEqual(expect.arrayContaining(['clavicle', 'shoulder01', 'upperarm01']));
+    // 0.45 loses a C10 check on bench-06, and without the relaxation before it any gain does on bench-07 (CORRECTIVES.md)
+    expect(DEFAULT_CORRECTIVES[2]).toMatchObject({ version: JOINT_VOLUME11_VERSION, options: { joints: ['shoulder'], gain: 0.4 } });
     expect(DEFAULT_JOINT_VOLUME.direction).toBe('loss');
   });
 
@@ -168,5 +176,54 @@ describe('joint-volume corrective', () => {
     expect(maxDelta(r.positions, input)).toBeLessThanOrEqual(0.012 + 1e-12);
     // the clamp under-delivers: some collapse remains, honestly reported
     expect(r.joints[0].after).toBeLessThan(r.joints[0].before + 0.6 * (-r.joints[0].before - 0.03));
+  });
+
+  it('1.1.0 fades to zero towards the head and is 1.0.0 beyond four rings of it', () => {
+    const { topo, patches } = shoulderBody();
+    // rings of 16 vertices down the sphere from vertex 0; the head is the top of it, down to ring 1
+    const ringOf = (v: number): number => (v === 0 ? 0 : v === topo.vertexCount - 1 ? 10 : 1 + Math.floor((v - 1) / 16));
+    const head = Uint8Array.from({ length: topo.vertexCount }, (_, v) => (ringOf(v) <= 1 ? 1 : 0));
+    const [p] = fadeFromHead(patches, topo, head);
+    const weight = new Map(Array.from(p.vertices, (v, k) => [v, p.weights[k]]));
+    const byRing = [1, 2, 3, 4, 5, 9].map((r) => weight.get(1 + (r - 1) * 16) ?? 0);
+    expect(byRing).toEqual([0, 0.15625, 0.5, 0.84375, 1, 1]);
+    for (const [v, w] of weight) expect(w, `vertex ${v}`).toBe(byRing[Math.min(ringOf(v), 5) - 1]);
+    expect(p.bindVolume).toBe(patches[0].bindVolume);
+    // no head within reach: the same weights
+    expect(fadeFromHead(patches, topo, new Uint8Array(topo.vertexCount))).toEqual(patches);
+  });
+
+  it('1.1.0 moves no head vertex where the neck shares the skin weights of a collapsing shoulder; 1.0.0 does', () => {
+    const { positions, faces, rest } = shoulderBody();
+    const nv = positions.length / 3;
+    const isHead = (v: number): boolean => v <= 16; // the top cap
+    const body = prepareBody({
+      rig: { bones: ['clavicle.L', 'upperarm01.L', 'neck01'], parents: [-1, 0, 0], rest: Float64Array.from([...rest, ...rest.slice(0, 16)]) },
+      // the cap: 70 % neck, 30 % upper arm, as the base of the neck
+      weights: {
+        stride: 2,
+        index: Int32Array.from({ length: nv * 2 }, (_, i) => (i % 2 ? 1 : isHead(i >> 1) ? 2 : 1)),
+        value: Float64Array.from({ length: nv * 2 }, (_, i) => (isHead(i >> 1) ? (i % 2 ? 0.3 : 0.7) : i % 2 ? 0 : 1)),
+      },
+      bind: positions,
+      faces,
+      labels: Array.from({ length: nv }, (_, v) => (isHead(v) ? 'neck01' : 'upperarm01.L')),
+    });
+    // the upper arm squeezed to 0.8 of its size across: its patch loses volume
+    const squeezed = Float64Array.from(body.body.rig.rest);
+    squeezed[16] = squeezed[21] = 0.8;
+    const moved = (version: string) => {
+      const run = (correctives: Array<{ id: string; version: string; options: Record<string, unknown> }>) =>
+        deformPose(body, deformationConfig({ correctives }), { name: 'squeezed', boneMatrices: squeezed }).positions;
+      const skinned = run([]),
+        X = run([{ id: JOINT_VOLUME_ID, version, options: { joints: ['shoulder'] } }]);
+      const of = (head: boolean): number => maxDelta(...([X, skinned].map((A) => A.filter((_, i) => isHead((i / 3) | 0) === head)) as [Float64Array, Float64Array]));
+      return { head: of(true), arm: of(false) };
+    };
+    const v10 = moved(JOINT_VOLUME_VERSION),
+      v11 = moved(JOINT_VOLUME11_VERSION);
+    expect(v10.head).toBeGreaterThan(0.001);
+    expect(v11.head).toBe(0);
+    expect(v11.arm).toBeGreaterThan(0.004);
   });
 });

@@ -17,6 +17,26 @@ import * as cs from './system/index.js';
 /** Where a generated body is written (output/_characters/<id>/<requestHash>/, as `character generate` does). */
 export const generatedBodyDir = (id: string, requestHash: string) => path.join(paths.output, '_characters', id, requestHash);
 
+/** The JSON of a file. The parser quotes the text around a fault, line breaks included: its message is made one line, as below. */
+export function readJsonFile(file: string): unknown {
+  const text = fs.readFileSync(file, 'utf8');
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error(`not valid JSON: ${(e as Error).message.replace(/\s+/g, ' ')}`, { cause: e });
+  }
+}
+
+/**
+ * The character spec in a file. What is wrong with one is said in a single line, path and reason: a reader of these messages
+ * (`fae validate`, the preflight, the production plan) prints the first line only, and the schema's own message is a page of JSON.
+ */
+export function readCharacterSpec(file: string): cs.CharacterSpec {
+  const r = cs.CharacterSpec.safeParse(readJsonFile(file));
+  if (r.success) return r.data;
+  throw new Error(`not a valid character spec: ${r.error.issues.map((i) => `${i.path.join('.') || 'the file'}: ${i.message}`).join('; ')}`, { cause: r.error });
+}
+
 /** A cast member's generated body as it would be made now. */
 export interface GeneratedBodyRef {
   /** Repo-relative spec path as written in the production spec. */
@@ -36,7 +56,7 @@ export interface GeneratedBodyRef {
 /** Read a character spec and compute the generated body it names. Throws on an unreadable or invalid spec. */
 export function generatedBodyRef(specPath: string, root = paths.root): GeneratedBodyRef {
   const file = path.resolve(root, specPath);
-  const spec = cs.parseCharacterSpec(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const spec = readCharacterSpec(file);
   const req = cs.bodyRequest(spec, { skeletalForm: cs.resolve(spec).body.skeletalForm });
   const provider = cs.BODY_PROVIDERS[req.provider]!;
   const dir = generatedBodyDir(req.id, req.requestHash!);

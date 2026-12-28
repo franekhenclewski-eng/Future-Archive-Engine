@@ -6,7 +6,7 @@
  */
 import { prng as seededRandom, qMul as mulQ } from '../../core/math.js';
 import { measureC10Pose, c10Topology, type C10PoseMeasure, type C10Topology } from './c10-mirror.js';
-import { DEFAULT_CORRECTIVES, deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
+import { DEFAULT_CORRECTIVES, correctiveSpecFromArg, deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
 import { basisRotation, localBases, poseFromBases, quatExp, quatLog, restBases } from './fk.js';
 import { hashNumbers } from './fingerprint.js';
 import { mat4FromQuat, mul4, type Quat } from './math.js';
@@ -15,7 +15,7 @@ import type { RigExport } from './rig-export.js';
 import { SKINNING_MODES, type SkinRig } from './skinning.js';
 import { evaluatePoseSpace, trainPoseSpace, DEFAULT_POSE_SPACE_TRAINING, type PoseSpaceModel, type PoseSpaceRegionSpec, type TrainingSample } from './correctives/pose-space.js';
 import type { CorrectiveSpec, DeformationConfigInput } from './contracts.js';
-import { JOINT_REGIONS, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, volumeAbout } from './correctives/joint-volume.js';
+import { JOINT_REGIONS, JOINT_VOLUME_ID, JOINT_VOLUME11_VERSION, jointPatchData, volumeAbout } from './correctives/joint-volume.js';
 
 const POSES = ['P0', 'stand', 'walk', 'sit', 'reach', 'overhead'];
 
@@ -360,7 +360,7 @@ export function jumpProbe(
   const stack = deformationConfig(configInput);
   const variants = [
     { name: stack.correctives.map((c) => c.id).join(' + ') || 'none', config: stack },
-    ...(stack.correctives.length > 1 ? stack.correctives.map((c) => ({ name: `${c.id} alone`, config: { ...stack, correctives: [c] } })) : []),
+    ...(stack.correctives.length > 1 ? stack.correctives.map((c, i) => ({ name: `${c.id} alone (${i + 1} of ${stack.correctives.length})`, config: { ...stack, correctives: [c] } })) : []),
   ];
   const mm = (x: number): number => +(x * 1000).toFixed(3);
   const configs = variants.map(({ name, config }) => {
@@ -703,9 +703,8 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
   };
   const stacks: Array<{ name: string; config: DeformationConfigInput }> = [
     { name: 'skinning only', config: { correctives: [] } },
-    { name: 'tension-relax', config: { correctives: [{ id: 'tension-relax', version: DEFAULT_CORRECTIVES[0].version }] } },
-    { name: 'skin-contact', config: { correctives: [{ id: 'skin-contact', version: DEFAULT_CORRECTIVES[1].version }] } },
-    { name: 'tension-relax + skin-contact (default)', config: {} },
+    ...DEFAULT_CORRECTIVES.slice(1).map((_, i) => ({ name: `default, first ${i + 1} of ${DEFAULT_CORRECTIVES.length}`, config: { correctives: DEFAULT_CORRECTIVES.slice(0, i + 1) } })),
+    { name: 'default', config: {} },
   ];
   const perPose = poses.map((p) => {
     const bm = G.poses[p].boneMatrices;
@@ -733,7 +732,7 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
       vertices: nv,
       polygons: body.faces.length,
       skinningMs: baseSit?.skinningMs['dual-quaternion'],
-      stackMs: baseSit?.stackMs['tension-relax + skin-contact (default)'],
+      stackMs: baseSit?.stackMs.default,
       correctives: baseSit?.correctives,
     },
     {
@@ -762,15 +761,20 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
   };
 }
 
-/** The two stacks the joint benchmark compares: the default, and the default with joint-volume before skin-contact. */
+/**
+ * The stacks the joint benchmark compares: no corrective, the default of engine 0.5.0, the default, the default without its
+ * joint-volume stage, and with joint-volume on every joint in that place (its own defaults, and gain 0.9).
+ */
 export function jointBenchStacks(): Array<{ name: string; correctives: CorrectiveSpec[] }> {
-  const d = DEFAULT_CORRECTIVES.map((c) => ({ ...c, options: { ...c.options } }));
-  const jv: CorrectiveSpec = { id: JOINT_VOLUME_ID, version: JOINT_VOLUME_VERSION, enabled: true, options: {} };
+  const joint = (stage: CorrectiveSpec[]): CorrectiveSpec[] => DEFAULT_CORRECTIVES.flatMap((c) => (c.id === JOINT_VOLUME_ID ? stage : [structuredClone(c)]));
+  const every = (options: Record<string, unknown>): CorrectiveSpec => ({ id: JOINT_VOLUME_ID, version: JOINT_VOLUME11_VERSION, enabled: true, options });
   return [
     { name: 'dqs', correctives: [] },
-    { name: 'dqs+default', correctives: d },
-    { name: 'dqs+joint-volume', correctives: [d[0], jv, ...d.slice(1)] },
-    { name: 'dqs+joint-volume-0.9', correctives: [d[0], { ...jv, options: { gain: 0.9 } }, ...d.slice(1)] },
+    { name: 'dqs+default-0.5.0', correctives: ['tension-relax@2.0.0', 'skin-contact@2.0.0'].map(correctiveSpecFromArg) },
+    { name: 'dqs+default', correctives: structuredClone(DEFAULT_CORRECTIVES) },
+    { name: 'dqs+default-no-joint', correctives: joint([]) },
+    { name: 'dqs+every-joint', correctives: joint([every({})]) },
+    { name: 'dqs+every-joint-0.9', correctives: joint([every({ gain: 0.9 })]) },
   ];
 }
 
@@ -814,7 +818,7 @@ export function jointBench(id: string, ex: RigExport, log: Log, stacks = jointBe
       poses[p] = { foldedFaces: m.foldedFaces, newIntersections: m.newIntersections, edgeMin: m.edgeStretch.min, edgeMax: m.edgeStretch.max, joints };
     }
     log(
-      `${id} ${name.padEnd(18)} C10 ${pass}/24${fails.length ? ` (fails ${fails.join(' ')})` : ''}  correctives ${(ms / POSES.length).toFixed(0)} ms/pose  ` +
+      `${id} ${name.padEnd(20)} C10 ${pass}/24${fails.length ? ` (fails ${fails.join(' ')})` : ''}  correctives ${(ms / POSES.length).toFixed(0)} ms/pose  ` +
         Object.entries(worst)
           .filter(([k]) => !/^finger[2-5]$/.test(k))
           .map(([k, w]) => `${k} ${(w.change * 100).toFixed(1)}%`)

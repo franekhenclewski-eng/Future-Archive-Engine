@@ -1,9 +1,12 @@
 /**
  * Contracts of the garment–body contact engine (Stage III Part II, global stage 4): the body's collision
  * representation, garments and their meshes, explicit layer relations, equipment attachments and foot contact. They sit
- * beside the Part I world contract (`fae.physics.world/1`) and use the same units (SI, metres) and the same public
- * entry point (`src/engines/physics/index.ts`). Nothing here is read by a production stage: the engine stays opt-in
- * (docs/physics/FEATURE_FLAGS.md).
+ * beside the Part I world contract (`PHYSICS_CONTRACT` in ../contracts.ts) and use the same units (SI, metres) and the
+ * same public entry point (`src/engines/physics/index.ts`). Nothing here is read by a production stage: the engine stays
+ * opt-in (docs/physics/FEATURE_FLAGS.md).
+ *
+ * The schemas are strict, and every field of them is a name (an id, a source) or decides something: a field that no code
+ * reads is not in the contract and is refused, so a setting is never accepted and ignored.
  *
  * Distances that must not be confused (docs/physics/BODY_GARMENT_COLLISION.md):
  *
@@ -19,7 +22,7 @@
  */
 import { z } from 'zod';
 
-export const GARMENT_CONTRACT = 'fae.physics.garment/1';
+export const GARMENT_CONTRACT = 'fae.physics.garment/2';
 export const GARMENT_RESULT_SCHEMA = 'fae.physics.garment-result/1';
 
 /* ---------------------------------------------------------------- body regions */
@@ -48,15 +51,13 @@ export const BODY_REGIONS = [
 export type BodyRegion = (typeof BODY_REGIONS)[number];
 export const TORSO_REGIONS: BodyRegion[] = ['chest', 'abdomen', 'back'];
 
-export const RegionParamsSchema = z.object({
+export const RegionParamsSchema = z.strictObject({
   /** false: garments do not collide with this region (a mask) */
   enabled: z.boolean().default(true),
   /** skin offset: distance kept between the skin and the near face of the cloth, m */
   skinOffsetM: z.number().min(0).max(0.02).default(0.0005),
   /** extra distance kept over visible skin of this region, m (render separation) */
   renderSeparationM: z.number().min(0).max(0.01).default(0),
-  /** Coulomb friction of skin (or the layer under the cloth) against cloth */
-  friction: z.number().min(0).max(2).default(0.4),
   /**
    * deepest penetration that is resolved as cloth-in-body, m. A garment point deeper than this is inside a body the
    * pose itself overlaps (an arm pressed into the trunk): the cloth cannot fix it and it is reported, not moved.
@@ -67,7 +68,7 @@ export const RegionParamsSchema = z.object({
 });
 export type RegionParams = z.infer<typeof RegionParamsSchema>;
 
-export const BodyCollisionSchema = z.object({
+export const BodyCollisionSchema = z.strictObject({
   schema: z.literal(GARMENT_CONTRACT).default(GARMENT_CONTRACT),
   /**
    * surface: the posed skin triangles themselves, with a hierarchy for nearest-point and swept queries and the sign
@@ -122,40 +123,20 @@ export const layerRank = (c: LayerClass): number => LAYER_CLASSES.indexOf(c);
 /** Internal Stage 2 appearance layers (`base`, `mid`, `outer`) as layer classes */
 export const STAGE2_LAYER: Record<string, LayerClass> = { base: 'base', mid: 'shirt', outer: 'jacket' };
 
-const meshRef = z.object({
-  /** vertex positions in the reference (bind) pose, 3 per vertex, m */
-  positions: z.array(z.number()),
-  tris: z.array(z.number().int().nonnegative()),
-});
-
-export const GarmentSchema = z.object({
+export const GarmentSchema = z.strictObject({
   id: z.string().min(1),
-  kind: z.enum(['garment', 'shoes', 'accessory']).default('garment'),
   layer: z.enum(LAYER_CLASSES),
   /** cloth material preset (GARMENT_MATERIALS) */
   material: z.string().min(1),
-  /**
-   * cloth: simulated sheet; rigid: keeps its skinned shape and is a collider for the layers over it (shoes, a hard
-   * shell); kinematic: follows the skin exactly and collides with nothing (ignored by the solver).
-   */
-  simulation: z.enum(['cloth', 'rigid', 'kinematic']).default('cloth'),
-  /** intentional clearance the garment was fitted with, m */
-  clearanceM: z.number().min(0).max(0.1).default(0.003),
+  /** cloth: a sheet that the fit moves; rigid: keeps its skinned shape and is a collider for the layers over it (shoes, a hard shell) */
+  simulation: z.enum(['cloth', 'rigid']).default('cloth'),
   /** how far a simulated point may leave its skinned position, m (motion constraint) */
   maxDistanceM: z.number().positive().max(0.5).default(0.06),
-  /** self-collision of this garment's own sheets */
-  selfCollision: z.boolean().default(true),
-  /**
-   * the three meshes. `simulation` is what the solver moves; `render`, when given, is a finer or coarser display
-   * mesh bound to it (render-binding.ts); `collision`, when given, is what other layers collide against instead of
-   * the simulation mesh. All three may have different resolutions.
-   */
-  meshes: z.object({ simulation: meshRef, render: meshRef.optional(), collision: meshRef.optional() }).optional(),
 });
 export type GarmentSpec = z.infer<typeof GarmentSchema>;
 export type GarmentInput = z.input<typeof GarmentSchema>;
 
-export const LayerRelationSchema = z.object({
+export const LayerRelationSchema = z.strictObject({
   inner: z.string().min(1),
   outer: z.string().min(1),
   /** false: the two never collide (a mask) */
@@ -164,7 +145,7 @@ export const LayerRelationSchema = z.object({
   gapM: z.number().min(0).max(0.02).default(0),
   /**
    * who gives way when the two overlap: the outer layer moves out (default: the inner one usually lies on the body),
-   * the inner moves in, or both share the correction by mass.
+   * the inner moves in, or each takes half of it.
    */
   priority: z.enum(['outer-yields', 'inner-yields', 'shared']).default('outer-yields'),
   /** body regions the relation applies to (default: wherever the outer covers the inner) */
@@ -187,29 +168,16 @@ export const ATTACHMENT_REGIONS = ['wrist.L', 'wrist.R', 'forearm.L', 'forearm.R
 export type AttachmentRegion = (typeof ATTACHMENT_REGIONS)[number];
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
-const quat = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 
-export const EquipmentAttachmentSchema = z.object({
+export const EquipmentAttachmentSchema = z.strictObject({
   schema: z.literal(GARMENT_CONTRACT).default(GARMENT_CONTRACT),
   characterId: z.string().min(1),
   equipmentId: z.string().min(1),
   region: z.enum(ATTACHMENT_REGIONS),
-  /** transform of the part in the reference frame: translation m, rotation quaternion (x, y, z, w) */
-  localTransform: z.object({ translation: vec3, rotation: quat }).prefault({ translation: [0, 0, 0], rotation: [0, 0, 0, 1] }),
   /**
-   * what the part rides on. bone: a skeleton bone's frame. surface: a point of the posed skin. garment: a point of
-   * a garment's posed (and corrected) surface. world: a fixed frame (a part put down).
-   */
-  referenceFrame: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('bone'), bone: z.string().min(1) }),
-    z.object({ type: z.literal('surface') }),
-    z.object({ type: z.literal('garment'), garment: z.string().min(1) }),
-    z.object({ type: z.literal('world') }),
-  ]),
-  /**
-   * fixed: rigid to the frame. spherical / revolute: a joint with free rotation (a strap, a clip). configurable:
-   * a joint with the limits of `allowedMotion`. kinematic: the part is moved along a given path. transform-driven:
-   * the part takes the frame's transform every frame and is never simulated.
+   * how the part hangs on its frame (the socket, or the bone it is posed with). fixed: rigid to the frame. spherical /
+   * revolute: a joint with free rotation (a strap, a clip). configurable: a joint with the limits of `allowedMotion`.
+   * kinematic, transform-driven: the part is posed with its frame and is never simulated.
    */
   attachmentType: z.enum(['fixed', 'spherical', 'revolute', 'configurable', 'kinematic', 'transform-driven']),
   /**
@@ -225,38 +193,31 @@ export const EquipmentAttachmentSchema = z.object({
   coveredBy: z.array(z.string().min(1)).default([]),
   /** smallest distance kept between the part and cloth or skin, m */
   minClearanceM: z.number().min(0).max(0.05).default(0.0005),
-  /** joint stiffness (N·m/rad) and damping (N·m·s/rad) for the jointed types */
-  stiffness: z.number().min(0).default(0),
+  /** joint damping (N·m·s/rad) for the jointed types */
   damping: z.number().min(0).default(0),
   allowedMotion: z
-    .object({
+    .strictObject({
       /** how far the part may be lifted off its seat, m */
       maxLiftM: z.number().min(0).max(0.1).default(0.01),
       /** revolute axis in the part's frame */
       axis: vec3.optional(),
       /** [min, max] rad for revolute / configurable */
       angleLimits: z.tuple([z.number(), z.number()]).optional(),
-      /** cone half angle, rad, for spherical */
-      swingLimitRad: z.number().min(0).max(Math.PI).optional(),
     })
     .prefault({}),
   detachment: z
-    .object({
+    .strictObject({
       /** false: the part can never come off */
       allowed: z.boolean().default(false),
       /** joint force above which a detachable part comes off, N */
       breakForceN: z.number().positive().optional(),
     })
     .prefault({}),
-  /** who moves the part: the animation (kinematic), the solver (dynamic body on a joint) or a blend chosen later (Part IV) */
-  simulationOwnership: z.enum(['animation', 'physics']).default('animation'),
   massKg: z.number().positive().max(50).default(0.1),
   validation: z
-    .object({
+    .strictObject({
       /** largest penetration into cloth or skin accepted, m (the internal Stage 2 tolerance, unchanged) */
       penetrationToleranceM: z.number().positive().default(0.002),
-      /** poses the attachment must hold in */
-      poses: z.array(z.string()).default([]),
       /** largest drift of the attachment point accepted in a dynamic test, m */
       maxDriftM: z.number().positive().default(0.001),
     })
@@ -265,7 +226,7 @@ export const EquipmentAttachmentSchema = z.object({
 export type EquipmentAttachment = z.infer<typeof EquipmentAttachmentSchema>;
 export type EquipmentAttachmentInput = z.input<typeof EquipmentAttachmentSchema>;
 
-/** hand-held parts are a compatibility interface only in Part II: no dynamic grasp (Part IV) */
+/** regions of hand-held parts: they collide and are never lifted here; the grasp of the character and interaction engines holds them */
 export const HAND_HELD_REGIONS: AttachmentRegion[] = ['hand.L', 'hand.R'];
 
 /* ---------------------------------------------------------------- foot contact */
@@ -273,11 +234,11 @@ export const HAND_HELD_REGIONS: AttachmentRegion[] = ['hand.L', 'hand.R'];
 export const FOOT_STATES = ['planted', 'walking', 'running', 'lifting', 'sliding', 'passive'] as const;
 export type FootState = (typeof FOOT_STATES)[number];
 
-export const FootContactSchema = z.object({
+export const FootContactSchema = z.strictObject({
   schema: z.literal(GARMENT_CONTRACT).default(GARMENT_CONTRACT),
   /** detection */
   detection: z
-    .object({
+    .strictObject({
       /** sole height above the ground under which the foot counts as touching, m */
       contactHeightM: z.number().positive().max(0.05).default(0.005),
       /** sole speed under which a touching foot counts as still, m/s */
@@ -290,7 +251,7 @@ export const FootContactSchema = z.object({
     .prefault({}),
   /** attachment of a planted foot to the ground */
   anchor: z
-    .object({
+    .strictObject({
       enabled: z.boolean().default(true),
       /**
        * heel-ball: the sole is held at two points (under the heel and under the ball of the foot), so the load of the
@@ -305,21 +266,15 @@ export const FootContactSchema = z.object({
     .prefault({}),
   /** release */
   release: z
-    .object({
+    .strictObject({
       /** the anchor lets go when the animation lifts the foot faster than this, m/s */
       liftSpeedMS: z.number().positive().default(0.05),
-      /**
-       * or when the anchor would have to pull the foot down with more than this fraction of body weight. Reserved: Part
-       * II releases an anchor where the animation's track says the foot leaves the ground and does not read joint
-       * forces, so this value is not enforced yet (Part IV, with animation-physics blending).
-       */
-      pullFraction: z.number().positive().default(0.2),
       /** or when the tangential force exceeds friction: the foot is then sliding, not planted */
       slideFriction: z.number().positive().default(0.8),
     })
     .prefault({}),
   /** ground height under each foot comes from here: a plane (y = heightM) in Part II; meshes with the scene contract later */
-  ground: z.object({ type: z.literal('plane'), heightM: z.number().default(0) }).prefault({ type: 'plane', heightM: 0 }),
+  ground: z.strictObject({ type: z.literal('plane'), heightM: z.number().default(0) }).prefault({ type: 'plane', heightM: 0 }),
 });
 export type FootContactSpec = z.infer<typeof FootContactSchema>;
 export type FootContactInput = z.input<typeof FootContactSchema>;
@@ -358,7 +313,10 @@ export interface ContactDiagnostic {
   depthBeforeM: number;
   /** remaining penetration after the solve, m */
   depthAfterM: number;
-  /** consecutive solves of one system (frames of a sequence) in which this particle was in contact; 1 the first time */
+  /**
+   * consecutive solves of one system in which this particle was in contact; 1 the first time. Always 1 in a frame of a
+   * motion: its result may not depend on which frames of the motion were asked for before it.
+   */
   durationSteps: number;
   /** the region allows contact here (a cuff, a waistband) */
   intentional: boolean;

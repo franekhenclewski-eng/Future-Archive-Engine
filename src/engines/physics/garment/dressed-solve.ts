@@ -57,33 +57,33 @@ export function buildDressedSystem(d: DressedPoses, o: DressedSolveOptions = {})
   const tris = Uint32Array.from(d.body.tris.flat());
   const bind = Float64Array.from(d.body.positions.bind);
   const regions = bodyRegions(d.body.dom, bind, tris);
-  const materials: Record<string, string> = {};
-  const garments: FitGarment[] = Object.entries(d.items).map(([id, it]) => {
-    const matId = o.materials?.[id] ?? STAGE2_LAYER_MATERIAL[it.layer] ?? 'cotton';
-    const material = garmentMaterial(matId);
-    if (!material) throw new Error(`dressed solve: unknown garment material ${matId} for ${id}`);
-    materials[id] = matId;
-    const spec = GarmentSchema.parse({
+  const specs = Object.entries(d.items).map(([id, it]) =>
+    GarmentSchema.parse({
       id,
-      kind: it.kind,
       layer: STAGE2_LAYER[it.layer] ?? 'shirt',
-      material: matId,
+      material: o.materials?.[id] ?? STAGE2_LAYER_MATERIAL[it.layer] ?? 'cotton',
       simulation: it.kind === 'shoes' ? 'rigid' : 'cloth',
-      clearanceM: it.clearance,
       ...(o.maxDistanceM?.[id] ? { maxDistanceM: o.maxDistanceM[id] } : {}),
-    });
+    }),
+  );
+  const garments: FitGarment[] = specs.map((g) => {
+    const it = d.items[g.id];
+    const material = garmentMaterial(g.material);
+    if (!material) throw new Error(`dressed solve: unknown garment material ${g.material} for ${g.id}`);
     return {
-      id,
-      simulation: spec.simulation,
+      id: g.id,
+      simulation: g.simulation,
       material,
       tris: Uint32Array.from(it.tris.flat()),
       bind: Float64Array.from(it.positions.bind),
-      maxDistanceM: spec.maxDistanceM,
+      maxDistanceM: g.maxDistanceM,
+      cover: { skin: it.cover, garments: it.coverItems },
     };
   });
+  const materials = Object.fromEntries(specs.map((g) => [g.id, g.material]));
   const explicit = [...(o.relations ?? []), ...dressedRelations(d)];
   const plan = resolveLayers(
-    Object.entries(d.items).map(([id, it]) => ({ id, layer: STAGE2_LAYER[it.layer] ?? 'shirt' })),
+    specs.map((g) => ({ id: g.id, layer: g.layer })),
     explicit,
     explicit.map((r) => [r.inner, r.outer]),
   );

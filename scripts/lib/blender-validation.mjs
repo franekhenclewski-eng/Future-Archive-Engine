@@ -74,8 +74,8 @@ export const DETAIL_RUN = 'e2e-03';
 /**
  * The corrective stacks measured in Blender. `default` is DEFAULT_CORRECTIVES (V4, all 16 bodies); the others were
  * measured in the TypeScript mirror only (docs/deformation/TEMPORAL.md: 3.0.0 §9.2, S4n1 and S4n2 §10.11–10.12,
- * 2.1.0 §10.13) and are measured in Blender on the three e2e bodies (V5). `correctives` and `options` are the
- * arguments of `npm run deformation -- run`.
+ * 2.1.0 §10.13; 0.5.0 is the default of deformation engine 0.5.0) and are measured in Blender on the three e2e bodies
+ * (V5). `correctives` and `options` are the arguments of `npm run deformation -- run`.
  */
 export const STACKS = Object.freeze([
   { name: 'default', step: 'V4', correctives: 'default', options: null },
@@ -83,20 +83,21 @@ export const STACKS = Object.freeze([
   { name: 'S4n1', step: 'V5', correctives: 'tension-relax@3.0.0,skin-contact@4.1.0', options: null },
   { name: 'S4n2', step: 'V5', correctives: 'tension-relax@3.0.0,skin-contact@4.1.0', options: { 'skin-contact': { normalSweeps: 2 } } },
   { name: '2.1.0', step: 'V5', correctives: 'tension-relax@2.0.0,skin-contact@2.1.0', options: null },
+  { name: '0.5.0', step: 'V5', correctives: 'tension-relax@2.0.0,skin-contact@2.0.0', options: null },
 ]);
 
 /** The three e2e bodies of the historical Blender C10 measure. */
 export const C10_E2E = Object.freeze(['e2e-01-standard', 'e2e-02-tall-heavy', 'e2e-03-senior-petite']);
 
 /**
- * The documented Blender C10 result of the default stack (`tension-relax` 2.0.0 + `skin-contact` 2.0.0) on the three
- * e2e bodies: 71 of 72, the one failure e2e-03 `P0` by one finger pair (docs/deformation/TEMPORAL.md §8.5,
+ * The documented Blender C10 result of the default stack of deformation engine 0.7.0 on the three e2e bodies:
+ * 72 of 72, as with 0.6.0 (docs/deformation/CORRECTIVES.md, "Engine 0.7.0";
  * docs/deformation/PART3_ACCEPTANCE_CHECKLIST.md J3). Step V4 must reproduce it.
  */
 export const C10_DOCUMENTED = Object.freeze({
   'e2e-01-standard': { passAfter: 24, failingAfter: [] },
   'e2e-02-tall-heavy': { passAfter: 24, failingAfter: [] },
-  'e2e-03-senior-petite': { passAfter: 23, failingAfter: ['P0.newIntersections'] },
+  'e2e-03-senior-petite': { passAfter: 24, failingAfter: [] },
 });
 
 /** The PoC adapter tests (poc/character-visual/blender/tests.py) and how many there are. */
@@ -131,10 +132,16 @@ export const GATED_FILES = Object.freeze([
   { file: 'tests/cycles-acting-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
   { file: 'tests/cycles-locomotion-blender.test.ts', gated: 17, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
   { file: 'tests/interaction.test.ts', gated: 1, blender: 'none', needs: 'the MakeHuman skeleton (default.mhskel)', after: ['env'] },
-  { file: 'tests/deformation-c10.test.ts', gated: 3, blender: 'reads', needs: 'a rig export under output/_deformation/<id>/rig (made in this run)', after: ['rig.bench-01-athletic-tall'] },
+  {
+    file: 'tests/deformation-c10.test.ts',
+    gated: 4,
+    blender: 'reads',
+    needs: 'the rig exports of bench-01-athletic-tall and e2e-03-senior-petite under output/_deformation/<id>/rig (made in this run)',
+    after: ['rig.bench-01-athletic-tall', 'rig.e2e-03-senior-petite'],
+  },
   {
     file: 'tests/physics-garment-regressions.test.ts',
-    gated: 3,
+    gated: 6,
     blender: 'reads',
     needs: 'output/_physics/dressed/{e2e-01-field,e2e-02,e2e-03}.json (made in this run)',
     after: ['physics.e2e-01-field', 'physics.e2e-02', 'physics.e2e-03'],

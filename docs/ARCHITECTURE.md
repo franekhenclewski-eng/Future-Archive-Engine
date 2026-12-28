@@ -269,7 +269,7 @@ folders only the engine registry
 See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
 
 ### `src/engines/deformation`
-Stage III Parts III–IV, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
+Stage III Parts III–VI, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
 refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Production skinning is unchanged.
 
 - `skinning.ts` (LBS, DQS in two phases: stretch, then rigid motion; hybrid), `math.ts`, `fk.ts` (forward
@@ -277,9 +277,13 @@ refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Producti
 - `rig-export.ts` reads rig exports written by `blender/rig_tool.py export` (Blender, read-only on the character);
   `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.
 - `c10-mirror.ts` — the C10 measures in TypeScript, for iteration; Blender stays the authority.
-- `correctives/` — `tension-relax2.ts` and `contact2.ts` (2.0.0, the default stack since Part IV), `tension-relax.ts`
-  and `contact.ts` (1.0.0, selectable), `contact3.ts`, `contact4.ts` and `tension-relax3.ts` (experimental, by version
-  only), `joint-volume.ts` (opt-in), `pose-space.ts` (with `rbf.ts`); versioned, with diagnostics.
+- `correctives/` — `tension-relax2.ts` (2.0.0), `joint-volume.ts` (1.1.0) and `contact2.ts` (2.1.0): the default stack
+  since engine 0.6.0 (`DEFAULT_CORRECTIVES`, ADR-051); `tension-relax.ts` and `contact.ts` (1.0.0, selectable),
+  `contact3.ts`, `contact4.ts` and `tension-relax3.ts` (experimental, by version only), `pose-space.ts` (with `rbf.ts`);
+  versioned, with diagnostics.
+- `temporal-blend.ts` (`trackDeformer`) and `near-motion.ts` — a body along a track: the correction changes from frame to
+  frame only within a budget of the motion of the skin near each vertex (ADR-052; the arithmetic is
+  `src/core/path-envelope.ts`).
 - `support.ts` — rig hierarchy, MakeHuman bone names and the measured body range; a corrective that cannot run on a
   body is refused (`assertSupported` in `deform.ts`).
 - `deform.ts` (one pose through skinning and the corrective stack), `run.ts` (runs and the result store under

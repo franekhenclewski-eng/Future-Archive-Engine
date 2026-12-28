@@ -38,6 +38,11 @@ test can call eye_driven on a rig of its own. Importing it imports vertex_labels
 generation/blender folder, its one repository import (the skin labels, shared with appearance_gen.py; that module
 imports nothing and changes no Blender state). That folder is on sys.path only while it is imported, and a module of
 that name already loaded from anywhere else makes the import fail (ImportError) rather than label skin with other code.
+1.4.0: the default states add the four diagonal gazes (yaw and pitch together: lookUpLeft, lookUpRight, lookDownLeft,
+lookDownRight), which the lid follow has to carry as well as yaw and pitch alone. A combined gaze turns the eye by its
+pitch first and then by its yaw, so that the eye looks where the two angles say (the check reads them as elevation and
+azimuth); the other order, the only one of the earlier versions, lowers a 20/−15 degree look to −13.3. The states with
+one angle are unchanged.
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],
@@ -68,7 +73,7 @@ if os.path.realpath(os.path.dirname(os.path.abspath(vertex_labels.__file__ or ''
     raise ImportError(f'vertex_labels was loaded from {vertex_labels.__file__}, not from {LABELS_DIR}')
 dominant_labels = vertex_labels.dominant_labels
 
-HEAD_EXPORT_VERSION = '1.3.0'
+HEAD_EXPORT_VERSION = '1.4.0'
 SCHEMA = 'fae.character-detail.head-export/1'
 HEAD_BONE = re.compile(r'^(neck|head|jaw|eye|levator|oculi|oris|orbicularis|risorius|special|temporalis|tongue)')
 HAIR_IDS = ('short01', 'short02', 'short03', 'short04', 'bob01', 'bob02', 'ponytail01', 'afro01', 'long01', 'braid01')
@@ -83,6 +88,10 @@ DEFAULT_STATES = [
     {'name': 'lookRight', 'jaw': 0, 'eyeYaw': -20, 'eyePitch': 0},
     {'name': 'lookUp', 'jaw': 0, 'eyeYaw': 0, 'eyePitch': 15},
     {'name': 'lookDown', 'jaw': 0, 'eyeYaw': 0, 'eyePitch': -15},
+    {'name': 'lookUpLeft', 'jaw': 0, 'eyeYaw': 20, 'eyePitch': 15},
+    {'name': 'lookUpRight', 'jaw': 0, 'eyeYaw': -20, 'eyePitch': 15},
+    {'name': 'lookDownLeft', 'jaw': 0, 'eyeYaw': 20, 'eyePitch': -15},
+    {'name': 'lookDownRight', 'jaw': 0, 'eyeYaw': -20, 'eyePitch': -15},
 ]
 DEFAULT_VIEWS = [
     {'name': 'front', 'azimuth': 0, 'elevation': 0, 'distance': 0.7},
@@ -307,12 +316,13 @@ def main():
         if eyes and (st.get('eyeYaw') or st.get('eyePitch')):
             for b in eyes:
                 pb = rig.pose.bones[b]
-                pb.rotation_mode = 'XYZ'
-                e = Euler((0, 0, 0))
+                e = [0.0, 0.0, 0.0]
                 if st.get('eyeYaw'):
                     e['XYZ'.index(yaw_axis[0])] += math.radians(st['eyeYaw'] * yaw_axis[1])
                 if st.get('eyePitch'):
                     e['XYZ'.index(pitch_axis[0])] += math.radians(st['eyePitch'] * pitch_axis[1])
+                # pitch first, then yaw (Blender applies an Euler order's first letter first); one axis for both: XYZ
+                pb.rotation_mode = pitch_axis[0] + 'Y' + yaw_axis[0] if pitch_axis[0] != yaw_axis[0] else 'XYZ'
                 pb.rotation_euler = e
         bpy.context.view_layer.update()
         depsgraph = bpy.context.evaluated_depsgraph_get()

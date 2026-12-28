@@ -2369,7 +2369,7 @@
         "redistribution": "yes",
         "modification": "yes",
         "verified": true,
-        "notes": "Zenodo record metadata read: title \"100STYLE Dataset\", license id \"cc-by-4.0\". Attribution to the authors is required wherever the data or derivatives are used or redistributed."
+        "notes": "Zenodo record metadata read: title \"100STYLE Dataset\", license id \"cc-by-4.0\". Attribution to the authors is required wherever the data or derivatives are used or redistributed. Checked again on 2026-12-22: the record states cc-by-4.0; the archive (1828 entries) holds no licence file, so the licence stands on the record only."
       },
       "compatibility": "BVH; same retargeting path as CMU. Locomotion only.",
       "dependencies": ["Blender for retargeting"],
@@ -2383,12 +2383,86 @@
       "decision": "prepare-later",
       "status": "PREPARED FOR FUTURE INTEGRATION",
       "productionEligible": "conditional",
-      "limitations": "1.47 GB (the labelled-data archive is a further 14.75 GB and not needed). Locomotion only; stylised more than naturalistic.",
+      "limitations": "1.47 GB as one zip; single members can be read by HTTP range requests (three clips and two lists, about 15 MB). The labelled-data archive is a further 14.75 GB and not needed. Locomotion only; stylised more than naturalistic.",
       "risks": "Attribution must reach the film credits/metadata; large download in an ephemeral container.",
       "alternatives": ["CMU mocap", "procedural gait"],
-      "futureIntegration": "Stage III Part IV: optional second source after the CMU subset is working.",
+      "futureIntegration": "Used once, for measurements only, in the close-out of Stage III Part VI (global stage 4): motion QC thresholds against its neutral walk and run (docs/motion/README.md). No clip is in the repository or in a film. Optional second source of clips after the CMU subset is working.",
       "auditedIn": ["stages-1-5"],
-      "acquisitionNote": "Not downloaded: a second motion source is a redundant alternative until the CMU subset has been evaluated in Stage III Part IV (addendum: no redundant alternatives)."
+      "acquisitionNote": "Three clips and two lists were read for the measurement and deleted; nothing is kept. 100STYLE.zip md5 3cf627852fd8192024c04a8d0ef49583 (from the record). The whole archive was not downloaded: a second motion source is a redundant alternative until the CMU subset has been evaluated (addendum: no redundant alternatives)."
+    },
+    {
+      "id": "rbds-running",
+      "name": "Public data set of running biomechanics (R. K. Fukuchi, C. A. Fukuchi, M. Duarte 2017)",
+      "version": "PeerJ 5:e3298; figshare article 4543435",
+      "category": "dataset",
+      "purpose": "Markers, ground forces and joint angles of runners on a treadmill at 2.5 to 4.5 m/s: cadence, flight, landing place, pelvis range and stance knee of 31 runners at 2.5 m/s as the bounds of the run of the motion engine; its published curves also fit the run of the locomotion plan.",
+      "stages": [4],
+      "stage3Parts": ["IV"],
+      "source": "https://doi.org/10.6084/m9.figshare.4543435",
+      "licence": {
+        "spdx": "CC-BY-4.0",
+        "url": "https://doi.org/10.7717/peerj.3298",
+        "commercialUse": "yes",
+        "redistribution": "yes",
+        "modification": "yes",
+        "verified": true,
+        "notes": "CC BY 4.0 in figshare's registration of the data set's DOI (DataCite) and in PeerJ's of the article (Crossref), read on 2026-12-24; the licence field of figshare's own record is empty. Attribution to the authors is required (THIRD_PARTY_NOTICES.md)."
+      },
+      "compatibility": "Text files of markers, forces and joint angles, read by a script of the session; nothing of it runs in FAE.",
+      "dependencies": [],
+      "install": "none: measured outside the repository, the files deleted afterwards",
+      "download": {
+        "url": "",
+        "sizeBytes": null,
+        "reachable": true
+      },
+      "alreadyPresent": false,
+      "decision": "evaluate-only",
+      "status": "REQUIRES FURTHER EVALUATION",
+      "productionEligible": "conditional",
+      "limitations": "Healthy runners of 1.63 to 1.87 m on a treadmill; no speed under 2.5 m/s.",
+      "risks": "Attribution wherever numbers of it are used; keep the files out of git.",
+      "alternatives": ["100STYLE (CC BY 4.0)", "CMU mocap"],
+      "futureIntegration": "Numbers only, no file: the bounds of tests/motion-walk-run.test.ts (docs/motion/README.md) and the run of the locomotion plan (src/engines/character/gait/params.ts, docs/FOOT_CONTACT.md), Stage III Part VI (global stage 4). No further integration is planned.",
+      "auditedIn": ["part6-close-out"],
+      "acquisitionNote": "Read in December 2026 for the measurement and deleted; nothing is kept or pinned."
+    },
+    {
+      "id": "wbds-walking",
+      "name": "Public data set of overground and treadmill walking (C. A. Fukuchi, R. K. Fukuchi, M. Duarte 2018)",
+      "version": "PeerJ 6:e4640; figshare article 5722711, version 6",
+      "category": "dataset",
+      "purpose": "Markers, ground forces and joint angles of 42 people walking: knees, feet and hips over the cycle as the bounds of the walk of the motion engine, and the foot pitch, knees and steps that the straight walk of the locomotion plan follows.",
+      "stages": [4],
+      "stage3Parts": ["IV"],
+      "source": "https://doi.org/10.6084/m9.figshare.5722711",
+      "licence": {
+        "spdx": "CC-BY-4.0",
+        "url": "https://doi.org/10.7717/peerj.4640",
+        "commercialUse": "yes",
+        "redistribution": "yes",
+        "modification": "yes",
+        "verified": true,
+        "notes": "CC BY 4.0 in figshare's registration of the data set's DOI (DataCite) and in PeerJ's of the article (Crossref), read on 2026-12-23; the licence field of figshare's own record is empty. Attribution to the authors is required (THIRD_PARTY_NOTICES.md)."
+      },
+      "compatibility": "Text files of markers, forces and joint angles, read by a script of the session; nothing of it runs in FAE.",
+      "dependencies": [],
+      "install": "none: measured outside the repository, the files deleted afterwards",
+      "download": {
+        "url": "",
+        "sizeBytes": null,
+        "reachable": true
+      },
+      "alreadyPresent": false,
+      "decision": "evaluate-only",
+      "status": "REQUIRES FURTHER EVALUATION",
+      "productionEligible": "conditional",
+      "limitations": "Healthy adults, 24 young and 18 older, walking straight ahead, barefoot, at 0.36 to 2.23 m/s: no turns, starts or stops.",
+      "risks": "Attribution wherever numbers of it are used; keep the files out of git.",
+      "alternatives": ["100STYLE (CC BY 4.0)", "CMU mocap"],
+      "futureIntegration": "Numbers only, no file: the bounds of tests/motion-walk-run.test.ts (docs/motion/README.md) and the straight walk of the locomotion plan (src/engines/character/gait/params.ts, tests/helpers/recorded-walkers.ts, docs/FOOT_CONTACT.md), Stage III Part VI (global stage 4). No further integration is planned.",
+      "auditedIn": ["part6-close-out"],
+      "acquisitionNote": "Read in December 2026 for the measurement and deleted; nothing is kept or pinned."
     },
     {
       "id": "quaternius-ual",

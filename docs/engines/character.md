@@ -93,6 +93,23 @@ character changes are not in it.
 
 ## Changelog
 
+- 3.1.1: sits ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), "Which way it sits"). No export and no shot key changes: every
+  committed sit runs from second 0.
+  - Every `sit` is judged by one heading: the back to the seat, or over the seat what a `turn` (or something faced for
+    more than 1.2 s) says that goes on through the sit, else the character's own. A `turn` that began 0.4 to 0.9 s before a
+    sit over the seat left the figure on its old heading, up to 162° off the turn; it is refused, with the action
+    at fault and the first start that works.
+  - A refused sit names a start that works in more cases: together with what begins with it, before the action that holds the
+    character away, for a second sit soon after the first, and with the time that it has to last where the authored end is too
+    early for one of the starts that are named.
+  - A `turn` that begins while the character still looks at the same place no longer ends with that look for a sit after it.
+  - What begins in the last 1.2 s before a sit (was 0.4 s) and goes on through it no longer turns the character away from its
+    seat: it sat down up to 20° askew when the work beside the chair began 0.45 to 1 s before, or was refused.
+  - A run with only just room for its two flights after a slow walk no longer takes the hips 16 cm down (19 round a corner)
+    in the step before it: the walk takes one step more or less where that makes the room.
+  - A sit that is written for before its walk comes to rest is judged as the character stands, by what was asked of it until
+    then: its refusal names a start, and a character that the walk's last steps have turned as asked sits down.
+  - A cast member's character or appearance file that is not valid, or no JSON at all, is named in one line, path and reason.
 - 3.1.0 — close-out of global stage 4 (Part VI). Contract unchanged. **The clothes of the procedural figure bend with its
   trunk** (`runtime/garment.ts`): the cloth of the trunk is one surface from the hem to the neck, skinned to bones of its own that
   follow the joints; zip, harness, lanyard, pockets, badges, tool and radio take their place from the cloth under them. Before, a

@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { projectDir } from '../src/core/paths.js';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
-import { castBodyIssues, castCharacter, characters, generatedBodyRef, identityHash } from '../src/engines/character/index.js';
+import { castAppearanceIssues, castBodyIssues, castCharacter, characters, generatedBodyRef, identityHash } from '../src/engines/character/index.js';
 import { identityAssetName, staleIdentityAssets } from '../src/engines/cycles/index.js';
 import { resolveCharacters } from '../src/engines/cycles/contract.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
@@ -19,6 +19,7 @@ import { loadArchive001 } from './helpers.js';
 
 const load = (id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(id), 'project.json'), 'utf8')));
 const OPERATOR_BODY = 'config/characters/testbed/testbed-operator-athletic.json';
+const APPEARANCE = 'config/characters/e2e/runs/e2e-01.json';
 
 describe('cast body: the drawn character', () => {
   it('is the library definition without a body, and a generated variant with one', () => {
@@ -70,6 +71,33 @@ describe('cast body: validation', () => {
     expect(castBodyIssues(swap('operator-ops11', 'config/characters/testbed/missing.json'), [])[0]).toMatch(/ENOENT|no such file/);
     expect(castBodyIssues(swap('ilse-maren', OPERATOR_BODY), [])[0]).toMatch(/no cinematic build/);
     expect(castBodyIssues(swap('operator-ops11', OPERATOR_BODY), [])).toEqual([]);
+  });
+
+  it('says in one line what is wrong with a character file (regression: the first line of a page of JSON)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cast-body-'));
+    try {
+      const file = path.join(dir, 'bad.json');
+      const good = JSON.parse(fs.readFileSync(OPERATOR_BODY, 'utf8'));
+      fs.writeFileSync(file, JSON.stringify({ ...good, colour: 'red', body: { ...good.body, height: 'tall' } }));
+      const said = /not a valid character spec: body\.height: [^\n]*; the file: [^\n]*"?colour"?[^\n]*$/;
+      const base = load('testbed-material-parity');
+      expect(castBodyIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body: file }] }, [])).toEqual([expect.stringMatching(said)]);
+      // the check of the backends prints the exception itself (spec-issues.ts)
+      expect(() => generatedBodyRef(file)).toThrow(said);
+      // the look approval reads the same file, for a cast member who has an appearance too
+      const dressed = (body: string, appearance: string) => castAppearanceIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body, appearance }] }, []);
+      expect(dressed(file, APPEARANCE)).toEqual([expect.stringMatching(said)]);
+
+      // a file that is no JSON: the parser's message quotes the lines around the fault
+      const noJson = path.join(dir, 'no.json');
+      fs.writeFileSync(noJson, JSON.stringify(good, null, 2).replace(/"height": [^\n]*/, '"height": tall,'));
+      const parser = /not valid JSON: Unexpected token [^\n]*is not valid JSON$/;
+      expect(castBodyIssues({ ...base, cast: [{ id: 'x', character: 'operator-ops11', role: 'r', body: noJson }] }, [])).toEqual([expect.stringMatching(parser)]);
+      expect(dressed(noJson, APPEARANCE)).toEqual([expect.stringMatching(parser)]);
+      expect(dressed(OPERATOR_BODY, noJson)).toEqual([expect.stringMatching(parser)]);
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
   });
 });
 

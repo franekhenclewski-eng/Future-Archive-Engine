@@ -270,9 +270,11 @@ holds it.
 | `sealed-suit-only` | drawn | the cinematic build dresses every member in the sealed suit (helmet on, no uncovered face or hair) | [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md) |
 | `appearance-not-drawn` | drawn | generated clothing and hair are not drawn by the production renderers | [../character-system/PRODUCTION_APPEARANCE.md](../character-system/PRODUCTION_APPEARANCE.md) |
 | `procedural-stand-in` | drawn | without an identity model Three.js draws a cinematic member procedurally | [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md) |
-| `H1`, `H2`, `C10` | upstream | deformation correctives on real tracks; jumps; the C10 poses | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
-| `C5` | upstream | garment layer fit (e2e-02, sit pose) | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
-| `motion-running`, `motion-grasp` | upstream | the run gait is not validated; grasping beyond the reference scenario is not built | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
+| `H1` | upstream | deformation correctives keep to the motion of the skin on the three tracks of their rule; not measured on the tracks of motion engine 0.4.0 | [CHARACTER_CARRYOVER.md](CHARACTER_CARRYOVER.md) |
+| `H2` | upstream | jumps of the correctives explained for the measured worst steps only | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
+| `C10` | upstream | most generated bodies do not pass C10 in every pose as they are drawn; with the positions of the deformation engine, which no production uses, 381 of 384 checks pass (every one on the three e2e bodies) | [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) |
+| `C5` | upstream | garments carried by the skinning alone fail the layer fit; the fitted ones pass it in the reference poses, and no production uses them | [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) |
+| `motion-running`, `motion-grasp` | upstream | the motion engine's run is a validation gait, not the run that productions draw; grasping beyond the reference scenario is not built | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
 | `hair-dynamics` | upstream | hair and secondary motion are approximate dynamics, not a physical hair simulation | [../character-detail/README.md](../character-detail/README.md) |
 
 ## Upstream engines and the activation path
@@ -287,7 +289,7 @@ character-detail engine after its gate (validation mode only). Nothing is activa
 |---|---|---|
 | `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` | `false` | first step: the Cycles consumer of the planner's level (a `lod` field in the scene contract, applied by the adapter after the build, constant per shot so nothing can pop), built behind the flag on testbeds and passing gate G-B4 (per identity at each level's distance, stills with and without it: silhouette IoU ≥ 0.98 on the object-ID matte, mean ΔE ≤ 2 on the character region, build and frame seconds measured three times, no saving claimed inside the run-to-run spread; a level that fails maps to "as built"). Then the plan checked against the renderer's own inspection, a per-project opt-in field, the hair items of the register closed or scoped out, the owner's visual review and approval |
 | `PRODUCTION_RENDERERS_DRAW_APPEARANCE` | `false` | drawing fitted garments and hair in a production scene (both renderers), C5 passing for the look, an owner look approval on record |
-| `PRODUCTION_STAGES_USE_DEFORMATION` | `false` | a corrective stack that passes H1 on full tracks and is no worse than the default on C10; the owner's approval |
+| `PRODUCTION_STAGES_USE_DEFORMATION` | `false` | a corrective stack that passes H1 on full tracks and is no worse than the default on C10 (the default itself since engine 0.7.0, on the three tracks of its rule); a production stage that consumes it; the owner's approval |
 | `PRODUCTION_STAGES_USE_MOTION` | `false` | the motion engine's own register (running, grasping); the owner's approval |
 | `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` | `false` | the garment engine's own register (C5); the owner's approval |
 

@@ -3,7 +3,8 @@
  *
  * The seated body: the hips rest on the seat (posture.ts HIP_ABOVE_SEAT), both feet stand flat in front of it, as far as
  * the seated legs of the procedural body reach (seatedLegs; both drawers use the same footprints, as everywhere), and
- * the heading does not turn. The motion around it keeps every foot on its footprint:
+ * the heading does not turn. Which way it sits is one heading for every sit (standing.ts `SitWay`), and it sits down within
+ * ASKEW of that or not at all. The motion around it keeps every foot on its footprint:
  *
  * - **Sitting down** begins with the action. The hips go down and back onto the seat over SIT_BLEND while both feet stand
  *   in front of it. A character that does not stand there yet (its place is the floor point under the seat, or a balance
@@ -18,16 +19,17 @@
  * running at t = 0 has the character on the seat; one without `end`, or with an `end` at the end of the shot, keeps it there.
  *
  * What cannot be done is a `sit-room` issue and is not drawn: a sit too short to sit down and get up, a walk or another
- * sit that leaves no time for it, a seat that is not behind the character. A sit that a walk delays or cuts short is a
+ * sit that leaves no time for it, a seat that is not behind the character, a character that has not come round to the way
+ * of the sit (the message names the action at fault, and the first start that works). A sit that a walk delays or cuts short is a
  * `sit-shift` issue. A kneel or crouch that overlaps a sit is an `acting-walk` issue: the seat holds the body.
  */
 import { standActing } from './acting.js';
 import { DEG, fwd, leftOf, unwrapNear } from './frame.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
-import { SEAT_BEYOND, TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, legsOnSeat, offSeat, overSeat, sameSeat, type Authored } from './standing.js';
+import { PAUSE, REACH, TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, backTo, legsOnSeat, offWay, overSeat, sameSeat, turningActions, type Authored, type SitWay } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
-import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
+import { pointKey, type Action, type Footprint, type PlanInput, type Side, type SitStart, type V3 } from './types.js';
 
 type XZ = [number, number];
 
@@ -46,9 +48,7 @@ export interface Sit {
 const SIT_REST = 0.2;
 /** A foot stays where it stands when it is this near its seated footprint: closer to the seat, further from it, sideways (m). */
 const STAND = { back: 0.15, ahead: 0.08, side: 0.06 } as const;
-/** How far the character's place may be from the floor point under the seat: behind it, further ahead than its feet, sideways (m). */
-const REACH = { behind: 0.1, beyond: SEAT_BEYOND, side: 0.2 } as const;
-/** Over the seat every heading fits: there a character may sit down this far off what it has to face (rad), about what `side` allows in front of a seat. */
+/** A character may sit down this far off the way of the sit (rad; standing.ts `SitWay`), about what `side` allows where the seated feet stand. */
 const ASKEW = 28 * DEG;
 /** Two places closer than this are one (m). */
 const SAME = 0.02;
@@ -56,6 +56,16 @@ const SIDES = ['L', 'R'] as const satisfies readonly Side[];
 
 const isPosture = (a: Action): boolean => a.clip === 'kneel' || a.clip === 'crouch-inspect';
 const s2 = (t: number): string => `${t.toFixed(2)}s`;
+const the = (a: Action): string => `the \`${a.clip}\` at ${a.start}s`;
+
+/** What the message of a refused sit says about the start that works. */
+export function startText({ sit, to, along, lasts, more }: SitStart): string {
+  const long = lasts === undefined ? '' : `let it last at least ${lasts.toFixed(2)} s`;
+  if (to === sit) return `${long}: before a shorter one its feet wait in front of the seat, and it does not turn`;
+  const also = along.length ? `, and move ${along.map(the).join(' and ')} by as much` : '';
+  const range = more >= 10 ? ' or later' : more ? ` or up to ${(more / 10).toFixed(1)} s later` : '';
+  return `start the sit at ${s2(to)}${range}${also}${long && `, and ${long}`}`;
+}
 
 /** The sits of a placement in time order; sits on one seat that touch or overlap are one. */
 export function sitsOf(b: Builder, input: PlanInput): Sit[] {
@@ -172,113 +182,182 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     [last.home, last.to, hips] = [span(steps) ?? [t, t + ACTION_BLEND], [0, 0], [0, 0]];
     t = Math.max(t, ...steps.map((s) => s.hs + TURN_ROLL));
   };
+  /** the way of the sit `s` when it begins at x, as `asked` has it then */
+  const wayOf = (s: Sit, x: number, asked: Authored): SitWay => {
+    const own = headingAt(pieces, t);
+    const way = overSeat(pos, s.seat) ? own : backTo(pos, s.seat);
+    return asked.way?.(x) ?? { way, own, to: way };
+  };
   /** standing up to x, where `sit` begins (none: the end); a kneel or crouch that a sit holds down is left out (it is reported with the sit) */
-  const standTo = (x: number, sit?: Sit, asked = demand) => {
+  const standTo = (x: number, sit?: Sit, asked = demand, scene = input) => {
     const last = !sit;
     if (x <= t && !last) return;
     const held = (a: Action) => isPosture(a) && (spans.some((s) => a.start < s.to && (a.end ?? Infinity) > s.from) || (!last && a.start < x && (a.end ?? Infinity) > x));
-    const actions = input.placement.actions.filter((a) => !held(a));
-    const all = actions.length === input.placement.actions.length ? input : { ...input, placement: { ...input.placement, actions } };
-    standActing(b, pieces, all, pos, t, x, last && open, asked, sit && offSeat(pos, sit.seat));
+    const actions = scene.placement.actions.filter((a) => !held(a));
+    const all = actions.length === scene.placement.actions.length ? scene : { ...scene, placement: { ...scene.placement, actions } };
+    standActing(b, pieces, all, pos, t, x, last && open, asked, sit && offWay(wayOf(sit, x, asked).way));
     // (a step that an action began just before x still lands)
     t = Math.max(x, pieces[pieces.length - 1].t0, ...SIDES.map((side) => b.stances[b.last[side]].ff));
   };
 
   /**
-   * The first start of the sit `s` after its own, in tenths of a second, at which the character has a heading that `fits`: [that start, how long it stays
-   * so for later ones, at most a second]; null when there is none before `until`. What the character faces depends on when it sits down (standing.ts
-   * `goalsOf`), so each start is planned by itself. `undo` takes the plan back to where it stood before it stands.
+   * The character as the sit `s` begins. It steps back from its last seat before, when there is time for it (its feet wait in front of that seat when there
+   * is none to step away, or then to step back and sit): the end that a sit needs for that, or 0.
    */
-  const standsBack = (s: Sit, until: number, undo: () => void, fits: (h: number, t: number, by: Authored) => boolean): [number, number] | null => {
-    let first: number | null = null;
-    for (let n = Math.floor(s.start * 10 + 1e-6) + 1; n / 10 < until; n++) {
-      undo();
-      const by = demand.later?.(s.start, n / 10) ?? demand;
-      standTo(n / 10, s, by);
-      const works = t <= n / 10 + 1e-9 && fits(headingAt(pieces, n / 10), n / 10, by);
-      if (first !== null && (!works || n >= first + 10)) return [first / 10, (works ? n - first : n - 1 - first) / 10];
-      if (works) first ??= n;
+  const approach = (s: Sit, asked = demand, scene = input): number => {
+    let least = 0;
+    if (away()) {
+      const steps = stepTime(b, homePrints(headingAt(pieces, t)).length);
+      const seated = s.end - s.start - 2 * SIT_BLEND_FAST - SIT_REST;
+      if (s.start - t >= steps && seated >= stepTime(b, 2)) {
+        goHome();
+        least = s.start + 2 * SIT_BLEND_FAST + SIT_REST + stepTime(b, 2);
+      }
     }
-    return first === null ? null : [first / 10, 1];
+    if (!away()) standTo(s.start, s, asked, scene);
+    return least;
   };
 
   sits.forEach((s, k) => {
     if (s.done || s.start >= t1 || s.end <= t) return;
     s.done = true;
-    if (away()) {
-      // (the feet wait in front of the seat when there is no time to step away, or then to step back and sit)
-      const steps = stepTime(b, homePrints(headingAt(pieces, t)).length);
-      const seated = s.end - s.start - 2 * SIT_BLEND_FAST - SIT_REST;
-      if (s.start - t >= steps && seated >= stepTime(b, 2)) goHome();
-    }
     // (a sit that is refused leaves the character standing as if there were none)
-    const before = { ...snapshot(b), kneels: [...b.kneels], behind: [...b.behind], pieces: pieces.length, t };
+    const sat = b.sits.at(-1);
+    const before = { ...snapshot(b), kneels: [...b.kneels], behind: [...b.behind], pieces: pieces.length, t, hips, sat: { ...sat } };
     const undo = () => {
       restore(b, before);
       Object.assign(b, { kneels: [...before.kneels], behind: [...before.behind] });
+      if (sat) Object.assign(sat, before.sat);
       pieces.length = before.pieces;
-      t = before.t;
+      [t, hips] = [before.t, before.hips];
     };
-    const refuse = (why: string, value: number) => {
+    const refuse = (why: string, value: number, start?: SitStart) => {
       undo();
-      issue(b, { code: 'sit-room', t: s.start, detail: `sit at ${s.start}s: ${why}`, value });
+      issue(b, { code: 'sit-room', t: s.start, detail: `sit at ${s.start}s: ${why}`, value, ...(start ? { start } : {}) });
     };
-    if (!away()) standTo(s.start, s);
+    approach(s);
     const from = Math.max(t, s.start);
     const atStart = from <= 0;
 
     // the seat, as the character stands: how far it is in front of the seat, and to its left
     const yaw = headingAt(pieces, from);
-    const [f, l] = [fwd(yaw), leftOf(yaw)];
     const seat: XZ = [s.seat[0] - pos[0], s.seat[2] - pos[2]];
     const { hipY, footForward } = legsOnSeat(input, s.seat[1] - pos[1]);
-    /** how far the seat is behind a character with this heading, and whether it can sit down on it */
+    /** how far the seat is behind a character with this heading, whether it is behind it at all, and whether that is the way of the sit */
     const behind = (h: number) => -(seat[0] * fwd(h)[0] + seat[1] * fwd(h)[2]);
     const reaches = (h: number) => behind(h) >= -REACH.behind && behind(h) <= footForward + REACH.beyond && Math.abs(seat[0] * leftOf(h)[0] + seat[1] * leftOf(h)[2]) <= REACH.side;
-    const above = overSeat(pos, s.seat);
-    // (over the seat: what begins as it sits down, or after that, does not say which way it is to sit)
-    const asked = demand.asked?.(s.start) ?? [];
-    const left = (h: number, at: number, by = demand) => by.left?.(at, h, asked) ?? 0;
-    const sitsBack = (h: number, at: number, by = demand) => reaches(h) && !(above && left(h, at, by) > ASKEW);
+    const sitsBack = (h: number, way: number) => reaches(h) && offWay(way)(h) <= ASKEW;
+    const its = wayOf(s, s.start, demand);
     // when it has to be up again: by its own end, the next sit on another seat, or in time for the next walk
     const next = sits.slice(k + 1).find((x) => !x.done && x.start < t1);
-    if (!sitsBack(yaw, from)) {
+    /**
+     * The sit from the time x on, as the character stands then: the seated place of the feet, those that have to step there and the hips above them; when
+     * the hips have come forward and go down, the time of the steps back, until when it can last, and the end that it needs at the least.
+     */
+    const layout = (x: number) => {
+      const yaw = headingAt(pieces, x);
+      const [f, l] = [fwd(yaw), leftOf(yaw)];
+      const front: V3 = [s.seat[0] + f[0] * footForward, pos[1], s.seat[2] + f[2] * footForward];
+      const prints = SIDES.map((side) => footprintAt(b, side, front, yaw)).filter((p) => {
+        const o = b.stances[b.last[p.side]].footprint;
+        const [dx, dz] = [o.origin[0] - p.origin[0], o.origin[2] - p.origin[2]];
+        const on = dx * f[0] + dz * f[2];
+        return on < -STAND.back || on > STAND.ahead || Math.abs(dx * l[0] + dz * l[2]) > STAND.side || Math.abs(unwrapNear(o.yaw, yaw) - yaw) > PLAN_WALK.standTwistMax * DEG;
+      });
+      const over: XZ = prints.length ? [front[0] - pos[0], front[2] - pos[2]] : hips;
+      const steps = x <= 0 ? [] : stepsTo(b, prints, x);
+      const down0 = x <= 0 ? -1 : (span(steps)?.[1] ?? x);
+      const back = Math.hypot(...over) > SAME ? stepTime(b, homePrints(yaw, Object.fromEntries(prints.map((p) => [p.side, p]))).length) : 0;
+      const limit = next ? next.start : open ? Infinity : t1 - back;
+      return { front, prints, over, steps, down0, back, limit, need: Math.max(0, down0) + (x <= 0 ? 1 : 2) * SIT_BLEND_FAST + SIT_REST };
+    };
+    if (!sitsBack(yaw, its.way)) {
       const far = Math.hypot(...seat);
-      const off = Math.acos(Math.max(-1, Math.min(1, behind(yaw) / far))) / DEG;
-      const is = above
-        ? `the character stands on the floor point under the seat and still has ${(left(yaw, from) / DEG).toFixed(0)}° to turn`
-        : `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it`;
-      const back = away() ? null : standsBack(s, Math.min(next?.start ?? Infinity, t1, b.horizon), undo, sitsBack);
-      return refuse(
-        back === null
-          ? above
-            ? `${is}; leave it more time before the sit, or let it stand ${footForward.toFixed(2)} m in front of the seat`
-            : `${is}; let it stand (its \`at\`, or the end of its walk) ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`
-          : `${is}: it has not turned back yet from what it faced before; start the sit at ${s2(back[0])}${back[1] >= 1 ? ' or later' : back[1] > 0 ? ` or up to ${back[1].toFixed(1)} s later` : ''}`,
-        far,
-      );
+      const off = (offWay(its.way)(yaw) / DEG).toFixed(0);
+      const is = overSeat(pos, s.seat)
+        ? `the character stands ${far < SAME ? 'on' : `${far.toFixed(2)} m from`} the floor point under the seat and still has ${off}° to turn`
+        : `the character stands ${far.toFixed(2)} m from the seat with its back ${off}° off it`;
+      // what is at fault: the place or the own heading, or an action that the body has not come round to, or from, or that keeps it from its way (`led`: with
+      // all the time that it needs it would still not sit, as it is led)
+      const led = !sitsBack(its.to, its.way);
+      const seen = its.by ?? its.now;
+      const walked = input.placement.actions.filter((a) => a.clip === 'walk' && a.start < s.start).at(-1);
+      const stand = `let it stand (${walked ? `the end of ${the(walked)}` : 'its \`at\`'})`;
+      if (its.by && !reaches(its.way)) return refuse(`${is}: ${the(its.by)} goes on through the sit and has it sit down with the seat not behind it; ${stand} on the floor point under the seat`, far);
+      const place = `${stand} ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`;
+      if (!reaches(its.way)) return refuse(`${is}; ${place}`, far);
+      const late = seen ? `it has not come round to ${the(seen)} yet` : its.last ? `it has not turned back yet from ${the(its.last)}` : 'it has not turned its back to the seat yet';
+      const why = !led ? `: ${late}` : its.now ? `: ${the(its.now)} goes on through the sit and turns it away` : '';
+      /** the first thing that would turn it away from its seat when the sit begins later */
+      let holds: Action | undefined;
+      /**
+       * How long the sit has to last at the least when it begins at x, the actions `along` with it; null when it does not work there, however long it is. What
+       * the character faces depends on when it sits down (standing.ts `goalsOf`), so each start is planned by itself, from the plan before the sit. It is the
+       * same sit only as long as the same action says its way.
+       */
+      const tryAt = (x: number, along: readonly Action[]): number | null => {
+        undo();
+        const { input: scene, demand: asked } = demand.later?.(s.start, x, along) ?? { input, demand };
+        const moved = { ...s, start: x, end: Infinity };
+        const least = approach(moved, asked, scene);
+        const then = wayOf(moved, x, asked);
+        if (then.by === its.by && !sitsBack(then.to, then.way)) holds ??= then.now;
+        if (t > x + 1e-9 || then.by !== its.by || !sitsBack(headingAt(pieces, x), then.way)) return null;
+        const { need, limit } = layout(x);
+        return need > limit + 1e-9 ? null : Math.max(need, least) - x;
+      };
+      const until = Math.min(next?.start ?? Infinity, t1, b.horizon);
+      const since = Math.max(0, before.t, sits[k - 1]?.end ?? 0);
+      /** what would begin before the sit if that began at x, and takes the body with it */
+      const withIt = (x: number) => turningActions(input).filter((a) => a !== its.by && a.start > s.start - PAUSE && a.start < x && (a.end ?? Infinity) > s.start);
+      /**
+       * The first start on this side of its own at which it works, in tenths of a second, for how many tenths it goes on to for later ones (at most ten), and
+       * how long it has to last then.
+       */
+      const firstStart = (side: 1 | -1, moves: boolean) => {
+        const n0 = side > 0 ? Math.floor(Math.max(s.start, before.t) * 10 + 1e-6) : Math.ceil(s.start * 10 - 1e-6);
+        for (let n = n0 + side; side > 0 ? n / 10 < until : n / 10 > since; n += side) {
+          const along = moves ? withIt(n / 10) : [];
+          let lasts = moves && !along.length ? null : tryAt(n / 10, along);
+          if (lasts === null) continue;
+          let more = 0;
+          for (; side > 0 && more < 10; more++) {
+            const x = (n + more + 1) / 10;
+            const then = x >= until ? 0 : tryAt(x, along);
+            if (then === null) break;
+            lasts = Math.max(lasts, then);
+          }
+          return { start: n / 10, along, lasts, more };
+        }
+        return null;
+      };
+      // its own start, when only its end is at fault; the nearest one where something holds the character; else the first later one, that gives it the time it
+      // needs, before one that puts the sit first
+      const own = tryAt(s.start, []);
+      const [later, sooner] = own === null ? [firstStart(1, false), led ? firstStart(-1, false) : null] : [null, null];
+      const nearest = later && sooner ? (s.start - sooner.start < later.start - s.start ? sooner : later) : (later ?? sooner);
+      const found = own !== null ? { start: s.start, along: [], lasts: own, more: 0 } : (nearest ?? firstStart(1, true) ?? (led ? null : firstStart(-1, false)));
+      const back = !its.by && !sitsBack(its.own, its.way) ? 'to turn its back to the seat' : 'to turn back, or start it with the sit';
+      // (more time alone does not help when what it has to come round to is over by then, or when something else turns it away then)
+      const [first, then] =
+        seen && seen.end !== undefined
+          ? [`leave the end of ${the(seen)} out, and `, '']
+          : ['', holds ? `, and ${the(holds)}, which turns it away by then, an earlier end or a start with the sit` : ''];
+      const time = `${first}leave it more time before the sit${then}`;
+      const none = !led ? time : its.now ? `end that earlier, so that it has the time ${back}` : place;
+      if (!found) return refuse(`${is}${why}; ${none}`, far);
+      const { start: to, along, more } = found;
+      // (the message says it when the end as it is written is too early for one of the starts that it names, or the sit too short for them)
+      const lasts = s.end < Math.max(s.start, to + more / 10) + found.lasts - 1e-9 ? { lasts: Math.ceil(found.lasts * 100 - 1e-6) / 100 } : {};
+      return refuse(`${is}${why}`, far, { sit: s.start, to, along, more, none, ...lasts });
     }
 
-    // the feet that have to step, and where the hips are above them
-    const front: V3 = [s.seat[0] + f[0] * footForward, pos[1], s.seat[2] + f[2] * footForward];
-    const prints = SIDES.map((side) => footprintAt(b, side, front, yaw)).filter((p) => {
-      const o = b.stances[b.last[p.side]].footprint;
-      const [dx, dz] = [o.origin[0] - p.origin[0], o.origin[2] - p.origin[2]];
-      const on = dx * f[0] + dz * f[2];
-      return on < -STAND.back || on > STAND.ahead || Math.abs(dx * l[0] + dz * l[2]) > STAND.side || Math.abs(unwrapNear(o.yaw, yaw) - yaw) > PLAN_WALK.standTwistMax * DEG;
-    });
-    const over: XZ = prints.length ? [front[0] - pos[0], front[2] - pos[2]] : hips;
-    const steps = atStart ? [] : stepsTo(b, prints, from);
-    const down0 = atStart ? -1 : (span(steps)?.[1] ?? from);
-
-    const back = Math.hypot(...over) > SAME ? stepTime(b, homePrints(yaw, Object.fromEntries(prints.map((p) => [p.side, p]))).length) : 0;
-    const limit = next ? next.start : open ? Infinity : t1 - back;
+    const { front, prints, over, steps, down0, back, limit, need } = layout(from);
     const end = Math.min(s.end, limit);
     // (the time it has, over what one way takes and the other way too)
     const ways = atStart ? 1 : 2;
     const blend = Math.min(SIT_BLEND, (end - Math.max(0, down0) - SIT_REST) / ways);
     if (blend < SIT_BLEND_FAST - 1e-9) {
-      const need = Math.max(0, down0) + ways * SIT_BLEND_FAST + SIT_REST;
       const nearer = steps.length || back ? `; it needs no steps when the character stands ${footForward.toFixed(2)} m in front of the seat` : '';
       const time = `${atStart ? 'getting up takes' : `sitting down and getting up again take${steps.length ? ', with the steps to the seat,' : ''}`} ${(need - Math.max(0, from)).toFixed(2)} s`;
       if (s.end <= limit) return refuse(`${time}: let it end at ${s2(need)} or later${steps.length ? nearer : ''}, or leave its end out to stay seated`, need - end);

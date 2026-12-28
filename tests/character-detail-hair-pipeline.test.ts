@@ -7,9 +7,20 @@ import { describe, expect, it } from 'vitest';
 import { HAIR_STYLES, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
 import { deltaE, srgbToLinear } from '../src/core/look/color.js';
 import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
-import { bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
-import { HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
+import {
+  type ArmJoints,
+  armJointsFromRest,
+  bodyJointsFromRest,
+  bodyJointsToLocal,
+  colliderToLocal,
+  measureClipping,
+  penetration,
+  radialRadius,
+  shoulderCapsules,
+} from '../src/engines/character-detail/hair/collision.js';
+import { type Capsule, HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
 import { groomPreset, growGroom } from '../src/engines/character-detail/hair/groom.js';
+import { hairExport, hairSequence, sequenceMotion, type HairCliContext, type SequenceFigure } from '../src/cli/detail-hair.js';
 import { cardOpacity, type MeshLevel } from '../src/engines/character-detail/hair/representations.js';
 import {
   HAIR_VIEWS,
@@ -30,7 +41,17 @@ import {
   strandFileData,
   type Pixels,
 } from '../src/engines/character-detail/hair/pipeline.js';
-import { BODY_EXPORT_SCHEMA, TORSO_RULES, parseBodyExport, repoRelative, torsoSurfaceFile, torsoSurfaceFromBody, torsoSurfaceFromFile } from '../src/engines/character-detail/hair/torso.js';
+import {
+  armCapsules,
+  BODY_EXPORT_SCHEMA,
+  TORSO_RULES,
+  parseBodyExport,
+  repoRelative,
+  torsoSurfaceFile,
+  torsoSurfaceFromBody,
+  torsoSurfaceFromFile,
+  trunkSurface,
+} from '../src/engines/character-detail/hair/torso.js';
 import {
   HAIR_RENDER_CALIBRATION,
   MIN_MESH_GAIN,
@@ -43,7 +64,7 @@ import {
 } from '../src/engines/character-detail/hair/render-calibration.js';
 
 const FX = JSON.parse(fs.readFileSync('tests/fixtures/character-detail/scalp-e2e-01.json', 'utf8')) as ScalpFixture;
-const rig = JSON.parse(fs.readFileSync('tests/fixtures/motion/makehuman-rig.json', 'utf8')) as { bones: string[]; rest: number[] };
+const rig = JSON.parse(fs.readFileSync('tests/fixtures/motion/makehuman-rig.json', 'utf8')) as { bones: string[]; parents: number[]; rest: number[]; ground: number };
 const HEAD_MATRIX = rig.rest.slice(16 * rig.bones.indexOf('head'), 16 * rig.bones.indexOf('head') + 16);
 const boneFrameOf = (m: ArrayLike<number>): RigidFrame => ({ origin: [m[3], m[7], m[11]], x: [m[0], m[4], m[8]], y: [m[1], m[5], m[9]], z: [m[2], m[6], m[10]] });
 
@@ -475,6 +496,128 @@ describe('torso collider from a body export', () => {
     expect(s.source).toContain('Shirt');
   });
 
+  it('a backpack is a closed solid behind the back; its top alone, as the exporter up to 1.0.0 cut it, is left out (with it a torso that jumped to the pack’s back edge and back within one row)', () => {
+    // 0.3 m wide, from the back (y 0.15) to y 0.3, z 1.0 to 1.42: the band (from 1.1 m on) holds its upper four vertices only
+    const corners = [1.0, 1.42].flatMap((z) => [-0.15, 0.15].flatMap((x) => [0.15, 0.3].flatMap((y) => [x, y, z])));
+    const faces = [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+    const withPack = (positions: number[], triangles: number[]) => {
+      const b = cylinderBody() as { objects: Record<string, unknown> };
+      b.objects.Eq_backpack = { kind: 'equipment', positions, triangles };
+      return torsoSurfaceFromBody(parseBodyExport(b));
+    };
+    const without = torsoSurfaceFromBody(parseBodyExport(cylinderBody()));
+    const lid = withPack(corners.slice(12), [0, 1, 3, 0, 3, 2]);
+    expect(lid.radius).toEqual(without.radius);
+    expect(lid.source).toMatch(/without Eq_backpack, cut open by the band/);
+    const whole = withPack(corners, faces);
+    expect(whole.source).toMatch(/GenBody \+ Eq_backpack.*upper chest$/);
+    // straight behind the back, from the cast centre (z 1.365): the pack's back from 24° down to its top edge (10° up), its top
+    // above that, and no step where they meet
+    const behind = (deg: number): number => radialRadius(whole, [0, Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
+    for (const deg of [-23.75, -4.25, 8.75]) expect(behind(deg)).toBeCloseTo(0.3 / Math.cos((deg * Math.PI) / 180), 3);
+    expect(behind(15.25)).toBeCloseTo(0.055 / Math.sin((15.25 * Math.PI) / 180), 3);
+  });
+
+  it('the trunk follows the body as far down as the band goes, and falls straight down from its end (from 40° under the chest it left 30 mm of the small of the back outside, from the last row of the grid 29 mm of the hips)', () => {
+    const b = cylinderBody() as { objects: { GenBody: { positions: number[]; triangles: number[] } } };
+    // from z 1.22 m down to the end of the band (1.1 m) the body widens from 0.15 to 0.18 m
+    const P = b.objects.GenBody.positions;
+    for (let i = 0; i < P.length; i += 3) {
+      const wider = 1 + (Math.max(0, 1.22 - P[i + 2]) / 0.12) * 0.2;
+      P[i] *= wider;
+      P[i + 1] *= wider;
+    }
+    const body = parseBodyExport(b);
+    const shoulders = [{ kind: 'capsule', id: 'shoulder', a: [0, 0, -0.2], b: [0.25, 0, -0.2], radius: 0.05 }] as Parameters<typeof trunkSurface>[1];
+    const trunk = trunkSurface(torsoSurfaceFromBody(body, undefined, undefined, TORSO_RULES.trunkElMinDeg), shoulders);
+    const at = (r: number, z: number): V3 => [0, r, z - 1.6];
+    for (const [r, z] of [
+      [0.15, 1.3],
+      [0.165, 1.16],
+      [0.17, 1.14],
+      // the end of the band and below it: straight down from its widest, last edge, not from the last row of the grid that meets
+      // it (53° down, 0.17 m)
+      [0.18, 1.105],
+      [0.18, 1.0],
+      [0.18, 0.9],
+    ]) {
+      expect(penetration(trunk, at(r - 0.005, z))).toBeGreaterThan(0);
+      expect(penetration(trunk, at(r + 0.005, z))).toBeLessThanOrEqual(0);
+    }
+    // the band is cut through whole triangles, its lower edge is a saw: a direction that ends in a gap has the wall of those beside it
+    b.objects.GenBody.triangles = b.objects.GenBody.triangles.filter((_, i) => i >= 6 * 64 || Math.floor(i / 6) % 4 < 2);
+    const sawn = trunkSurface(torsoSurfaceFromBody(parseBodyExport(b), undefined, undefined, TORSO_RULES.trunkElMinDeg), shoulders);
+    for (let az = 0; az < 360; az += 5) {
+      const [x, y] = [Math.sin((az * Math.PI) / 180), Math.cos((az * Math.PI) / 180)];
+      expect(penetration(sawn, [0.175 * x, 0.175 * y, -0.6]), `${az}°`).toBeGreaterThan(0);
+      expect(penetration(sawn, [0.185 * x, 0.185 * y, -0.6]), `${az}°`).toBeLessThanOrEqual(0);
+    }
+    // the rows from 40° under the chest up are the ones of a trunk made from the torso as the groom has it
+    const short = trunkSurface(torsoSurfaceFromBody(body), shoulders);
+    expect([trunk.elevations, trunk.elMin]).toEqual([short.elevations, expect.closeTo(short.elMin, 12)]);
+    const rows = 10 * trunk.azimuths;
+    expect(Math.max(...short.radius.map((r, i) => (i < rows ? 0 : Math.abs(r - trunk.radius[i]))))).toBeLessThan(1e-12);
+    expect(penetration(short, at(0.165, 1.12))).toBeLessThanOrEqual(0);
+  });
+
+  it('upper arms: two capsules on the sleeve, where it is and not around the bone, each with the mean radius of its half; what is under the sleeve and the side of the body do not count', () => {
+    const joints: ArmJoints = { upperarm: { L: [0.18, 0, 1.42], R: [-0.18, 0, 1.42] }, elbow: { L: [0.3, 0, 1.2], R: [-0.3, 0, 1.2] } };
+    /** points around an axis `forward` (m) in front of the bone, at a radius that goes from r0 to r1 */
+    const sleeve = (s: 'L' | 'R', r0: number, r1: number, forward: number): number[] => {
+      const [a, b] = [joints.upperarm[s], joints.elbow[s]];
+      const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const [x, z] = [(b[0] - a[0]) / l, (b[2] - a[2]) / l];
+      const out: number[] = [];
+      for (let i = 0; i < 40; i++)
+        for (let k = 0; k < 64; k++) {
+          const t = i / 40,
+            r = r0 + (r1 - r0) * t,
+            [c, d] = [r * Math.cos((2 * Math.PI * k) / 64), r * Math.sin((2 * Math.PI * k) / 64)];
+          out.push(a[0] + t * l * x - c * z, d - forward, a[2] + t * l * z + c * x);
+        }
+      return out;
+    };
+    const b = cylinderBody() as { objects: Record<string, unknown> };
+    b.objects = {
+      Shirt: { kind: 'garment', positions: [...sleeve('L', 0.07, 0.05, 0.01), ...sleeve('R', 0.06, 0.04, 0)], triangles: [] },
+      Arms: { kind: 'skin', positions: [...sleeve('L', 0.04, 0.03, 0), ...sleeve('R', 0.04, 0.03, 0)], triangles: [] },
+      // a coat's front, 10 cm inside the shoulder joints: farther from the arm than its sleeve
+      Chest: { kind: 'garment', positions: [0.08, 0, 1.4, -0.08, 0, 1.4, 0.08, 0.02, 1.35, -0.08, 0.02, 1.35], triangles: [] },
+    };
+    const arms = armCapsules(parseBodyExport(b), joints);
+    for (const [s, r0, r1, forward] of [
+      ['L', 0.07, 0.05, 0.01],
+      ['R', 0.06, 0.04, 0],
+    ] as ['L' | 'R', number, number, number][]) {
+      const [upper, lower] = arms[s];
+      expect([upper.id, lower.id]).toEqual([`arm-upper.${s}`, `arm-lower.${s}`]);
+      expect(upper.b[1]).toBeCloseTo(-forward, 2);
+      expect(Math.abs(upper.radius - (r0 + (r1 - r0) * 0.25))).toBeLessThan(0.002);
+      expect(Math.abs(lower.radius - (r0 + (r1 - r0) * 0.75))).toBeLessThan(0.002);
+      // from the joint over the middle to the elbow
+      for (const [p, q] of [
+        [upper.a, joints.upperarm[s]],
+        [lower.b, joints.elbow[s]],
+      ] as [V3, V3][])
+        expect(Math.hypot(p[0] - q[0], p[1] + forward - q[1], p[2] - q[2])).toBeLessThan(0.003);
+    }
+    // a band that ends above the elbow: the lower half has the circle of the upper one; no arm at all is refused
+    const short = structuredClone(b) as { objects: Record<string, { positions: number[] }> };
+    short.objects.Shirt.positions = short.objects.Shirt.positions.filter((_, i, P) => P[3 * Math.floor(i / 3) + 2] > 1.36);
+    delete short.objects.Arms;
+    const cut = armCapsules(parseBodyExport(short), joints).L;
+    expect(cut[1].radius).toBe(cut[0].radius);
+    delete short.objects.Shirt;
+    expect(() => armCapsules(parseBodyExport(short), joints)).toThrow(/upper arm/);
+  });
+
   it('refuses a body export with a bad triangle index, a missing bone or another schema', () => {
     const b = cylinderBody() as { objects: Record<string, { triangles: number[] }>; bones: Record<string, unknown>; schema: string };
     expect(() => parseBodyExport({ ...b, schema: 'x' })).toThrow(/schema/);
@@ -505,13 +648,65 @@ describe('torso collider from a body export', () => {
 });
 
 describe('pipeline: dynamics sequences (hair-sequence)', () => {
-  it('the groom rests on the colliders of frame 0: a still head keeps it (long hair grown without the shoulders settled 139 mm onto them)', () => {
-    const unit = (a: number[]): V3 => {
-      const l = Math.hypot(a[0], a[1], a[2]);
-      return [a[0] / l, a[1] / l, a[2] / l];
+  const unit = (a: number[]): V3 => {
+    const l = Math.hypot(a[0], a[1], a[2]);
+    return [a[0] / l, a[1] / l, a[2] / l];
+  };
+  const b = boneFrameOf(HEAD_MATRIX);
+  const head0 = headFrameFromBone({ origin: b.origin, x: unit([...b.x]), y: unit([...b.y]), z: unit([...b.z]) });
+
+  it('the upper arms hang on their own bones in the walk, go with the body where it is rigid and stay with it where the head turns alone', () => {
+    const joints = armJointsFromRest(rig.bones, rig.rest);
+    const mid = (p: V3, q: V3): V3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    const arm = (s: 'L' | 'R'): Capsule[] => {
+      const [a, e] = [joints.upperarm[s], joints.elbow[s]];
+      const caps: Capsule[] = [
+        { kind: 'capsule', id: `arm-upper.${s}`, a, b: mid(a, e), radius: 0.05 },
+        { kind: 'capsule', id: `arm-lower.${s}`, a: mid(a, e), b: e, radius: 0.04 },
+      ];
+      return caps.map((c) => colliderToLocal(c, head0));
     };
-    const b = boneFrameOf(HEAD_MATRIX);
-    const head0 = headFrameFromBone({ origin: b.origin, x: unit([...b.x]), y: unit([...b.y]), z: unit([...b.z]) });
+    const fig: SequenceFigure = {
+      rig: { present: rig.bones, parents: rig.parents.map((p) => (p < 0 ? null : rig.bones[p])), rest: rig.rest },
+      hairFrame: head0,
+      shoulders: shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), head0)),
+      arms: { L: arm('L'), R: arm('R') },
+      trunk: fixtureTorsoSurface(FX)!,
+      neck: fixtureNeckCapsule(FX),
+      ground: () => rig.ground,
+    };
+    const dist = (p: V3, q: V3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    const cap = (body: ReturnType<typeof sequenceMotion>['body'][number], id: string): Capsule => body.find((c) => c.kind === 'capsule' && c.id === id) as Capsule;
+
+    const walk = sequenceMotion(fig, 'walk');
+    expect(walk.body.length).toBe(walk.head.length);
+    for (const s of ['L', 'R'] as const) {
+      // the elbow against the chest, which carries the trunk
+      const reach = walk.body.map((body) => {
+        const [shoulder, up, low] = [cap(body, `shoulder-outer.${s}`), cap(body, `arm-upper.${s}`), cap(body, `arm-lower.${s}`)];
+        // from the posed shoulder joint to the elbow, in one piece of its length at rest
+        expect(dist(up.a, shoulder.b)).toBeLessThan(1e-4);
+        expect(dist(up.b, low.a)).toBeLessThan(1e-9);
+        expect(Math.abs(dist(up.a, low.b) - dist(joints.upperarm[s], joints.elbow[s]))).toBeLessThan(1e-6);
+        const trunk = body.find((c) => c.kind === 'radial')!;
+        return colliderToLocal(low, { origin: trunk.center, x: trunk.axes!.x, y: trunk.axes!.y, z: trunk.axes!.z }).b[1];
+      });
+      // and it swings: carried by the chest the elbow would stay where it is
+      expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.05);
+    }
+
+    for (const scenario of ['head-turn', 'jolt'] as const) {
+      const { head, body } = sequenceMotion(fig, scenario);
+      expect(dist(head.at(-1)!.x, head0.x) + dist(head.at(-1)!.y, head0.y)).toBeGreaterThan(0.5);
+      for (const f of [0, head.length - 1])
+        for (const c of [...fig.arms.L, ...fig.arms.R]) {
+          const held = colliderToLocal(cap(body[f], c.id), scenario === 'jolt' ? head[f] : head0);
+          expect(dist(held.a, c.a) + dist(held.b, c.b)).toBeLessThan(1e-6);
+        }
+    }
+  });
+
+  it('the groom rests on the colliders of frame 0: a still head keeps it (long hair grown without the shoulders settled 139 mm onto them)', () => {
     const scalp = scalpFromFixture(FX),
       surface = fixtureHeadSurface(FX),
       neck = fixtureNeckCapsule(FX)!;
@@ -529,5 +724,29 @@ describe('pipeline: dynamics sequences (hair-sequence)', () => {
     expect(settled(cols)).toBeLessThan(0.002);
     // the sequence's groom before: the neck only
     expect(settled([neck])).toBeGreaterThan(0.05);
+  });
+});
+
+describe('hair commands: what they refuse', () => {
+  const refuse = (): never => {
+    throw new Error('not reached');
+  };
+  const cli = (options: Record<string, string>): HairCliContext => ({
+    positional: ['no-such-head'],
+    options: new Map(Object.entries(options)),
+    requireWritingMode: () => undefined,
+    blendOf: refuse,
+    blenderBin: refuse,
+    runOnBlend: refuse,
+    headFile: refuse,
+  });
+
+  it('hair-export: the ellipsoid hood is retired (skin stood up to 38.5 mm out of it), and says so instead of building another hood', () => {
+    expect(() => hairExport(cli({ contain: 'hood', hood: 'ellipsoid' }))).toThrow(/--hood is retired/);
+  });
+
+  it('hair-sequence: no motion without the torso the hair lies on (--body)', () => {
+    expect(() => hairSequence(cli({ style: 'long', scenario: 'head-turn' }))).toThrow(/needs --body/);
+    expect(() => hairSequence(cli({ style: 'long', scenario: 'head-turn', body: 'body.json' }))).toThrow('not reached');
   });
 });

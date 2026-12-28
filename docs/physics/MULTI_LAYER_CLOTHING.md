@@ -8,8 +8,8 @@ never from where the meshes are. The fit that uses it is described in
 [adr/ADR-011-layer-order.md](adr/ADR-011-layer-order.md).
 
 **Status.** Implemented and opt-in (disabled by default, [FEATURE_FLAGS.md](FEATURE_FLAGS.md)). Measured on one
-real two-layer character (e2e-02). After the fit the inner layer is still outside the outer one beyond the unchanged
-C5 limit in one pose (`sit`). That check FAILS.
+real two-layer character (e2e-02). After the fit the inner layer stays within the unchanged C5 limit in all seven poses.
+The worst is `sit`, 0.71 % of at most 2 %.
 
 ## Layer classes and relations
 
@@ -94,6 +94,12 @@ add bounds to those heights.
 | 'where an arm leaves less room than the cloth needs, the cloth stays out of both and the zone is reported' | gap bounds; no particle inside arm or torso; no false contact on a lone sheet |
 | 'a collar-like edge and a cuff-like edge: the open ends of both layers end up in order' | open edges of both layers outside the skin |
 
+The options of a relation, each with a solve of its own (describe 'the options of a layer relation and of a body
+region'): 'priority: the layer that yields is the one that moves, and shared moves both'; 'collide false: the two pass
+through each other, and the check says so'; 'regions: the relation holds where it is stated, and only there'; 'gapM: the
+layers keep the stated room between them'; 'three layers: a coat over the jacket over the shirt, each over the one below
+it'.
+
 ## Results on e2e-02
 
 e2e-02 wears female_sportsuit01 (class base, material stretch) under male_worksuit01 (class jacket, material
@@ -104,37 +110,35 @@ unchanged: at most 2 % of the 1691 covered inner vertices beyond 2 mm.
 
 | pose | as exported | after the fit | status after |
 | --- | --- | --- | --- |
-| bind | 0 % (0 vertices) | 0.12 % (2, deepest 5.66 mm) | pass |
-| stand | **2.42 %** (41, deepest 30.65 mm) | 0.41 % (7, 30.76 mm) | pass |
-| walk | 1.95 % (33, 34.48 mm) | 0.35 % (6, 34.40 mm) | pass |
-| sit | **6.92 %** (117, 36.80 mm) | **2.07 %** (35, 35.04 mm) | **FAIL** (G06) |
-| reach | 1.06 % (18, 17.73 mm) | 0.41 % (7, 14.62 mm) | pass |
-| overhead | 1.30 % (22, 17.73 mm) | 0.18 % (3, 14.62 mm) | pass |
-| present | **2.01 %** (34, 18.34 mm) | 0.77 % (13, 19.21 mm) | pass |
+| bind | 0 % (0 vertices) | 0 % | pass |
+| stand | **2.42 %** (41, deepest 30.65 mm) | 0.24 % (4, 30.76 mm) | pass |
+| walk | 1.95 % (33, 34.48 mm) | 0.18 % (3, 13.09 mm) | pass |
+| sit | **6.92 %** (117, 36.80 mm) | 0.71 % (12, 33.54 mm) | pass |
+| reach | 1.06 % (18, 17.73 mm) | 0.18 % (3, 16.90 mm) | pass |
+| overhead | 1.30 % (22, 17.73 mm) | 0.06 % (1, 14.84 mm) | pass |
+| present | **2.01 %** (34, 18.34 mm) | 0.30 % (5, 15.29 mm) | pass |
 
-- **As exported**, the inner layer is over the limit in stand, sit and present. **After the fit**, only in sit.
-  Test: `tests/physics-garment-regressions.test.ts`, 'inner layer through outer on e2e-02: over the limit in stand,
-  sit and present as handed over, in sit after'.
-- **Sit still fails.** 6.92 % → 2.07 % against 2 %. Cause: the thigh folded against the trunk leaves less room than
-  the two layers' thicknesses. G04 reports 17 confined particles in that pose, 1 of them where the two body parts
-  overlap. Test: 'remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still
-  failing, G06 fails'.
-- **Fewer vertices, not shallower ones.** The counts fall in every pose except bind. The deepest remaining vertex is
-  about as deep as before (sit 36.80 → 35.04 mm; stand 30.65 → 30.76 mm).
-- **Rose but passes.** bind 0 → 0.12 % (2 vertices). Test: 'no check that passed as handed over fails after the fit;
-  the two that rose stay far inside the limit'.
+- **As exported**, the inner layer is over the limit in stand, sit and present. **After the fit**, in no pose. Test:
+  `tests/physics-garment-regressions.test.ts`, 'inner layer through outer on e2e-02: over the limit in stand, sit and
+  present as handed over, in no pose after'.
+- **Sit** failed with fit 1.0.0 (2.07 %). The last step of fit 1.1.0 parts the folded sheets around the hip
+  ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). The thigh folded against the trunk still leaves less room
+  than the two layers' thicknesses: G04 reports 13 confined particles in that pose, 1 of them where the two body parts
+  overlap, the deepest 0.89 mm under the skin.
+- **Fewer vertices, not always shallower ones.** The counts fall in every pose; the deepest vertex that remains is about
+  as deep as before in sit and stand (36.80 → 33.54 mm; 30.65 → 30.76 mm).
 - **Skin through either suit.** The skin checks of e2e-02 also improve; for example `female_sportsuit01.sit.pokeThrough`
-  15.22 % → 0 % (test 'remaining failure 2 …'). See [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
+  15.22 % → 0 %. See [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
 
 The internal Stage 2 handover lists this case as 124 vertices, 36.8 mm in sit
 ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)). The Part II measurement of the exported
 `sit` pose counts 117 of 1691 vertices, deepest 36.80 mm. This document does not reconcile the two counts.
 
-A re-run test ('two layers: the inner layer is under the outer one in six poses; sit still fails with the committed
-value') compares a new solve with the committed state hashes. It needs `output/_physics/dressed/e2e-02.json` and is
+A re-run test ('two layers and the collar: every check passes in all seven poses, same states as the committed
+measurement') compares a new solve with the committed state hashes. It needs `output/_physics/dressed/e2e-02.json` and is
 SKIPPED without it, for example in CI. A skipped test is not a pass.
 
-The contact sheet ([part2-garment-contact-sheet.jpg](part2-garment-contact-sheet.jpg), third row) shows e2e-02 `sit`
+The contact sheet ([part6-garment-contact-sheet.jpg](part6-garment-contact-sheet.jpg), third row) shows e2e-02 `sit`
 before and after; violet markers are inner layer through outer.
 
 ## Layer issues on the real characters
@@ -158,12 +162,10 @@ planner reports `class-contradiction` only when the inner garment's class ranks 
 
 ## Limitations
 
-- **One unknown per particle.** A layer can only move along its own skin's normal. It cannot slide sideways past the
-  layer under it.
-- **Confined zones** are placed in order and reported, not solved. The room comes from the body's shape in the pose;
-  Part III correctives may change it (NOT VERIFIED).
-- **Thickness does not compress.** The materials' `compressedThicknessFraction` is not read by the fit
-  ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)).
+- **Sideways motion only where a defect is counted.** A layer moves along its own skin's normal. Only the last step of
+  the fit moves it sideways, to clear what the measurement still counts.
+- **Confined zones** are placed in order and reported, not solved. The room comes from the body's shape in the pose.
+- **Thickness does not compress.** Layers keep their full thicknesses, however hard the body presses them together.
 - **Excessive separation** between two layers is not measured. No QC check looks for an outer layer that floats too
   far off the inner one.
 - **Seams.** No seam or boundary constraint is implemented. Open edges are tested on synthetic geometry only: the hem
@@ -176,10 +178,8 @@ planner reports `class-contradiction` only when the inner garment's class ranks 
 
 | item | status |
 | --- | --- |
-| `inner-yields` and `shared` priorities | NOT VERIFIED: implemented; no test or real character uses them |
-| `collide` false (mask) and `regions` on a relation | NOT VERIFIED: implemented; no test solves with them |
-| `gapM` | enters the fingerprint (`tests/physics-garment-pipeline.test.ts`, 'change with every physical input'); its effect on a solve is NOT VERIFIED |
-| More than two cloth layers on a real character | NOT VERIFIED: no such export |
+| More than two cloth layers on a real character | NOT VERIFIED: no such export; three layers are tested on synthetic geometry |
+| `inner-yields`, `shared`, `collide` false, `regions` and `gapM` on a real character | NOT VERIFIED: the exports state none of them; each is tested on synthetic geometry |
 | Classes other than base, shirt and jacket on a real character | NOT VERIFIED: the internal Stage 2 exports only use those |
 | Inner layer through outer in a renderer | NOT VERIFIED: no renderer consumes the result (Part VI) |
 

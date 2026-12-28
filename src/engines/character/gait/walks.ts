@@ -379,24 +379,34 @@ function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolea
     d.walks.pop();
   };
   const [kMin, kMax] = PLAN_WALK.cadenceScale;
-  let best: { c: Candidate; cost: number } | null = null;
+  let best: { c: Candidate; cost: number; drop: number } | null = null;
   for (const c of solutions(courses, L)) {
+    // (one whose run begins too early holds, with the hips far down before it: of the numbers of steps that hold on its course, their start blend too, the one
+    // with the least drop)
+    const held = best && best.cost <= 1e-9 ? best : null;
+    if (held && c.profile !== held.c.profile) break;
     if (!repair) {
       walkLeg(d, leg, c);
       return { c, drop: dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1), cost: 0, due };
     }
     const kappaOut = Math.max(0, kMin - c.kappa, c.kappa - kMax);
     if (kappaOut > 1e-9 && best) continue;
-    if (!walkLeg(d, leg, c) && giveUp) return { c, drop: Infinity, cost: Infinity, due };
+    if (!walkLeg(d, leg, c)) {
+      if (held) {
+        undo();
+        continue;
+      }
+      if (giveUp) return { c, drop: Infinity, cost: Infinity, due };
+    }
     const settle = d.walks[d.walks.length - 1].settle;
     let drop = dropOver(d, leg.start, settle, 4);
     // (over steps: with the swings that clear them)
     const over = kappaOut > 1e-9 || !c.over || placeSwings(b, d.input.drawers, { procedural: pitchOf(d, 'procedural'), identity: pitchOf(d, 'identity') }, tGo);
     if (kappaOut <= 1e-9 && drop <= PLAN_WALK.maxDropFrac) drop = dropOver(d, leg.start, settle, 1);
-    const room = d.walks[d.walks.length - 1].phase.run?.room ?? true;
+    const { room, early } = d.walks[d.walks.length - 1].phase.run ?? { room: true, early: false };
     const cost = Math.max(0, drop - PLAN_WALK.maxDropFrac) / PLAN_WALK.maxDropFrac + 10 * kappaOut + (over ? 0 : 1) + (room ? 0 : 5);
-    if (cost <= 1e-9) return { c, drop, cost, due };
-    if (!best || cost < best.cost) best = { c, cost };
+    if (cost <= 1e-9 && !early && !held) return { c, drop, cost, due };
+    if (!best || cost < best.cost || (cost <= 1e-9 && drop < best.drop)) best = { c, cost, drop };
     undo();
   }
   const { c, cost } = best!;
@@ -636,18 +646,17 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   // the closing feet are for the heading at the end of the standing after them (at least until they are flat, at most 1.2 s)
   const tFree = leg.last ? Math.min(tRest + 1.2, Math.max(tRest + CLOSING_TIME, leg.next)) : tRest;
   let heading = base;
+  const root = (t: number) => rootOf(d, t);
+  // (the actions before the next walk)
+  const here = turning.filter((a) => a.start < leg.next);
   if (leg.last) {
     // the facing turn of the last FACING_LEAD seconds, scaled to what the closing steps can take
-    const root = (t: number) => rootOf(d, t);
     const soon = turning.filter((a) => a.start <= tRest + CLOSING_AHEAD);
-    // (of the actions before the next walk)
-    const here = turning.filter((a) => a.start < leg.next);
-    const faced = facing(input, soon, base, gate, root, here);
+    const faced = facing(input, soon, base, gate, tRest + CLOSING_TIME, root, here);
     let most = 0;
     for (let t = Math.max(gate, tGo); t <= tFree; t += 1 / 60) most = Math.max(most, Math.abs(faced(t) - base(t)));
     const share = most > closing ? closing / most : 1;
     heading = share === 1 ? faced : (t) => base(t) + (faced(t) - base(t)) * share;
-    ws.demand = facing(input, here, base, gate, root);
   }
   d.heading.push({ t0: tGo, fn: heading });
   const finalYaw = headingOf(d, tFree);
@@ -664,6 +673,7 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   }
   // the walk has settled once the closing feet are flat (they land after the root rests: CLOSING_LEAD < 0)
   ws.settle = Math.max(tRest, ...b.stances.slice(-2).map((s) => s.ff));
+  if (leg.last) ws.demand = facing(input, here, base, gate, ws.settle, root);
 }
 
 /** The flights of steps on a walk's path, straight stretch by straight stretch, the room they leave the fillets at its corners, and what cannot be walked. */
