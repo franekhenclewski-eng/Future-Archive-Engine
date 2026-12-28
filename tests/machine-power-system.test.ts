@@ -2818,21 +2818,18 @@ describe('machine power: the command line', () => {
     for (const line of [...bad, ...more]) expect(() => parseArgs(line.split(' ').filter(Boolean)), line).toThrow();
   });
 
-  elsewhere('says what went wrong with a file, but not where: a path names its account; and all of it, also into a pipe that takes little at once', async () => {
+  elsewhere('prints all that was asked for, also into a pipe that takes little at once', async () => {
     let [out, calls] = ['', 0];
+    const { world, registry } = simulated();
+    registry.write({ ...EMPTY, id: '00000001', name: 'build', priority: 'high', holder: [world.pid, world.procs.get(world.pid)!.start], beat: Date.now(), sessions: [] } as unknown as Task);
     const print = vi.spyOn(fs, 'writeSync').mockImplementation((fd, text) => {
       if (calls++ % 2) throw Object.assign(new Error('full'), { code: 'EAGAIN' });
       out += `${fd}${String(text).slice(0, 9)}`;
       return 9;
     });
-    const wrong = Object.assign(new Error("EACCES: permission denied, scandir '/srv/me/x'"), { code: 'EACCES', syscall: 'scandir', path: '/srv/me/x' });
-    const read = () => {
-      throw wrong;
-    };
-    const { world, registry } = simulated();
-    expect(await main(['set', 'build', 'low'], { system: world, registry: { ...registry, read } })).toBe(2);
-    expect(out).toBe('2power: sc2andir fai2led (EACC2ES)\n');
-    print.mockRestore();
+    // the wish is left beside the task without a word on the way
+    const code = await main(['set', 'build', 'low'], { system: world, registry: { ...registry, wish: () => {} } }).finally(() => print.mockRestore());
+    expect([code, out]).toEqual([0, '1"build": 1high -> l1ow\n']);
   });
 
   it('names a command by its file, never by its folder or its arguments', () => {
@@ -2886,7 +2883,7 @@ describe('machine power: with real programs', () => {
       const memory = { total: 16e9, available: fs.existsSync(process.env.TMPDIR + '/full') ? 1e9 : 9.9e9, swapUsed: 0, pressure: null };
       return { at: '', platform: '', cores: 4, cpu: 0.1, load: [0, 0, 0], memory, disk: null, programs: null };
     };
-    const times = { ...TIMES, slice: Number(process.env.SLICE ?? TIMES.slice), tick: 50, stale: 600000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
+    const times = { ...TIMES, slice: Number(process.env.SLICE ?? TIMES.slice), patience: Number(process.env.PATIENCE ?? TIMES.patience), tick: 50, stale: 600000, settle: 0, step: 0, calm: 100, list: 500, rest: process.platform === 'darwin' ? 0 : TIMES.rest };
     process.exit(await main(process.argv.slice(1), { read, times }));`;
   const power = (...args: string[]) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
@@ -2929,6 +2926,23 @@ describe('machine power: with real programs', () => {
     expect([r.status, r.stdout, r.stderr]).toEqual([7, 'out\u0000\n', 'err']);
     const none = spawnSync(process.execPath, ['scripts/power.mjs', 'run', '--priority', 'critical', '--', path.join(tmp, 'no-such-tool')], { encoding: 'utf8', env });
     expect([none.status, none.stdout, none.stderr]).toEqual([127, '', 'power: cannot start "no-such-tool" (ENOENT)\n']);
+  });
+
+  it('ends with its command, also when a look at the machine is under way', async () => {
+    // each look lasts five minutes in place of two seconds
+    fs.writeFileSync(path.join(tmp, 'slow.cjs'), `const at = setTimeout; globalThis.setTimeout = (act, ms) => at(act, ms >= ${TIMES.tick} ? 300_000 : ms);`);
+    const child = spawn(process.execPath, ['--require', path.join(tmp, 'slow.cjs'), 'scripts/power.mjs', 'run', '--priority', 'critical', '--', process.execPath, '-e', 'process.exit(7)'], {
+      env,
+      stdio: 'ignore',
+    });
+    started.push(child);
+    await until('its end', () => child.exitCode !== null || child.signalCode);
+    expect(child.exitCode).toBe(7);
+  });
+
+  it.runIf(process.platform === 'linux')('says what went wrong with a file, but not where: a path names its account', () => {
+    const r = spawnSync(process.execPath, ['scripts/power.mjs', 'manage', '--rules', path.join(tmp, 'rules.json')], { encoding: 'utf8', env });
+    expect([r.status, r.stdout, r.stderr]).toEqual([2, '', 'power: open failed (ENOENT)\n']);
   });
 
   elsewhere('tells a command that a signal ended by its number, as a shell does', () => {
@@ -3173,6 +3187,71 @@ describe('machine power: with real programs', () => {
     }
     const lines = ['power: "side" (low) waits: 0.9 GB of memory is free, and 1.5 GB have to stay free', 'power: "side": no room after 0.01 min', 'code 3', 'written'];
     expect([text, zeros % 100_000]).toEqual([lines.map((l) => `${l}\n`).join(''), 0]);
+  });
+
+  /** A pipe in the folder of the test: what reads it, which never does by itself, and what writes into it. */
+  const pipe = () => {
+    const name = path.join(tmp, 'pipe');
+    spawnSync('mkfifo', [name]);
+    const reader = fs.openSync(name, fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
+    return { reader, writer: fs.openSync(name, 'w') };
+  };
+  /** The driver above with `streams` in place of its streams, in a session of its own. */
+  const into = (streams: number, ...args: string[]) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', DRIVER, '--', ...args], { env, stdio: ['ignore', streams, streams], detached: true });
+    started.push(child);
+    return child;
+  };
+  const end = async (child: ChildProcess) => {
+    await until('its end', () => child.exitCode !== null || child.signalCode);
+    return child.exitCode ?? child.signalCode;
+  };
+
+  // regression: the message stopped the whole program until somebody read it, and with it the signals and the time of --wait
+  elsewhere.each([
+    ['SIGTERM', '30', 143],
+    ['SIGINT', '30', 130],
+    ['its time is over', '0.01', 3],
+  ])('ends as it should also while nobody reads what it says: %s', async (how, minutes, code) => {
+    fs.writeFileSync(path.join(tmp, 'full'), '');
+    const { reader, writer } = pipe();
+    for (const size of [4096, 1])
+      try {
+        for (;;) fs.writeSync(reader, Buffer.alloc(size));
+      } catch (e) {
+        expect(e).toMatchObject({ code: 'EAGAIN' });
+      }
+    // where a signal has to end it, the message would still wait
+    env.PATIENCE = how.startsWith('SIG') ? '600000' : '200';
+    const child = into(writer, 'run', '--priority', 'low', '--name', 'side', '--wait', minutes, '--', 'true');
+    // it writes its task, and at once says that it waits
+    await until('the task', () => registry().read().tasks.length);
+    if (how.startsWith('SIG')) child.kill(how as NodeJS.Signals);
+    expect(await end(child)).toBe(code);
+    expect(registry().read().tasks).toEqual([]);
+    // nobody is left who would still say it later
+    expect(processes(SYSTEM).filter((p) => p.sid === child.pid)).toEqual([]);
+    for (const fd of [reader, writer]) fs.closeSync(fd);
+  });
+
+  elsewhere('gives its exit code also when nobody can read what it says any more', async () => {
+    fs.writeFileSync(path.join(tmp, 'full'), '');
+    const { reader, writer } = pipe();
+    fs.closeSync(reader);
+    const lines: [number, string[]][] = [
+      [0, ['status']],
+      [2, ['set', 'nobody', 'low']],
+      [2, ['stop']],
+      // too long to be handed to the program that would say it
+      [2, ['x'.repeat(131_000)]],
+      [3, ['run', '--priority', 'low', '--wait', '0.001', '--', 'true']],
+      [127, ['run', '--priority', 'critical', '--', path.join(tmp, 'no-such-tool')]],
+    ];
+    for (const [code, line] of lines) {
+      if (code === 127) fs.rmSync(path.join(tmp, 'full'));
+      expect(await end(into(writer, ...line)), line.join(' ').slice(0, 40)).toBe(code);
+    }
+    fs.closeSync(writer);
   });
 
   /** A command with a child of its own; both end with 5 once the file `end` exists. It prints the numbers of both. */

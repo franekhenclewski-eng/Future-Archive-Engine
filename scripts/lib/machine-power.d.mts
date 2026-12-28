@@ -63,6 +63,7 @@ export interface Times {
   hold: number;
   slice: number;
   still: number;
+  patience: number;
   /** how many times as long as they took the tools of the system rest */
   rest: number;
 }
@@ -130,7 +131,8 @@ export interface Deps {
   registry?: Registry;
   read?: (o: { ms: number; programs: false }) => Promise<Reading>;
   env?: NodeJS.ProcessEnv;
-  say?: (line: string) => void;
+  /** a message, and when it is over */
+  say?: (line: string) => unknown;
 }
 export interface RunOptions {
   priority: Priority;
