@@ -1,0 +1,62 @@
+/** The clothes of the procedural figure (src/engines/character/runtime/outfits.ts) while it bends. */
+import { describe, expect, it } from 'vitest';
+import { characters } from '../src/engines/character/characters.js';
+import { THREE } from './helpers/character-harness.js';
+import { around, dressed, openEdges, pose, shells, standingEdges, trunkRing } from './helpers/outfit-shells.js';
+
+/** The jackets and coats that are worn over something, and half of the angle that they are open in front (deg). */
+const OVER: Record<string, number> = { 'ilse-maren': 0, 'jonah-okafor': 0, 'teodor-vance': 31, 'ana-petrov': 24 };
+
+/** How far the trunk bends: at the waist (0 to 35 degrees forward, 20 to a side), with the chest's share of leanTrunk, and the chest's turn. */
+const BENDS = [0, 10, 20, 30, 35].flatMap((x) => [-20, 0, 20].flatMap((z) => [-25, 0, 25].map((y) => ({ spine: [x, 0, z], chest: [(x * 0.25) / 0.6, y, 0] }) as const)));
+
+describe('the jacket of a bent trunk', () => {
+  it.each(Object.keys(OVER))('covers what %s wears under it', (id) => {
+    const rig = dressed(id);
+    const { shoulderL, shoulderR, neck, hipL, hipR } = rig.joints;
+    let worst = { share: 0, at: '' };
+    for (const bend of BENDS) {
+      pose(rig, bend);
+      const trunk = shells(rig.joints.pelvis, [shoulderL, shoulderR, neck, hipL, hipR]);
+      let [inner, all] = [0, 0];
+      for (let y = -0.055; y < 0.231; y += 0.005) {
+        const ring = around(trunk, trunkRing(rig, y));
+        ring.forEach((hit, k) => {
+          const off = Math.min(k, ring.length - k) * (360 / ring.length);
+          if (!hit || (OVER[id] && off < OVER[id] + 8)) return;
+          all += hit.r;
+          if (['legs', 'under'].includes(hit.shell.cloth)) inner += hit.r;
+        });
+      }
+      if (inner / all > worst.share) worst = { share: inner / all, at: JSON.stringify(bend) };
+    }
+    expect(worst.share, worst.at).toBe(0);
+  });
+
+  it.each(['ilse-maren', 'jonah-okafor'])('has a hood on the shoulders of %s that is closed all round', (id) => {
+    const rig = dressed(id);
+    const holes = openEdges(shells(rig.joints.pelvis).filter((s) => s.mesh.name === 'hood'));
+    expect(holes.length, 'the hood').toBe(1);
+    expect(holes[0]).toBeLessThan(0.001);
+  });
+
+  it.each(Object.keys(characters))('ends in no open edge at the shoulders of %s', (id) => {
+    const rig = dressed(id);
+    let worst = { mm: 0, at: '' };
+    for (const arm of [
+      [0, 0, 6],
+      [-45, 0, 6],
+      [-90, 0, 0],
+      [-135, 0, 10],
+      [0, 0, 60],
+    ] as const) {
+      const [x, y, z] = arm;
+      pose(rig, { spine: [20, 0, 0], chest: [8, 0, 0], shoulderL: arm, shoulderR: [x, -y, -z] });
+      const all = shells(rig.joints.pelvis);
+      const sleeve = shells(rig.joints.shoulderL, [rig.joints.elbowL]).filter((s) => s.cloth === 'main');
+      const mm = 1000 * standingEdges(all, sleeve, rig.joints.shoulderL.getWorldPosition(new THREE.Vector3()), 0.06 * rig.H);
+      if (mm > worst.mm) worst = { mm, at: String(arm) };
+    }
+    expect(worst.mm, worst.at).toBeLessThan(1);
+  });
+});

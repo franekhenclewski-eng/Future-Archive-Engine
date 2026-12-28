@@ -125,7 +125,8 @@ export function buildShot(chars: HarnessCharacter[], o: HarnessOpts = {}) {
   const updaters: Array<(t: number) => void> = [];
   const targets = new Map<string, () => THREE.Vector3>();
   for (const [k, v] of Object.entries(o.targets ?? {})) targets.set(k.replace(/^@/, ''), () => new THREE.Vector3(v[0], v[1], v[2]));
-  const mat = () => new THREE.MeshStandardMaterial();
+  // a material is only its name here: what it is made for (character.ts makeTailorMat)
+  const mat = (name = '', of?: { key?: string }) => Object.assign(new THREE.MeshStandardMaterial(), { name: typeof of?.key === 'string' ? of.key : name });
   const cast: Record<string, CharacterDef> = {};
   for (const c of chars) cast[c.placement.cast] = typeof c.character === 'string' ? characters[c.character] : c.character;
   const ctx = {

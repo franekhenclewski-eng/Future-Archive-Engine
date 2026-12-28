@@ -5,29 +5,61 @@
  */
 import * as THREE from 'three';
 
-/** Revolve a radius profile [[t (0 = joint, 1 = end), r]] along −Y. Closed at both ends. */
+/** Revolve a radius profile [[t (0 = joint, 1 = end), r]] along −Y. Closed at both ends, over the joint by a dome: it turns there, and a flat end stood open. */
 export function limb(profile: Array<[number, number]>, length: number, rScale: number, mat: THREE.Material, depth = 1, segments = 20): THREE.Mesh {
   const pts = [...profile].reverse().map(([t, r]) => new THREE.Vector2(r * rScale, -t * length));
   pts.unshift(new THREE.Vector2(0, -length));
-  pts.push(new THREE.Vector2(0, 0));
+  const r = profile[0][1] * rScale;
+  for (let k = 1; k <= 6; k++) pts.push(new THREE.Vector2(r * Math.cos((k * Math.PI) / 12), 0.75 * r * Math.sin((k * Math.PI) / 12)));
   const m = new THREE.Mesh(new THREE.LatheGeometry(pts, segments), mat);
   m.scale.z = depth;
   return m;
 }
 
-/** Torso-like shell from a profile [[y, r]] (bottom → top), optionally open at the front (coats). */
-export function shell(profile: Array<[number, number]>, H: number, mat: THREE.Material, opts: { depth?: number; open?: number; segments?: number } = {}): THREE.Mesh {
-  const open = opts.open ?? 0;
-  const geo = new THREE.LatheGeometry(
-    profile.map(([y, r]) => new THREE.Vector2(r * H, y * H)),
-    opts.segments ?? 32,
-    open / 2,
-    Math.PI * 2 - open,
+/** A ring of a garment: its height, half of its width and half of its depth. */
+export type Row = readonly [y: number, across: number, deep: number];
+
+/** The rings of a profile [[y, r]] whose depth is `depth` of its width. */
+export const rows = (profile: ReadonlyArray<readonly [number, number]>, depth: number): Row[] => profile.map(([y, r]) => [y, r, r * depth]);
+
+/**
+ * The cloth over the rings of a garment, from the lowest to the highest, with a smooth line through them (a ring at least
+ * every `step`, so that the cloth can bend). `open`: how far it is open in front at a height (rad); such a garment is seen from inside too.
+ */
+export function mantle(rings: readonly Row[], opts: { open?: (y: number) => number; segments?: number; step?: number } = {}): THREE.BufferGeometry {
+  const { open, segments = 40, step = 0.012 } = opts;
+  const line = new THREE.CatmullRomCurve3(
+    rings.map(([y, across, deep]) => new THREE.Vector3(across, y, deep)),
+    false,
+    'centripetal',
   );
-  const m = new THREE.Mesh(geo, mat);
-  m.scale.z = opts.depth ?? 0.7;
-  if (open > 0) (mat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-  return m;
+  const along = line.getSpacedPoints(Math.max(rings.length, Math.ceil(line.getLength() / step)));
+  const at = (j: number, i: number) => {
+    const { x, y, z } = along[Math.min(along.length - 1, Math.max(0, j))];
+    const gap = open?.(y) ?? 0;
+    const a = gap / 2 + ((2 * Math.PI - gap) * (open ? Math.min(segments, Math.max(0, i)) : i)) / segments;
+    return new THREE.Vector3(Math.max(0, x) * Math.sin(a), y, Math.max(0, z) * Math.cos(a));
+  };
+  const [position, normal, uv, index]: number[][] = [[], [], [], []];
+  for (let j = 0; j < along.length; j++)
+    for (let i = 0; i <= segments; i++) {
+      position.push(...at(j, i));
+      const n = at(j, i + 1)
+        .sub(at(j, i - 1))
+        .cross(at(j + 1, i).sub(at(j - 1, i)));
+      // (where a ring closes to a point, the cloth lies level)
+      normal.push(...(n.length() > 1e-9 ? n.normalize() : n.set(0, j ? 1 : -1, 0)));
+      uv.push(i / segments, j / (along.length - 1));
+      if (j && i) {
+        const [a, b] = [(j - 1) * (segments + 1) + i - 1, j * (segments + 1) + i - 1];
+        index.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return geometry.setIndex(index);
 }
 
 export const PROFILES = {

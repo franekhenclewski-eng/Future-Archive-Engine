@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import type { CharacterDef } from '../characters.js';
 import type { BuildContext } from '../../render/runtime/context.js';
 import { labelTexture } from '../../render/runtime/textures.js';
-import { PROFILES, hipsProfile, limb, shell, torsoProfile } from './body.js';
+import { PROFILES, hipsProfile, limb, mantle, rows, torsoProfile, type Row } from './body.js';
+import { HANGING, TRUNK, Wardrobe, type Rule } from './garment.js';
 import type { JointName } from './clips.js';
-import { BOOT, KNEE, LEG_FIT, bootWidth } from '../body-geometry.js';
+import { BOOT, KNEE, LEG_FIT, PROPORTIONS, bootWidth, hipShare } from '../body-geometry.js';
 
 export interface Tailor {
   ctx: BuildContext;
@@ -22,6 +23,10 @@ export interface Tailor {
   thigh: number;
   shin: number;
   headR: number;
+  /** What the clothes hang on. */
+  wardrobe: Wardrobe;
+  /** The rings of the outermost cloth of the trunk (`dress` sets them), for what is worn on it: heights are over the pelvis joint. */
+  trunk?: readonly Row[];
   /** Named material cache for this character. */
   mat(key: string, color: string, kind?: 'fabric' | 'coated' | 'leather' | 'rubber' | 'metal' | 'plastic' | 'glass' | 'visor'): THREE.Material;
 }
@@ -44,6 +49,45 @@ function ring(_T: Tailor, parent: THREE.Object3D, r: number, tube: number, y: nu
   m.position.y = y;
   parent.add(m);
   return m;
+}
+
+/** How wide and how deep the outermost cloth of the trunk is at a height over the waist joint: halves, shares of the body height. */
+function girthAt(T: Tailor, y: number): { across: number; deep: number } {
+  const list = T.trunk!;
+  const k = Math.max(1, list.findIndex((r) => r[0] > y + PROPORTIONS.spine)); // prettier-ignore
+  const [a, b] = [list[k - 1], list[k]];
+  const u = THREE.MathUtils.clamp((y + PROPORTIONS.spine - a[0]) / (b[0] - a[0]), 0, 1);
+  return { across: a[1] + (b[1] - a[1]) * u, deep: a[2] + (b[2] - a[2]) * u };
+}
+
+/** A band around the trunk, on its cloth; `open` in front as an open jacket is (rad). */
+function hoop(T: Tailor, y: number, tube: number, mat: THREE.Material, lift = 0, open = 0) {
+  const { across, deep } = girthAt(T, y);
+  const r = across + lift;
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r * T.H, tube * T.H, 8, 48, 2 * Math.PI - open).rotateZ(Math.PI / 2 + open / 2), mat);
+  m.rotation.x = Math.PI / 2;
+  m.scale.y = (deep + lift) / r;
+  m.position.y = y * T.H;
+  T.J.spine.add(m);
+  return m;
+}
+
+/** A thick arc of cloth that is rounded off at both ends: an arc of a torus ends in two open holes. */
+function roll(r: number, tube: number, arc: number): THREE.BufferGeometry {
+  const [around, along] = [12, 48];
+  const geometry = new THREE.TorusGeometry(r, tube, around, along, arc);
+  const { position } = geometry.attributes;
+  const p = new THREE.Vector3();
+  const middle = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const a = ((i % (along + 1)) * arc) / along;
+    const left = Math.min(1, (Math.min(a, arc - a) * r) / tube); // of the end's half ball
+    middle.set(r * Math.cos(a), r * Math.sin(a), 0);
+    p.fromBufferAttribute(position, i).sub(middle);
+    position.setXYZ(i, ...p.multiplyScalar(Math.sqrt(left * (2 - left))).add(middle).toArray()); // prettier-ignore
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function box(parent: THREE.Object3D, size: [number, number, number], pos: [number, number, number], mat: THREE.Material, rot: [number, number, number] = [0, 0, 0]) {
@@ -84,48 +128,58 @@ export function dress(T: Tailor) {
   const legs = T.mat(`legs`, o.trousers, o.base === 'biosuit' ? 'coated' : 'fabric');
   const under = o.under ? T.mat('under', o.under, 'fabric') : main;
 
-  // ---------------- hips / seat (garment of the lower body; coats hang over it)
-  const seatMat = fit.open > 0 || o.base === 'expedition-parka' ? legs : main;
-  J.pelvis.add(shell(hipsProfile(def.build, def.frame, fit.leg), H, seatMat, { depth: 0.74 }));
-
-  // ---------------- torso
-  const torsoMat = fit.open > 0 ? under : main;
-  const inner = shell(torsoProfile(def.build, def.frame, fit.open > 0 ? 1.0 : fit.torso), H, torsoMat, { depth: 0.7 });
-  J.spine.add(inner);
+  // ---------------- trunk. Heights are over the pelvis joint; the profiles of the body are over the waist joint
+  const { wardrobe } = T;
+  const cloth = (rings: readonly Row[], mat: THREE.Material, rule: Rule, open?: (y: number) => number) => {
+    if (open) mat.side = THREE.DoubleSide;
+    T.trunk = rings;
+    return wardrobe.wear(
+      mantle(rings, { open })
+        .scale(H, H, H)
+        .translate(0, PROPORTIONS.pelvis * H, 0),
+      mat,
+      rule,
+    );
+  };
+  const seat = rows(hipsProfile(def.build, def.frame, fit.leg), 0.74);
+  const trunk = (loose: number, depth: number) => rows(torsoProfile(def.build, def.frame, loose), depth).map(([y, x, z]): Row => [y + PROPORTIONS.spine, x, z]);
+  const from = (y: number, list: readonly Row[]) => list.filter((r) => r[0] > y);
+  /** a ring that has room for the thighs beside the hips */
+  const hem = (y: number, x: number, z: number): Row => [y, Math.max(x * g, hipShare(def.frame, def.build) + (PROFILES.thigh[1][1] * fit.leg + 0.004) * g), z * g];
   if (fit.open > 0) {
-    // open coat / jacket over the under-layer
-    const coatProf = torsoProfile(def.build, def.frame, 1.1).filter(([y]) => y < 0.26);
-    const coat = shell(coatProf, H, T.mat('coat-open', o.primary, 'fabric'), { depth: 0.74, open: fit.open });
-    J.spine.add(coat);
+    // trousers, a shirt or a knit in their waist, and the open coat or jacket over both
+    cloth(seat, legs, TRUNK);
+    cloth(from(-0.03, trunk(1, 0.7)), under, TRUNK);
+    const coat = T.mat('coat-open', o.primary, 'fabric');
+    const over = trunk(1.1, 0.74).filter(([y]) => y > 0.05 && y < 0.28);
+    if (o.base === 'lab-coat') {
+      // to the knee, wider towards the hem
+      const skirt = [hem(-0.29, 0.135, 0.113), hem(-0.18, 0.125, 0.105), hem(-0.06, 0.117, 0.098), hem(0, 0.113, 0.093)];
+      cloth([...skirt, ...over], coat, HANGING, (y) => fit.open + 0.15 * THREE.MathUtils.clamp(-y / 0.1, 0, 1)).name = 'skirt';
+    } else cloth([hem(-0.045, 0.105, 0.0777), hem(0.01, 0.1015, 0.0755), ...over], coat, HANGING, () => fit.open);
     // lapels
     for (const s of [-1, 1]) {
       box(J.chest, [0.045 * H, 0.13 * H, 0.006 * H], [s * 0.042 * H, 0.06 * H, 0.074 * H * g], T.mat('coat-open', o.primary, 'fabric'), [-0.12, s * 0.4, s * 0.32]);
     }
     if (o.base === 'lab-coat') {
-      // knee-length skirt, open at the front, flared
-      const skirt = shell(
-        [
-          [-0.29, 0.135 * g],
-          [-0.18, 0.125 * g],
-          [-0.06, 0.117 * g],
-          [0.0, 0.113 * g],
-        ],
-        H,
-        T.mat('coat-open', o.primary, 'fabric'),
-        { depth: 0.84, open: fit.open + 0.15, segments: 28 },
-      );
-      skirt.name = 'skirt';
-      J.pelvis.add(skirt);
       for (const s of [-1, 1]) box(J.pelvis, [0.06 * H, 0.055 * H, 0.008 * H], [s * 0.095 * H * g, -0.12 * H, 0.085 * H * g], seam, [0, s * 0.55, 0]);
       box(J.chest, [0.045 * H, 0.04 * H, 0.006 * H], [0.06 * H, 0.15 * H, 0.083 * H * g], seam, [0, 0.25, 0]); // breast pocket
       const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.003 * H, 0.003 * H, 0.05 * H, 6), T.mat('pen', '#1f2a44', 'plastic'));
       pen.position.set(0.05 * H, 0.17 * H, 0.085 * H * g);
       J.chest.add(pen);
     } else {
-      ring(T, J.spine, 0.105 * H * g, 0.008 * H, -0.06 * H, panel, 0.72); // jacket hem band
+      hoop(T, -0.06, 0.008, panel, 0, fit.open); // jacket hem band
       box(J.chest, [0.075 * H, 0.04 * H, 0.03 * H], [0, 0.245 * H, -0.03 * H], panel, [0.4, 0, 0]); // collar
     }
   } else {
+    const upper = from(0.05, trunk(fit.torso, 0.7));
+    if (o.base === 'expedition-parka') {
+      // the jacket is one cloth from its hem to the neck, over the trousers
+      cloth(seat, legs, TRUNK);
+      const skirt = [hem(-0.105, 0.118, 0.09), hem(-0.108, 0.1215, 0.0925), hem(-0.1075, 0.124, 0.094), hem(-0.065, 0.121, 0.092), hem(-0.0225, 0.1185, 0.09), hem(0.02, 0.108, 0.08)];
+      main.side = THREE.DoubleSide;
+      cloth([...skirt, ...upper], main, HANGING);
+    } else cloth([...seat.filter(([y]) => y < 0.02), ...upper], main, TRUNK); // one piece from the crotch to the neck
     // closed garments: zip/seal line, yoke, waist seam
     box(J.spine, [0.008 * H, 0.3 * H, 0.004 * H], [0, 0.1 * H, 0.081 * H * g * fit.torso], T.mat('zip', '#1d1d1d', 'metal'));
     const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.09 * H * g * fit.torso, 0.0045 * H, 6, 36, Math.PI), seam);
@@ -136,19 +190,15 @@ export function dress(T: Tailor) {
   }
 
   if (o.base === 'expedition-parka') {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.118 * H * g, 0.124 * H * g, 0.085 * H, 28, 1, true), main);
-    skirt.scale.z = 0.76;
-    skirt.position.y = -0.065 * H;
-    (main as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-    J.pelvis.add(skirt);
-    ring(T, J.spine, 0.113 * H * g * 1.03, 0.0035 * H, 0.17 * H, accent, 0.72); // reflective band
-    for (const y of [0.06, 0.11]) ring(T, J.spine, 0.094 * H * g * fit.torso, 0.0016 * H, y * H, seam, 0.72); // quilting seams
+    hoop(T, 0.17, 0.0035, accent, 0.002); // reflective band
+    for (const y of [0.06, 0.11]) hoop(T, y, 0.0016, seam); // quilting seams
     for (const s of [-1, 1]) {
       box(J.spine, [0.075 * H, 0.07 * H, 0.012 * H], [s * 0.06 * H * g, 0.005 * H, 0.083 * H * g], main, [0, s * 0.35, 0]);
       box(J.spine, [0.077 * H, 0.016 * H, 0.016 * H], [s * 0.06 * H * g, 0.04 * H, 0.085 * H * g], seam, [0, s * 0.35, 0]);
     }
     if (o.headgear !== 'hood-up') {
-      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.056 * H, 0.03 * H, 12, 28, Math.PI * 1.35), main);
+      const hood = new THREE.Mesh(roll(0.056 * H, 0.03 * H, Math.PI * 1.35), main);
+      hood.name = 'hood';
       hood.rotation.set(Math.PI / 2, 0, Math.PI / 2 + Math.PI * 0.175 + Math.PI);
       hood.scale.set(1.0, 1.15, 0.8);
       hood.position.set(0, 0.125 * H, -0.024 * H);
@@ -160,14 +210,14 @@ export function dress(T: Tailor) {
   } else if (o.base === 'biosuit') {
     // reinforcement panels and seams
     box(J.chest, [0.12 * H * g, 0.075 * H, 0.008 * H], [0, 0.04 * H, 0.083 * H * g], panel, [0.05, 0, 0]);
-    ring(T, J.spine, 0.097 * H * g * 1.12, 0.006 * H, 0.0 * H, panel, 0.72); // waist seal
+    hoop(T, 0, 0.006, panel); // waist seal
     for (const s of [-1, 1]) box(J.spine, [0.012 * H, 0.26 * H, 0.04 * H], [s * 0.1 * H * g * 1.08, 0.08 * H, 0], panel); // side seams
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * H, 0.06 * H, 0.03 * H, 24), panel);
     collar.position.set(0, 0.137 * H, 0);
     J.chest.add(collar);
   } else if (o.base === 'tech-uniform') {
-    ring(T, J.spine, 0.1 * H * g * 1.08, 0.0045 * H, 0.175 * H, accent, 0.72); // reflective chest strip
-    ring(T, J.spine, 0.097 * H * g * 1.08, 0.009 * H, 0.0, T.mat('belt', '#1d1e1f', 'leather'), 0.72); // belt
+    hoop(T, 0.175, 0.0045, accent); // reflective chest strip
+    hoop(T, 0, 0.009, T.mat('belt', '#1d1e1f', 'leather')); // belt
     box(J.spine, [0.03 * H, 0.022 * H, 0.008 * H], [0, 0, 0.079 * H * g * 1.08], T.mat('buckle', '#8d9093', 'metal'));
     for (const s of [-1, 1]) {
       box(J.chest, [0.05 * H, 0.05 * H, 0.012 * H], [s * 0.05 * H * g, 0.08 * H, 0.081 * H * g], panel);
@@ -184,9 +234,12 @@ export function dress(T: Tailor) {
         c.font = 'bold 22px "JetBrains Mono", monospace';
         c.fillText(o.insignia!.slice(0, 8), 8, 32);
       });
-      const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.05 * H, 0.019 * H), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
-      patch.position.set(0, -0.04 * H, -0.035 * H * g * 1.2);
-      patch.rotation.y = Math.PI / 2;
+      // around the outside of the sleeve
+      const r = 0.0385 * g * fit.arm;
+      const patch = new THREE.Mesh(new THREE.CylinderGeometry(r * H, r * H, 0.019 * H, 12, 1, true, Math.PI / 2 - 0.025 / r, 0.05 / r), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
+      patch.name = 'patch';
+      patch.scale.z = 0.92; // as the sleeve
+      patch.position.y = -0.04 * H;
       J.shoulderL.add(patch);
     }
   }
@@ -462,7 +515,7 @@ export function gear(T: Tailor, head: THREE.Group) {
         }
         box(J.chest, [0.13 * H * g, 0.016 * H, 0.006 * H], [0, 0.05 * H, torsoR * 0.74], strapMat);
         box(J.chest, [0.026 * H, 0.02 * H, 0.008 * H], [0, 0.05 * H, torsoR * 0.75], metal);
-        ring(T, J.spine, torsoR * 1.0, 0.009 * H, -0.04 * H, strapMat, 0.74);
+        hoop(T, -0.04, 0.009, strapMat);
         break;
       }
       case 'backpack':
@@ -494,7 +547,7 @@ export function gear(T: Tailor, head: THREE.Group) {
         break;
       }
       case 'tool-belt': {
-        ring(T, J.spine, 0.097 * H * g * 1.12, 0.01 * H, -0.02 * H, T.mat('toolbelt', '#3a2f25', 'leather'), 0.72);
+        hoop(T, -0.02, 0.01, T.mat('toolbelt', '#3a2f25', 'leather'), 0.004);
         for (const [x, z] of [
           [0.09, 0.03],
           [-0.09, 0.03],
