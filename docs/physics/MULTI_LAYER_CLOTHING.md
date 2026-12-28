@@ -9,7 +9,7 @@ never from where the meshes are. The fit that uses it is described in
 
 **Status.** Implemented and opt-in (disabled by default, [FEATURE_FLAGS.md](FEATURE_FLAGS.md)). Measured on one
 real two-layer character (e2e-02). After the fit the inner layer stays within the unchanged C5 limit in all seven poses.
-The worst is `sit`, 0.83 % of at most 2 %.
+The worst is `sit`, 0.71 % of at most 2 %.
 
 ## Layer classes and relations
 
@@ -111,20 +111,20 @@ unchanged: at most 2 % of the 1691 covered inner vertices beyond 2 mm.
 | pose | as exported | after the fit | status after |
 | --- | --- | --- | --- |
 | bind | 0 % (0 vertices) | 0 % | pass |
-| stand | **2.42 %** (41, deepest 30.65 mm) | 0.30 % (5, 30.76 mm) | pass |
+| stand | **2.42 %** (41, deepest 30.65 mm) | 0.24 % (4, 30.76 mm) | pass |
 | walk | 1.95 % (33, 34.48 mm) | 0.18 % (3, 13.09 mm) | pass |
-| sit | **6.92 %** (117, 36.80 mm) | 0.83 % (14, 33.54 mm) | pass |
+| sit | **6.92 %** (117, 36.80 mm) | 0.71 % (12, 33.54 mm) | pass |
 | reach | 1.06 % (18, 17.73 mm) | 0.18 % (3, 16.90 mm) | pass |
 | overhead | 1.30 % (22, 17.73 mm) | 0.06 % (1, 14.84 mm) | pass |
-| present | **2.01 %** (34, 18.34 mm) | 0.47 % (8, 15.45 mm) | pass |
+| present | **2.01 %** (34, 18.34 mm) | 0.30 % (5, 15.29 mm) | pass |
 
 - **As exported**, the inner layer is over the limit in stand, sit and present. **After the fit**, in no pose. Test:
   `tests/physics-garment-regressions.test.ts`, 'inner layer through outer on e2e-02: over the limit in stand, sit and
   present as handed over, in no pose after'.
 - **Sit** failed with fit 1.0.0 (2.07 %). The last step of fit 1.1.0 parts the folded sheets around the hip
   ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). The thigh folded against the trunk still leaves less room
-  than the two layers' thicknesses: G04 reports 14 confined particles in that pose, 1 of them where the two body parts
-  overlap, the deepest 0.90 mm under the skin.
+  than the two layers' thicknesses: G04 reports 13 confined particles in that pose, 1 of them where the two body parts
+  overlap, the deepest 0.89 mm under the skin.
 - **Fewer vertices, not always shallower ones.** The counts fall in every pose; the deepest vertex that remains is about
   as deep as before in sit and stand (36.80 → 33.54 mm; 30.65 → 30.76 mm).
 - **Skin through either suit.** The skin checks of e2e-02 also improve; for example `female_sportsuit01.sit.pokeThrough`

@@ -40,7 +40,7 @@ Details: [MULTI_LAYER_CLOTHING.md](../MULTI_LAYER_CLOTHING.md).
   over the shirt and the shirt over the skin'.
 - e2e-02, check `female_sportsuit01.under.male_worksuit01.<pose>`
   ([garment-regressions.json](../benchmarks/garment-regressions.json)): over the 2 % limit in stand (2.42 %), sit
-  (6.92 %) and present (2.01 %) as exported; after the fit in no pose (sit 0.83 %; 2.07 % with fit 1.0.0). Test:
+  (6.92 %) and present (2.01 %) as exported; after the fit in no pose (sit 0.71 %; 2.07 % with fit 1.0.0). Test:
   `tests/physics-garment-regressions.test.ts`, 'inner layer through outer on e2e-02: over the limit in stand, sit and
   present as handed over, in no pose after'.
 - The Part II measurement of the exported `sit` pose counts 117 of 1691 inner vertices, deepest 36.80 mm, against the

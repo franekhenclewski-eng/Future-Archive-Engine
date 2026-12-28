@@ -39,7 +39,7 @@ Commands and how to re-run them: [BENCHMARKS.md](../BENCHMARKS.md). Run modes of
 - no check that passed as handed over fails after the fit;
 - the collar cases (e2e-03 `reach`, 2.81 % → 0.56 % against 2 %; e2e-02, no neck vertex counted in any pose);
 - e2e-02 inner layer through outer: over the limit in stand, sit and present as handed over, in no pose after (`sit`
-  6.92 % → 0.83 %);
+  6.92 % → 0.71 %);
 - e2e-03 `stand` (hip and sleeve pokes): failing as handed over, passing after;
 - wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after; belt radio
   clear in all seven poses and never lifted;

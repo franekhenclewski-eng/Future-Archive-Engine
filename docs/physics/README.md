@@ -70,8 +70,8 @@ Without `--mode` and without `FAE_GARMENT_PHYSICS`, `garment` says that garment 
 
 1. e2e-03 `stand`: 4.49 % → 0 %.
 2. e2e-03 `reach`: collar 2.81 % → 0.56 %.
-3. e2e-02 `sit`: inner layer 6.92 % → 0.83 %.
-4. e2e-02 `present`: inner layer 2.01 % → 0.47 %.
+3. e2e-02 `sit`: inner layer 6.92 % → 0.71 %.
+4. e2e-02 `present`: inner layer 2.01 % → 0.30 %.
 
 The numbers are in [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json). The sheet of Part II:
 [part2-garment-contact-sheet.jpg](part2-garment-contact-sheet.jpg).

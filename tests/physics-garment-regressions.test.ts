@@ -127,7 +127,7 @@ describe('committed garment regressions (five generated characters, seven poses)
     expect(over('after')).toEqual([]);
     // the pose with the least room: 2.07 % with fit 1.0.0
     expect(of(pose('e2e-02', 'sit'), 'before').measured).toBeCloseTo(0.0692, 4);
-    expect(of(pose('e2e-02', 'sit'), 'after').measured).toBeCloseTo(0.0083, 4);
+    expect(of(pose('e2e-02', 'sit'), 'after').measured).toBeCloseTo(0.0071, 4);
   });
 
   it('hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after', () => {

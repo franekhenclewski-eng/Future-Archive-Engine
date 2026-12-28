@@ -20,7 +20,7 @@ the acceptance criteria are in [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_
 > | 4 | cuff, e2e-01 and e2e-01-field | not fixed, measured with `contactInside` | **pass**: no skin triangle crosses the cuff in any pose (`skinCrossing`, G12) | 'no open skin crosses a garment in any pose, …' |
 > | 6 | collar, e2e-02 | pass, no test of its own | pass; no neck vertex through either suit in any pose | 'collar of e2e-02: …' |
 > | 7 | collar, e2e-03 `reach` | 2.25 % **FAIL** | 0.56 % (1 of 178, 5.14 mm) **pass** | 'collar of e2e-03 in `reach`: …' |
-> | 8 | inner layer through outer, e2e-02 `sit` | 2.07 % **FAIL** | 0.83 % (14 of 1691, 33.54 mm) **pass** | 'inner layer through outer on e2e-02: …' |
+> | 8 | inner layer through outer, e2e-02 `sit` | 2.07 % **FAIL** | 0.71 % (12 of 1691, 33.54 mm) **pass** | 'inner layer through outer on e2e-02: …' |
 > | 20 | e2e-02 `bind`, inner layer | rose 0 → 0.12 % | 0 → 0 % | 'no check is higher after the fit …' |
 > | 36 | e2e-03 `bind`, skin through cloth | rose 0 → 0.56 % | 0 → 0 % | the same |
 > | 45 | benchmark g4, a hip box in `sit` | G10, G11 **FAIL** | **pass**, lifted 2.15 mm | `cases[g4-combined].qc.failed` in the JSON is empty |
