@@ -1132,8 +1132,6 @@ the head skin up to 38.5 mm outside).
 
 | | no item | surface hood | hood from the cranium |
 | --- | --- | --- | --- |
-| | no item | surface hood | hood from the cranium |
-| --- | --- | --- | --- |
 | fixture, 100 guides, 1.7.0 (9 turns) → 1.8.0 | 2.83 → 0.086 | 2.66 → 0.086 | 80.2 → 0.48 |
 | fixture grown without the shoulders, 100 guides | 67.4 → 0.068 | 22.0 → 0.092 | 128.5 → 0.50 |
 | e2e-01, 100 guides | 0.72 → 0.015 | 34.8 → 0.000 | |

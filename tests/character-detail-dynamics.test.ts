@@ -1862,9 +1862,9 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
   });
 
   // what drives a lock is its rest pull, which speeds it up to PULL_SPEED at most, and its weight, which the drag of the air
-  // balances at AIR_DRAG.fallSpeed, 1 m/s each. Their sum is no bound of the solver: a lock drawn over the shoulder along
-  // itself unrolls at its end, and the length correction moves that end. The test holds the number, 2 m/s, and not the
-  // constants, so that a change of them cannot move it
+  // balances at AIR_DRAG.fallSpeed, 1 m/s each. A lock drawn over the shoulder along itself unrolls at its end, and the
+  // length correction moved that end faster than either; the last step of a strand holds it to the speed of a fall. The test
+  // holds the number, 1 m/s, and not the constant, so that a change of it cannot move it
   for (const [name, axis, deg, guides] of [
     ['pitched −40°', [1, 0, 0], -40, 100],
     ['pitched −35°', [1, 0, 0], -35, 200],
@@ -1872,7 +1872,7 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     ['yawed 70°', [0, 0, 1], 70, 100],
   ] as [string, V3, number, number][])
     it(
-      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock moves 67 mm in a frame (2 m/s), and the hair comes to rest (without a limit of the rest pull locks were thrown off the shoulders at 86–126 mm a frame)`,
+      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock goes faster than hair falls (1 m/s, 33 mm in a frame), and the hair comes to rest (without a limit of the rest pull locks were thrown off the shoulders at 86–126 mm a frame)`,
       () => {
         const N = 130;
         const head = Array.from({ length: N }, (_, f) => {
@@ -1888,7 +1888,7 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
           turnMm: mm(most(m, 10, 26)),
           after: { '26-49': mm(most(m, 26, 50)), '50-79': mm(most(m, 50, 80)), '80-109': mm(most(m, 80, 110)), '110-129': mm(most(m, 110)) },
         });
-        expect(most(m, 26)).toBeLessThanOrEqual(2 / 30);
+        expect(most(m, 26)).toBeLessThanOrEqual(1.001 / 30);
         expect(most(m, 120)).toBeLessThan(0.0005);
       },
       TIMEOUT,

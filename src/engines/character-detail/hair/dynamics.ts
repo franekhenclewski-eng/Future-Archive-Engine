@@ -338,7 +338,8 @@
  *   10.8 mm a frame for ever (test fixture, pitched −33° and turned −39°, no torso). Where that end is no place either,
  *   the walls close in front of the point, and it stays where it was before the substep. Only where that is no way out
  *   (the point before it went elsewhere) and more than GROOVE.astray of the length is missing does it start from the
- *   direction its segment has in the groom, then from WAYS: that is a jump, and none is made any more from REST.slows on.
+ *   direction its segment has in the groom, then from WAYS. That is a jump: the strand makes it at the speed of falling
+ *   hair (Whip), and from REST.slows on not at all.
  *   Without these bounds hair wedged in a hood that leaves it no room went on jumping (hood from the cranium, pitched 90°
  *   in one frame, 60 guides: 187 to 195 mm a frame in frames 40–79 and 7.9 % of a segment; now 11.9 mm and 0.5 %, with
  *   100 guides 40.2 mm).
@@ -356,7 +357,11 @@
  *   what 1.8.0 does there and in 120 random motions is in docs/character-detail/VISUAL_VALIDATION.md (close-out).
  *   What is left is a single lock that lies on the shoulder, held by friction, and slips off it late. The limit is one
  *   of the pull, not of the point: a lock drawn over the shoulder along itself unrolls at its end faster, through its
- *   segment lengths. The drag, the damping and the limit act on the velocity
+ *   segment lengths. So what the contacts and the lengths make of a move has the same bound (step 7 of the solve): relative to the head no
+ *   point goes faster than hair falls, 1 m/s, and what the body does there relative to the head. Without it a strand that
+ *   found its way out of a groove somewhere else (Way out) was there in one substep, and the step after took the jump for a velocity:
+ *   82 mm in a sixtieth of a second under a nod of 22° (e2e-02, long hair in the hood), 79 mm in a thirtieth under one of
+ *   6.5°; now 14 and 14 mm. The drag, the damping and the limits act on the velocity
  *   relative to the head, so a head carried along by a walking body feels no wind of its own. Tried and not used:
  *   pullSpeed 2 m/s (with the torso the late locks went back at 67 mm a frame), the pull limited to an acceleration of 1
  *   g (locks went back at 19 mm a frame in frames 80–109), `ftlVelocity` 0.6 and 0.4 (locks whip 30 to 50 mm a frame
@@ -383,7 +388,7 @@
  *   rest in the frame it came off: every point that hung elsewhere jumped there (e2e-01, a hood worn 30 frames, 400
  *   guides: long hair 52.7 mm, an afro 36.2 mm in one frame). The hair now stays where it is, the wall moves out over
  *   containFrames frames, the way it moved in, and the strands go back to the groom at the same pace, quasi-statically:
- *   at most 0.6 mm (long hair) and 4.1 mm (the afro) a frame, less than going up (0.9 and 28.9 mm).
+ *   at most 0.6 mm (long hair) and 4.1 mm (the afro) a frame, less than going up (0.9 and 14.8 mm).
  *   Where another item goes on while the hair is let go, the wall is the new item's and the pace stays, so the hair does
  *   not spring out between the two (it did, 20–31 mm in the frame of the change; now 0.5 to 0.6 mm for an afro).
  *
@@ -555,7 +560,9 @@ export interface HairDynamicsParams {
   collarExit: boolean;
   /** the speed (m/s) at which loose hair falls through still air, the drag of the air balancing its weight (AIR_DRAG);
    * the drag grows with the square of the speed, here relative to the head as the groom's damping is. null: no drag
-   * (≤ 1.7.0: a strand end slipping off a shoulder reached 5–6 m/s and long hair swung on for a second and more) */
+   * (≤ 1.7.0: a strand end slipping off a shoulder reached 5–6 m/s and long hair swung on for a second and more). It is also
+   * the speed at which the contacts and the segment lengths move a strand at most, relative to the head and beside what the
+   * body does there (TAKE_IN.speed while an item goes on, no bound while it goes off: the hair follows its wall) */
   fallSpeed: number | null;
   /** the speed (m/s, relative to the head) up to which the rest pull (the stiffness towards the groomed shape) speeds a
    * point up on its way back to the rest (PULL_SPEED). null: no limit (≤ 1.7.0): the pull grows with the distance from the
@@ -688,8 +695,8 @@ export const IN_BODY = { depth: 0.02 } as const;
 /** The groove solve (`grooves`): a point farther off its segment length than `tolerance` (share of it) gets it, with the
  * colliders within `reach` (m) of the point, in at most `rounds` rounds. A point that finds none there nor where it was
  * before the substep is put somewhere else only when it is more than `astray` (share of the length) off, and not any more
- * once the strands are brought to rest (REST.slows): that is a jump, and hair wedged where the walls leave it no room would
- * go on jumping. */
+ * once the strands are brought to rest (REST.slows): that is a jump (made at `fallSpeed` at most), and hair wedged where the
+ * walls leave it no room would go on jumping. */
 export const GROOVE = { tolerance: 1e-3, reach: 0.002, rounds: 8, astray: 5e-3 } as const;
 
 /** The directions a segment without a way out starts again from (head frame, unit): to the faces, edges and corners of a
@@ -709,9 +716,11 @@ const RIM_STEP = 1e-9;
 /**
  * Hair in front of an open side of an item that goes on ('eased', HairDonning), and so farther out than the closing wall by
  * more than `tolerance` (m), comes to that wall within the share `edge` of the containFrames frames, slower the nearer it is.
- * An estimate: 4 of 15 frames.
+ * An estimate: 4 of 15 frames. While an item goes on the contacts and the lengths move the hair by `speed` (m/s, relative to
+ * the head) at most, in place of `fallSpeed`: the wall moves an afro by 4 to 7 mm a frame at 24 fps (0.1 to 0.17 m/s), and a
+ * strand that it folds went over at once (14.2 mm in one frame). An estimate.
  */
-const TAKE_IN = { edge: 4 / 15, tolerance: 1e-6 } as const;
+const TAKE_IN = { edge: 4 / 15, tolerance: 1e-6, speed: 0.2 } as const;
 
 /**
  * How fast (m/s, relative to the head) a contact or the length of a segment moves hair that has none of its own pace left
@@ -1620,8 +1629,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     // test inside the body of a substep only (the 60° one-frame jolt: 348 such points, none in either frame's pose)
     const poseBounds = fullGravityInBody ? capsAt(1).map((c) => boundOf(c, p.margin)) : [];
     const poseHead = inp.head;
+    // the speed the contacts and the lengths of a strand move it at, at most (step 7; fallSpeed, TAKE_IN.speed while an item
+    // goes on). None while it goes off: the wall sets the pace then
+    const limit = settling || letting || p.fallSpeed === null ? null : easing ? TAKE_IN.speed : p.fallSpeed;
     let Fa = inp.prevHead;
-    let capsBefore: BodyCollider[] = mu > 0 ? capsAt(0) : noBody;
+    let capsBefore: BodyCollider[] = mu > 0 || limit !== null ? capsAt(0) : noBody;
     for (let sub = 1; sub <= S; sub++) {
       if (lastStart && sub === S) lastStart.set(P);
       const alpha = sub / S;
@@ -2155,6 +2167,14 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         P[o + 2] = best[2];
       };
 
+      /** Where body collider c has carried a point (world, at the start of the substep) by the end of it. */
+      const carriedBy = (c: number, x: number, y: number, z: number): ArrayLike<number> => {
+        const [now, was] = [caps[c], capsBefore[c] ?? caps[c]];
+        return now.kind === 'radial' || was.kind === 'radial'
+          ? localToWorld(worldToLocal([x, y, z], frameOf(was as RadialSurface)), frameOf(now as RadialSurface))
+          : capsulePointBefore(was, now, x, y, z);
+      };
+
       /**
        * Contact friction (`friction`, 1.3.0; module comment 6): where the surface that pushed point i last carried its
        * position at the start of the substep (the head frame's rigid motion for the head surface, the head-frame solids
@@ -2189,13 +2209,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           P[o + 1] = Fb.origin[1] + Fb.x[1] * bx + Fb.y[1] * by + Fb.z[1] * bz;
           P[o + 2] = Fb.origin[2] + Fb.x[2] * bx + Fb.y[2] * by + Fb.z[2] * bz;
         } else {
-          // body collider: its point at the start of the substep carried to where the collider is now
-          const c = contact - 2;
-          const [now, was] = [caps[c], capsBefore[c] ?? caps[c]];
-          const q =
-            now.kind === 'radial' || was.kind === 'radial'
-              ? localToWorld(worldToLocal([Q[o], Q[o + 1], Q[o + 2]], frameOf(was as RadialSurface)), frameOf(now as RadialSurface))
-              : capsulePointBefore(was, now, Q[o], Q[o + 1], Q[o + 2]);
+          const q = carriedBy(contact - 2, Q[o], Q[o + 1], Q[o + 2]);
           P[o] = q[0];
           P[o + 1] = q[1];
           P[o + 2] = q[2];
@@ -2221,8 +2235,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         if (held?.[s]) continue;
         const base = s * np;
         const segBase = s * (np - 1);
-        // the strand before this substep, while it is being brought to rest (below: 7.)
-        const before = slowed < 1 ? { P: P.slice(3 * base, 3 * (base + np)), off: farthestOff(base, segBase) } : null;
+        // the strand before this substep (below: 7.)
+        const before = slowed < 1 || limit !== null ? { P: P.slice(3 * base, 3 * (base + np)), off: slowed < 1 ? farthestOff(base, segBase) : 0 } : null;
         // 1. root pinned
         {
           const o = 3 * base;
@@ -2411,31 +2425,58 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         // 7. a strand that is being brought to rest (REST.slows) and finds no way on at its lengths stays where it was
         // before the substep, carried by the head
         if (before) {
-          const off = farthestOff(base, segBase);
+          const off = slowed < 1 ? farthestOff(base, segBase) : 0;
           if (off > GROOVE.astray && off > before.off) {
             P.set(rigid.subarray(3, 3 * np), 3 * base + 3);
             Q.set(before.P.subarray(3), 3 * base + 3);
             handed.fill(0, 3 * base, 3 * (base + np));
           }
-          // … and what the contacts and the lengths move is no faster than SLOWED_SPEED at the end of it, and the faster the
-          // more of its own pace the hair has: the strand goes the first part of the way, each segment turned that part of its
-          // way at its length, and the rest of it in the substeps that follow
-          let most = 0;
-          for (let i = 3; i < 3 * np; i += 3) {
-            const o = 3 * base + i;
-            most = Math.max(most, Math.hypot(P[o] - rigid[i], P[o + 1] - rigid[i + 1], P[o + 2] - rigid[i + 2]));
+          // … and what the contacts and the lengths move goes, relative to the head, no faster than hair falls (`limit`, and what
+          // the body does there), and no faster than SLOWED_SPEED at the end of it, the faster the more of its own pace the hair
+          // has: the strand goes the first part of the way, each segment turned that part of its way, at its length and out of
+          // what stands in between where that length has a way out (a head thrown round by 90° in one frame left hair 14 mm
+          // inside the neck), and the rest of it in the substeps that follow
+          const room = new Float64Array(np);
+          let part = 1;
+          for (let k = 1; k < np; k++) {
+            const i = 3 * k,
+              o = 3 * (base + k);
+            const way = Math.hypot(P[o] - rigid[i], P[o + 1] - rigid[i + 1], P[o + 2] - rigid[i + 2]);
+            room[k] = limit === null ? Infinity : limit * dt;
+            if (way > room[k]) {
+              let body = 0;
+              for (let c = 0; c < caps.length; c++) {
+                if (!near(capBounds[c], P[o], P[o + 1], P[o + 2])) continue;
+                const q = carriedBy(c, before.P[i], before.P[i + 1], before.P[i + 2]);
+                body = Math.max(body, Math.hypot(q[0] - rigid[i], q[1] - rigid[i + 1], q[2] - rigid[i + 2]));
+              }
+              room[k] += body;
+            }
+            if (slowed < 1) room[k] = Math.min(room[k], (SLOWED_SPEED * dt) / (1 - slowed));
+            if (way > room[k]) part = Math.min(part, room[k] / way);
           }
-          const part = most > 0 ? (SLOWED_SPEED * dt) / ((1 - slowed) * most) : 1;
           if (part < 1) {
             const goal = P.slice(3 * base, 3 * (base + np));
             rigid.set(goal.subarray(0, 3));
-            for (let k = 1; k < np; k++) {
-              const i = 3 * k,
-                o = 3 * (base + k);
-              const L = segment[segBase + k - 1];
-              const d = [0, 1, 2].map((j) => rigid[i + j] - rigid[i - 3 + j] + part * (goal[i + j] - goal[i - 3 + j] - rigid[i + j] + rigid[i - 3 + j]));
-              const l = Math.hypot(d[0], d[1], d[2]);
-              for (let j = 0; j < 3; j++) P[o + j] = l > 1e-12 ? P[o - 3 + j] + (L / l) * d[j] : rigid[i + j];
+            // a segment that turns at its length takes a point a little farther than its part of the way: once more with less
+            for (let over = Infinity, tries = 0; over > 1.001 && tries < 8; tries++) {
+              over = 1;
+              for (let k = 1; k < np; k++) {
+                const i = 3 * k,
+                  o = 3 * (base + k);
+                const L = segment[segBase + k - 1];
+                const d = [0, 1, 2].map((j) => rigid[i + j] - rigid[i - 3 + j] + part * (goal[i + j] - goal[i - 3 + j] - rigid[i + j] + rigid[i - 3 + j]));
+                const l = Math.hypot(d[0], d[1], d[2]);
+                for (let j = 0; j < 3; j++) P[o + j] = l > 1e-12 ? P[o - 3 + j] + (L / l) * d[j] : rigid[i + j];
+                if (slowed === 1) {
+                  const at: V3 = [P[o], P[o + 1], P[o + 2]];
+                  const hit = collide(base + k);
+                  if (hit && wayOut(base + k, L, hit, false)) continue;
+                  P.set(at, o);
+                }
+                over = Math.max(over, Math.hypot(P[o] - rigid[i], P[o + 1] - rigid[i + 1], P[o + 2] - rigid[i + 2]) / room[k]);
+              }
+              part /= over;
             }
           }
         }

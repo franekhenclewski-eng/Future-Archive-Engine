@@ -29,7 +29,18 @@ import {
   type RadialSurface,
 } from '../src/engines/character-detail/hair/collision.js';
 import { groomPreset, growGroom, type Groom } from '../src/engines/character-detail/hair/groom.js';
-import { AIR_DRAG, GROOVE, HAIR_DYNAMICS_DEFAULTS, HairDynamics, lengthError, PULL_SPEED, REST, strandDeviation, type HairSequence } from '../src/engines/character-detail/hair/dynamics.js';
+import {
+  AIR_DRAG,
+  GROOVE,
+  HAIR_DYNAMICS_DEFAULTS,
+  HairDynamics,
+  lengthError,
+  PULL_SPEED,
+  REST,
+  strandDeviation,
+  type HairDynamicsParams,
+  type HairSequence,
+} from '../src/engines/character-detail/hair/dynamics.js';
 import { sequenceBody, sequenceGroomColliders } from '../src/engines/character-detail/hair/pipeline.js';
 import { armCapsules, trunkSurface, type BodyExport } from '../src/engines/character-detail/hair/torso.js';
 import { fixtureSkeleton } from './motion-fixture.js';
@@ -199,8 +210,10 @@ describe('the trunk (torso 1.2.0)', () => {
 
 describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
   it(
-    'a head that nods by 1° in 4 s does not make it creep: no point moves 1 mm a frame (4.6 mm with the rest pull dropped at once inside the body, 81 of 100 tips above 1 mm)',
+    'a head that nods by 1° in 4 s does not make it creep: no point moves 1 mm a frame (4.6 mm, 81 of 100 tips above 1 mm, before IN_BODY and PACE)',
     () => {
+      // either of the two alone holds it, so this test does not guard the rest pull that fades inside the body: that is the one
+      // on the ponytail in the plain hood in tests/character-detail-dynamics.test.ts
       const fps = 24,
         N = 7 * fps;
       const head = Array.from({ length: N }, (_, f) => posed(0, Math.sin((2 * Math.PI * f) / (4 * fps))));
@@ -231,8 +244,10 @@ describe('long hair on the trunk (hair dynamics 1.8.0)', () => {
           there = colliderToWorld(TRUNK, I);
         for (let i = 0; i < W.length; i += 3) deepest = Math.max(deepest, penetration(there, [W[i], W[i + 1], W[i + 2]]));
         measure('trunk-still', { name, turningMm: mm(most(m, 1, stands + 1)), afterMm: mm(most(m, stands + 1)), stillMm: mm(most(m, still)), deepestMm: mm(deepest) });
-        // 2 m/s: a number of its own, not the sum of the two speeds it happens to be (tests/character-detail-dynamics.test.ts)
-        expect(most(m, stands + 1)).toBeLessThanOrEqual(2 / fps);
+        // no strand goes faster than hair falls, 1 m/s (AIR_DRAG.fallSpeed; the test holds the number, so that a change of the
+        // constant cannot move it): 76 mm in a frame in the hood, pitched −33° and turned −37°, when a segment that found no way
+        // out near where it was started from another direction at once
+        expect(most(m, stands + 1)).toBeLessThanOrEqual(1.001 / fps);
         expect(most(m, still)).toBe(0);
         expect(deepest).toBeLessThan(0.001);
       },
@@ -446,12 +461,16 @@ describe('the hem of a hood (collision 1.6.0)', () => {
     () => {
       const fps = 24;
       const { head, stands } = nodTo(fps, 0.25, 0, -40);
-      const run = (hood: EquipmentContainer): number => most(moves(new HairDynamics(sequence('hem-pitch', groomOf('long', 100), head, fps, worn(hood)))), 1, stands + 1);
+      const run = (hood: EquipmentContainer, params: Partial<HairDynamicsParams> = {}): number =>
+        most(moves(new HairDynamics(sequence('hem-pitch', groomOf('long', 100), head, fps, { ...worn(hood), params }))), 1, stands + 1);
       const { hem: _, ...rigid } = HOOD;
+      // without the speed limit, which holds back what the wall does (57 mm)
+      const free = { fallSpeed: null };
       const now = run(HOOD),
-        before = run(rigid);
-      measure('hem-pitch', { mm: mm(now), withTheCollarOnTheHeadMm: mm(before) });
+        [still, before] = [run(HOOD, free), run(rigid, free)];
+      measure('hem-pitch', { mm: mm(now), withoutLimitMm: mm(still), withTheCollarOnTheHeadMm: mm(before) });
       expect(now).toBeLessThan(0.1);
+      expect(still).toBeLessThan(0.1);
       expect(before).toBeGreaterThan(0.3);
     },
     TIMEOUT,
@@ -470,10 +489,13 @@ describe('the hem of a hood (collision 1.6.0)', () => {
   );
 
   // an afro at the front hairline stands in front of the opening of the hood, farther out than its wall, until the wall has
-  // pressed the rest of the strand down
+  // pressed the rest of the strand down; and a strand that the wall folds went over at once (80 and 150 guides, which broke
+  // the limit until TAKE_IN.speed)
   for (const { guides, before, limit } of [
     { guides: 40, before: 14.4, limit: 0.014 },
+    { guides: 80, before: 14.2, limit: 0.014 },
     { guides: 120, before: 22.8, limit: 0.014 },
+    { guides: 150, before: 14.1, limit: 0.014 },
     { guides: 200, before: 23.9, limit: 0.014 },
   ])
     it(

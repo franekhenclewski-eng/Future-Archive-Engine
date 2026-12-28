@@ -306,9 +306,15 @@ item comes off; those describe 1.7.0 and earlier.
 - **Torso (`BodyCollider`, `sequenceBody`, torso 1.2.0 `trunkSurface`).** Decision: the hair of a moving head collides
   with the measured upper body of its character, a radial surface carried by the chest, and with the foot of the neck on
   that chest, beside the shoulder capsules. Up to 1.7.0 it knew the capsules alone and moved through the chest and the
-  back. The surface from the body export ends at the neck hole, at the arms and 40° below the chest; hair that reached such
-  an edge went round it for ever, so `trunkSurface` closes it: the arms cut at the shoulder joints, the hole of the neck
-  filled from its rim, the walls straight down. The upper arms stand beside it as two capsules a side, fitted to the
+  back. The surface from the body export ends at the neck hole, at the arms and where the band of the export ends; hair that
+  reached such an edge went round it for ever, so `trunkSurface` closes it: the arms cut at the shoulder joints, the hole of
+  the neck filled from its rim, the walls straight down below the band. It follows the body down to there
+  (`TORSO_RULES.trunkElMinDeg`, 75° under the chest). With walls straight down from 40°, as first built, tips stood up to
+  30.6 mm inside the shirt at the small of the back, which goes out again under the shoulder blades (e2e-03, turned −27°
+  and pitched −22°). Worn equipment is part of the surface and is exported whole (`body_export.py` 1.1.0). 1.0.0 cut a
+  backpack at the lower edge of its band: of the pack of e2e-01-field the lid was left, a plank of two triangles. 46 of 100
+  strands lay on it at frame 0, 23 went through the outline of the pack, and they dropped off it when the head moved (147
+  mm in one frame of the command's head turn). An item with an open edge is left out of the surface. The upper arms stand beside it as two capsules a side, fitted to the
   outermost layer of the sleeve from the shoulder joint to the elbow and carried by the bone of the upper arm
   (`armCapsules`, `ARM_RULES`): without them hair that slid over the edge of the trunk went into the arm (e2e-01 turned
   61°: 14 of 100 strands more than 5 mm deep in the sleeve and one 16.4 mm; now 6 and 10.1 mm, because an arm is no
@@ -349,13 +355,22 @@ item comes off; those describe 1.7.0 and earlier.
   now 2.3 and 2.8 mm. All three numbers are estimates. Consequence: under a figure that barely moves hair sinks slowly
   instead of falling, and a strand that a contact should move farther than 2 mm in a frame stands in that body meanwhile
   (up to 3.9 mm deep, one strand of 60).
+- **No strand is faster than a fall (`fallSpeed`, the last step of a strand).** Decision: relative to the head no point goes
+  faster than hair falls (1 m/s) and what the body does at its place, also where contacts and segment lengths would move
+  it farther. The drag and the pull bound what drives a strand, not what the solve makes of it: a segment that found no way
+  out near where it was started from another direction at once (next item), and a lock went over in one frame, 78.7 mm
+  under a nod of 6.5° and up to 147 mm where hair lay on the lid of a backpack. A point that would go farther goes that
+  part of the way, turned about the point before it, so that its segment keeps its length, and is led out of what it meets
+  there only where a place at its length is found; where none is, it stands in that body for the frames the way takes. There
+  is no bound while an item goes off and in the pre-roll, nor in the 1.2 and 1.3 presets. Tried and not taken: always out of
+  the body, then the length gives (4.4 % in the hood that leaves no room).
 - **Grooves (`grooves: 'solve'`).** Decision: a point that touches two colliders and is left off its segment length goes
   onto the line where their two tangent planes meet, at the end nearer to where it was. (Taking the end with the smaller
   error, as the first version did, let a lock jump from end to end for ever, 98 to 170 mm a frame.) Where that end is no
   place either, the walls close in front of the point and it stays where it was before the substep, carried by the head.
   Only a point that has no way out there either and is more than 0.5 % off its length (`GROOVE.astray`) starts elsewhere:
-  from the direction its segment has in the groom, then from 26 fixed directions (`WAYS`). Such a start is a jump; without
-  the bound, hair wedged in a hood that leaves it no room jumped for ever (170 to 195 mm a frame), and none is made any
+  from the direction its segment has in the groom, then from 26 fixed directions (`WAYS`). Such a start is a jump, which the
+  last step of the strand spreads over frames; without the bound of 0.5 %, hair wedged in a hood that leaves it no room jumped for ever (170 to 195 mm a frame), and none is made any
   more once the strands are brought to rest. At the open edge of a container the plane is that of the opening, not the
   wall's: a strand between the neck and a collar that turns with the head was put back on the wall and left through the
   opening again, 10.8 mm a frame for ever. The proposed cause of
@@ -387,8 +402,10 @@ item comes off; those describe 1.7.0 and earlier.
   and hair farther out than the wall comes to it within 4 frames. The wall ends at the face opening and at the hem, so
   the tail of an afro strand at the front hairline stayed in front of it until the wall had pressed the rest of the
   strand down; then it went on the wall, through the front of the hood, in one substep of the last frames (35.0 mm in
-  one frame on e2e-03 with 100 guides, 36.9 with 1.7.0; now 14.4; over nine afros on the three heads 9.5 to 18.6 mm,
-  15.3 to 35.0 before). Every point is inside at the end of frame on + `containFrames` − 1, as before. Tried and not
+  one frame on e2e-03 with 100 guides, 36.9 with 1.7.0). And while an item goes on no strand goes faster than 0.2 m/s
+  (`TAKE_IN.speed`): the wall presses a strand of an afro together and it folds over at once otherwise, 14.2 mm in a frame
+  with 80 guides, up to 18.6 on the heads. The wall itself moves an afro by 0.1 to 0.17 m/s. Tried: 0.3 m/s (up to 13.5
+  mm on the heads instead of 13.0, 11.8 instead of 11.2 on the fixture) and 0.15 (12.9 on the fixture). Every point is inside at the end of frame on + `containFrames` − 1, as before. Tried and not
   taken: a wall that takes hair in at 0.1 m/s at any time (hair stood outside a worn helmet for up to 6 frames longer
   than the donning lasts, and hair without room jumped by 87 mm instead of 25); either part alone (29.7 and 32.5 mm left
   on that head); a wall that is closed after 10 of the 15 frames (9.2 mm there, but the afro then moved more in a change
