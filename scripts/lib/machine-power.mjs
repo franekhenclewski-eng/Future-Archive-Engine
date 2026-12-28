@@ -167,7 +167,8 @@ export function decide({ tasks, reading, now, times = TIMES, background = false,
     return hungry && x.gets >= 0.1 ? misses(hungry) : null;
   };
   const holdNext = all.some((t) => within(t.held, times.step)) ? undefined : backwards.find(takes);
-  const freeNext = all.some((t) => within(t.freed, times.step)) ? undefined : held[0];
+  // not one whose `run` was stopped: nobody would let it go
+  const freeNext = all.some((t) => within(t.freed, times.step)) ? undefined : held.find((t) => live.includes(t));
 
   const idle = reading.cpu === null ? 0 : (1 - reading.cpu) * cores;
   /** What still keeps a task down that gave way and could get `room` cores otherwise, or null. */
@@ -325,8 +326,20 @@ const CHILD = 1 << ((os.constants.signals.SIGCHLD ?? 17) - 1);
 const hasChild = (text, key) => (Number.parseInt(new RegExp(`^${key}:\\s+\\w{8}(\\w{8})$`, 'm').exec(text)?.[1] ?? '0', 16) & CHILD) !== 0;
 
 /**
+ * Whether a program reads from a descriptor (signalfd) what becomes of those it started, as `script` does. That is all it ever learns
+ * of them, and while one note waits to be read, the next is lost. `text`: its status.
+ */
+function readsOf(system, pid, text = statusOf(system, pid)) {
+  // few block the signal, and the rest is dear
+  if (!hasChild(text, 'SigBlk')) return false;
+  const dir = `/proc/${pid}/fdinfo`;
+  return (quiet(() => system.list(dir)) ?? []).some((fd) => hasChild(quiet(() => system.file(`${dir}/${fd}`)) ?? '', 'sigmask'));
+}
+
+/**
  * Adds the memory of each process and whether it runs under this account (`mine`; null: it has ended meanwhile), on Linux also whether
- * a signal about a program that it started still waits for it (`unheard`).
+ * a note about a program that it started waits to be read by it (`unheard`, `readsOf`). The same signal waits for an instant for every
+ * shell that starts short programs, and tells nothing about it.
  */
 function details(system, family) {
   return family.map((p) => {
@@ -336,7 +349,7 @@ function details(system, family) {
     // without the pages of files, which many processes share and which the system drops when it needs them
     const kb = (key) => Number(new RegExp(`^${key}:\\s+(\\d+) kB$`, 'm').exec(text)?.[1] ?? 0);
     if (!uids) return { ...p, mine: null, memory: 0 };
-    return { ...p, mine: uids.every((u) => Number(u) === system.uid), memory: (kb('RssAnon') + kb('RssShmem')) * 1024, unheard: hasChild(text, 'ShdPnd') };
+    return { ...p, mine: uids.every((u) => Number(u) === system.uid), memory: (kb('RssAnon') + kb('RssShmem')) * 1024, unheard: hasChild(text, 'ShdPnd') && readsOf(system, p.pid, text) };
   });
 }
 
@@ -557,17 +570,6 @@ export function groupsOf(list, procs) {
   const next = () => open.find((id) => !found.has(id) && all(id, below(id)));
   for (let id = next(); id; id = next()) found.add(id);
   return [...found].filter((id) => !asleep(id)).map((id) => [id, starts.get(id) ?? null]);
-}
-
-/**
- * Whether a program reads from a descriptor (signalfd) what becomes of those it started, as `script` does. That is all it ever learns
- * of them, and while one note waits to be read, the next is lost.
- */
-function readsOf(system, pid) {
-  // few block the signal, and the rest is dear
-  if (!hasChild(statusOf(system, pid), 'SigBlk')) return false;
-  const dir = `/proc/${pid}/fdinfo`;
-  return (quiet(() => system.list(dir)) ?? []).some((fd) => hasChild(quiet(() => system.file(`${dir}/${fd}`)) ?? '', 'sigmask'));
 }
 
 /**
@@ -1086,28 +1088,27 @@ export async function run(
   let wake;
   const interrupted = new Promise((done) => (wake = done));
 
-  /** The programs of the last hold that can still stop themselves because of it, and since when nothing shows that they will. */
-  let owed = new Map();
+  /** The programs of the last hold (`all`), those that have not read of it yet (`unheard`), and until when any of them can stop itself because of it. */
+  let owed = { until: 0, all: new Set(), unheard: new Set() };
   const letGo = (list = processes(system)) => {
     if (me.state !== 'held') return;
     goOn(system, list, me.groups);
     // one with the groups as its arguments: what goes through a pipe gets there only after this has returned, and Ctrl+Z stops this program before
     tail = quiet(() => guardOf(system, same(list, me.groups)));
     guard?.stdin.write('\n');
-    owed = new Map(inside(list, me.groups).map((p) => [keyOf(p), performance.now()]));
+    const all = new Set(inside(list, me.groups).map(keyOf));
+    owed = { until: performance.now() + times.slice, all, unheard: all };
     me = { ...me, state: 'running', held: null, freed: Date.now(), calm: null, groups: [] };
   };
-  /** As the guard does, but for as long as it takes: one that waits for whoever reads its output hears of the hold when that is over. */
+  /**
+   * As the guard does, but for as long as it takes: one that waits for whoever reads its output reads of the hold when that is over,
+   * stops itself, and whoever started it may do the same then. What it has to read after that is about something else.
+   */
   const again = (procs) => {
     const at = performance.now();
-    owed = new Map(
-      procs.flatMap((p) => {
-        const last = owed.get(keyOf(p));
-        if (last === undefined || (!p.unheard && at - last > times.slice)) return [];
-        if (p.state === 'T') quiet(() => system.kill(p.pid, 'SIGCONT'));
-        return [[keyOf(p), p.unheard ? at : last]];
-      }),
-    );
+    owed.unheard = new Set(procs.filter((p) => p.unheard && owed.unheard.has(keyOf(p))).map(keyOf));
+    if (owed.unheard.size) owed.until = at + times.slice;
+    if (at < owed.until) for (const p of procs) if (p.state === 'T' && owed.all.has(keyOf(p))) quiet(() => system.kill(p.pid, 'SIGCONT'));
   };
   const hold = async (groups, hurry) => {
     // the one of the last hold may not be done yet
@@ -1142,6 +1143,8 @@ export async function run(
   const pause = () => {
     letGo();
     me = background.out(me);
+    // nobody writes it until this goes on, and the others would take it for held
+    quiet(() => registry.write(me));
     process.kill(process.pid, 'SIGSTOP');
   };
   process.on('SIGTSTP', pause);
@@ -1217,9 +1220,14 @@ export async function run(
       const can = pausable ? groupsOf(list, procs) : [];
       const held = same(list, me.groups).filter(([id]) => list.some((p) => p.pgid === id));
       const groups = [...held, ...can.filter(([id]) => !held.some(([h]) => h === id))];
-      me.pausable = groups.length > 0;
+      me.pausable = !stopped && groups.length > 0;
       const part = pausable && procs.some((p) => p.mine !== null && !'TZX'.includes(p.state) && !groups.some(([id]) => id === p.pgid));
-      const cannot = part ? `can${groups.length ? ' be held only in part' : 'not be held'}: some of it belongs to another account or stands still already` : null;
+      const cannot =
+        pausable && stopped
+          ? 'not held any more after a signal'
+          : part
+            ? `can${groups.length ? ' be held only in part' : 'not be held'}: some of it belongs to another account or stands still already`
+            : null;
       // at the first look it has just begun
       if (seen) {
         const m = measure(system, procs, seen, (performance.now() - before) / 1000, reading);
@@ -1236,7 +1244,7 @@ export async function run(
       me.note ??= cannot;
       me.calm = row.calm;
       if (row.does === 'run') letGo(list);
-      else if (!stopped && (me.state === 'running' || can.length)) {
+      else if (me.state === 'running' || can.length) {
         await hold(groups, (late) => mac || share(details(system, late), { nice: 0, oom: null }));
         // that was for the moment
         if (!mac) share(procs, row);

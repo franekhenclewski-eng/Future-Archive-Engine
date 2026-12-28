@@ -234,6 +234,8 @@ describe('machine power: holding and letting go', () => {
     expect(does([idle, a, b])).toEqual(['run', 'run', 'hold']);
     expect(does([idle, { ...a, state: 'running', held: null, freed: ago(9) }, b])).toEqual(['run', 'run', 'hold']);
     expect(does([idle, { ...a, state: 'running', held: null, freed: ago(11) }, b])).toEqual(['run', 'run', 'run']);
+    // its `run` was stopped and cannot let it go: the next one does not wait for that
+    expect(does([idle, { ...a, beat: ago(16) }, b])[2]).toBe('run');
   });
 
   it('lets go at once when nothing more important runs, its priority was raised, or a more important task waits for its lock', () => {

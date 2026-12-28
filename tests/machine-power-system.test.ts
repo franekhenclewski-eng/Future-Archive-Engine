@@ -62,6 +62,11 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** SIGCHLD in a mask of /proc. Its number is 17 on Linux and 20 on macOS, where these tests imitate Linux too. */
+const CHILD = (1n << BigInt((os.constants.signals.SIGCHLD ?? 17) - 1)).toString(16).padStart(16, '0');
+const NOTHING = CHILD.replace(/./g, '0');
+/** When the guard of a held command lets it go: seconds after the program that held it is gone. */
+const ROUNDS = [0, 1, 3, 7, 15, 30];
 
 /** A small generator with a seed (mulberry32), so that a failure can be repeated. */
 const random = (seed: number) => {
@@ -111,6 +116,8 @@ interface Sim {
   blocks?: boolean;
   /** it waits for whoever reads its output, and hears nothing meanwhile */
   busy?: boolean;
+  /** whether a signal about a short program that it has started waits for it now, as at many looks at a shell */
+  noted?: () => boolean;
   end?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** macOS: put into the background by another program, or by itself */
   from?: { outside: boolean; inside: boolean };
@@ -214,7 +221,7 @@ class World implements System {
     if (name === '/proc/self/schedstat') return '5 5 5\n';
     if (name === '/proc/locks') return this.locks;
     const [, by] = /^\/proc\/(\d+)\/fdinfo\/5$/.exec(name) ?? [];
-    if (by && this.at(by).echoes) return 'pos:\t0\nflags:\t02004002\nmnt_id:\t15\nino:\t60\nsigmask:\t0000000000010000\n';
+    if (by && this.at(by).echoes) return `pos:\t0\nflags:\t02004002\nmnt_id:\t15\nino:\t60\nsigmask:\t${CHILD}\n`;
     const [, pid, what, tid] = /^\/proc\/(\d+)\/(\w+)(?:\/(\d+)\/schedstat)?$/.exec(name) ?? [];
     if (!pid) throw new Error(`no ${name}`);
     const p = this.at(pid);
@@ -222,8 +229,9 @@ class World implements System {
     if (tid) return `${Math.round((p.ran * 1e9) / threads)} ${Math.round((p.waited * 1e9) / threads)} 1\n`;
     if (what === 'stat') return `${p.pid} (a (b) c) ${p.stopped ? 'T' : p.deep ? 'D' : 'R'} ${p.ppid} ${p.sid} ${p.sid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${p.start} 0 0\n`;
     if (what === 'status') {
-      const [other, child] = [p.euid ?? p.uid, (1n << BigInt((os.constants.signals.SIGCHLD ?? 17) - 1)).toString(16)];
-      return `Name:\ta\nUid:\t${p.uid}\t${other}\t${other}\t${other}\nRssAnon:\t${Math.round(p.memory / 1024)} kB\nRssFile:\t999 kB\nRssShmem:\t0 kB\nSigPnd:\t0000000000000000\nShdPnd:\t${(p.told ? child : '').padStart(16, '0')}\nSigBlk:\t${(p.echoes || p.blocks ? child : '').padStart(16, '0')}\n`;
+      const other = p.euid ?? p.uid;
+      const [pending, blocked] = [p.told || p.noted?.(), p.echoes || p.blocks].map((x) => (x ? CHILD : NOTHING));
+      return `Name:\ta\nUid:\t${p.uid}\t${other}\t${other}\t${other}\nRssAnon:\t${Math.round(p.memory / 1024)} kB\nRssFile:\t999 kB\nRssShmem:\t0 kB\nSigPnd:\t${NOTHING}\nShdPnd:\t${pending}\nSigBlk:\t${blocked}\n`;
     }
     if (what === 'autogroup') return `/autogroup-${p.sid} nice ${p.nice}\n`;
     if (what === 'oom_score_adj') return `${p.oom}\n`;
@@ -322,7 +330,7 @@ class World implements System {
       const go = () => {
         const each = () => groups.forEach((g) => this.hearers(g).length && this.kill(g, 'SIGCONT'));
         each();
-        for (const s of [1, 3, 7, 15, 30]) timers.push(setTimeout(each, s * 1000));
+        for (const s of ROUNDS.slice(1)) timers.push(setTimeout(each, s * 1000));
       };
       const stdin = new EventEmitter() as EventEmitter & Record<string, unknown>;
       stdin.write = (line: string, done?: () => void) => {
@@ -1032,6 +1040,51 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
   });
 
+  it('lets a `script` go also when the one in it, which waited, hears of the hold much later and stops itself: then this one does so too', async () => {
+    const { world, side, task, memory, end } = await beside();
+    side.echoes = true;
+    const inner = world.add({ ppid: side.pid, echoes: true, busy: true });
+    const all = [side, inner, world.add({ ppid: inner.pid })];
+    await memory(false, 16);
+    expect([all.map((p) => p.stopped), task().state]).toEqual([[true, true, true], 'held']);
+    await memory(true, 120);
+    expect([all.map((p) => p.stopped), inner.told]).toEqual([[false, false, false], 'stopped']);
+    inner.busy = false;
+    world.hear(inner);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(side.stopped).toBe(true);
+    await pass(world, 5);
+    expect(all.map((p) => p.stopped)).toEqual([false, false, false]);
+    await end();
+  });
+
+  it.each([
+    ['a shell starts one short program after the other, and hears of one at every look', { noted: (): boolean => true }],
+    ['a program does so that reads of them from a signalfd, and has read of the hold', { echoes: true, noted: (): boolean => Date.now() % 5000 < 3000 }],
+  ])('does not let go what somebody stops long after a hold, though %s', async (_, what) => {
+    const { world, side, memory, end } = await beside();
+    const job = world.add({ ppid: side.pid, ...what });
+    await memory(false, 10);
+    expect(job.stopped).toBe(true);
+    // it goes on after 10 seconds, and for half a minute from then on more than once
+    await memory(true, 60);
+    expect(job.stopped).toBe(false);
+    job.stopped = true;
+    await pass(world, 40);
+    expect(job.stopped).toBe(true);
+    job.stopped = false;
+    await end();
+  });
+
+  it('forgets the task of a `run` that was killed at the first look, though a shell in it starts one short program after the other', () => {
+    const { world, registry } = simulated();
+    const side = world.add({ stopped: true, noted: () => true });
+    const groups = [[side.pid, side.start]];
+    registry.write({ ...EMPTY, kind: 'run', name: 'side', priority: 'low', state: 'held', held: Date.now(), holder: [77, 1], sessions: groups, groups } as unknown as Task);
+    look(world, registry, Date.now());
+    expect([side.stopped, registry.read().tasks]).toEqual([false, []]);
+  });
+
   it('does not wait for the next look to do so, since Ctrl+Z or the end of the `run` can come first', async () => {
     const { world, side, memory, end } = await beside({ ...TIMES, tick: 7000 });
     Object.assign(side, { echoes: true, busy: true });
@@ -1119,6 +1172,27 @@ describe('machine power: `power run` in a simulated machine', () => {
     for (const { pid } of world.spawned) world.kill(-pid, 'SIGKILL');
     await pass(world, 3);
     expect(await more).toBe(137);
+  });
+
+  it('says that a task is not held any more after a signal that its command survives, and holds the next one instead', async () => {
+    const { world, deps, by, side, task, memory, end } = await beside();
+    const { kill } = world;
+    world.kill = (pid, signal) => (signal === 'SIGUSR1' ? undefined : kill(pid, signal));
+    process.emit('SIGUSR1', 'SIGUSR1');
+    world.commands.set('next', { wants: 0.5 });
+    const next = run(command('next', 'normal', { pausable: true }), deps);
+    await pass(world, 10);
+    await memory(false, 14);
+    expect([side.stopped, by('next')!.stopped]).toEqual([false, true]);
+    expect(task()).toMatchObject({ state: 'running', pausable: false, note: 'not held any more after a signal' });
+    const s = status({ rules: null }, deps);
+    await pass(world, 2);
+    expect((await s).tasks.map((t) => [t.name, t.does]).sort()).toEqual([['next', 'hold'], ['side', 'run'], ['walk', 'run']]); // prettier-ignore
+    await memory(true, 15);
+    world.quit(by('next')!, 0, null);
+    await pass(world, 1);
+    expect(await next).toBe(0);
+    await end();
   });
 
   it('gives a program that runs with the rights of another account neither a share nor a signal, though the command started it', async () => {
@@ -1974,11 +2048,12 @@ describe('machine power: measuring and sharing', () => {
   });
 
   it('tells the processor time of a tool from the shell that starts it, and passes on what the tool says', { skip: process.platform === 'win32' }, () => {
-    const spin = 'let n = 0; const end = process.cpuUsage().user + 2e5; while (process.cpuUsage().user < end) n++; console.log("a  b"); console.error("7m9s")';
-    expect(timedTool(process.execPath, ['-e', spin])).toBe('a  b\n');
-    expect(timedSeconds()).toBeGreaterThan(0.2);
+    // little work: a tool has five seconds, and on a full machine Node alone can take as long to start
+    const spin = 'i=0; while [ $((i += 1)) -lt 100000 ]; do :; done; echo "a  b"; echo 7m9s >&2';
+    expect(timedTool('/bin/sh', ['-c', spin])).toBe('a  b\n');
+    expect(timedSeconds()).toBeGreaterThan(0.02);
     expect(timedSeconds()).toBeLessThan(5);
-    expect([timedTool(process.execPath, ['-e', 'console.log(1); process.exit(3)']), timedTool('/no/such/tool', [])]).toEqual([null, null]);
+    expect([timedTool('/bin/sh', ['-c', 'echo 1; exit 3']), timedTool('/no/such/tool', [])]).toEqual([null, null]);
   });
 
   it('on a Linux without those figures takes the waiting from the load, at most what the processes that are ready did not get', () => {
@@ -2234,6 +2309,26 @@ describe('machine power: the registry', () => {
     seenBy(held, [me, proc(100), proc(102)], TIMES, { spawn });
     const how = [['ignore', 'ignore', 'ignore'], true];
     expect(calls).toEqual([['/bin/sh', ['sh', '-102', '-100'], ...how], ['/bin/sh', ['sh', '-100'], ...how]]); // prettier-ignore
+  });
+
+  elsewhere.each([
+    ['its arguments are the groups', ['-102', '-100'], ''],
+    ['the last line is, and a line without any lets nothing go', [], '-7 -8\n\n-102 -100\n'],
+  ])('the line of the guard lets the groups go six times in half a minute, as long as each is there: %s', (_, groups, input) => {
+    let line = '';
+    const spawn = ((_cmd: string, args: string[]) => ((line = args[1]!), Object.assign(new EventEmitter(), { unref: () => {} }))) as unknown as System['spawn'];
+    seenBy(held, [me, proc(100, { state: 'T' })], TIMES, { spawn });
+    // the shell itself runs it, but nothing sleeps and nobody gets a signal: group 100 is gone after three seconds, or all are
+    const play = (gone: string, text = input) => {
+      const pretend = `t=0; trap 'echo end $t' EXIT; sleep() { t=$((t + $1)); }; kill() { echo "$t $*"; ! { ${gone}; }; }; `;
+      return spawnSync('/bin/sh', ['-c', pretend + line, 'sh', ...groups], { encoding: 'utf8', input: text })
+        .stdout.trim()
+        .split('\n');
+    };
+    expect(play('[ "$2" = -100 ] && [ $t -ge 3 ]')).toEqual([...ROUNDS.flatMap((s) => (s > 3 ? [`${s} -CONT -102`] : [`${s} -CONT -102`, `${s} -CONT -100`])), 'end 30']);
+    expect(play('true')).toEqual(['0 -CONT -102', '0 -CONT -100', 'end 0']);
+    // the holder says so with an empty line when it has let them go itself
+    expect(play('false', `${input}\n`)).toEqual(['end 0']);
   });
 
   it('leaves a group alone whose number was given away', () => {
@@ -2894,6 +2989,12 @@ describe('machine power: with real programs', () => {
     run.child.kill('SIGTSTP');
     await until('the stopped holder', () => processes(SYSTEM).find((p) => p.pid === run.child.pid)?.state === 'T');
     await goesOn(pid);
+    // the others do not take it for held: they would wait for it, and let it go again and again
+    expect(
+      registry()
+        .read()
+        .tasks.find((t) => t.name === 'side'),
+    ).toMatchObject({ state: 'running', held: null, groups: [] });
     run.child.kill('SIGCONT');
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(5);
@@ -2908,6 +3009,31 @@ describe('machine power: with real programs', () => {
     await goesOn(pid);
     run.child.kill('SIGTERM');
     expect(await run.code).toBe(5);
+  });
+
+  elsewhere('lets a command go on that stops itself three times, when nobody is left of those who held it', async () => {
+    const child = spawn('sh', ['-c', 'for i in 1 2 3; do kill -STOP $$; done; exit 5'], { detached: true, stdio: 'ignore' });
+    started.push(child);
+    const pid = child.pid!;
+    await until('the stopped command', () => stopped(pid));
+    const group = [pid, processes(SYSTEM).find((p) => p.pid === pid)!.start];
+    // the number of its `run` belongs to another program by now
+    registry().write({
+      ...EMPTY,
+      id: '00000002',
+      kind: 'run',
+      name: 'side',
+      priority: 'low',
+      state: 'held',
+      held: Date.now(),
+      beat: Date.now(),
+      holder: [pid, 1],
+      sessions: [group],
+      groups: [group],
+    } as unknown as Task);
+    look(SYSTEM, registry(), Date.now());
+    await until('its end', () => child.exitCode !== null);
+    expect([child.exitCode, registry().read().tasks]).toEqual([5, []]);
   });
 
   elsewhere('lets a held command go on when its holder can no longer look: here its registry is gone', async () => {

@@ -90,7 +90,7 @@ export interface Process {
   /** macOS: the highest priority that one of its threads has now */
   pri?: number;
 }
-/** `unheard`: a signal about a program that it started still waits for it (Linux) */
+/** `unheard`: a note about a program that it started waits to be read by it, for those that read it as `script` does (Linux) */
 export type OwnProcess = Process & { mine: boolean | null; memory: number; unheard?: boolean };
 export interface System extends LoadSystem {
   pid: number;
