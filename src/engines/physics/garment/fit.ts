@@ -581,8 +581,8 @@ export class GarmentFit {
     if (limb[T[q.tri * 3]] === anchor) return null;
     const p = c.target.subarray(i * 3, i * 3 + 3);
     const over = this.body.signed(p[0], p[1], p[2], this.options.frameReach, (t) => limb[T[t * 3]] === anchor && this.own(c, i, T[t * 3]));
-    if (!over || over.signed <= 0) return null;
-    // over it, not beside its border: the nearest point is the one straight under the particle
+    if (!over) return null;
+    // over it, not under it or beside its border: the nearest point is the one straight under the particle
     const up = [0, 1, 2].reduce((h, a) => h + (p[a] - over.point[a]) * over.normal[a], 0);
     return up > 0.9 * over.distance ? over : null;
   }

@@ -528,11 +528,9 @@ describe('the options of a layer relation and of a body region', () => {
     expect(lastCorrectionM).toBeLessThan(1e-4);
   });
 
-  it('cloth over the trunk that an arm has gone through stays on the trunk’s side of it, whichever side of the arm is nearer', () => {
-    // Regression (review of the motion solve, a particle of the armpit of e2e-03): the nearest skin that could be its own was
-    // that of the arm, so it left the arm by the nearest side, and by the other side once the arm had moved on by a
-    // millimetre. Here a bar passes sideways through a patch of cloth 18 mm over a flat trunk, and leaves 4 mm under it
-    const bar = (cx: number) => Array.from({ length: 32 }, (_, v) => [cx + 0.012 * Math.cos((v * Math.PI) / 8), v < 16 ? -0.06 : 0.06, 0.016 + 0.012 * Math.sin((v * Math.PI) / 8)]).flat();
+  describe('the skin a particle lies over, between a flat trunk and a bar that passes over it', () => {
+    /** 8 round, 24 mm thick, along y; its axis `cx`, `cz` */
+    const bar = (cx: number, cz = 0.016) => Array.from({ length: 32 }, (_, v) => [cx + 0.012 * Math.cos((v * Math.PI) / 8), v < 16 ? -0.06 : 0.06, cz + 0.012 * Math.sin((v * Math.PI) / 8)]).flat();
     const trunk = Array.from({ length: 49 }, (_, v) => [((v % 7) - 3) * 0.02, (Math.floor(v / 7) - 3) * 0.02, 0]).flat();
     const tris: number[] = [];
     for (let v = 0; v < 42; v++) if (v % 7 < 6) tris.push(v, v + 1, v + 8, v, v + 8, v + 7);
@@ -540,35 +538,118 @@ describe('the options of a layer relation and of a body region', () => {
       const next = v === 64 ? 49 : v + 1;
       tris.push(v, v + 16, next, next, v + 16, next + 16);
     }
-    const patch = {
-      id: 'patch',
-      simulation: 'cloth' as const,
-      material: garmentMaterial('cotton')!,
-      tris: Uint32Array.of(0, 1, 2),
-      bind: Float64Array.of(-0.001, -0.001, 0.018, 0.001, -0.001, 0.018, 0, 0.001, 0.018),
-      maxDistanceM: 0.05,
+    /** a small patch of cloth, 18 mm over the trunk at `x` */
+    const patch = (x: number) => Float64Array.of(x - 0.001, -0.001, 0.018, x + 0.001, -0.001, 0.018, x, 0.001, 0.018);
+    const tri = patch(0);
+    /** the patch put at `x`, solved with the bar at each place it goes through; the regions of the flat part and of the bar */
+    const solve = (
+      bars: number[][],
+      x = 0,
+      parts: [string, number][] = [
+        ['chest', 0],
+        ['upperArms', 1],
+      ],
+    ) => {
+      const [flat, round] = parts.map(([name, side]) => ({ region: BODY_REGIONS.indexOf(name as (typeof BODY_REGIONS)[number]), side }));
+      const of = (what: 'region' | 'side') => Uint8Array.from({ length: 81 }, (_, v) => (v < 49 ? flat : round)[what]);
+      const fit = new GarmentFit({
+        body: { tris: Uint32Array.from(tris), bind: Float64Array.from([...trunk, ...bar(0.045)]), regions: { region: of('region'), side: of('side'), counts: {} as never } },
+        collision: BodyCollisionSchema.parse({}),
+        garments: [{ id: 'patch', simulation: 'cloth', material: garmentMaterial('cotton')!, tris: Uint32Array.of(0, 1, 2), bind: tri, maxDistanceM: 0.05 }],
+        relations: [],
+        order: ['patch'],
+      });
+      return bars.map((at) => fit.solve(Float64Array.from([...trunk, ...at]), { patch: patch(x) }).positions.patch);
     };
-    const region = (v: number) => BODY_REGIONS.indexOf(v < 49 ? 'chest' : 'upperArms');
-    const fit = new GarmentFit({
-      body: {
-        tris: Uint32Array.from(tris),
-        bind: Float64Array.from([...trunk, ...bar(0.045)]),
-        regions: { region: Uint8Array.from({ length: 81 }, (_, v) => region(v)), side: Uint8Array.from({ length: 81 }, (_, v) => (v < 49 ? 0 : 1)), counts: {} as never },
-      },
-      collision: BodyCollisionSchema.parse({}),
-      garments: [patch],
-      relations: [],
-      order: ['patch'],
+    const through = Array.from({ length: 17 }, (_, i) => bar((8 - i) / 1000));
+
+    // Regression (review of the motion solve, a particle of the armpit of e2e-03): the nearest skin that could be its own was
+    // that of the arm, so it left the arm by the nearest side, and by the other side once the arm had moved on by a
+    // millimetre. Here the bar passes sideways through the patch, and leaves 4 mm under it
+    it.each<[string, [string, number][]]>([
+      [
+        'an arm over the trunk',
+        [
+          ['chest', 0],
+          ['upperArms', 1],
+        ],
+      ],
+      [
+        'a leg over the trunk',
+        [
+          ['hips', 0],
+          ['thighs', 2],
+        ],
+      ],
+      [
+        'the left arm over the right one',
+        [
+          ['forearms', 2],
+          ['forearms', 1],
+        ],
+      ],
+      [
+        'the right leg over the left one',
+        [
+          ['calves', 1],
+          ['calves', 2],
+        ],
+      ],
+      [
+        'an arm over a leg',
+        [
+          ['thighs', 1],
+          ['forearms', 1],
+        ],
+      ],
+    ])('cloth that another part of the body has gone through stays on its own side of it, whichever side is nearer: %s', (_, parts) => {
+      solve(through, 0, parts).forEach((at, k) => {
+        for (let i = 0; i < 9; i += 3) {
+          const where = `${8 - k} mm`;
+          expect(Math.hypot(at[i] - tri[i], at[i + 1] - tri[i + 1]), where).toBeLessThan(1e-9);
+          expect(at[i + 2], where).toBeGreaterThan(0);
+          // under the bar: 4 mm at its lowest, 9.5 mm at the particle furthest from there
+          expect(at[i + 2], where).toBeLessThan(0.0095 / 2);
+        }
+      });
     });
-    for (let mm = 8; mm >= -8; mm--) {
-      const { positions } = fit.solve(Float64Array.from([...trunk, ...bar(mm / 1000)]), { patch: patch.bind });
-      for (let i = 0; i < 9; i += 3) {
-        expect(Math.hypot(positions.patch[i] - patch.bind[i], positions.patch[i + 1] - patch.bind[i + 1]), `${mm} mm`).toBeLessThan(1e-9);
-        expect(positions.patch[i + 2], `${mm} mm`).toBeGreaterThan(0);
-        // under the bar: 4 mm at its lowest, 9.5 mm at the particle furthest from there
-        expect(positions.patch[i + 2], `${mm} mm`).toBeLessThan(0.0095 / 2);
-      }
-    }
+
+    it('within one limb the nearest skin stays its own: cloth leaves it by the nearest side', () => {
+      // the joints of one arm, and the trunk with the hips: a fold of one part, not another one that has come through
+      const near = (parts: [string, number][]) => solve([bar(0, 0.0065)], 0, parts)[0][8];
+      expect(
+        near([
+          ['upperArms', 1],
+          ['forearms', 1],
+        ]),
+      ).toBeGreaterThan(0.018);
+      expect(
+        near([
+          ['chest', 0],
+          ['hips', 0],
+        ]),
+      ).toBeGreaterThan(0.018);
+      expect(
+        near([
+          ['chest', 0],
+          ['forearms', 1],
+        ]),
+      ).toBeLessThan(0.001);
+    });
+
+    it('beside an arm that has not come through it, cloth keeps to the skin of that arm', () => {
+      // 0.1 to 1.3 mm off the upper side of the bar, 60 degrees over its middle, with the bar between it and the trunk
+      const [a, r] = [Math.PI / 3, 0.0125];
+      const [at] = solve([bar(-r * Math.cos(a), 0.018 - r * Math.sin(a))]);
+      for (let i = 0; i < 9; i++) expect(Math.abs(at[i] - tri[i])).toBeLessThan(0.002);
+    });
+
+    it('where the trunk ends beside a particle and not under it, cloth leaves the arm by the nearest side', () => {
+      // 40 mm past the border of the trunk: its nearest skin there is no floor under the particle
+      const x = 0.1;
+      const [at] = solve([bar(x, 0.0085)], x);
+      for (let i = 2; i < 9; i += 3) expect(at[i]).toBeGreaterThan(0.0205);
+    });
   });
 
   it('a masked region is left alone: its skin stands through the shirt as before, and the check says so', () => {
