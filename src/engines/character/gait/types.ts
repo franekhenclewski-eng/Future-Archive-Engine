@@ -425,7 +425,7 @@ export interface SitStart {
   to: number;
   /** the actions that have to move by as much with it */
   along: readonly Action[];
-  /** how long the sit has to last at the least, when its own end is too early for one of these starts (s) */
+  /** how long the sit has to last at the least, when its own end is too early for one of these starts or it is too short for them (s) */
   lasts?: number;
   /** for how many tenths of a second later starts work as well (at most ten) */
   more: number;

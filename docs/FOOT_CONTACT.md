@@ -416,11 +416,12 @@ on another step.
   the first later one, or the nearest before or after where something holds the character away. When nothing but a move of
   what begins with the sit helps (a `type` without an end that begins with it would turn the character away as soon as the
   sit begins later), the message names that too: "start the sit at 5.80s or later, and move the `type` at 4.3s by as much".
-  Where the `end` as it is written would be too early for one of the starts that are named, it says how long the sit has to
-  last: "start the sit at 5.80s or later, and let it last at least 2.29 s". A second sit on a chair can be too short at its
-  own start: when it lasts less than about 2.4 s the character waits in front of the chair and does not turn before it, and
-  the message says only that. More time is asked for only where it helps: a chair that stands less than 28° askew but more
-  than 0.2 m beside the character asks for another place or a `turn`, however late the sit is.
+  Where the `end` as it is written would be too early for one of the starts that are named, or the sit too short for them, it
+  says how long the sit has to last: "start the sit at 5.80s or later, and let it last at least 2.29 s". A second sit on a
+  chair can be too short at its own start: when it lasts less than about 2.4 s the character waits in front of the chair and
+  does not turn before it, and the message says only that. Where no start works it asks for more time, and names what has to
+  go on or to end with that when time alone does not help; a chair that stands less than 28° askew but more than 0.2 m beside
+  the character asks for another place or a `turn` instead, however late the sit is.
 - When time is short, sitting down and getting up take 0.6 s each. Faster than that the hips would fall: 0.33 m in the
   0.4 s of an action's blend needs 1.2 times the acceleration of gravity.
 - A walk, or a sit on another seat, ends a sit in time to get up and step away. Between two sits that are close together

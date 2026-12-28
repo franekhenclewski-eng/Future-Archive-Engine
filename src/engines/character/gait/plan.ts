@@ -95,16 +95,24 @@ const START_TRIES = 8;
 /**
  * The start that a refused sit names, tried with everything before it. sitting.ts looks for it from where the character stands before the sit as it is
  * written, and that can depend on the sit: a walk turns with its last steps to what counts then, and what begins shortly before a sit does not. A start that
- * the whole plan refuses gives way to the one that it names instead; null when that is none.
+ * the whole plan refuses gives way to the one that it names instead; null when that is none. After a walk the later ones that are named with it are tried so
+ * too, and it goes on only as far as they work.
  */
 function tryStart(input: PlanInput, first: SitStart, repair: boolean): SitStart | null {
   const { actions } = input.placement;
+  const refusedAt = ({ sit, along, lasts }: SitStart, to: number) => {
+    const scene = sitLater(sit, to, along, lasts)(actions);
+    return layWalks(() => begin({ ...input, placement: { ...input.placement, actions: scene } }), repair).b.issues.find((i) => i.code === 'sit-room' && i.t === to);
+  };
   let start = first;
   for (let k = 0; k < START_TRIES; k++) {
     const { sit, to, along, lasts } = start;
-    const scene = sitLater(sit, to, along, lasts)(actions);
-    const refused = layWalks(() => begin({ ...input, placement: { ...input.placement, actions: scene } }), repair).b.issues.find((i) => i.code === 'sit-room' && i.t === to);
-    if (!refused) return start;
+    const refused = refusedAt(start, to);
+    if (!refused) {
+      let more = actions.some((a) => a.clip === 'walk' && a.start < sit) ? 0 : start.more;
+      while (more < start.more && !refusedAt(start, r6(to + (more + 1) / 10))) more++;
+      return { ...start, more };
+    }
     if (!refused.start) return null;
     const next = refused.start;
     const names = (a: Action) => next.along.some((x) => x.clip === a.clip && Math.abs(x.start - a.start) < 1e-9);

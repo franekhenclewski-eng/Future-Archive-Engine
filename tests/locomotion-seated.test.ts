@@ -874,6 +874,15 @@ describe('seated characters: the plan', () => {
     }
     expect(sit(5.8, 8.6).why).toBeUndefined();
     expect(sit(6.8, 8.6).why).toMatch(/let it end at/);
+    // (one that is too short wherever it is moved to, with an earlier start: half a metre in front of the seat the feet have to step)
+    const front = (start: number, end: number) => told('operator-ops11', 14, { clip: 'examine', start: 3, target: round(120, 1.6, 1.4) }, { clip: 'sit', start, end, target: round(180, 0.55, 0.45) });
+    expect(front(5, 9).why).toMatch(/the `examine` at 3s goes on through the sit and turns it away; start the sit at 4\.\d0s$/);
+    const short = front(5, 7).why!;
+    const [to, long] = /start the sit at (4\.\d0)s, and let it last at least (2\.\d\d) s$/.exec(short)?.slice(1).map(Number) ?? [NaN, NaN];
+    expect(to, short).not.toBeNaN();
+    expect(front(to, 7).why).toBeUndefined();
+    expect(front(to, to + 2).why).toMatch(/let it end at/);
+    expect(front(to, to + long).why).toBeUndefined();
   });
 
   // regression: of two things done at one place, which are one thing to the body, the first one was named, although it was over long before the sit
@@ -917,6 +926,46 @@ describe('seated characters: the plan', () => {
       expect(now.why).toBeUndefined();
       expect(between(now.heading, 0)).toBeLessThan(28.5);
     }
+  });
+
+  it('the later starts that a refused sit names after a walk work with the last steps that the walk has then', () => {
+    // (at rest at 7.46 s; its last steps turn to the `examine` when the sit begins later, and not when it begins at 6 s)
+    const sit = (start: number, end: number) => {
+      const actions = [
+        { clip: 'walk', start: 0.6, speed: 0.677, path: [[2.871, 0, -1.072]] },
+        { clip: 'examine', start: 3.7, target: [1.145, 1.4, -1.398] },
+        { clip: 'sit', start, end, target: [2.683, 0.43, -0.672] },
+      ];
+      return synthetic({ figure: characters['mira-solberg'], at: [0, 0, 0], horizon: 20, actions: actions as never }).issues.find((i) => i.code === 'sit-room')?.detail;
+    };
+    const why = sit(6, 8);
+    const named = /start the sit at (\d\.\d\d)s or up to (\d\.\d) s later, and let it last at least (\d\.\d\d) s$/.exec(why ?? '');
+    expect(named, why).not.toBeNull();
+    const [first, more, lasts] = named!.slice(1).map(Number);
+    for (let n = 0; n <= Math.round(more * 10); n++) expect(sit(tenths(first + n / 10), tenths(first + n / 10) + lasts), `${why}: +${n / 10}`).toBeUndefined();
+    expect(sit(tenths(first + more + 0.1), tenths(first + more + 0.1) + lasts)).toMatch(/the `examine` at 3\.7s goes on through the sit and turns it away/);
+  });
+
+  it('a refused sit is not asked for more time alone where something turns the figure away from its seat then', () => {
+    const turn = { clip: 'turn', start: 1, target: round(90, 2, 1.4) };
+    // in front of the seat: what turns the figure to it is over too soon
+    const front = (start: number, end?: number) =>
+      told('operator-ops11', 14, turn, { clip: 'examine', start: 1.5, ...(end === undefined ? {} : { end }), target: round(180, 1.5, 1.4) }, { clip: 'sit', start, target: round(0, 0.42, 0.45) });
+    expect(front(2, 2.6).why).toMatch(/it has not come round to the `examine` at 1\.5s yet; leave the end of the `examine` at 1\.5s out, and leave it more time before the sit$/);
+    expect(front(5).why).toBeUndefined();
+    // over it: the `press` that began with the `turn` counts again when the `examine` is over
+    const above = (start: number, end?: number) =>
+      told(
+        'operator-ops11',
+        14,
+        { ...turn, start: 0.5, target: round(180, 2, 1.4) },
+        { clip: 'press', start: 0.5, ...(end === undefined ? {} : { end }), target: round(-60, 1.5, 1.2) },
+        { clip: 'examine', start: 1.5, end: 2.6, target: round(170, 1.5, 1.4) },
+        { clip: 'sit', start, target: [0, 0.47, 0] },
+      );
+    expect(above(2).why).toMatch(/it has not come round to the `turn` at 0\.5s yet; leave it more time before the sit, and end the `press` at 0\.5s, which turns it away by then$/);
+    expect(above(5).why).toMatch(/the `press` at 0\.5s goes on through the sit and turns it away/);
+    expect(above(5, 1.8).why).toBeUndefined();
   });
 
   it('what a figure begins during its walk says which way it sits once the body could turn to it for 1.2 s', () => {

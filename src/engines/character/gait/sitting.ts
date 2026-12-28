@@ -288,6 +288,8 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       if (!reaches(its.way)) return refuse(`${is}; ${place}`, far);
       const late = seen ? `it has not come round to ${the(seen)} yet` : its.last ? `it has not turned back yet from ${the(its.last)}` : 'it has not turned its back to the seat yet';
       const why = !led ? `: ${late}` : its.now ? `: ${the(its.now)} goes on through the sit and turns it away` : '';
+      /** the first thing that would turn it away from its seat when the sit begins later */
+      let holds: Action | undefined;
       /**
        * How long the sit has to last at the least when it begins at x, the actions `along` with it; null when it does not work there, however long it is. What
        * the character faces depends on when it sits down (standing.ts `goalsOf`), so each start is planned by itself, from the plan before the sit. It is the
@@ -299,6 +301,7 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
         const moved = { ...s, start: x, end: Infinity };
         const least = approach(moved, asked, scene);
         const then = wayOf(moved, x, asked);
+        if (then.by === its.by && !sitsBack(then.to, then.way)) holds ??= then.now;
         if (t > x + 1e-9 || then.by !== its.by || !sitsBack(headingAt(pieces, x), then.way)) return null;
         const { need, limit } = layout(x);
         return need > limit + 1e-9 ? null : Math.max(need, least) - x;
@@ -335,12 +338,14 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       const nearest = later && sooner ? (s.start - sooner.start < later.start - s.start ? sooner : later) : (later ?? sooner);
       const found = own !== null ? { start: s.start, along: [], lasts: own, more: 0 } : (nearest ?? firstStart(1, true) ?? (led ? null : firstStart(-1, false)));
       const back = !its.by && !sitsBack(its.own, its.way) ? 'to turn its back to the seat' : 'to turn back, or start it with the sit';
-      const time = `${its.by?.end === undefined ? '' : `leave the end of ${the(its.by)} out, and `}leave it more time before the sit`;
+      // (more time alone does not help when what it has to come round to is over by then, or when something else turns it away then)
+      const [first, then] = seen && seen.end !== undefined ? [`leave the end of ${the(seen)} out, and `, ''] : ['', holds ? `, and end ${the(holds)}, which turns it away by then` : ''];
+      const time = `${first}leave it more time before the sit${then}`;
       const none = !led ? time : its.now ? `end that earlier, so that it has the time ${back}` : place;
       if (!found) return refuse(`${is}${why}; ${none}`, far);
       const { start: to, along, more } = found;
-      // (the message says it when the end as it is written is too early for one of the starts that it names)
-      const lasts = s.end < to + more / 10 + found.lasts - 1e-9 ? { lasts: Math.ceil(found.lasts * 100 - 1e-6) / 100 } : {};
+      // (the message says it when the end as it is written is too early for one of the starts that it names, or the sit too short for them)
+      const lasts = s.end < Math.max(s.start, to + more / 10) + found.lasts - 1e-9 ? { lasts: Math.ceil(found.lasts * 100 - 1e-6) / 100 } : {};
       return refuse(`${is}${why}`, far, { sit: s.start, to, along, more, none, ...lasts });
     }
 
