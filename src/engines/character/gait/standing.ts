@@ -484,16 +484,25 @@ function planTurn(
     if (turn) return turn;
     tries++;
   }
-  // not enough time for the whole turn: as far as the pairs take it
-  n = Math.min(n, top);
-  if (open || n < 1) return null;
-  const goal = target(ts + n * P);
-  if (goal === null) return null;
-  for (let part = Math.min(1, (n * PAIR_TURN) / Math.abs(goal - yaw)); part > 0.05; part *= 0.9) {
-    const turn = build(n, part);
-    if (turn) return turn;
+  if (open) return null;
+  // not enough time for the whole turn: as far as the pairs take the body, and after them the hips alone. The most pairs do not always take it the
+  // farthest: fewer leave the hips the time to lead
+  let best: SteppedTurn | null = null;
+  let most = 0;
+  for (n = Math.min(n, top); n >= 1; n--) {
+    const goal = target(ts + n * P);
+    if (goal === null) continue;
+    const whole = Math.abs(goal - yaw);
+    const far = (turned: number, end: number) => Math.min(whole, turned + (end + TOO_LATE <= ts + room ? PLAN_WALK.standTwistMax * DEG : 0));
+    for (let part = Math.min(1, (n * PAIR_TURN) / whole); part > 0.05 && far(part * whole, ts + n * P) > most + 1 * DEG; part *= 0.9) {
+      const turn = build(n, part);
+      if (!turn) continue;
+      best = turn;
+      most = far(part * whole, turn.end);
+      break;
+    }
   }
-  return null;
+  return best;
 }
 
 /** Turn in place at `pos` from ts to the heading `to` (the start turn of a walk); returns its end. */

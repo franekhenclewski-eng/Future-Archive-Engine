@@ -122,6 +122,31 @@ describe('looks in a row', () => {
     expect(bad).toEqual([]);
   });
 
+  // regression: a turn without the time for all of it was made in the most pairs of steps that fit, and those left the hips no time to lead: after a
+  // walk, a look of 3.35 s at 150° turned the body by 72°, one of 3.2 s by 130°
+  it('a look that lasts longer turns the body as far as a shorter one does', () => {
+    const rnd = prng(4123);
+    const scenes = [
+      { speed: 1, deg: -150, start: 2.85 },
+      ...Array.from({ length: 9 }, () => {
+        const speed = round(0.6 + 0.7 * rnd());
+        return { speed, deg: Math.round(pick(rnd, [-1, 1]) * (90 + 90 * rnd())), start: round(2 / speed + 0.1 + 0.8 * rnd()) };
+      }),
+    ];
+    const bad = scenes.flatMap(({ speed, deg, start }) => {
+      let [off, lasts] = [180, 0];
+      for (let k = 28; k <= 84; k += 4) {
+        const end = round(start + k / 20);
+        const plan = planOf({ walk: [speed, 2], seen: [[deg, start, end]] });
+        const now = Math.min(...headings(plan, start, end).map((h) => Math.abs(short(h, deg))));
+        if (now > off + 10) return [`${deg}° at ${start} s after a walk at ${speed} m/s: ${lasts} s come within ${off.toFixed(0)}°, ${k / 20} s only within ${now.toFixed(0)}°`];
+        if (now < off) [off, lasts] = [now, k / 20];
+      }
+      return [];
+    });
+    expect(bad).toEqual([]);
+  });
+
   it('a body that has come round to a look sets off for the next one as the first lets go of it', () => {
     const rnd = prng(4106);
     const scenes: Scene[] = [
