@@ -401,20 +401,27 @@ on another step.
   front of a seat that is its back to the seat. On the floor point under the seat, or less than 0.2 m from it, its place
   does not say which way the chair looks, so it is what the character faces as it sits down: a `turn` that begins before the
   sit, however shortly, and goes on through it (one without an end does); without one, another action that goes on through
-  the sit and began more than 1.2 s before it; else its own heading. What begins later than that is what its hands take up
-  as it sits down: the body does not turn to it, unless it brings the character nearer to that heading. A `turn` counts
+  the sit and to which the body could turn for more than 1.2 s before it: from its start, but not before the last 0.6 s of a
+  walk, nor before the character is up from an earlier seat; else its own heading. What begins later than that is what its
+  hands take up as it sits down: the body does not turn to it, unless it brings the character nearer to that heading. (So a
+  character that would face its seat only in passing, on the way to such a thing, does not sit down there.) A `turn` counts
   before any other action: a character that has one running and still faces something more than 28° beside it as the sit
   begins is refused. A `turn` to the place that a look has just had goes on when the look is over, as if there were no look.
   A sit that is written for before its walk comes to rest begins as the closing feet are flat, 0.18 s after that, and is
   judged then, by what was asked of the character until then.
 - **What a refused sit says.** Where the character stands and how far it is off that heading; the action at fault: the one
-  that it has not come round to, or not turned back from, or that goes on through the sit and holds it away from its seat,
-  or the walk that ends in the wrong place; and a start at which the sit works, tried out by the plan with everything else
-  as it is, the walk before it too (its last steps turn to what counts then). That is the first later one, or the nearest
-  before or after where something holds the character away. When nothing but a move of what begins with the sit helps (a
-  `type` without an end that begins with it would turn the character away as soon as the sit begins later), the message
-  names that too: "start the sit at 5.80s or later, and move the `type` at 4.3s by as much". Give the sit a later `end`
-  where the message says so.
+  that it has not come round to, or not turned back from (of several the one that was over last), or that goes on through the
+  sit and holds it away from its seat, or the walk that ends in the wrong place; and a start at which the sit works, tried
+  out by the plan with everything else as it is, the walk before it too (its last steps turn to what counts then). That is
+  the first later one, or the nearest before or after where something holds the character away. When nothing but a move of
+  what begins with the sit helps (a `type` without an end that begins with it would turn the character away as soon as the
+  sit begins later), the message names that too: "start the sit at 5.80s or later, and move the `type` at 4.3s by as much".
+  Where the `end` as it is written would be too early for one of the starts that are named, or the sit too short for them, it
+  says how long the sit has to last: "start the sit at 5.80s or later, and let it last at least 2.29 s". A second sit on a
+  chair can be too short at its own start: when it lasts less than about 2.4 s the character waits in front of the chair and
+  does not turn before it, and the message says only that. Where no start works it asks for more time, and names what has to
+  go on, to end earlier or to begin with the sit when time alone does not help; a chair that stands less than 28° askew but
+  more than 0.2 m beside the character asks for another place or a `turn` instead, however late the sit is.
 - When time is short, sitting down and getting up take 0.6 s each. Faster than that the hips would fall: 0.33 m in the
   0.4 s of an action's blend needs 1.2 times the acceleration of gravity.
 - A walk, or a sit on another seat, ends a sit in time to get up and step away. Between two sits that are close together
@@ -477,8 +484,8 @@ and drifted 54 to 63 mm, and the planted sole stood 18 mm too high.
 | note | a cruise speed changed by more than 2 % |
 
 The message of a refused sit, kneel or crouch names what it needs: the earliest `end`, the earliest start of a sit whose
-character has not yet turned back from what it faced before, the earliest start of the next walk, the time at which the
-character has stood up, or the place to stand.
+character has not yet turned back from what it faced before, how long the sit has to last then, the earliest start of the
+next walk, the time at which the character has stood up, or the place to stand.
 
 Schema and story rules refuse a `pace` that is not on a walk, whose points do not increase, or that starts at the last point.
 The ground rules apply to every production: every point of a path has to be on the floor there, a tread included.
