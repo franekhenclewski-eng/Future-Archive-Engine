@@ -472,6 +472,71 @@ describe('seated characters: the plan', () => {
     expect(Math.abs((rootAt(plan, 6.5).heading * 180) / Math.PI + 135)).toBeLessThan(5);
   });
 
+  // regression: the pause was measured from the end of the work before the sit, and the sit counted as a posture after which the body goes home, so a
+  // figure that got up turned away from its place and stepped back to it for the next work
+  it('a figure that sits down at its place, gets up and works on there does not turn away from it', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const degrees = (plan: ReturnType<typeof synthetic>, t: number) => (rootAt(plan, t).heading * 180) / Math.PI;
+    for (const deg of [25, 40, -70])
+      for (const typed of [false, true])
+        for (const gap of [0, 0.3, 0.5, 0.8, 1.1]) {
+          const actions = [
+            { clip: 'press', start: 1, end: 3, target: at(deg, 0.7, 1.15) },
+            { clip: 'sit', start: 3.5, end: 6.5, target: at(deg + 180, 0.42, 0.47) },
+            ...(typed ? [{ clip: 'type', start: 3.7, end: 6.3, target: at(deg, 0.62, 1.05) }] : []),
+            { clip: 'operate', start: 6.5 + gap, end: 9.5, target: at(deg, 0.7, 1.15) },
+          ];
+          const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 12, actions: actions as never });
+          const name = `place at ${deg}°, works on ${gap} s after getting up${typed ? ', types while seated' : ''}`;
+          expect(
+            plan.issues.filter((i) => i.code !== 'turn-slow'),
+            name,
+          ).toEqual([]);
+          for (let t = 4.5; t < 9; t += 0.1) expect(Math.abs(degrees(plan, t) - deg), `${name}, at ${t.toFixed(1)} s`).toBeLessThan(1.5);
+          expect(
+            plan.stances.filter((x) => x.kind === 'turn' && x.hs > 6.4 && x.hs < 9.1),
+            name,
+          ).toEqual([]);
+        }
+    // after a longer pause it goes home, as after any other action
+    const plan = synthetic({
+      height: H,
+      at: [0, 0, 0],
+      horizon: 12,
+      actions: [
+        { clip: 'press', start: 1, end: 3, target: at(40, 0.7, 1.15) },
+        { clip: 'sit', start: 3.5, end: 6.5, target: at(220, 0.42, 0.47) },
+        { clip: 'operate', start: 10, target: at(40, 0.7, 1.15) },
+      ] as never,
+    });
+    expect(Math.abs(degrees(plan, 9.5))).toBeLessThan(5);
+    expect(Math.abs(degrees(plan, 11.8) - 40)).toBeLessThan(1.5);
+  });
+
+  // regression: of the own heading and the last work the one a little nearer to the seat counted, and the character sat down facing that, up to 25° askew
+  it('a figure whose seat is beside what it faced turns its back to the seat, not to the last work', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const askew = (work: V3, seat: V3) => {
+      const actions = [
+        { clip: 'press', start: 1, end: 3, target: work },
+        { clip: 'sit', start: 4, target: seat },
+      ];
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 9, actions: actions as never });
+      expect(plan.issues.filter((i) => i.code !== 'turn-slow')).toEqual([]);
+      const off = (rootAt(plan, 7).heading * 180) / Math.PI - (Math.atan2(-seat[0], -seat[2]) * 180) / Math.PI;
+      return Math.abs(((off + 540) % 360) - 180);
+    };
+    // the chair stands almost behind its own heading, 0.1 m to the side
+    expect(askew([0.275, 1.1, 0.589], [-0.1, 0.47, -0.42])).toBeLessThan(15);
+    // the chair stands 20 to 28° beside the axis of the work
+    for (const [work, seat] of [
+      [60, 40],
+      [70, 45],
+      [-152, -124],
+    ])
+      expect(askew(at(work, 0.7, 1.15), at(seat + 180, 0.42, 0.47)), `work at ${work}°, seat for ${seat}°`).toBeLessThan(8);
+  });
+
   // regression: what the character faces depends on when it sits down, but later starts were tried with what it faces when it sits at the authored one
   it('a refused sit names the first start that works, whatever begins with it', () => {
     const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];

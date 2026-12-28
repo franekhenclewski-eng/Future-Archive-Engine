@@ -109,7 +109,7 @@ The plan:
   it goes home, as before. A sit that begins as an action up to about 20° to the side ends finds the hips back, without a step
   (they stayed askew for the rest of the shot), and before a sit the character no longer turns away from its seat: not to an
   action that begins with the sit, after it or less than 0.4 s before it, and not home from work at the place where it sits
-  down. The face looks at a second target behind the body over the other shoulder when the
+  down, nor when it gets up and works on there. The face looks at a second target behind the body over the other shoulder when the
   body turns on through its back to it (it could look the other way for up to a second, 180° off). An action that is over as
   its walk ends no longer turns the body after its own end (up to 34°).
 - **An arm of the procedural Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or

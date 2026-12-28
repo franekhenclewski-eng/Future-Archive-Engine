@@ -167,14 +167,18 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   action, at once, when it begins within 0.4 s, or within 1.2 s and the body's own heading is not on the way to it;
   otherwise the way home, to its own heading. So in a pause of up to 1.2 s the body does not turn away from what comes
   next and back again; in a longer one, or when it kneels or crouches in between, it goes home. Before a sit nothing that is
-  over or yet to come turns the body away from its seat. In a pause with a sit in it or at its end the body goes home only
-  when that brings its back nearest to the seat: a figure that works at a place whose chair stands behind it, and sits down
-  there, stays as it stands, however long the pause is. An action that begins as the character sits down, or after that, or
+  over or yet to come turns the body away from its seat. A body with its back to the seat (within 5°) stays as it stands,
+  however long the pause before the sit is: a figure that works at a place whose chair stands behind it sits down there
+  without a turn. Another one goes home when its own heading has the back within 15° of the seat, and else turns its back to
+  the seat (after a walk, a kneel or a crouch it goes home). While it sits it does not turn, and the pause to the next action
+  counts from the moment at which it is up again: a figure that gets up and works on at its place within 1.2 s does not turn
+  away from it, and after a longer pause it goes home. An action that begins as the character sits down, or after that, or
   less than 0.4 s before, does not turn it away either (one that begins up to 1 s before the sit and goes on through it does:
   end it 0.4 s or more before). The body also goes home when a
   `look` of more than 0.4 s in the pause has a target that the head does not reach (70° to a side) from there and that is
   nearer to the body's own heading. (An action far to the side after such a look then needs the time of its whole turn again:
-  about 2 s at 90°, 3 s at 120 to 150°.) In a short pause the body therefore turns before the next action begins, up to 1.6 s
+  about 2 s at 90°, 3 s at 120 to 150°.) In the pause before a sit it does not: there the face stops short of such a target,
+  and no warning says so. Look at it before the work, or let it lie within 70° of the place. In a short pause the body therefore turns before the next action begins, up to 1.6 s
   ahead of it and often all the way: a reaction to a cue, such as a `stare`, `turn` or `point` at something that happens,
   needs a pause of more than 1.2 s before it. Two actions at
   one place, or in one direction (less than 0.5° apart), are one thing to the body: a figure that looks at a panel and
@@ -827,8 +831,9 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` without an end before the sit
   brings the back to it, and needs its time: 1.5 s before the sit for 60°, 2 s for 90°, 2.5 s for 120° and 3.5 s for 150°
   (all figures of the library, from standing; one of them still sits 6° to 9° askew after 75° to 80° in 2 s). With less the
-  character sits down askew, by up to 28°, or the sit is refused. Work at a place turns the back to a seat behind it in the
-  same way, without a `turn`; after a kneel or a crouch the body goes home, and needs one.
+  character sits down askew, by up to 28°, or the sit is refused. A character that has worked at something or looked at it with
+  its body turns its back to the seat afterwards, without a `turn`; one that has only stood there needs one, and so does one that
+  has knelt, crouched or walked since.
 - A sit soon after a look to the side needs the time in which the body turns back, and no `turn` makes that shorter: after a
   look of 2 s at 70 or 120° leave 0.6 s before the sit, after one of 3 s at 120° leave 1.8 s. Too early, the sit is refused,
   and the message names the first start that works. Something that begins with the sit or soon after it may turn the body
