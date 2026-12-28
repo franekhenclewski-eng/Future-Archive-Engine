@@ -1985,6 +1985,10 @@ fewer (§12.9). The step limit holds for any motion, by construction; that the p
 rise with it is measured on these tracks. On one other motion, outside the rule, pairs and folds are lower as well,
 but the mean depth is above the yardstick by 0.006 % (§12.10).
 
+The tracks of §8 to §12 are those of the motion engine up to 0.3.0 (the three of the rule: `a4e2f2ba…`, `7b1f54e3…`,
+`d951b134…`). Engine 0.4.0 walks differently and makes other tracks for the same scenario, so the commands of these
+sections run on other frames now; H1 is not measured on them yet.
+
 The thighs of the generated bodies overlap by 17 to 38 mm in the walk, because the gait takes its step width from the skeleton
 ([motion/README.md](../motion/README.md)). The contact corrective takes that up, and with the envelope it does so without a
 jump. The overlap of the gait itself is unchanged.

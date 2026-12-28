@@ -650,8 +650,8 @@ The next section spells this out.
 
 | stage | corrective | options | what it is for |
 | --- | --- | --- | --- |
-| 1 | `tension-relax` 2.0.0 | `bones`: `spine05`, `pelvis`, `upperleg01`, `root` (its defaults) and `clavicle`, `shoulder01`, `upperarm01` | crushed and over-stretched skin at the hip and, new, at the raised shoulder. It also smooths the skin stage 3 pushes outwards: without it any gain of stage 3 folds a face at the shoulder of bench-07 |
-| 2 | `tension-relax` 2.0.0 | `bones`: `finger1-1`, `finger1-2`, `metacarpal1`; `iterations` 3; since engine 0.7.0 `strain` `stretch` | the web of the thumb, where e2e-03's C10 `P0` failed in Blender by one finger pair. A stage of its own because three smoothing steps are enough there: with the 120 of stage 1, ctrl-hands-feet-large fails its `walk` pairs (403, limit 401); with 3 it has 399 |
+| 1 | `tension-relax` 2.0.0 | `bones`: `spine05`, `pelvis`, `upperleg01`, `root` (its defaults) and `clavicle`, `shoulder01`, `upperarm01` | crushed and over-stretched skin at the hip and, new, at the raised shoulder. It also smooths the skin the third stage pushes outwards: without it any gain of that stage folds a face at the shoulder of bench-07 |
+| 2 | `tension-relax` 2.0.0 | `bones`: `finger1-1`, `finger1-2`, `metacarpal1`; `iterations` 3; since engine 0.7.0 `strain` `stretch` | the web of the thumb, where e2e-03's C10 `P0` failed in Blender by one finger pair. A stage of its own because three smoothing steps are enough there: with the 120 of the first stage, ctrl-hands-feet-large fails its `walk` pairs (403, limit 401); with 3 it has 399 |
 | 3 | `joint-volume` 1.1.0 | `joints`: `shoulder`; `gain` 0.4 | part of the volume a raised shoulder loses |
 | 4 | `skin-contact` 2.1.0 | none | skin pushed through skin; last, so that nothing after it can put a contact back |
 
@@ -696,11 +696,11 @@ turned out by 6 degrees after those results were written.
 They are accepted as named exceptions of the Part VI close-out: no film and no test bed uses these three bodies, the e2e and
 test-bed bodies pass every check, and a body made for a film is measured by C10 before it is used.
 
-**The gain of stage 3** is the largest, in steps of 0.05, that loses no check: 0.45 brings bench-06's `overhead` largest
-edge ratio to 4.5383, over its limit of 4.5370. **`joint-volume` 1.0.0 in the same place** passes one check more
-(bench-05 `reach` folds, 382 of 384), but only because it moves neck skin that belongs to the head: up to 3.5 mm on
-every body. 1.1.0 fades the weights to zero over the four mesh rings before the head part, so nothing of the head moves
-and the neck has no step.
+**The gain of the third stage** is the largest, in steps of 0.05, that loses no check: 0.45 brings bench-06's
+`overhead` largest edge ratio to 4.5383, over its limit of 4.5370. **`joint-volume` 1.0.0 in the same place** passes
+one check more (bench-05 `reach` folds, 382 of 384), but only because it moves neck skin that belongs to the head: up
+to 3.5 mm on every body. 1.1.0 fades the weights to zero over the four mesh rings before the head part, so nothing of
+the head moves and the neck has no step.
 
 **Looked at**, old stack beside new, flat-shaded: the hand of e2e-03 in `P0` and the raised shoulder of e2e-01 and
 e2e-03 in `overhead`. The raised shoulder is a little fuller, a small change to the eye. The deep crease between it and
@@ -711,10 +711,10 @@ three fewer along each thumb, one more at each base.
 
 ### Engine 0.7.0: the thumb stage on stretched skin only
 
-Stage 2 has one more option, `strain: 'stretch'` ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)). By
-default `tension-relax` works on every vertex with an edge that is stretched or squeezed too much. In a held grip the ball of
-the thumb is squeezed, not stretched; the stage evened it out and pushed it into the skin beside it. That is where the
-pairs of e2e-02 came from:
+The second stage has one more option, `strain: 'stretch'`
+([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)). By default `tension-relax` works on every vertex
+with an edge that is stretched or squeezed too much. In a held grip the ball of the thumb is squeezed, not stretched;
+the stage evened it out and pushed it into the skin beside it. That is where the pairs of e2e-02 came from:
 
 | pairs inside the hand while the cup is held (the most frequent count of the track) | engine 0.5.0 | engine 0.6.0 | engine 0.7.0 |
 | --- | --- | --- | --- |
@@ -837,8 +837,8 @@ Each line holds for one corrective, measured against that corrective's own input
   property of any corrective.
 - **It is not physics.** No material, mass, volume preservation, force, dynamics or time (section "Practical soft
   tissue vs physical simulation"; [ADR-022](adr/ADR-022-anatomy-and-soft-tissue.md)). Every pose is computed on its own
-  from its own skinned positions; no state passes from one pose to the next. The opt-in blend of the
-  results of neighbouring frames ([TEMPORAL.md §11](TEMPORAL.md)) has no state either.
+  from its own skinned positions; no state passes from one pose to the next. The path envelope over the frames of a
+  track ([TEMPORAL.md §12](TEMPORAL.md)) has no state either: the order in which frames are asked for changes nothing.
 - **It is not continuous in the pose.** `skin-contact` accepts or rejects steps, tries λ in steps of one half, holds
   vertices and splits clusters; `tension-relax`'s guard halves the mask by yes-or-no decisions. Two nearby poses can
   therefore get corrections that differ by a jump, however close the poses are. `pose-space` is smooth in its features (apart from

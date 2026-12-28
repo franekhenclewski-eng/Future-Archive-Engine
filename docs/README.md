@@ -82,7 +82,7 @@ Each folder has a README that lists its documents.
 | [character-system/](character-system/README.md) | internal Stage 2 (global stage 3): the universal human character system, Parts I–V, acceptance checklist |
 | [character-visual/](character-visual/README.md) | documents 01–09: the character diagnosis, the Blender proof of concept, the hybrid backend and the shared identity models (history and design records) |
 | [physics/](physics/README.md) | Stage III Parts I–II (global stage 4): physics engine, garment–body contact, ADR-001–014; Stage III Part VI: the optional Jolt solver adapter, [ADR-034](physics/adr/ADR-034-jolt-adoption.md) |
-| [deformation/](deformation/README.md) | Stage III Parts III–V: deformation engine, ADR-015–028 |
+| [deformation/](deformation/README.md) | Stage III Parts III–VI: deformation engine, ADR-015–028, ADR-051 and ADR-052 |
 | [motion/](motion/README.md) | Stage III Part IV: motion engine, interaction and grasp |
 | [character-detail/](character-detail/README.md) | Stage III Part V: face, eyes, mouth, hair, ADR-029–033, carryover register |
 | [production/](production/README.md) | Stage III Part VI (global stage 4): production integration, its records and [ADR-035–049](production/adr/README.md) (see [Production integration](#production-integration-stage-iii-part-vi)) |
@@ -144,8 +144,9 @@ never renumber, reuse or move an accepted ADR. A reserved ADR is named in plain 
 | ADR-048 | Engine activation: one run-mode resolver, and every manifest says how its engine is switched (Stage III Part VI, package X7) | [production/adr/ADR-048-engine-activation.md](production/adr/ADR-048-engine-activation.md) | written (accepted, draft) |
 | ADR-049 | One canonical hashing module in core (Stage III Part VI, package X8) | [production/adr/ADR-049-canonical-hashing.md](production/adr/ADR-049-canonical-hashing.md) | written (accepted, draft) |
 | ADR-050 | Locomotion 2.0.0: one contact-space plan for every renderer (Stage III Part VI, P0 locomotion) | [production/adr/ADR-050-locomotion-plan.md](production/adr/ADR-050-locomotion-plan.md) | written (accepted); the unpinning of ARCHIVE 001–003 follows in the locomotion extension |
+| ADR-051 – ADR-052 | deformation: the default skin correction, and a correction that changes only within a budget of the skin's motion (Stage III Part VI close-out) | [deformation/adr/README.md](deformation/adr/README.md) | written (accepted, engine only) |
 
-The next free number is ADR-051.
+The next free number is ADR-053.
 
 ### Decision series
 

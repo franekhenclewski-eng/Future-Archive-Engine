@@ -303,7 +303,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     humanReview: true,
     inspection: 'deformation measurements (H1, C10) and sequence frames of production shots, recorded in the visual evidence register',
     reason:
-      "productions use the renderer's own skinning; the deformation engine measures its correctives on validation tracks (H1 fails for the default stack and is isolated from production), and nothing yet measures a rendered production sequence's vertices",
+      "productions use the renderer's own skinning; the deformation engine measures its correctives on validation tracks (H1 passes for the default stack on the three tracks of its rule since engine 0.7.0; no production uses the engine), and nothing yet measures a rendered production sequence's vertices",
   },
   {
     id: 'contact-discontinuities',

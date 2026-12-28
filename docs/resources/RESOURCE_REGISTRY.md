@@ -55,7 +55,7 @@ Integrating a resource into the product is a separate change, made at its roadma
 
 <!-- generated:start (node scripts/resources-report.mjs --write) -->
 
-Registry checked on 2026-12-11: 181 resources. A resource can serve several stages, so the stage columns add up to more than the total.
+Registry checked on 2026-12-11: 183 resources. A resource can serve several stages, so the stage columns add up to more than the total.
 
 | status | total | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 | S9 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -63,7 +63,7 @@ Registry checked on 2026-12-11: 181 resources. A resource can serve several stag
 | DOWNLOADED AND VERIFIED | 30 | 7 | 1 | 2 | 1 | 6 | 4 | 6 | 9 | 6 |
 | INSTALLED AND CONFIGURED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PREPARED FOR FUTURE INTEGRATION | 7 | 0 | 0 | 0 | 2 | 2 | 0 | 0 | 3 | 0 |
-| REQUIRES FURTHER EVALUATION | 51 | 6 | 9 | 8 | 12 | 10 | 6 | 6 | 2 | 4 |
+| REQUIRES FURTHER EVALUATION | 53 | 6 | 9 | 8 | 14 | 10 | 6 | 6 | 2 | 4 |
 | REJECTED — LICENSE | 35 | 0 | 2 | 7 | 9 | 4 | 6 | 6 | 2 | 4 |
 | REJECTED — TECHNICAL COMPATIBILITY | 6 | 0 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 1 |
 | NOT REQUIRED | 16 | 0 | 1 | 0 | 1 | 3 | 1 | 3 | 2 | 7 |
@@ -190,7 +190,7 @@ Pinned in `config/resources.json`, restored by `scripts/fetch-resources.sh` into
 | metahuman | MetaHuman (Epic Games) | rolling (checked 2026-12-11) | LicenseRef-Unreal-Engine-EULA | yes | no | REJECTED — LICENSE |
 | mixamo | Adobe Mixamo (animations, auto-rigger) | rolling (checked 2026-12-11) | LicenseRef-Adobe-Terms | no | no | REJECTED — LICENSE |
 
-## Stage 4 — Physics & Animation (32)
+## Stage 4 — Physics & Animation (34)
 
 | id | name | version | licence | read | production | status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -210,6 +210,8 @@ Pinned in `config/resources.json`, restored by `scripts/fetch-resources.sh` into
 | myosuite | MyoSuite / MyoSim musculoskeletal models | 3.1.0 (PyPI, 2026-11-11) | Apache-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | nvidia-warp | NVIDIA Warp | 1.20.0 (PyPI warp-lang, 2026-11-30) | Apache-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | ipc-toolkit | IPC Toolkit (ipctk) | 1.6.1 (PyPI, 2026-10-22) | MIT | yes | conditional | REQUIRES FURTHER EVALUATION |
+| rbds-running | Public data set of running biomechanics (R.… | PeerJ 5:e3298; figshare article 45… | CC-BY-4.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
+| wbds-walking | Public data set of overground and treadmill… | PeerJ 6:e4640; figshare article 57… | CC-BY-4.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | quaternius-ual | Quaternius Universal Animation Library (1 an… | UAL 1 (March 2025) and UAL 2; roll… | LicenseRef-Quaternius-Asset-License-1.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | three-vrm-springbone | @pixiv/three-vrm-springbone | 3.6.1 | MIT | yes | conditional | REQUIRES FURTHER EVALUATION |
 | closed-chain-ik | closed-chain-ik (JS) | 0.0.3 | Apache-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |

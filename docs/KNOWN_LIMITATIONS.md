@@ -358,54 +358,72 @@ approved project or ARCHIVE 001–003 uses them, so none of the items below affe
 Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) and
 [physics/benchmarks/garment.json](physics/benchmarks/garment.json).
 
-- **Two C5 failures remain after the fit**, judged by the unchanged internal Stage 2 measurement (2 mm; 2 % of the
-  covered vertices per item per pose):
-  - e2e-03 `reach`, collar: `female_casualsuit01.reach.pokeThrough` 2.81 % as exported → 2.25 % after: FAIL (G05).
-    A garment particle moves only along the normal of its own skin; a collar particle framed on the shoulder cannot
-    move sideways away from the neck.
-  - e2e-02 `sit`, inner layer through outer: `female_sportsuit01.under.male_worksuit01.sit` 6.92 % → 2.07 %: FAIL
-    (G06). The thigh folded against the trunk leaves less room than the two layers' thicknesses; the zone is
-    reported (G04, experimental). The room belongs to the body. Part III's opt-in correctives do not clear it:
-    with the corrected body G04 falls from 17 to 2 confined particles, yet the layer check rises to 2.90 %; which
-    layer-fit step lets the vertices through was not traced
-    ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)).
-  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md))
-- **Quasi-static fit.** Each pose is solved on its own, with no time integration. In the g6 sequence (9 blended
-  frames) a garment particle moves up to 16.11 mm more between frames than its input (`cases[g6-sequence].popM`;
-  experimental metric, no threshold). Animation needs a warm start or a filter: DEFERRED to Part IV
+- **The skinned garments still fail C5; the fitted ones do not reach a film.** On five characters in seven poses 27 of
+  91 checks fail as exported, none after the fit (engine 0.3.0; the unchanged internal Stage 2 measurement, 2 mm and
+  2 % of the covered vertices). Between those poses one that is fitted alone can still fail: with the joints turned, 4
+  of 316 poses of two characters do (G12, 20 to 65 crossing pairs, limit 0: the left hand of e2e-03 on its way through
+  the loose hem); as frames of the motions `stand` → `sit`, `sit` → `reach` and `sit` → `overhead` the same poses
+  pass, but on the way back the middle frame fails too (`reach` → `sit` in 12 steps, 18 crossing pairs). Where the
+  vertices of two poses are mixed in a straight line, 3 of 465 blends fail (the two layers of e2e-02: G05 at most
+  2.17 %, limit 2 %, with up to 10 crossing pairs): an arm on its way is a fifth of its length there, which is no pose
+  of a figure. G05 and G12 report both. No production path uses the fitted garments: what is drawn is skinned. What
+  stays inside the limit: the collar of e2e-03 in `walk` 1.12 % (two vertices), the inner layer of e2e-02 in `sit`
+  0.71 % (12 of 1691 vertices, 33.54 mm deepest), where the folded thigh leaves less room than the two layers need (13
+  confined particles, G04, experimental) ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
+- **Patches of an inner layer can show between folds of the outer one, and no check reports them.** C5 judges the
+  vertices of the inner layer; a face of it can lie across a crease of the outer layer with its three corners inside
+  and its middle in front. On e2e-02, from the worst of 62 directions, in mm² as exported → after the fit: `sit` 373 →
+  466 (one patch at the folded left hip), `stand` 69 → 194 and `present` 105 → 169 (rear of the armpit), against
+  `overhead` 4797 → 230, `reach` 811 → 186 and `walk` 130 → 56. Four other rules of the last step were measured, none
+  removes the patches of `sit` and `stand`; it needs a dynamic garment solve. The share that C5 counts has no margin
+  in motions either: the last frames of the seated benchmarks g8 and g9 have 1.95 and 1.77 % (limit 2 %), and up to
+  2.54 and 2.25 % when the faces of the outer suit are listed in another order
+  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
+- **Quasi-static fit.** The fit has no time integration: cloth has no inertia and does not swing. A frame of a motion
+  is placed from the frame before it (`runDressed` with `sequence`), so a held pose holds the cloth, also on a figure
+  that travels or turns. Largest step of a garment particle from its skinned position in one frame, in any direction
+  (`stepM`), as a motion against each frame alone: 3.45 against 14.76 mm on e2e-01 (g6, 9 frames), 7.68 against
+  22.79 mm on e2e-03 (g7, 17 frames; a fingertip goes through the hem), 6.40 against 58.62 mm on the two layers of
+  e2e-02 going from `stand` to `sit` in 9 frames (g8), 6.84 against 54.71 mm for the same in one second at 24 frames
+  per second (g9). Other blends of reference poses reach 8.46 mm, and 12.41 mm in one frame of e2e-03 `reach` →
+  `walk`. It is an experimental metric with no threshold. The two layers have about 50 mm to go; the limit of 4 mm a
+  frame (more only for a particle that is too deep in the skin, and where a check fails otherwise) turns the jump into
+  a slide that can still be seen, and a smaller step needs a dynamic garment solve. No check fails in any frame of the
+  four. On the walk of the motion engine (e2e-02, the first 61 frames of its cup track, skin that moves by up to
+  167 mm a frame) no check fails either, but where the thighs pass each other single particles of the crotch come out
+  of the skin by up to 20.44 mm in one frame. The limits count frames, so the same movement at another frame rate
+  holds the cloth a little differently (e2e-03 `sit` → `reach` in 13 and in 25 frames: 0.054 mm in the mean, single
+  particles up to 6.96 mm): solve a motion at the frame rate it is rendered at
   ([physics/adr/ADR-010-garment-fit.md](physics/adr/ADR-010-garment-fit.md)).
-- **Self-collision** is handled only between sheets over two facing body parts. A fold over a fold of the same sheet is
-  not simulated: DEFERRED; it needs a dynamic garment solve, which no Part schedules yet
-  ([physics/ROADMAP.md](physics/ROADMAP.md)).
+- **Self-collision** is handled only between sheets over two facing body parts and in folds that make C5 count a
+  defect. A fold over a fold of the same sheet is not simulated: DEFERRED; it needs a dynamic garment solve, which no
+  Part schedules yet ([physics/ROADMAP.md](physics/ROADMAP.md)).
 - **No renderer consumes the result.** The garment result is positions in the rig's space, converted for Three.js,
   Blender and Cycles by `src/engines/physics/garment/convert.ts`. No production renderer reads it; writing a posed
   correction back into a skinned Blender mesh needs the inverse of its skinning. DEFERRED to Part VI; NOT VERIFIED in
   a renderer. `production-opt-in` is refused until then ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)).
-- **Cuff case not fixed.** On e2e-01 the hand skin inside the cuff opening (`contactInside`, an internal Stage 2
-  report-only measure) is not fixed by the fit, which does not move skin: in `present` 10 vertices, 39.24 mm deepest as
-  exported, 11 vertices, 39.34 mm after. Reported as experimental (G08, G12), NOT claimed fixed.
-- **More uncovered skin inside the cloth on three garments.** The same measure falls on e2e-03 (167 → 9 vertices
-  over seven poses, 149 → 1 of it the hip case) but rises on e2e-02 `male_worksuit01` (24 → 63), e2e-01-helmet
-  `male_worksuit01` (16 → 41), `male_casualsuit02` (33 → 37 on e2e-01, 33 → 40 on e2e-01-field) and e2e-02
-  `female_sportsuit01` (2 → 3). A reading, not checked: raised sleeves and collars now enclose skin near their
-  openings. Report-only (no gate), G12 experimental; whether it is visible is NOT VERIFIED and the cause was not
-  investigated ([physics/PART2_REGRESSION_REPORT.md](physics/PART2_REGRESSION_REPORT.md)).
-- **Cost.** A pose takes 211–1291 ms on average per benchmark case on 4 CPUs (two solves per pose for the
-  repeatability check, measurement and QC included); peak RSS 323–353 MB
+- **Skin behind an opening.** The fit does not move skin: the wrist stays behind the hem of its cuff, and more skin
+  lies behind raised sleeves and collars of some garments than before the fit (`contactInside`, for information; G08
+  reports the rise in 18 of the 35 poses). No triangle of visible skin that a garment does not cover at all three
+  corners crosses the cloth in any of the 35 poses (G12, `skinCrossing`: 1363 pairs as exported, 0 after). Skin that
+  is covered at all three corners still does, under the garment: 946 pairs as exported, 457 after, on e2e-03 more than
+  as exported in `stand`, `sit` and `reach`; G12 prints the count (`skinCrossing.covered`), no limit is accepted for
+  it, and in these poses at most 17 mm² of it show from the worst single view.
+- **Cost.** One solve of a pose with its measurements takes 386 to 1284 ms of CPU time, 1.3 to 6.8 times that of fit
+  1.0.0. A frame of a motion also needs every frame before it and the three after it; peak RSS 387–441 MB
   ([physics/BENCHMARKS.md](physics/BENCHMARKS.md)).
-- **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies) and on a synthetic step.
-  Walking or running on a generated ragdoll: NOT VERIFIED. Release on a pulling force (`pullFraction`) is reserved and
-  not enforced: DEFERRED to Part IV ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
-- **Equipment.** Hand-held parts are an interface only (no dynamic grasp until Part IV); `kinematic` and
-  `transform-driven` mounts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
-- **Determinism** is tested on one machine. Equality of results across machines: NOT VERIFIED.
-- **A resumed cloth run can end elsewhere.** `e2-cloth-drape` (Rapier cloth) resumed from a checkpoint at step 360, 540
-  or 719 of its 720 steps ends in another state than its uninterrupted run; checkpoints at steps 1 and 180 resume
-  exactly. The other 14 benchmark scenarios and the windowed-joint foot world resume exactly from steps 1, n/4, n/2,
-  3n/4 and n-1. The same before and after the Rapier restore check of the follow-up of P18-2
-  ([CHANGELOG](../CHANGELOG.md)). Cause not investigated: OPEN. Only validation resumes a run (the
-  `f2-determinism-mixed` scenario's QC and `scripts/physics-audit/jolt-vs-rapier.ts`); `simulateCached`, the path a
-  stage uses, takes neither checkpoints nor a resume.
+- **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies), on a synthetic step and on
+  a 1.2 m walk of the motion engine on three bodies: F01, F02 (at most 3.62 mm of 10) and F03 (at most 1.23 mm of 10)
+  pass, a 0.25 kg part on the belt stays within 0.003 mm. In that walk the pelvis and legs are driven, so the feet do
+  not carry the body's weight; a balancing walk and a run on a ragdoll: NOT VERIFIED
+  ([motion/README.md](motion/README.md#the-walk-on-the-ragdoll)). Anchors end where the foot track says the foot is no
+  longer planted ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
+- **Equipment.** A hand-held part is an interface: the grasp belongs to the interaction engine
+  ([motion/INTERACTION.md](motion/INTERACTION.md)), the physics engine has none. `kinematic` and `transform-driven`
+  parts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
+- **Determinism.** A rigid run, a cloth run and a garment solve end in recorded state hashes
+  (`tests/physics-sim.test.ts`, `tests/physics-garment.test.ts`), so CI compares its machine with the one that
+  recorded them. Both are x64 Linux. Equality on another CPU architecture: NOT VERIFIED.
 - **Results do not survive the container.** Garment results and dressed exports live under `output/`; a new container
   solves again, and the re-run tests on real exports are SKIPPED without them (as in CI).
 
@@ -417,15 +435,30 @@ have no yes-or-no decisions and change much less on the 12 interpolated sequence
 continuous: up to 25.9 mm per frame while walking, rough at 1/256 of a frame (H1 FAIL for animation;
 [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9); finger-to-finger contacts are no
 longer corrected at all; C10 in the mirror 379 of 384 (one new fold on bench-05 `reach` at `neck01`) and in Blender 71 of 72 (e2e-03 `P0`
-fails by one finger pair; Part III passed all 72); C5 e2e-02 `sit`
-layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md);
+fails by one finger pair; Part III passed all 72); C5 with garment fit 1.0.0: e2e-02 `sit`
+layer 2.42 % (failing), e2e-03 `reach` passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md);
 since skinning 2.0.0 in Part VI: 2.31 %, and `reach` fails again at 2.25 %, 89 of 91: it is one vertex from the limit and
-turns on a micrometre);
+turns on a micrometre); with garment fit 1.1.0 no C5 check fails on the corrected body either (default stack of engine
+0.7.0: 91 of 91, at most 1.38 %, limit 2 %);
 `skin-contact` takes 0.54–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
 outside the measured range are reported NOT VERIFIED ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md) §5); foot
-anchoring re-run, bit-identical. Still open: joint correction in the default stack (`joint-volume` is opt-in because it
-breaks three C10 checks in `overhead`), the hip volume lost to contact flattening, cross-machine determinism beyond
-the CI evidence in TEMPORAL.md §8.4.
+anchoring re-run, bit-identical. Still open: the elbow, wrist, fingers and knee have no volume correction, the hip
+volume lost to contact flattening, cross-machine determinism beyond the CI evidence in TEMPORAL.md §8.4 and the pin of
+the default stack in `tests/deformation-temporal.test.ts`.
+
+**Part VI update (engine 0.7.0).** The default stack also corrects the shoulder and the thumb and never moves the head
+([deformation/CORRECTIVES.md](deformation/CORRECTIVES.md), "The default stack of engine 0.6.0" and "Engine 0.7.0").
+C10: 381 of 384 in Blender and in the mirror on sixteen bodies, 72 of 72 on the three e2e bodies, no check lost; 81 of
+the 192 counts of folds and pairs equal their limit (25 with 0.6.0), so the margin there is small. **H1 passes for the
+default on the three tracks of its rule** (the cup scenario on e2e-01, e2e-02 and e2e-03): on a track the correction
+changes only within a budget of the motion of the skin near each vertex, at most 8 mm from frame to frame (12.96,
+25.85 and 17.48 mm before), with no more contact pairs, depth or folds
+([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §12). Large steps are smaller, hardly fewer (§12.9), contact
+between two frames is not solved (§12.6), and on one motion outside the rule, on one body, the mean contact depth is
+0.006 % above the stack of 0.5.0 while every other clause holds (§12.10). The three tracks are those of the motion
+engine up to 0.3.0; engine 0.4.0 walks differently and makes other tracks, on which H1 is not measured yet. With
+garment fit 1.1.0 the Part II gate passes on the corrected body: C5 91 of 91 on five dressed exports. Where the
+paragraphs around this one speak of the default stack they mean the one of their time.
 
 **Part III record:**
 
@@ -438,15 +471,18 @@ thresholds are unchanged). Documentation: [deformation/README.md](deformation/RE
   by up to 21.98 mm per frame, and by 22.05 mm between two poses an eighth of a frame apart at a vertex whose skin moves
   0.57 mm (22.18 mm with `tension-relax` alone). Causes: the yes-or-no guard rounds of `tension-relax` and the per-pose pair search of `skin-contact`.
   Acceptance criterion H1: FAIL. Fix DEFERRED to Part IV ([deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
-- **C5 is not resolved.** With the corrected body the Part II gate keeps 89 of 91 checks; e2e-03 `reach` collar is
-  unchanged (2.25 %) and e2e-02 `sit` layer is worse (2.07 % → 2.90 %)
-  ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)).
+- **C5 was not resolved by the correction.** With the corrected body and garment fit 1.0.0 the Part II gate kept 89 of
+  91 checks; e2e-03 `reach` collar was unchanged (2.25 %) and e2e-02 `sit` layer worse (2.07 % → 2.90 %)
+  ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)). Both pass with garment fit 1.1.0 (Part IV
+  update, above).
 - **The generator's own C10 verdict is unchanged.** C10 passes 24 of 24 on the three e2e bodies only when Blender
   measures the engine's positions; no production path uses those positions until renderer integration (Part VI).
-- **Joints not corrected.** The raised shoulder still loses 35–43 % of its patch volume under DQS; joint correction
-  acts only at the hip and lower spine ([deformation/SKINNING_BENCHMARK.md](deformation/SKINNING_BENCHMARK.md)).
-  Two mirror C10 checks still fail on bench bodies (bench-02 `walk` edgeMin, bench-06 `reach` folded), both failing
-  before ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md)).
+- **Joints corrected in part.** The raised shoulder loses 13.7–24.5 % of its patch volume with the default stack of
+  engine 0.7.0 (27.9–42.6 % with that of 0.5.0); elbow, wrist, fingers and knee have no volume correction
+  ([deformation/CORRECTIVES.md](deformation/CORRECTIVES.md)). Three of 384 C10 checks still fail, in Blender and in
+  the mirror, by one edge and two polygons on synthetic bench bodies (bench-02 `walk` edgeMin, bench-05 and bench-06
+  `reach` folded); all three failed before. They are accepted as named exceptions: no film and no test bed uses these
+  bodies, and a body made for a film is measured by C10 before it is used.
 - **Finger contacts remain.** `skin-contact` never reports `resolved`: finger-on-finger pairs remain in every pose.
 - **Cost.** `skin-contact` takes 2.1–7.3 s per pose on 13,380 vertices on 4 vCPU (single thread); not real-time
   ([deformation/PERFORMANCE.md](deformation/PERFORMANCE.md)).
@@ -465,93 +501,57 @@ The `character-detail` engine is opt-in, validation only and disabled by default
 project or ARCHIVE 001–003 uses it ([character-detail/README.md](character-detail/README.md); open items with evidence
 in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
 
-- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.7.0), labelled `APPROXIMATION_LABEL`: no
-  hair–hair contact, no aerodynamics, friction as a position-level rule with one estimated coefficient; only still-head
-  starts were measured for the settled start. The defaults are `frictionDepth: 'normal'` (friction depth from the
-  projection's normal, as up to 1.6.0) and `gravityInBody: 'full'` (round T, chosen by a pre-registered rule:
-  [character-detail/VISUAL_VALIDATION.md](character-detail/VISUAL_VALIDATION.md)); `frictionDepth: 'push'` (the default
-  of rounds R and R2) and `gravityInBody: 'relative'` stay selectable. *Found in the final review:* the test's
-  one-frame jolt of 60° and 10 cm with no item (long hair, 100 guides) gives a 2.832 % segment length error with the
-  defaults at cbfff51, against 0.11 % with 1.3.0/1.4.0; the test bound is 3 %, so it kept passing, and the regression
-  went unrecorded from 1.5.0 on. The cause is the 1.5.0 default `bendingInBody: 'skip'`: with 'pull', or with
-  `HAIR_DYNAMICS_1_3_BEHAVIOUR`, the same jolt gives 0.109 %. A one-frame 60° jolt in a hood (from the cranium,
-  worn from frame 0) at 400 guides gives a 63 % segment length error for 30 frames with the defaults, as with
-  1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with friction 0); 'push' gives 11.4 % on two frames there but 13.4 % instead of 6.4
-  % at 100 guides. In the CLI-style surface hood (collision 1.5.0) the defaults give 2.7 % at 100 guides and 0.12 % at
-  400 ('push' 2.2 % / 0.15 %; dynamics 1.6.0 on collision 1.4.1 0.3 % / 3.9 %; round R's 0.31 % / 7.6 % were measured on
-  collision 1.4.1). With the default parameters long-hair tips keep whipping after the head stops in a neck turn with
-  the shoulders still (up to 101 mm a frame, 7.4 mm at the last frame since round R2, which gives hair whose rest lies
-  inside a still shoulder the whole of gravity; 144 / 24.5 mm before; round T's defaults: the same to 0.1 mm), and after
-  a 40° pitch or roll on the neck the late swing is larger than with dynamics 1.6.0 (pitched up: frames 36–49 up to 65
-  mm a frame instead of 17, 4.4 mm at the last frame instead of 1.0; pitched down frames 40–49 up to 149 mm instead
-  of 121 and 58 mm at the last frame instead of 22, while frames 36–49 are only 170 against 161 mm; rolled +40° 120 /
-  30 mm instead of 71 / 26; rolled −40° settles better, 12 mm at the last frame instead of 53); the
-  opt-in `ftlVelocity` 0.8 settled them (f49 1.9 mm) but keeps an afro under a hood moving 2.4–5.0 mm a frame, and since
-  round R2 it settles them only together with `gravityInBody: 'relative'` (with the default 'full': f36–49 146 mm, f49
-  6.9 mm a frame; on the test fixture's neck turn 72.4 / 1.7 mm instead of 18.1 / 0.6 mm, at rest by frame 89).
-  Secondary spring constants are estimates.
-- **Hood.** Hood-up is an eased transition (long hair at most 14.4 mm a frame on e2e-01, afro 27.4 mm; before 282–452
-  mm; with collision 1.5.0 and round T's dynamics defaults long hair at most 4.1 mm a frame, afro 29.1 mm), and L0
-  children no longer flip at the collar or the face opening after it (collision 1.3.0; since 1.4.0 the collar exit also
-  stays inside the container far outside the wall). Still open: children move more than their guides during the
-  transition (collision 1.4.1: 9–23 mm a frame while their guides move 2–14 mm; 1.5.0 with round T's defaults: long hair
-  children up to 11.3 mm while their guides move up to 4.1 mm, afro children up to 28.8 mm), strands hang below the open
-  collar, the afro settles non-monotonically, the exit jumps where the nearer open side switches between collar and face
-  opening (not reached on e2e-01), the face opening's fallback jumps once across the gap where a container does not
-  reach its opening (collision 1.4.1 keeps containment there; not reached on e2e-01), the collar exit on the eased child
-  wall is up to about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the
-  head surface, not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is
-  smaller (21.5 mm on e2e-01 with collision 1.4.1, 26.6 mm with 1.5.0). Since collision 1.5.0 the hood's wall below the
-  head is continuous (one drape row for every azimuth instead of a staircase of columns; the sides are 20–22 mm wider
-  60–100 mm below the head joint), and long hair held still in the body-aware fixture hood comes to rest at all 9
-  measured head poses; a braid held pitched −20° / −30° or rolled 30° there still does not (up to 69 µm a frame,
-  unchanged), and on e2e-01 long hair worn in the hood from frame 0 still creeps about 6–14 µm a frame (round T
-  defaults; 6–11 µm with dynamics 1.6.0 in round S).
-- **Hood worn on a still head does not come to rest (CLI e2e-01).** With the hood worn from frame 0 and the head level
-  and still (e2e-01 export, 400 guides, the CLI's surface hood with points and body, shoulders carried), the settled
-  start's pre-roll never converges and the guides keep moving. Current state (collision 1.5.0, round T's dynamics
-  defaults): long hair at most 0.022 mm a frame (frame 1), then creeping about 6–14 µm a frame; an afro 3.66 mm a frame
-  at frame 24 (as with dynamics 1.6.0; 'push' 3.55 mm); a braid 0.031 mm (about 4 µm a frame from frame 2); short hair 1
-  µm. In a still hooded shot an afro can drift by up to about 3.7 mm a frame. History: on collision 1.4.1 long hair
-  moved 0.68 mm a frame with dynamics 1.6.0 and 0.27 mm with round R's 1.7.0 (afro 3.66 / 3.55 mm), at points on the
-  hood wall (afro, 1.6.0: head-local about (−85, 73, 45) mm; long hair, 1.7.0: about (−72, 30, −78) mm) and, for long
-  hair, at the collar plane; none at the face opening. Likely cause there, traced substep by substep only on the test
-  fixture's hood: friction stick/slip at a non-smooth wall. Up to collision 1.4.1 the hood's lower wall was extended
-  straight down below each 5° azimuth column from that column's lowest row of the head surface (collision.ts
-  `hoodContainerFromSurface`), so its horizontal radius stepped between neighbouring columns (test fixture: 73 → 80.5
-  mm, 79.4 → 85.2 mm) and the bilinear wall's normal turned by up to 34° within a cell (71.5° on e2e-01); a point pulled
-  into such a step was projected onto different faces from substep to substep and alternated between stick and slip.
-  Round R's 1.7.0 ('push', now opt-in) fixed the fixture case where the friction budget underestimated the push (long
-  hair pitched −20°: 0.52 mm a frame → at rest) on that wall; round S made the lower wall continuous (collision 1.5.0,
-  one drape row for every azimuth), which brings the same case to rest with the friction depth from the normal too, and
-  that is what round T's defaults rely on (with them the case moves 0.52 mm a frame on collision 1.4.1). The afro's
-  largest step is the same strand point in every version (not on the lower wall; not traced). Also open on the test
-  fixtures (round T's list of what was measured not to settle with the defaults on collision 1.5.0; round R2's list
-  missed the compound tilts below): a braid only. In the body-aware hood (100 guides, pre-roll not converged) a braid
-  with the head rolled 30° or pitched −20° or −30° keeps a cycle at the wall beside the face opening (frame 1 44 / 69 /
-  31 µm, below 1 µm a frame by frame 30; rolled 30° and pitched −30° since 1.4.0, pitched −20° since 1.5.0, which 1.4.0
-  settled; traced at −20°: one point between two wall contacts creeps), and with the head tilted −25° about the diagonal
-  axes (1, ±1, 0)/√2 193 / 139 µm a frame (shoulder radius 0.035–0.085; not traced); at 400 guides also level, pitched
-  −10° and rolled ±30° (level 77 µm, pitched −10° / −20° / −30° 0.97 / 0.31 / 0.08 mm, rolled 30° / −30° 0.90 / 0.06 mm
-  a frame, the −10° and 30° cases without decay; not traced). In a hood built without `body` over shoulders that stay
-  while the head tilts the braid pitched −20° / −30° or rolled 30° moves 69 / 31 / 44 µm a frame (the −20° braid: round
-  R2's defaults 0.39 mm, 1.6.0 1.03 mm, round R 0.13 mm). Long hair, ponytail, bob, afro, short and buzz come to rest in
-  every case measured (the round R matrix of 189, the 42 hood-without-`body` cases and 324 variants of shoulder radius,
-  groom and tilt: 42 braid cases of the 555 do not; the most a case at rest moves is 3.0 µm a frame). The ponytail
-  pitched −20° in the hood without `body`, which moved 0.90 mm a frame with round R2's defaults, is at rest from frame 1
-  with round T's (its pre-roll still reports no convergence). That hood's wall passes through the still shoulders, and
-  hair held between them is stretched: the largest segment length error is 5–57 % in 7 of the 42 cases with round T's
-  defaults (long, braid and ponytail pitched down; the ponytail at −20° 57 %), and similar with round T's candidates B
-  and C (8 cases each, up to 49 %); not traced. A contact model is not attempted. The CLI's surface hood rests on the
-  body, its `--hood ellipsoid` proxy does not.
-- **Few animated hair renders.** The dynamics were measured, not watched, except for four hood-up sequences of
-  eight frames at 320 px on three sheets (the same e2e-01 long-hair scenario, rounds G, M and S; the round S sheet has a
-  before row on collision 1.4.1 and an after row on 1.5.0:
-  `docs/character-detail/hair-roundG-hood-sequence.jpg`, `docs/character-detail/hair-roundM-hood-sequence.jpg`,
-  `docs/character-detail/hair-roundS-hood-sequence.jpg`, the last rendered on 7ebce4a and not re-rendered with round
-  T's defaults); everything else is static renders, and animated stability is not visually accepted.
-- **Static head export.** Face, eye and oral checks run on a fixed set of jaw and gaze states exported from Blender,
-  not on an animated face; combined (diagonal) gaze is not tested.
+- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.8.0), labelled `APPROXIMATION_LABEL`:
+  no hair–hair contact; friction is a position-level rule with one estimated coefficient (0.4); the drag of the air
+  and the limit of the pull towards the rest are estimates (hair falls and goes back at 1 m/s at most, `AIR_DRAG`,
+  `PULL_SPEED`). The hair lies on the shoulders, the neck, the upper arms and the measured torso of its character
+  (clothing and worn equipment included, as rigid surfaces carried by their bones; a body export made before
+  `body_export.py` 1.1.0 holds only the lid of a pack and has to be made again). An upper arm is two capsules, so a
+  lock over the shoulder can still stand up to 10 mm deep in the sleeve. Hair can stand between the collar of a
+  garment and the neck, in either of them: the foot of the neck is one round capsule and the collar stands in the neck
+  hole that the torso surface closes. On e2e-02 the groom puts 10 of 100 strands up to 9.5 mm into the shirt, and
+  after a turn of the head by 44° with 33° of pitch and 17° of roll 47 of them end up to 28.5 mm deep in the shirt and
+  34 up to 16 mm deep in the skin of the neck (strands deeper than 5 mm); it needs the collar as a surface of its own.
+  Rest is a rule and not physics: a strand that stayed within 1 mm for 15 frames is held, two seconds after the head
+  and the body last moved more than `REST` allows every strand is, and under a figure that only breathes and looks
+  about the hair makes a tenth of its moves (`PACE`). So a slower creep and a later slip are not simulated, and a
+  strand can be stopped in the middle of its fall (up to 398 mm short of where it was going, 2 of 100 strands in the
+  worst of six motions). Until then single locks that lie on a shoulder still slip off late, at the speed of a fall
+  (42 mm a frame at 24 frames a second, 33 mm at 30). Once the head has stopped nothing is faster than that relative
+  to it, except hair led out of a body, which went 46 mm in one of 30 hard cases and 49 mm in the worst of 120 random
+  ones; while the head turns, the shoulders take along what lies on them (at most 67 mm a frame in the 30 cases, 81 mm
+  in the 120). Under a small nod a lock can still go over from one side of a hood to the other, in some frames. After
+  the 70° `head-turn` long hair on the three e2e heads still moves 25, 30 and 33 mm a frame at frame 49, 24 frames
+  after the stop: the criterion of 5 mm is missed. Under a head that nods by ±1° hair slides (100 guides, three
+  heads): on the body by at most 1.5 mm a frame and in the hood by at most 2.0 mm (with 1.7.0 40 and 111 mm). An afro
+  on the nape of a head pitched back by 23° and more moves on the collar by up to 6 mm a frame until it is held. A
+  jolt of 30° to 90° and 10 cm in one frame leaves at most 0.1 % segment error, 0.5 % in a hood that presses into the
+  head; in such a hood, which no command builds, a lock can still come free by up to 15 mm in a frame later than a
+  second after the jolt. A strand that finds no way on at its length stays where it was for a frame instead of being
+  stretched; every sequence measured keeps its segment lengths to 0.5 %. Secondary spring constants are estimates.
+  Numbers and commits:
+  [character-detail/VISUAL_VALIDATION.md](character-detail/VISUAL_VALIDATION.md#close-out-hair-dynamics-180).
+- **Hood.** The hood is a container made from the head surface, not a garment: rigid, no cloth, no folds, no reaction
+  to the hair. Its wall turns with the head and its hem stays on the body (a head pitched back 40° in it with the
+  shoulders still moves long hair at most 41 to 45 mm a frame; 378 to 391 mm with a hem that turned with the head).
+  Hood-up and hood-down are eased transitions (e2e-01, 400 guides: long hair at most 0.9 mm a frame going up and 0.6
+  mm going down, an afro 11.1 and 4.1 mm; with 1.7.0 the release moved them 52.7 and 36.2 mm in one frame). The
+  largest step of an afro while the hood goes up is 8.0 to 13.0 mm (three heads, 60 to 150 guides, 24 frames a second;
+  15.3 to 35.0 before the hair in front of the opening went in through it, at 0.2 m/s where it can). Still open:
+  children move more than their guides during the transition (100 guides × 64 at 24 frames a second: long hair at most
+  4.7 mm a frame going up and 2.3 going down, once 6.2 when the hood is gone; an afro 19.9 and 11.6), and the exit
+  jumps where the nearer open side switches between collar and face opening (not reached on e2e-01). Because the wall
+  turns with the head and the hem does not, hair near the hem slides past it once in each period of a nod (at most 2.0
+  mm a frame under ±1°); a hem that gives way, a garment, would remove it. `HOOD_CLEARANCE` is a radial clearance; the
+  nearest wall distance is smaller (26.6 mm on e2e-01).
+- **Few animated hair renders.** Frames of eight sequences on e2e-01 were rendered at 320 px and looked at by an
+  agent: long hair in four of a hood going up (rounds G, M and S), long hair and an afro in the same motion in Part VI
+  (`docs/production/character-hood-sequence.jpg`) and, at the close-out, long hair in a head turn and in a hood going
+  up and down with dynamics 1.7.0 and 1.8.0 (`docs/character-detail/hair-closeout-turn.jpg`,
+  `docs/character-detail/hair-closeout-hood.jpg`). Everything else is static renders, and no person has accepted the
+  animated look.
+- **Static head export.** Face, eye and oral checks run on a fixed set of jaw and gaze states exported from Blender
+  (since `head_export.py` 1.4.0 with the four diagonal gazes), not on an animated face.
 - **Production hair is still the catalogue cards.** The hair system is not used by any production workflow. Its
   reduced levels: 8 of 28 style/level pairs stay above ΔE 3 of L0, the afro L3 reads as a dome with a hard forehead
   edge (silhouette IoU about 0.73–0.82 against L0, target 0.9), L2 cards read as shingles.
@@ -559,55 +559,78 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   lash faults stay in every character built without a `face-eye-oral` profile (1.1.0–1.4.0). With a profile the 65°
   side close-ups still show a recess nasal of the iris: 1.3.0 removes e2e-01's red colour and 1.4.0 makes the recess
   shallower, but it is not closed; side lookDown is still narrow; the dark line along the lifted lid in front lookUp
-  (the lash proxy's roots) is not fixed; e2e-03 keeps a narrow eye aperture and was not rebuilt with 1.2.0–1.4.0. No
-  human verdict on the close-ups.
-- **H1.** The engine reads no corrected body positions, so its output does not depend on the corrective stack; H1
-  itself stays FAIL for the default deformation stack (Deformation engine section).
+  (the lash proxy's roots) is not fixed; e2e-03 keeps a narrow eye aperture (21.33 mm, provisional 22–38 mm; in
+  proportion to its small head) also when rebuilt with 1.4.0. A diagonal gaze (20° to a side with 15° up or down)
+  brings up to 26 skin triangles into the eye at the lids on the three rebuilt e2e heads (PARTIAL; at most two pixels
+  of it visible): the profile keeps the lids clear for yaw and pitch alone. No human verdict on the close-ups.
+- **H1.** The engine reads no corrected body positions, so its output does not depend on the corrective stack. H1
+  itself passes for the default deformation stack since engine 0.7.0, on the three tracks of its rule (Deformation
+  engine section).
 
 ## Motion engine (Stage III Part IV, validation only)
 
 The motion engine is validation only and disabled by default; no production stage, approved project or ARCHIVE
 001–003 uses it ([motion/README.md](motion/README.md)).
 
-- **Procedural motion only.** No motion capture or reference data; gaits and timings are procedural, and most motion QC
-  thresholds are provisional engineering values (`MOTION_QC_PROVISIONAL`), not calibrated against measured human
-  motion.
+- **Procedural motion only.** Gaits and timings are procedural. Since engine 0.4.0 the walk is held against 42 recorded
+  walkers, the run against 31 recorded runners, and the thresholds of motion QC were compared with free motion capture
+  of one person walking and running (100STYLE, CC-BY-4.0). None was relaxed; foot slide, foot drift, pose pop and the
+  ankle limit are stricter than the captured motion. A comparison is not a calibration, so all but two thresholds stay
+  provisional (`MOTION_QC_PROVISIONAL`; [motion/README.md](motion/README.md#thresholds-against-motion-capture)).
+- **The walk lies inside the range of people, not in its middle.** Its knees, its feet and the path of its hips stay
+  within the range of the 42 walkers (the knee at most 14.9° as a foot lands and 18.7° on the planted leg as the other
+  foot lands; walkers at most 15.8° and 19.6°, half of them under 0.6° and 8.1°), so the knees are softer than most
+  people's ([motion/README.md](motion/README.md#locomotion)). A walk may end with one foot up to 8° off the goal's
+  heading, a turn that is not worth two more steps; a walk of three or more steps that comes in at less than 41° ends
+  exact.
 - **No dynamics.** Balance is a static support-polygon check; grip forces are a friction estimate. Nothing in the
   reference scenario is physically simulated.
 - **Primitives.** Pick, place and carry run end to end in the reference scenario; pass, push, pull, support, door,
   drawer, button and lean are foundations without a scenario.
-- **The run is not validated.** The planner and synthesis produce a run, but no test or scenario checks it; a probe
-  exceeded the walk's per-frame knee and pelvis bounds ([motion/README.md](motion/README.md) "Limits").
-- **Three bodies, one spec.** Since cup scenario 1.1.0 (Stage III Part V rounds B1 and C2) the reference scenario
-  completes 16 of 16 stages on e2e-01, e2e-02 (knee bend) and e2e-03 (`large-diameter` grasp, approach on an 80 mm
-  arc). Only the reference spec was run on e2e-02 and e2e-03. e2e-03 keeps 6 QC warnings after recovery, all in the
-  walk to the table (the gait's foot.L creep, drift 17.8 and 20.1 mm); e2e-02 builds take 23–33 s because of the
-  knee-bend search ([motion/README.md](motion/README.md)).
-- **Deformation on motion is not stable.** Deforming every frame of the reference track with the default correctives
-  gives up to 25.9 mm of correction change per frame and changes far larger than the skin's motion at 1/16 and
-  1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 is not solved for animation
-  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Part V measured the cause (the default contact corrective
-  is continuous there but its iterated pair search amplifies the skin's motion) and added the experimental
-  `skin-contact` 3.0.0, continuous but far less effective (C10 mirror 337 of 384; §9). Round A wrote an H1 criterion and measured experimental
-  stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the closest fails one step at the hip crease
-  but leaves more intersections than the default ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A
-  bounded Round C attempt (§10.11) passed the criterion with a smoothed partner normal but left more
-  intersections than the default and added C10 folds; Round F committed it as the EXPERIMENTAL, opt-in
-  `skin-contact` 4.1.0 (never the default; `--correctives tension-relax@3.0.0,skin-contact@4.1.0`), which passes H1 and
-  stays less effective than the default. A bounded Round F attempt found no stack that passes H1 and is as effective as
-  the default: a larger mobile clearance beats the default on two tracks but fails H1 and effectiveness on e2e-01
-  (groin and elbow crease; §10.12). H1 stays FAIL for every default stack.
-- **The default contact corrective can move the head.** `skin-contact` 2.0.0 (the default) has no head rule: it
-  moves the vertices of every new intersecting pair whatever their body part. A forearm pressed 5 mm into the head
-  moves head vertices by 7.7 mm on a test fixture; on the C10 poses it happens on one of 96 (bench-05 `reach`, 1.85 mm
-  at the base of the neck); on the motion tracks 0 mm. `skin-contact` 3.0.0 and 4.x never move the head (tested on a
-  forearm-into-head fixture), nor does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned, tested on a
-  connected neck fixture with each half of the pin deleted in turn; bit-identical to 2.0.0 on 95 of 96 C10 poses, and
-  on the one pose where 2.0.0 moves the head non-head vertices also differ, by up to 1.9247 mm; not the default: making
-  it the default is an owner decision). `tension-relax` moves only the vertices of its `bones` option (hip and lower
-  spine by default), so it moves no head vertex unless a caller adds head bones; no test covers that. Part V's
-  appearance work reads no corrected positions,
-  so it is not affected ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
+- **The run of this engine is a validation gait.** Its `GAITS.run` is tested on three bodies. On a straight 10 m its
+  cadence, flight, landing place, pelvis range, stance knee and the change of its hips and knees in a frame lie inside
+  those of 31 runners at 2.5 m/s. A run that leaves the body's heading by more than 20° turns on the spot first; at 20°
+  the inner edge of the sole of e2e-03 is up to 5.0 mm in the floor (4.96 mm measured, bound 5 mm), 4.3 mm straight
+  ahead. It has no change between walk and run, and no scenario uses it
+  ([motion/README.md](motion/README.md#the-run)). The run that productions draw is another one
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md), "Runs").
+- **Three bodies, three specs.** The reference, moved and left cup specs complete 16 of 16 stages on e2e-01, e2e-02
+  (knee bend) and e2e-03 (`large-diameter` grasp, raised approach), nine runs without one QC finding and without any
+  part of the body in a surface or, outside the grip, in the cup. A higher counter completes up to 1.1 m on all three,
+  also one right beside the table (e2e-01 apart from the table up to 1.15 m, e2e-02 up to 1.4 m); on e2e-01, beside the
+  table at 1.1 m, the cup stands 0.8° off upright. Above that `carry-walk` and `place-transfer` fail: over a counter as
+  high as the shoulder the wrist leaves the 5° within which the cup stays upright (e2e-03 at 1.15 m 9.2°, e2e-01 at
+  1.2 m 7.2° and at 1.3 m 23.3°). Even the best position of the arm at the place is 3.3° (e2e-03 at 1.15 m) and 4.2° off
+  (e2e-01 at 1.2 m), and the walk adds to that. Other surfaces and bodies are not tested; e2e-02 builds take 24–43 s
+  because of the knee-bend search ([motion/README.md](motion/README.md#reference-scenario)).
+- **The cup scenario measures the skeleton, not the skin.** Digits are capsules, the soles points, the rest of the arms,
+  the legs and the trunk lines between their joints. With the skin on it nothing is more than 1 mm in a surface on the
+  nine runs and at a counter of 1.1 m, but in the grip the skin is not pressed in: the ball of the thumb is 8 to 16 mm
+  and the fingers up to 6 mm inside the cup while their capsules touch it.
+- **Deformation on motion was not stable (until engine 0.7.0).** Deforming every frame of the reference track with the
+  default correctives of Part IV gave up to 25.9 mm of correction change per frame and changes far larger than the
+  skin's motion at 1/16 and 1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 was not solved
+  for animation ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Part V measured the cause (the default
+  contact corrective is continuous there but its iterated pair search amplifies the skin's motion) and added the
+  experimental `skin-contact` 3.0.0, continuous but far less effective (C10 mirror 337 of 384; §9). Round A wrote an
+  H1 criterion and measured experimental stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the
+  closest fails one step at the hip crease but leaves more intersections than the default
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A bounded Round C attempt (§10.11) passed the criterion
+  with a smoothed partner normal but left more intersections than the default and added C10 folds; Round F committed
+  it as the EXPERIMENTAL, opt-in `skin-contact` 4.1.0 (never the default;
+  `--correctives tension-relax@3.0.0,skin-contact@4.1.0`), which passes H1 and stays less effective than the default. A
+  bounded Round F attempt found no stack that passes H1 and is as effective as the default: a larger mobile clearance
+  beats the default on two tracks but fails H1 and effectiveness on e2e-01 (groin and elbow crease; §10.12). H1 stayed
+  FAIL for every default stack up to engine 0.6.0.
+  **Solved for the default in Part VI (engine 0.7.0)** on the three tracks of its rule: a path envelope keeps the
+  change of the correction inside a budget of the motion of the skin near each vertex, and H1 passes there
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §12; what it does not cover: Part VI update of the section
+  "Deformation engine"). Solved for every pose on its own (`--temporal per-pose`) it is as unstable as described above.
+- **No stage of the default skin correction moves the head** (since engine 0.6.0: `skin-contact` 2.1.0 pins it,
+  `joint-volume` 1.1.0 fades out before it, `tension-relax` has no head bone in its list; 0 mm on all 96 C10 poses and
+  on every frame of the three motion tracks). The price: where a limb is pressed into the head only the limb gives
+  way, so more pairs stay there than when both sides could move. `skin-contact` 1.0.0 and 2.0.0, still selectable,
+  have no head rule ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
   track are renderer integration (Part VI).
 - **Determinism.** Bit-identical on one machine; across machines see
@@ -652,9 +675,9 @@ path. The cross-stage list with owners is
   - A generated body, and every frame drawn with it, is made again after any change of the bytes of its generator's
     sources (also a comment) or of a MakeHuman file it reads, whether or not the geometry changes. The key of the sources
     covers the Cycles modules `body_gen.py` imports, `builder.py` among them.
-  - Hair and garments of the e2e-01 helmet and hood characters are not at rest (the afro moves up to 4.02 and 3.66 mm
-    a frame; the braid at 400 guides in the hood). The hood is a container and its release step is by design. The
-    `elMin` jump is open, with no measured effect
+  - The hood of the character detail is a container, not a garment, and the hair of the e2e-01 helmet and hood
+    characters is at rest by a rule, not by physics. Since hair dynamics 1.8.0 the braid and the afro rest there (the
+    afro moved up to 4.02 and 3.66 mm a frame), the release of the hood has no step, and the `elMin` jump is gone
     ([production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md)).
   - `src/pipeline/character-plan.ts` reads the test fixture `tests/fixtures/motion/makehuman-rig.json` (declared in
     `TEST_DATA_READS`).
@@ -679,6 +702,4 @@ path. The cross-stage list with owners is
     coordinates (W26).
   - The lenient canonical encodings (`sortedJson`, `stableJson`) hash NaN, ±Infinity and `null` alike, and in
     `stableJson` `[]` and `[undefined]` alike; new keys use `hashOf('stable-strict', …)` (ADR-049).
-  - `fae.physics.world/1` exists only in prose and comments (a `prose` row of
-    [architecture/data-formats.json](architecture/data-formats.json)).
   - `FAE_TTS_APPROVED` is registered, but no code reads it: every external TTS provider refuses to run.

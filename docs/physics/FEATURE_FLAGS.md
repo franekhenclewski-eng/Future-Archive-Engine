@@ -119,8 +119,9 @@ The only commands that use it are `npm run physics -- feet` and the tests.
   directories (`run.ts`). Test "do not change with appearance …" checks that the dressed input is not modified by a
   run and that the character keeps its name.
 - Internal Stage 2 (global stage 3) is not accepted or frozen. C5 remains judged by the internal Stage 2 measurement
-  (2 mm, 2 % of the covered vertices per item per pose), unchanged; two C5 checks still fail after the fit
-  ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). C7, C11 and C15 are not accepted.
+  (2 mm, 2 % of the covered vertices per item per pose), unchanged. The skinned garments still fail it; after the fit
+  no check fails since engine 0.3.0 ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). C7, C11 and C15 are not
+  accepted.
 - Dual-quaternion skinning is not enabled globally, and no Part III skinning decision was made. Rapier 0.21.0 stays
   the solver.
 

@@ -19,7 +19,7 @@ Decision record: [ADR-013](adr/ADR-013-foot-anchoring.md).
 | comparison runs, F01–F03, plots, the isolating worlds | `src/engines/physics/foot-run.ts` |
 | windowed joints (Part I contract extended) | `src/engines/physics/contracts.ts` (`JointSchema.window`), `src/engines/physics/adapters/rapier.ts`, `src/engines/physics/qc.ts` (`jointMetrics`) |
 | command | `src/cli/physics.ts` (`feet`) |
-| tests | `tests/physics-feet.test.ts` (21 tests), `tests/physics-garment-regressions.test.ts` (committed foot results) |
+| tests | `tests/physics-feet.test.ts` (22 tests), `tests/physics-garment-regressions.test.ts` (committed foot results) |
 | fixtures | `tests/fixtures/physics/ragdoll-hold-e2e-01-standard.json`, `tests/fixtures/physics/ragdoll-hold-e2e-03-senior-petite.json` |
 | measured data | [benchmarks/feet.json](benchmarks/feet.json) |
 
@@ -82,7 +82,6 @@ ground".
 | | `points` (`heel-ball`) | `heel-ball`: two points under the sole; `centre`: one point under the ankle |
 | | `heelAt` (0.15), `ballAt` (0.75) | where the two points are, as fractions of the foot length from the heel |
 | release | `liftSpeedMS` (0.05 m/s) | a foot that rises faster than this is lifting |
-| | `pullFraction` (0.2) | **RESERVED, not enforced in Part II.** Release when the anchor would pull the foot down with more than this fraction of body weight. Needs joint forces: DEFERRED to Part IV (animation–physics blending) |
 | | `slideFriction` (0.8) | tangential over normal force above which a touching foot is sliding |
 | ground | `type: 'plane'`, `heightM` (0) | the ground is a plane in Part II |
 
@@ -249,21 +248,26 @@ npm run physics -- feet <body dir>… [--write docs/physics/benchmarks/feet.json
 
 - Simulates the pose-holding ragdoll of each generated body (4 s) as it is and with anchors, then the loaded-feet and
   step cases.
+- For a body with a rig fixture (`tests/fixtures/motion`: e2e-01-standard, e2e-02-tall-heavy, e2e-03-senior-petite) it
+  also runs a 1.2 m walk of the motion engine on that ragdoll with a 0.25 kg part on the belt (case `<body>-walk`), and
+  judges F01–F03 and the drift of the part (1 mm).
 - Writes `feet-height.svg` and `feet-drift.svg` (original against anchored, with the P02 and P10 limits) under
   `output/_physics/feet/<id>/`. `output/` is never committed.
 - `--dump-world` writes the ragdoll world as `ragdoll-hold-<id>.json` (how the test fixtures were made).
-- Exit code 1 if an anchored body still fails P02 or P10.
+- Exit code 1 if an anchored body still fails P02 or P10, or an anchored walk fails P02 or F01–F03 or loses its part.
 
 ## Limitations
 
-- **Standing only on the generated bodies.** On the four ragdolls both feet were planted for the whole run. Stepping
-  and release were measured on the synthetic box-foot world with a kinematic leg only. Walking or running on a
-  generated ragdoll: NOT VERIFIED.
+- **Standing and a driven walk on the generated bodies.** On the four standing ragdolls both feet were planted for the
+  whole run. In the walk ([../motion/README.md](../motion/README.md#the-walk-on-the-ragdoll)) the pelvis and legs follow
+  the plan and the feet, the body above and the belt part are simulated: with anchors F02 is 2.30, 1.38 and 3.62 mm
+  and F03 1.23, 1.07 and 0.69 mm (e2e-01, e2e-02, e2e-03). Release was measured on the synthetic box-foot world with a
+  kinematic leg as well. Feet that carry a walking body's weight, and a run on a ragdoll: NOT VERIFIED.
 - **The track comes from the animation, the release too.** Anchors end where the track says the foot is no longer
-  planted. Release on a pulling force (`pullFraction`) is RESERVED and not enforced; it needs joint forces and belongs
-  to animation–physics blending: DEFERRED to Part IV.
-- **No animation drives the ragdoll yet.** The pose-holding motors target the rest pose (Part I); the ragdoll stays
-  experimental. Consuming the contract from animation: DEFERRED to Part IV.
+  planted. There is no release on a pulling force: a track that holds a foot too long shows in F01–F03 and P02.
+- **Only a validation walk drives the ragdoll.** The pose-holding motors target the rest pose (Part I); a planned walk of
+  the motion engine drives the pelvis and legs (`ragdollWalk`). The ragdoll stays experimental and no production stage
+  uses it.
 - **The ground is a plane.** Uneven ground or ground meshes are not supported in Part II. The contract leaves ground
   meshes for later, "with the scene contract" (comment in `src/engines/physics/garment/contracts.ts`); the sources name
   no Part for them.

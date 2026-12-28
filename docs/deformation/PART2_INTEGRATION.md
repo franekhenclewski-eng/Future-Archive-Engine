@@ -201,6 +201,13 @@ it; the Part IV brief forbids both ("Do not optimize H1 by simply reducing the c
 Part II's garment engine"). The threshold stays 2 %. Status: a pre-existing Part II failure, made worse by the
 correction (2.07 → 2.42 %), less than in Part III (2.90 %).
 
+**Fixed since, in the garment engine.** Garment fit 1.1.0 (physics engine 0.3.0, Part VI close-out;
+[ADR-010](../physics/adr/ADR-010-garment-fit.md)) moves cloth sideways where the height fit cannot, and both failures
+of the gate pass: with the default stack of engine 0.7.0 C5 is at 91 of 91, at most 1.38 % (e2e-02 `present`,
+poke-through), the `sit` layer at 1.30 % and the e2e-03 `reach` collar at 0.56 %; G07, G12 and G13 pass in 35 of 35
+poses. The threshold is unchanged. Record: `docs/deformation/benchmarks/part2-gate-part6-fit11.json`, made with the
+command above and the same five files.
+
 ### Skinning 2.0.0 (Part VI, global stage 4)
 
 Part VI wrote the skinning functions again ([ADR-016](adr/ADR-016-skinning.md), amendment); positions move by at most
@@ -265,7 +272,11 @@ definition was not changed. The failing e2e-02 `sit` value is above the limit wi
 Run again because the thumb stage changed ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)): the same 91 values as
 with engine 0.6.0, one by one, so **89 of 91** with the same two failures, and what is said above holds. G07 and G13 pass in 35 of 35
 poses. Only the hands are corrected differently: in `present` by up to 7.0 to 12.0 mm instead of 7.3 to 12.1 mm, in the other poses by at
-most 0.5 mm instead of 1.9 to 3.1 mm. Record: `docs/deformation/benchmarks/part2-gate-part6b.json`.
+most 0.5 mm instead of 1.9 to 3.1 mm. Record:
+`docs/deformation/benchmarks/part2-gate-part6b.json`, made with garment fit 1.0.0.
+
+With garment fit 1.1.0 the gate passes: C5 91 of 91, and no garment check fails in any of the 35 poses (record
+`docs/deformation/benchmarks/part2-gate-part6-fit11.json`; "Fixed since, in the garment engine", above).
 
 ### Foot anchoring re-run (I5)
 

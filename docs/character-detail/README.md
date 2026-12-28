@@ -7,8 +7,9 @@ decided per component from coverage and visibility, with facial, eye, oral and h
 renderer integration is Part VI. Engine page: [engines/character-detail.md](../engines/character-detail.md).
 
 **Status (close-out of global stage 4).** Validation-only, not used by production; partial against the Part V
-acceptance criteria; H1 FAIL for the default deformation stack (this engine reads no corrected positions, so its
-output does not depend on it). Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso
+acceptance criteria; H1 passes for the default deformation stack since deformation engine 0.7.0, on the three tracks of
+its rule (this engine reads no corrected positions, so its output does not depend on it).
+Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso
 1.2.0, representations 1.5.1, hair pipeline 1.3.0, secondary 1.2.0, `head_export.py` 1.4.0, `detail_views.py` 1.8.0,
 `HAIR_RENDER_CALIBRATION` 1.2.0. The measurements of the Part V rounds are those of the versions they name. Fixed
 since Part V: hair at rest on a still head in every style and item measured (every strand held at the latest two
@@ -58,6 +59,9 @@ its own `skipIf` condition:
 | `tests/voice.test.ts` | 1 | the Kokoro and Whisper models in the local model cache |
 | `tests/interaction.test.ts` | 1 | the MakeHuman skeleton, `assets/cache/makehuman/default.mhskel` |
 | `tests/gltf-import.test.ts` | 1 | the dressed e2e-03 GLB under `output/_characters/` |
+
+This table is the record of that run. Today's files and the number of gated tests in each (`tests/deformation-c10.test.ts`
+has 4) are in [production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md).
 
 The final review's local `npm run check` at cbfff51, with Blender, the models and those outputs present, passed 1416
 of 1416 (exit 0).

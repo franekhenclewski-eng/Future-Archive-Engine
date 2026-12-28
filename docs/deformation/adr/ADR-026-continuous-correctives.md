@@ -65,7 +65,8 @@ Alternative 4, as new versions; the 1.0.0 versions stay selectable for compariso
   hand contact model is not built.
 - Steep local ramps remain (up to 11 × the skin's own motion at 1/64 of a frame); sub-1/64 behaviour, authored or
   captured motion, and bodies other than the three e2e bodies were not measured for continuity.
-- C5 e2e-02 `sit` (a Part II layer-fit failure) is 2.42 % with 2.0.0 (registry 2.07 %, 1.0.0 2.90 %), still above 2 %.
+- C5 e2e-02 `sit` (a Part II layer-fit failure) is 2.42 % with 2.0.0 (registry 2.07 %, 1.0.0 2.90 %), still above 2 %,
+  with garment fit 1.0.0.
 
 ## Consequences
 

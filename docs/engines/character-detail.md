@@ -114,9 +114,9 @@ switch, the state now, whether a production consumes the engine and that documen
   R2, folded into 1.7.0: a point whose rest pull is skipped gets the whole of gravity where its rest target is inside
   the body in the frame's own pose (`gravityInBody: 'full'`; 'relative' in both behaviour presets, which stay
   bit-identical, and with `frictionDepth: 'normal'` it reproduces 1.6.0). With it the opt-in `ftlVelocity` 0.8 no
-  longer settles the CLI neck turn unless `gravityInBody: 'relative'` is set too (docs/KNOWN_LIMITATIONS.md). Round T,
-  still 1.7.0: on collision 1.5.0 the defaults are `frictionDepth: 'normal'` and `gravityInBody: 'full'`, chosen by a
-  rule fixed before measuring ('push' and 'relative' stay selectable; the presets unchanged;
+  longer settles the CLI neck turn unless `gravityInBody: 'relative'` is set too (docs/character-detail/VISUAL_VALIDATION.md,
+  round R2). Round T, still 1.7.0: on collision 1.5.0 the defaults are `frictionDepth: 'normal'` and `gravityInBody:
+  'full'`, chosen by a rule fixed before measuring ('push' and 'relative' stay selectable; the presets unchanged;
   docs/character-detail/VISUAL_VALIDATION.md, round T).
 - Review fixes of PR #1 (engine 0.3.0 / contract 2.2.0 unchanged): collision 1.5.1, groom 1.4.1, torso 1.1.1.
   `radialRadius` is continuous at the edge of a radial solid's data inside the grid: where 1.5.0 had a surface the

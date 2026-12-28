@@ -51,15 +51,15 @@ prints the switch, the state now, whether a production consumes the engine and t
 | `meshTopology`, `partOfBone`, `selfIntersectingPairs`, `trianglesIntersect` | mesh topology, body parts, exact triangle intersection |
 | `localBases`, `poseFromBases`, `restBases`, `basisRotation`, `quatLog`, `quatExp`, `setBasisRotation` | forward kinematics in Blender's convention (`fk.ts`) |
 | `fitRbf`, `evalRbf`, `rbfActivations`, `nearestCenterDistance`, `cholesky` | Gaussian RBF (`rbf.ts`) |
-| `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default, stages 1 and 2): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
-| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth`, `CONTACT2_VERSION`, `CONTACT21_VERSION` | corrective `skin-contact` 2.0.0 (the default until 0.5.0): one guard, Gauss-Seidel projection, post-guard; hands ignored; no head rule. `skin-contact` 2.1.0 (default, stage 4): the same code with head vertices pinned |
+| `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default, first and second stage): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
+| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth`, `CONTACT2_VERSION`, `CONTACT21_VERSION` | corrective `skin-contact` 2.0.0 (the default until 0.5.0): one guard, Gauss-Seidel projection, post-guard; hands ignored; no head rule. `skin-contact` 2.1.0 (default, fourth stage): the same code with head vertices pinned |
 | `resolveContacts3`, `prepareContact3`, `DEFAULT_CONTACT3`, `CONTACT3_SEGMENTS`, `CONTACT3_VERSION` and types | corrective `skin-contact` 3.0.0, experimental, selected by version only: volumetric segment profiles, a fixed two passes, no find–push iteration |
 | `resolveContacts4`, `prepareContact4`, `surfaceField`, `closestPointOnTriangle`, `contact4Segment`, `DEFAULT_CONTACT4`, `CONTACT4_VERSION`, `DEFAULT_CONTACT41`, `CONTACT41_VERSION`, `CONTACT41_MAX_NORMAL_SWEEPS`, `contact4NormalSweeps` and types | correctives `skin-contact` 4.0.0 and 4.1.0, experimental, selected by version only: depth behind the partner segment's skinned surface, a fixed three passes; 4.1.0 adds `normalSweeps` (smoothed partner normals; 0 gives 4.0.0's bits) ([TEMPORAL.md](../deformation/TEMPORAL.md) §10) |
 | `tensionRelax3`, `DEFAULT_TENSION_RELAX3`, `TENSION_RELAX3_VERSION`, `tensionRelaxCore` | corrective `tension-relax` 3.0.0, experimental: 2.0.0 with a continuous projection count; the shared core 2.0.0 also runs through |
 | `correctiveSpecFromArg` | `id` or `id@version` from a command line to a corrective spec; unknown ids and versions refused |
 | `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION`, `H1_CRITERION`, `h1Step`, `h1StepVerdict` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
 | `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
-| `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `fadeFromHead`, `vertexNormals` | corrective `joint-volume` 1.1.0 (default, stage 3, at the shoulder) and 1.0.0 (opt-in): restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
+| `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `fadeFromHead`, `vertexNormals` | corrective `joint-volume` 1.1.0 (default, third stage, at the shoulder) and 1.0.0 (opt-in): restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
 | `trackDeformer`, `PATH_ENVELOPE`, `TEMPORAL_MODES`, `TEMPORAL_BLEND_VERSION` and types | a body along a track: skin posed at the time asked for, corrections solved at whole frames and kept inside a budget of the motion of the skin near each vertex (default; `src/core/path-envelope.ts`, `near-motion.ts`; the first result solves the whole track), or solved per instant; every result has arrays of its own; `temporal-blend.ts`; `fingerprintAt` covers every pose used |
 | `contactDepth`, `windingAt` | how deep the skin lies inside itself (`contact-depth.ts`) |
 | `bodySupport`, `unsupportedReason`, `bodyMeasures`, `hierarchyProblems`, `MEASURED_BODY_RANGE`, `assertSupported` | support checks (`support.ts`): rig identity, hierarchy and the measured body range; an unsupported body is refused, never silently corrected |
@@ -114,8 +114,8 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   no NaN, unused slots, opposite signs, half turns; less than 50 ms of processor time for a whole body. One of the 35 compares every stored
   rig export with Blender's positions (LBS within 0.001 mm, DQS within 0.05 mm and within 0.003 mm of what Blender's own
   two results differ by); it is SKIPPED where no rig export exists (CI).
-- `tests/deformation-temporal.test.ts` (7): the default stack ids, versions and options, and a pin of its bits (a pose, a frame of
-  a track, and the opt-in blend over time) on a small body where every stage works; on a pressed-sheet fixture
+- `tests/deformation-temporal.test.ts` (7): the default stack ids, versions and options, and a pin of its bits (a pose, and
+  frames of a track with the path envelope) on a small body where every stage works; on a pressed-sheet fixture
   the largest per-step change of `skin-contact` 2.0.0 falls as the sampling gets finer while 1.0.0 keeps a jump, and
   the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable and pinned to recorded
   hashes; `skin-contact` 2.1.0's pinned code path gives 2.0.0's recorded hash and sweep on the pressed sheets.
@@ -179,7 +179,8 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   most 0.023 mm; the distance from Blender's is 0.0007 to 0.0078 mm on 14 of 16 rig exports, 0.0121 and 0.0227 mm on
   the other two, almost all of it between Blender's own two results
   ([ADR-016](../deformation/adr/ADR-016-skinning.md), amendment). No C10 check of the mirror changes; C5 in the Part II gate
-  is 89 of 91 ([PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md)). Contract 2.0.0 because the exported type
+  was 89 of 91 with garment fit 1.0.0 (91 of 91 with 1.1.0 and the default stack of 0.7.0,
+  [PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md)). Contract 2.0.0 because the exported type
   `BoneDualQuaternions` has other fields (`count`, `rigid`, `stretch`); no other engine reads it, and `motion` and
   `character-detail` now depend on `^2.0.0`. Every stored run gets a new fingerprint.
 - 0.4.0, contract 1.4.0 — Stage III Rounds F and G (additive; the engine version stays 0.4.0 because it is hashed into

@@ -123,7 +123,7 @@ the gate, from the runner's list below or from the skip hints.
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
 runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: twelve
-files, 38 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
+files, 41 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
 every item passed, 1 when one failed, 2 when one did not run; the report is
 `output/_blender-validation/<run>/report.json`.
 CI has no Blender: the tests that start it skip there.
@@ -217,19 +217,21 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 31 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 34 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
   eight of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
-  and eleven of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
+  twelve of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
   `tests/gait-steps.test.ts`, `tests/gait-run.test.ts`, `tests/open-ground.test.ts`, `tests/locomotion-validate.test.ts`,
-  `tests/gait-transitions.test.ts`, `tests/story-framing.test.ts`, `tests/floor-parity.test.ts`,
-  `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`). Five of the
-  eight start Blender (`tests/cycles-abort-blender.test.ts`, `tests/cycles-acting-blender.test.ts`,
-  `tests/character-production-blender.test.ts`, `tests/cycles-locomotion-blender.test.ts` and the whole of
-  `tests/character-sequence-blender.test.ts`), and three need Chromium (`tests/continuity-runtime.test.ts`, about
-  34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes,
-  which runs locally only, not in CI). `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI
-  but stay in the quick tier: they cover the encode and lock code of the pipeline.
+  `tests/gait-transitions.test.ts`, `tests/gait-knees.test.ts`, `tests/story-framing.test.ts`, `tests/floor-parity.test.ts`,
+  `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`), two of hair
+  dynamics 1.8.0 (`tests/character-detail-hair-trunk.test.ts`, `tests/character-detail-hair-hood-rest.test.ts`) and
+  `tests/motion-walk-run.test.ts`, the walk and the run of the motion engine. Five of the eight of Part VI start Blender
+  (`tests/cycles-abort-blender.test.ts`, `tests/cycles-acting-blender.test.ts`, `tests/character-production-blender.test.ts`,
+  `tests/cycles-locomotion-blender.test.ts` and the whole of `tests/character-sequence-blender.test.ts`), and three need
+  Chromium (`tests/continuity-runtime.test.ts`, about 34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and
+  `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes, which runs locally only, not in CI). `tests/encode.test.ts` and
+  `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they cover the encode and lock code
+  of the pipeline.
   `tests/camera-rigs.test.ts` (Chromium, about 27 s locally) stays too. Five Part VI files that run in CI's unit job
   stay under the 10 s line there, so they stay: in CI run 50664056366 `tests/catalogue.test.ts` took 9.8 s,
   `tests/compose-master.test.ts` 5.1 s, `tests/transports.test.ts` 8.3 s, `tests/deliver-version.test.ts` 6.4 s and
@@ -259,15 +261,19 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
 and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts`,
-`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`). All files: `npm test`.
+`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`, the physics row with
+`tests/physics-garment-projection.test.ts` and `tests/physics-garment-diagnostics.test.ts`, the deformation row with
+`tests/deformation-track.test.ts` and `tests/path-envelope.test.ts`, the character detail row with
+`tests/character-detail-hair-trunk.test.ts`, and the motion row with `tests/motion-walk-run.test.ts` and
+`tests/near-motion.test.ts`). All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
-| Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 9 |
-| Deformation (skinning, correctives, contact, rig export) | `npx vitest run deformation` | 11 |
-| Motion (rig, locomotion, blending, QC, reference scenario); the filter also matches `locomotion-*` | `npx vitest run motion` | 17 |
+| Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 11 |
+| Deformation (skinning, correctives, contact, rig export, tracks) | `npx vitest run deformation path-envelope` | 13 |
+| Motion (rig, locomotion, blending, QC, reference scenario); the filter also matches `locomotion-*` and `near-motion` | `npx vitest run motion` | 19 |
 | Locomotion plan and foot contact (gait, steps, runs, dunes, metrics, the QC check, the measured foot, the floor, the furniture and the shadows of the sets) | `npx vitest run gait locomotion foot-contact contact-metrics floor- ground.test measured-foot identity-sole identity-knee character-purity character-takeover cast-clear sole-rule boot-shaft set-shadows open-ground` | 36 |
-| Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |
+| Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 18 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 35 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 7 |
 | Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 28 |
@@ -346,6 +352,7 @@ What some of these files check:
 | `bodies-stage.test.ts`, `generated-body-measurements.test.ts`, `generated-body-reuse.test.ts` | the order of a run with a generated body: the body is made and measured before anything is drawn, the spec and the preflight are checked again on its foot, and a walk that the measured legs cannot make stops the first run; when a body is measured (never while a record of its current build exists, without Blender when its identity asset is built); a body is used only by the generator's own rule, and the keys after it follow its inputs (W12, W20–W24, W28) |
 | `locomotion-validate.test.ts` | the validator's locomotion rules, runs and steps among them, and the one `@` target table |
 | `foot-contact.test.ts` | what a payload and a shot key carry of the locomotion plan, that every committed production has one and nothing chooses another, and the message that refuses a spec with an `animation` block |
+| `motion-walk-run.test.ts` | the walk and the run of the motion engine (validation only) on the three end-to-end bodies, at 30, 240 and 960 samples a second: the pivot of a planted foot stays, no point of a foot, no hip and no knee jumps or turns past its bound, no sole is 5 mm in the floor, and both stay within what 42 recorded walkers and 31 recorded runners do |
 | `contact-metrics.test.ts`, `foot-contact-check.test.ts`, `motion-qc-contact-agreement.test.ts` | the foot-contact metrics just inside and just outside every limit; the production QC check (over a limit, not measured or drawn with another locomotion fails, a reused shot's record is read); motion QC measures with the same primitives |
 | `visual-evidence.test.ts`, `visual-qc-coverage.test.ts` | the visual evidence register (a changed file is stale; a missing file, an empty finding or a missing kind is refused); the visual QC coverage map of the brief's frame-level and temporal lists |
 | `architecture-production.test.ts` | what a production reaches (X18; W3, W4, W11): from `fae` and its command modules, of an engine no production consumes only its `manifest.ts` is reached, except the declared dynamic imports; every module of src/pipeline has a role (run, command, harness); a run module must be loaded by a value or dynamic import, and only a module of types (the compiler emits no code for it) classified by its folder, such as `transports/types.ts`, may be reached through type-only imports alone; a module a production may load reads no undeclared test fixture, also when the path is built from literal segments (`path.join(paths.root, 'tests', 'fixtures', 'motion', file)`); the Python edges between engine folders equal a declared table. Each rule has a negative control on a synthetic tree |
@@ -354,7 +361,9 @@ What some of these files check:
 | `run-mode.test.ts` | run modes of the four validation-only engines (ADR-048): a characterisation table of every combination of requested mode, environment value, project id and opt-in, pinned by a digest; the one resolver in `src/core/run-mode.ts` that all four use |
 | `physics-jolt.test.ts` | the optional Jolt adapter (docs/physics/JOLT_ADAPTER.md): loading and recovery, the capability refusals, the benchmark scenarios it admits with the analytic tolerances of the Rapier tests, exact determinism, snapshot/restore and reset |
 | `audit-signatures.test.ts` | the registry signature gate (`scripts/audit-signatures.mjs`): which first-pass results lead to the pinned npm's second pass, the pin and its integrity check, the second pass's verdict |
-| `character-detail-elmin.test.ts` | Part V carryover 7 (X10), characterisation only: how far the jump of `radialRadius` at a radial surface's lowest grid row would push the groom and dynamics points near it (docs/production/CHARACTER_CARRYOVER.md) |
+| `character-detail-elmin.test.ts` | Part V carryover 7 (CF6): `radialRadius` is continuous across a radial surface's lowest grid row, and how near the groom and dynamics points come to it (docs/production/CHARACTER_CARRYOVER.md) |
+| `character-detail-hair-trunk.test.ts` | hair dynamics 1.8.0 with the torso and the upper arms as colliders: the surfaces that carry the hair, no strand faster than a fall, a quiet head, a figure that breathes, a head that moves after a still time, long hair after a motion of the neck and where the hold stops it, segment lengths, and a hood that goes up over an afro |
+| `character-detail-hair-hood-rest.test.ts` | hair in the hood the commands build (from the head surface, the hem on the torso) comes to rest after a motion of the head |
 | Helpers and fixtures of Part VI (not test files) | `tests/film-fixtures.ts`: small real films (a two-shot spec at 72x128, composed by the production compose) for the encode, compose, catalogue and QC tests; `tests/delivery-fixtures.ts`: that film registered as a catalogue version, for the delivery tests; `tests/frame-helpers.ts`: kept-frame bytes, real PNGs, a fake runtime session and `HAS_CHROMIUM`; `tests/runtime-test-session.ts`: a runtime session of one test's own, closed when vitest aborts the test; `tests/camera-rig-fixture.ts`: the six-rig matrix, built in memory (camera-rigs, continuity-runtime); `tests/cycles-stand-in.ts`: an executable that speaks the protocol of `render_contract.py` in place of Blender; `tests/helpers/source-graph.ts` and `tests/helpers/source-files.ts`: the source graph and the source files the architecture guards read; `tests/blender/character_sequence_probe.py` and `tests/blender/character_sequence_probe_selftest.py`: the Blender side of `src/cli/character-sequence.ts` and of `character-sequence-blender.test.ts`. Fixtures: `tests/fixtures/camera/testbed-camera-samples.json` (camera-continuity), `tests/fixtures/character-plan/hybrid-control-s03.json` (character-plan, character-qc), `tests/fixtures/ffmpeg-6.1.1` (the encoder, filter and muxer lists of the Ubuntu 24.04 ffmpeg, for capabilities and preflight), `tests/fixtures/engine-surface.json` (engine-surface) |
 
 Tests must never be skipped, disabled or loosened to get green. Fix the cause, or report it.

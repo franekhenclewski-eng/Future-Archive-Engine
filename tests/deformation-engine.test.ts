@@ -671,7 +671,7 @@ describe('deformation engine: geometry and correctives', () => {
       [0.6875, 0.75],
     ]);
     const stack = jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 4 }, quiet, 4, 2, { correctives: SHEET_STACK }) as unknown as Probe;
-    expect(stack.configs.map((c) => c.correctives)).toEqual(['tension-relax + skin-contact', 'tension-relax alone (stage 1)', 'skin-contact alone (stage 2)']);
+    expect(stack.configs.map((c) => c.correctives)).toEqual(['tension-relax + skin-contact', 'tension-relax alone (1 of 2)', 'skin-contact alone (2 of 2)']);
     expect(stack).toEqual(jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 4 }, quiet, 4, 2, { correctives: SHEET_STACK }));
     expect(() => jumpProbe('sheet', ex, { from: 'bind', to: 'bent', frame: 5 }, quiet, 4, 2, { correctives: SHEET_STACK })).toThrow(/frame must be 1–4/);
     expect(() => jumpProbe('sheet', ex, { from: 'bind', to: 'sit', frame: 1 }, quiet, 4, 2, { correctives: SHEET_STACK })).toThrow(/has no pose sit/);

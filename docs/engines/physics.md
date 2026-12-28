@@ -102,17 +102,17 @@ mapping regressions.
 
 Part II:
 
-- `tests/physics-garment.test.ts` (50 tests): contracts, body surface, body–cloth collision, layers, render binding,
+- `tests/physics-garment.test.ts` (51 tests): contracts, body surface, body–cloth collision, layers, render binding,
   garment QC, renderer conversion; synthetic geometry.
-- `tests/physics-garment-projection.test.ts` (19): the last step of the fit on a collar, a fold, a cuff, a hem and a
+- `tests/physics-garment-projection.test.ts` (34): the last step of the fit on a collar, a fold, a cuff, a hem and a
   fingertip; a frame of a motion; the C5 measurement against a brute-force search.
 - `tests/physics-garment-diagnostics.test.ts` (10): pictures, markers and cross-sections.
-- `tests/physics-garment-pipeline.test.ts` (19): frames of a motion, run modes, isolation, fingerprints, result cache, benchmark harness,
-  CLI.
-- `tests/physics-equipment.test.ts` (31): attachment contract, a rigid part against cloth, jointed-part dynamics.
-- `tests/physics-feet.test.ts` (21): foot states, anchors, the loaded-foot mechanism, P02/P10 on two committed ragdoll
+- `tests/physics-garment-pipeline.test.ts` (26): frames of a motion, run modes, isolation, fingerprints, result cache,
+  benchmark harness, CLI.
+- `tests/physics-equipment.test.ts` (32): attachment contract, a rigid part against cloth, jointed-part dynamics.
+- `tests/physics-feet.test.ts` (24): foot states, anchors, the loaded-foot mechanism, P02/P10 on two committed ragdoll
   fixtures, release, determinism and resume.
-- `tests/physics-garment-regressions.test.ts` (20): reads the committed garment and foot measurements; three describes
+- `tests/physics-garment-regressions.test.ts` (25): reads the committed garment and foot measurements; three describes
   re-run the engine on real dressed exports and are SKIPPED where `output/_physics/dressed/` is absent (CI).
 
 ## Changelog

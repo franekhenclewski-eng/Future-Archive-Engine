@@ -416,6 +416,163 @@ Changed and fixed besides:
 - Keying a character's poses takes seconds instead of minutes: what it wears is left out of the scene's evaluation
   meanwhile (118.9 to 3.5 s for the operator of S03 when it was changed, the same 1147 curves key for key).
 
+### Physics engine 0.3.0: garments that pass, motions that pop less, cloth that resumes
+
+- **No garment check fails after the fit** (C5-CF2). On five characters in seven poses 27 of 91 checks fail as
+  exported, 2 failed after garment fit 1.0.0, none after 1.1.0; the measurement and its limits are unchanged. A last
+  step moves cloth sideways where the height fit cannot: the collar of e2e-03 in `reach` 2.25 → 0.56 %, the inner
+  layer of e2e-02 in `sit` 2.07 → 0.71 %, limit 2 %. It never keeps a state in which a passing check fails. The Part
+  II gate on the corrected body passes 91 of 91 as well (`docs/deformation/benchmarks/part2-gate-part6-fit11.json`).
+- **Hands go through cuffs, not through cloth, and hems do not cut the skin they lie on** (CUFF-SKIN). G12 counts
+  triangles of visible skin that cross a garment, unless the garment covers all three corners: 1363 pairs as exported,
+  890 with fit 1.0.0, none after. G12 also prints the pairs of skin that is covered at all three corners, for
+  information (946 as exported, 457 after). The definition of the check changed: G12 fails when a pair is left, before
+  it only reported `contactInside`; G08 has the crossings as a fourth count. No limit moved.
+- **A frame of a motion is placed from the frame before it** (G6-POP, `src/core/key-blend.ts`,
+  `src/core/near-motion.ts`). The best fit of a pose is no continuous function of the pose: with each frame fitted
+  alone, the last bits of a held pose moved two layers by 2.44–14.81 mm a frame. Now the fits of the frames around it
+  are blended, the skin takes the cloth along, and a particle moves towards the blend by no more than what moves near
+  it, seen from the particle, and by at most 4 mm. A particle that is too deep in the skin comes out as far as that
+  takes, and it alone; the others move further only where a check fails otherwise. Over skin at rest the cloth rests,
+  also on a figure that travels or turns. Largest step of a garment particle from its skinned position in one frame
+  (`stepM`, new; `popM` compares two lengths and misses a step against or across the motion): 3.45 mm in the g6
+  sequence (pop 3.36 mm, 16.11 mm before), 7.68 mm on a loose garment (22.79 mm with each frame solved alone), 6.40 mm
+  on two layers that sit down in nine frames (58.62 mm alone) and 6.84 mm in one second at 24 frames per second
+  (54.71 mm alone). No check fails in any frame of the four (benchmarks g6–g9), on the two layers without a margin.
+  The result depends on the frame rate: the limits count frames. A particle that such a frame leaves too deep in the
+  skin counts for G03. Two causes of failing frames are fixed with it: the corrections of a cloth face stopped after
+  24 rounds before they had settled (now 48, the tolerance is unchanged), and the last step could trade a few allowed
+  vertices for skin that crosses the cloth.
+- **Cloth of an armpit keeps the skin of its own limb.** Where an arm comes through the cloth of the trunk, the fit
+  took the arm for the skin of that cloth and put it out on the arm's nearer side, which changed from one frame to the
+  next: steps of 18.78 to 26.35 mm in blends of e2e-03, with no failing check. Now 6.61 to 7.05 mm in the same blends.
+  The inner layer of e2e-02 through the outer one goes from 0.30, 0.83 and 0.47 % to 0.24, 0.71 and 0.30 % in `stand`,
+  `sit` and `present`.
+- **Single poses between the exported ones.** A pose between them that is fitted alone can still fail: with the joints
+  turned 4 of 316 poses of two characters do (G12, a hand on its way through a loose hem; as frames of the motions
+  `stand` → `sit`, `sit` → `reach` and `sit` → `overhead` they pass, on the way back from `reach` to `sit` in 12 steps
+  the middle frame fails), and 3 of 465 blends in which the vertices move in a straight line (an arm on its way is a
+  fifth of its length there, which is no pose of a figure). G05 and G12 report them. The last step has a wider rule
+  for creases and overlapping parts, which it uses where a check still fails.
+- **G04 says how deep cloth lies between body parts that overlap.** G03 leaves those particles out, as in Part II; 14
+  particles in the armpits of e2e-03 are under their skin that way, up to 2.94 mm in four poses and 6.01 mm in
+  `present` (limit of G03: 2 mm); counted in G03 they would fail it in five of the 35 poses.
+- **The skin normals the fit reads have unit length.** They were as long as the angle around the vertex (about 2π), so
+  every cosine of the fit was compared with a limit about six times too small. The limits are written as the angles
+  that were in force.
+- **A hard part on a garment presses it down where it can** (G4-SIT): a hip box in `sit` failed G10 and G11, it passes
+  now. A part beside a hem, clear of the cloth, presses nothing.
+- **A cloth resumes bit for bit after contact** (CLOTH-RESUME). The solver kept contact state that its snapshot does
+  not hold. Worlds with cloth or soft bodies now renew it every 10 steps, and a snapshot off that grid is refused.
+  Runs with cloth in contact end in another state than before (`e2-cloth-drape`); rigid runs are bit-identical.
+- **Contract 2.0.0** (`fae.physics.garment/2`; PULL-FRACTION, UNTESTED-OPTS, SD-3): fields that nothing read are gone
+  and refused, `release.pullFraction` of the foot contact among them. Every option that stays has a test: priorities,
+  `collide`, `gapM`, `regions`, three layers, a jointed part resumed from a checkpoint.
+- **A contact of a lone garment is no longer called a layer contact** in its diagnostics when a face was raised over
+  the skin.
+- Recorded state hashes of a rigid run, a cloth run and a garment solve (DETERMINISM-X), a brute-force reference for
+  the C5 measurement (MEASURE-REF: it was right), a collar case for e2e-02 (T-CASE-6), and tests of the pictures of
+  `garment/diagnostics.ts` (GARMENT-DIAG: the cross-section was drawn upside down against its own description, and
+  labels were not escaped; both are fixed).
+- Still opt-in and refused in production: no film changes, no shot key moves.
+
+### Motion engine 0.4.0: feet that hold their place, a run with bounds of its own
+
+Close-out of Stage III Part VI (global stage 4). Validation only: no production stage calls the motion engine, no shot
+key changes.
+
+- **Fixed: the planted foot crept.** While the heel rose, the ball of the foot moved up to 22.9 mm off its place
+  (e2e-03, 15.6 mm on e2e-01) when the body passed over it obliquely: the ankle's sideways limit clamped the foot and
+  the ankle stayed on its target. The foot now turns on the ball within what the ankle allows; the ball stays within
+  0.0 mm.
+- **Fixed: a foot jumped as it landed.** The swing arrived at the scheduled foot, the planted foot stood where the
+  ankle's limits put it: up to 18 mm in one sample of a walk and 22 mm of a run at 240 samples a second, and on the
+  last step of a walk the forefoot slapped down 17 mm in one frame and rose again. The swing now starts and ends at
+  the real planted foot, on a leg as long as the planted one (at most 0.8 mm in a walk and 2.6 mm in a run; the tip of
+  the toes 2.8 mm), and a plan is the same at any frame rate.
+- **Fixed: the walk went on soft knees.** The knee was bent 20–30° as a foot landed and 42–49° on the planted leg as
+  the other foot landed, and pushed off at 53–66°; now at most 14.9°, 18.7° and 46.1°, inside the range of 42 recorded
+  walkers (Fukuchi, Fukuchi and Duarte 2018: 15.8°, 19.6°, 51.0°) in straight, diagonal, curved and turning walks on
+  all three bodies. A body stands with its knees 8° bent instead of 16–18°; the hips of a walk are as high as such a
+  leg lets them be, never faster than 0.35 m/s down and 0.25 m/s up, and lowest and highest when the walkers' are; the
+  heel is 45° up as the foot lifts, and the foot is half way down 0.09 of a step after its landing, as theirs is.
+- **Fixed: walks at an angle.** Their steps came out up to a fifth longer than the longest of the gait (0.87 of the
+  leg instead of 0.72), and some set a foot so far across the other that it landed on one edge and settled by up to
+  3.9 mm in 1/240 s; they take one step more now. A way of more than 41° off the body's heading starts with a turn in
+  place (it was 50°, and one edge of a sole went up to 6.9 mm into the floor); and a walk ends facing its goal: a foot
+  was up to 14° off it and is now within 8°, a turn of 41 to 60° at the end takes the last three steps instead of two,
+  and the turn on the spot asks for each foot.
+- **Fixed: a foot that turned on its ball stopped dead** (its turning changed by up to 516° a second within 1/240 s,
+  now by at most 129°), and a walk that set off with the foot that had just turned folded the standing knee to 20.0°,
+  past any walker's.
+- **Fixed: the hips moved faster than the walk's own bound** (15.3, 15.6 and 15.7 mm per frame against 12): now at
+  most 11.0 mm on all three bodies.
+- **Fixed: the knee was thrown straight at the end of a swing**, up to 18.9° in one frame (e2e-03): the swinging foot
+  now travels as evenly as captured feet do (peak speed 1.5 times its mean instead of 1.875; captured 1.41). Knees
+  turn at most 14.7° in 1/30 s on all three bodies, and the pose-pop warnings of the walks are gone.
+- **Fixed: a cup carried into the edge of the surface it was taken to.** On e2e-03 it went 8.8 to 55 mm into the
+  counter or shelf; no stage measured it. Cup scenario 1.2.0 raises the cup on the way, elbow out to the side, when
+  the cup would enter the surface or pass it by less than 10 mm, and `carry-walk` fails when the cup or the hand does.
+  Every stage measures the hand against both surfaces; the lift and the carry walk used to report 0 without measuring.
+  The reference, moved and left specs complete on all three bodies.
+- **Fixed: the emptied hand swept through the cup.** Its way back led by the carry position, where the cup now stood:
+  the fingers passed up to 42 mm deep through it (e2e-01 10 mm and e2e-03 23 mm in the reference run) and no stage
+  measured them. The hand now comes straight in to the body, rises over the cup where that stands between the two, and
+  `recover` fails when it goes deeper than 1 mm. The stage lasts 1.8 s instead of 1.1: the elbow opened by up to 38.5°
+  in one frame, now by at most 14°. Every stage reports the largest turn of the arms (`armTurnDeg`).
+- **Fixed: no way back past a high counter.** On a counter of 1.1 m the emptied hand of e2e-01 went 19 mm into the
+  edge on its way to the standing pose, and beside a counter that stands right at the table the standing hand itself
+  hung in the table. The hand is now led down beside the surfaces, up to 0.2 m further out and 0.06 m further back,
+  and the body stands up to 0.3 m aside where its hand would hang in one; `recover` still fails, with the reason,
+  where no way exists. On e2e-03 the shoulder went 46.6° past its range: from a raised cup the elbow stays below the
+  hand now (`recoverElbow`). The hand that lets go backs off no further than 95 % of the arm (`backOffReach`): from a
+  stand aside the elbow snapped straight, 23° in one frame.
+- **Fixed: a wrist bent on the way to the place.** Of two turns of the cup that suited its rest and the pose above it
+  alike, one bent the wrist of e2e-01 by 5.7° half way there (`moved`). The choice looks at that pose as well.
+- **Fixed: a hand that opened into the surface.** The place took the least knee bend that brings the wrist within 5°
+  of its rest pose. A wrist 1° off led the opening little finger of e2e-02 2.5 mm into the counter, so a rest pose now
+  also needs room for the open hand.
+- **Fixed: a leaning cup was set down with its rim in the counter.** The stage and motion QC measured the middle of
+  the base; on e2e-01 the cup leant by 0.8° at 1.1 m beside the table and its rim was 1.3 mm in the top. It is set
+  down on its rim now, and the gap is that of its lowest point.
+- **Fixed: a heel through the table on the way to the counter.** The place to stand was chosen by the soles where they
+  stand. With the left hand, a heel of e2e-02 passed 1.1 mm deep through the table as the foot turned on its ball. The
+  walk there is measured now, frame by frame.
+- **Fixed: fingers through the edge of a high table on the way to the cup.** The body of e2e-03 now stands square to
+  the table of `moved`, and every raised approach arc took its fingers 6.0 to 8.4 mm into it. On those arcs the hand
+  now comes up before it goes forward (`approachEarly`).
+- **Changed: the run is this engine's own** and is tested on three bodies against 31 recorded runners (Fukuchi,
+  Fukuchi and Duarte 2017): cadence, flight, landing place, pelvis range and hip change inside theirs, the knees not
+  above any of them. Its hips and knees change in a frame as theirs do; the hips of two bodies used to change less
+  than the calmest runner's.
+- **Fixed: the heel of a running body came down in the middle of its stance** by 13 to 27 mm and rose once more. It
+  stays up now (0.01 mm at most).
+- **Fixed: jumps between two samples of a run** at 240 a second, in runs to one side, over a change of pace and before
+  a turn on the spot. The planted heel turned to the way of the next step all at once as the landing roll ended (up to
+  31 mm), and the hips jumped by 4 to 14 mm between two stances. Now at most 2.1 mm and 0.6 mm; the hips turn over a
+  crest as gently as a runner's (`HIP_CREST`). The tip of the toes was held on the floor as the foot lifted and jumped
+  after it (3.5 mm), and stopped at once where the foot came flat and its heel rose within one sample (2.6 mm); it
+  rises with the ball now, and the foot rolls over its flat position gently (`RUN_FLAT_SOFTNESS`).
+- **Fixed: runs at an angle.** From 23° off the heading on a sole went up to 5.1 mm into the floor, at 46° 5.7 mm. A
+  run turns on the spot first from 20° on (`RUN_TURN_FIRST`; it was 50°).
+- **Fixed: only the working hand was measured.** Beside a counter of 1.1 m the free hand of e2e-02 went 196 mm deep
+  into it and its right shank 70 mm into the table, and all 16 stages passed; in the three specs the free hand went 20
+  to 37 mm into a surface in five of nine runs. Every stage now measures both hands, both arms, the legs, the soles
+  and the trunk (`bodyIntoSurfaceMm`) and fails when one is more than 1 mm in. The free arm is held in front of the
+  body where it would come nearer to a surface or the cup than its skin stands from its line (0.21 of the forearm),
+  and the body stands where its legs have room, its toes 105 mm clear of the edge (100 mm before).
+- **Fixed: the carry over a high counter.** At shoulder height the cup was held so close to the body that the wrist
+  passed its range: e2e-03 failed from 1.0 m beside the table on. It is held up to 0.2 m further forward now, and all
+  three bodies complete at 1.1 m.
+- **Fixed: motion QC read the top of a turned support along the world's axes**, so a cup on the corner of a turned
+  counter was `unsupported-object` and one beside it could pass.
+- **Added: a planned walk on the physics engine's ragdoll** (`ragdollWalk`, `npm run physics -- feet`): foot checks
+  F01 to F03 pass on three bodies with a part on the belt.
+- **Motion QC thresholds compared with free motion capture** (100STYLE: Mason, Starke and Komura 2022, CC-BY-4.0):
+  none changed. A comparison is not a calibration: all but two stay provisional.
+- Every motion track and cache key is new (generator `motion.scenario.cup@1.2.0`). Engine 0.4.0, contract 1.1.0
+  (additive).
+
 ### Tests: the machine they run on no longer decides the result
 
 - **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
@@ -482,6 +639,42 @@ Changed and fixed besides:
   something no longer counts as failed: the next one goes on with the files it has, for up to ten minutes in all. Packages that
   ffmpeg only recommends stay out, about 40 of the 94 MB. The step has 13 minutes, `static-and-unit` 30.
 
+### Deformation engine 0.7.0: the skin correction no longer jumps between frames (H1)
+
+- **On a track the correction changes only within a budget of the skin's own motion**
+  ([ADR-052](docs/deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md)): from one frame to the next by
+  at most 0.8 of the largest motion of the skin within 50 mm of the vertex (0.25 mm where that is less) and at most
+  8 mm, and not at all while a pose is held. The largest change falls from 12.96, 25.85 and 17.48 mm to 8.00 mm on the
+  three e2e bodies, with no more contact pairs, contact depth or folded faces than the default of 0.5.0. **H1 passes
+  on the three tracks of its rule**, which was committed before the runs (docs/deformation/TEMPORAL.md §12).
+  `config.temporal` is `path-envelope` by default; `per-pose` stays selectable. The blend `key-blend`, which had
+  missed the rule, is removed again; no released version had it.
+- Large steps are smaller, hardly fewer (§12.9), and contact between two frames is not solved (§12.6). On one other
+  motion, outside the rule, one clause misses: the mean contact depth is 0.006 % above the default of 0.5.0 (§12.10).
+- The thumb stage of the default stack works on stretched skin only, which takes the additional pairs out of the held
+  grip of e2e-02 (264 → 255 a frame; 257 with the default of 0.5.0). C10 stays at 381 of 384 in Blender and in the
+  mirror on sixteen bodies and 72 of 72 on the e2e bodies, with less margin: 81 of 192 counts equal their limit, 25
+  before.
+- New: `src/core/path-envelope.ts`, `src/engines/deformation/near-motion.ts`. The engine is validation only: no film,
+  approval or production cache key changes.
+
+### Deformation engine 0.6.0: a new default skin correction; a blend over time that missed its rule
+
+- **New default stack** ([ADR-051](docs/deformation/adr/ADR-051-default-stack-and-opt-in-blend.md)): `tension-relax`
+  2.0.0 at the hip and now the shoulder, `tension-relax` 2.0.0 at the thumb, `joint-volume` 1.1.0 at the shoulder,
+  `skin-contact` 2.1.0. The engine is validation only: no film, approval or production cache key changes.
+- C10 on sixteen bodies: 381 of 384 in Blender (378 before) and in the mirror (379), no check lost; the three e2e
+  bodies 72 of 72 (71 before: one finger pair of e2e-03 `P0`). The raised shoulder loses 13.7 to 24.5 % of its volume
+  instead of 27.9 to 42.6 %. No stage moves the head (before: 1.85 mm in one of 96 poses).
+- C5 in the Part II gate: 89 of 91 as before with garment fit 1.0.0, 91 of 91 with fit 1.1.0.
+- **H1 stays FAIL in 0.6.0** (solved in 0.7.0). A blend of the corrections over time lowered the largest change per
+  frame by about a third on the three tracks, but no candidate met the rule committed before the runs
+  (docs/deformation/TEMPORAL.md §11). It was removed in 0.7.0; its kernel `src/core/key-blend.ts` stays, because the
+  garment fit on a motion uses it.
+- New: `trackDeformer`, `contactDepth`, `joint-volume` 1.1.0 (weights fade to zero at the head), and a pin of the
+  default stack's bits that CI repeats on another machine. The default of 0.5.0:
+  `--correctives tension-relax@2.0.0,skin-contact@2.0.0`.
+
 ### Deformation engine 0.5.0: skinning 2.0.0
 
 - **The skinning functions of the deformation engine are written again from the published method**, independent of any
@@ -499,6 +692,66 @@ Changed and fixed besides:
 - Tests: new `tests/deformation-skinning.test.ts` (35). The two press-apart tests of `tests/deformation-contact4.test.ts`
   count triangle pairs deeper than 0.01 mm: on their mirror-symmetric fixture a part of the raw pairs only graze and
   appear or vanish with the last bit of a position, with the old skinning too.
+
+### Character detail engine 0.4.0: hair at rest on the body, no jolt spike, smooth hood release
+
+Validation only: no film, approval or production cache key changes. The contract goes to 2.3.0 (new exports only:
+`AIR_DRAG`, `ARM_RULES`, `ArmJoints`, `GROOVE`, `IN_BODY`, `PACE`, `PULL_SPEED`, `REST`, `armCapsules`,
+`armJointsFromRest`, `HairRelease`, `BodyCollider`, `CarriedCollider`, `colliderToLocal`, `hemHeight`, `hemOn`,
+`openBottom`, `radialAxes`, `sequenceBody`, `trunkSurface`).
+
+- **Hair dynamics 1.8.0** mends the defects below at their causes; `rest`, `grooves`, `fallSpeed`, `pullSpeed`,
+  `ftlVelocity` and `release` select the old way one by one, 1.7.0 as a whole cannot be selected any more. The 1.2.0
+  and 1.3.0 presets give the same results as before on the same collision version; collision 1.6.0 changes them where a
+  one-frame jolt puts points into a head or torso below its lowest grid row.
+  - A strand at rest is held while the head and the body stay within a small tolerance. Before, an afro strand in a
+    helmet crept for 104 frames and then slipped 4.0 mm in one, and a braid in a hood cycled at up to 0.97 mm a frame
+    for ever. Every still case of the carry-over matrix now moves 0, also under a head that sways by 0.2 mm, and two
+    seconds after the head has stopped all hair is held, in the hood of the commands too. Under a figure that breathes
+    and looks about, and when a still head moves again, the hair moves at a share of its pace (`PACE`): no lock jumps.
+  - The hair of a moving head lies on the measured torso, on the upper arms and on the foot of the neck; it moved
+    through the chest, the back and the shoulders before. `npm run detail -- hair-sequence` therefore needs the body
+    export (`--body`).
+  - Worn equipment is a body the hair lies on: `body_export.py` 1.1.0 exports a pack whole (1.0.0 cut it to its lid,
+    and long hair that lay on the lid dropped by 146 mm in a frame). A body export of a character with a pack has to be
+    made again. The trunk follows the body down to where the export ends.
+  - Hair that lies on the body no longer trembles under a head that is never quite still: the pull towards a rest place
+    in the body fades over 20 mm of depth instead of switching.
+  - The hem of a hood stays on the body when the head turns. A head pitched back 40° swept it through the back and
+    pulled long hair up to 391 mm in a frame; now at most 45 mm. Under a nod hair near that hem slides: at most 2.0 mm
+    a frame under ±1°.
+  - A point caught between two colliders is solved on the line where they meet, and stays where it was if there is no
+    room. After a jolt of 30° to 90° in one frame the segment error is at most 0.1 % without an item and in the hood of
+    the CLI and 0.5 % in a hood that presses into the head (100 guides, 1.7.0: up to 67, 35 and 129 %).
+  - The air brakes fast hair, the pull towards the rest has a speed limit and the length correction no longer puts
+    energy in (estimates: loose hair falls and goes back at 1 m/s). The same 1 m/s bounds what contacts and segment
+    lengths make of a move; without it a lock went 79 mm in one frame of a nod of 6.5° and 82 mm in one of 22° (now 12
+    and 15). Over 24 motions of the head on the neck (long hair, three heads) the largest move after the head has
+    stopped falls from 231 to 33 mm a frame. Single locks still slip off the shoulder late, and after the 70°
+    `head-turn` long hair still moves 25 to 33 mm a frame at frame 49 (the criterion was 5 mm).
+  - A hood that goes up takes the hair in front of its opening in through that opening. The tail of an afro strand at
+    the front hairline went through the front of the hood in one frame (e2e-03, 100 guides: 36.9 mm with 1.7.0, now
+    8.0), and what the closing wall puts inside goes at 0.2 m/s where it can (`TAKE_IN.speed`).
+  - The axes of the head frames are made orthonormal first. With the rounded axes of an export every carry of a held
+    strand stretched it a little; the results of the 1.2.0 and 1.3.0 presets change with such frames, by rounding.
+  - A hood that goes down and a helmet that comes off release the hair over 15 frames instead of restarting it: at most
+    0.6 mm a frame for long hair and 4.1 mm for an afro, less than going up (52.7 and 36.2 mm before); one item can be
+    changed for another without a jump.
+- **Collision 1.6.0**: a radial surface is continuous at its lowest grid row (it jumped by up to 173 mm on the head and
+  225.5 mm on the torso). Every groom measured is bit-identical (groom 1.4.2).
+- **Representations 1.5.1**: a child strand that has to leave the body leaves it beside its guide. The projection along
+  the ray from the trunk's centre threw children up to 95 mm away from their guides along the chest and back again (84
+  mm in a frame in which no guide moved more than 47; now 49). The two ways are mixed by a continuous share, so that a
+  child does not jump from one to the other while its guide stands.
+- **`--hood ellipsoid` is retired** (`hair-sequence`, `hair-export`): that hood cut into the head (skin up to 38.5 mm
+  outside it). `--contain hood` builds the hood from the head surface and the body.
+- **Diagonal gazes**: `head_export.py` 1.4.0 poses the four of them, and the check `eyes.diagonal-gaze` says NOT TESTED
+  for an export without them. The three e2e heads were rebuilt with `face-eye-oral@1.4.0`: every diagonal reaches its
+  angles, new skin contacts at the lids make 10 of the 12 PARTIAL, and the eye width of e2e-03 stays FAIL (21.33 mm,
+  provisional 22–38 mm).
+- `detail_views.py` 1.8.0 can turn the head on the neck; a head turn and a hood going up and down were rendered and
+  looked at by an agent (docs/character-detail/VISUAL_VALIDATION.md, close-out). No person has judged the moving hair.
+- The gated glTF test on a dressed body works for a character without hair (`tests/gltf-import.test.ts`).
 
 ### Queue and run options: leftovers of the deep review of pull request 7
 
@@ -967,8 +1220,8 @@ X18, X19 and the draft of X20), and the documentation package itself.
   the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
   and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
   inexactly, before and after: `e2-cloth-drape` resumed at step 360, 540 or 719 of its 720 steps (steps 1 and 180
-  resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
-  in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
+  resume exactly) ends in another state than its uninterrupted run. It is not addressed here; physics engine 0.3.0
+  fixes it (above, "A cloth resumes bit for bit after contact"). A cut snapshot or flipped solver bytes still end
   in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
   `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
   or a changed body shape)" (on the old code the restore resolved instead of rejecting); the order (refused before the

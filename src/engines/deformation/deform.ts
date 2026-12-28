@@ -418,16 +418,16 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
 };
 
 /**
- * The default corrective stack (engine 0.6.0, ADR-051; stage 2 as in engine 0.7.0, ADR-052), in the versions without
- * yes-or-no decisions:
+ * The default corrective stack (engine 0.6.0, ADR-051; its second stage as in engine 0.7.0, ADR-052), in the versions
+ * without yes-or-no decisions:
  *
  * 1. `tension-relax` 2.0.0 at the hips and lower spine (its own default) and at the shoulder;
  * 2. `tension-relax` 2.0.0 at the base of the thumb, where the skinning alone presses the skin of the hand into itself.
  *    Three iterations: with the usual 120 one of the sixteen bodies fails its `walk` pairs (403, limit 401). Stretched
  *    skin only: in a held grip the ball of the thumb is squeezed, and evening that out pushed it into the skin beside it
  *    (264 pairs inside the hands of e2e-02 instead of 257; 255 without);
- * 3. `joint-volume` 1.1.0 at the shoulder, on skin that stage 1 has evened out: without stage 1 any gain folds a face on
- *    one of the bodies. The gain is the largest in steps of 0.05 with which no C10 check that passed before fails;
+ * 3. `joint-volume` 1.1.0 at the shoulder, on skin that the first stage has evened out: without that any gain folds a face
+ *    on one of the bodies. The gain is the largest in steps of 0.05 with which no C10 check that passed before fails;
  * 4. `skin-contact` 2.1.0.
  *
  * No stage moves a vertex of the head (neck, head, jaw, eyes, face).

@@ -229,16 +229,16 @@ stay inside it too: a foot jumps by at most 0.8 mm, a hip by 0.5 mm, and a heel 
 **Against people walking.** C. A. Fukuchi, R. K. Fukuchi and M. Duarte, "A public dataset of overground and treadmill
 walking kinematics and kinetics in healthy individuals", PeerJ 6:e4640 (2018),
 [doi:10.7717/peerj.4640](https://doi.org/10.7717/peerj.4640); data on figshare,
-[doi:10.6084/m9.figshare.5722711](https://doi.org/10.6084/m9.figshare.5722711) (the paper states CC BY; the figshare
-record leaves its licence field empty). The numbers come from its processed curves of 42 people, 24 young and 18 older,
-walking overground at the pace they chose: 84 legs, one mean cycle each. The share ahead of the hips follows from the
-thigh and shank angles, each segment taken as half a leg. The rows of the hips come from the raw
-markers of 126 trials of the same people, 423 steps: the mean height of the four markers on the iliac spines, against the
-same person's standing trial, as a share of the leg (the height of the marker over the trochanter), one mean step for each
-of the 84 legs. A foot lands where its heel marker is farthest ahead of the sacrum (Zeni, Richards and Higginson 2008,
-[doi:10.1016/j.gaitpost.2007.07.007](https://doi.org/10.1016/j.gaitpost.2007.07.007)). The data stay outside the repository. In the rows
-marked "yes" the test keeps every step inside the range of all legs: every landing of all fifteen walks for the two knees,
-the steps of the straight walk for the others.
+[doi:10.6084/m9.figshare.5722711](https://doi.org/10.6084/m9.figshare.5722711) (CC BY 4.0 by the paper and by figshare's
+registration of the DOI; the figshare record leaves its licence field empty). The numbers come from its processed curves
+of 42 people, 24 young and 18 older, walking overground at the pace they chose: 84 legs, one mean cycle each. The share
+ahead of the hips follows from the thigh and shank angles, each segment taken as half a leg. The rows of the hips come
+from the raw markers of 126 trials of the same people, 423 steps: the mean height of the four markers on the iliac
+spines, against the same person's standing trial, as a share of the leg (the height of the marker over the trochanter),
+one mean step for each of the 84 legs. A foot lands where its heel marker is farthest ahead of the sacrum (Zeni,
+Richards and Higginson 2008, [doi:10.1016/j.gaitpost.2007.07.007](https://doi.org/10.1016/j.gaitpost.2007.07.007)). The
+data stay outside the repository. In the rows marked "yes" the test keeps every step inside the range of all legs: every
+landing of all fifteen walks for the two knees, the steps of the straight walk for the others.
 
 | Measure | 42 walkers: min / median / 95 % / max | In the test | Straight walk, e2e-01 / e2e-02 / e2e-03 |
 |---|---|---|---|
@@ -275,10 +275,11 @@ ahead, bent the planted knee to 78–85°, pushed the soles 8 to 12.5 mm into th
 **Source of the bounds.** R. K. Fukuchi, C. A. Fukuchi and M. Duarte, "A public dataset of running biomechanics and the
 effects of running speed on lower extremity kinematics and kinetics", PeerJ 5:e3298 (2017),
 [doi:10.7717/peerj.3298](https://doi.org/10.7717/peerj.3298); data on figshare,
-[doi:10.6084/m9.figshare.4543435](https://doi.org/10.6084/m9.figshare.4543435) (the paper states CC BY; the figshare
-record leaves its licence field empty). The data stay outside the repository. The numbers below were measured on the
-markers and ground forces of the 31 runners whose files hold a trial at 2.5 m/s, the slowest speed of the set; changes
-are taken over 1/30 s, one frame of a track. Each bound is the most extreme value of any runner, not a percentile.
+[doi:10.6084/m9.figshare.4543435](https://doi.org/10.6084/m9.figshare.4543435) (CC BY 4.0 by the paper and by figshare's
+registration of the DOI; the figshare record leaves its licence field empty). The data stay outside the repository. The
+numbers below were measured on the markers and ground forces of the 31 runners whose files hold a trial at 2.5 m/s, the
+slowest speed of the set; changes are taken over 1/30 s, one frame of a track. Each bound is the most extreme value of
+any runner, not a percentile.
 
 | Measure | 31 runners at 2.5 m/s: min / median / max | Bound in the test | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|---|
@@ -331,8 +332,9 @@ once (2.6 mm); the foot now rolls over its flat position more slowly, over about
 
 **Runs at an angle.** The further a run leaves the heading, the deeper the inner edge of the sole of e2e-03 goes: 4.3 mm straight
 ahead, up to 5.1 mm from 23° on and up to 5.7 mm at 46°, where the heel comes down again by 1.7 mm as well. A run now turns first
-from 20° on (`RUN_TURN_FIRST`; it was 50° and then 30°; a walk from 41°). The edge is then 4.8 mm in at most (28 runs at 17 to 30°
-and the ninety above), inside its bound of 5 mm.
+from 20° on (`RUN_TURN_FIRST`; it was 50° and then 30°; a walk from 41°). The edge is then 4.8 mm in at most (28 runs at 17 to
+30° and the ninety above), and 4.96 mm in the deepest run found since, 2.6 m at 20° to a goal turned by 40°: just inside its
+bound of 5 mm.
 
 The paper's own table 4 gives a stride of 1.86 ± 0.11 m at 80.8 ± 4.6 strides a minute at 2.5 m/s, which the measured
 cadence agrees with. The bodies run at 2.18, 2.26 and 2.04 m/s (Froude 0.6). The runners are 1.63–1.87 m tall; the
@@ -810,6 +812,8 @@ a step aside at the place, or a free arm held in front of the body (1.2.0). Trac
   scenario uses it, and it has no change between walk and run. Production's run gait is separate.
 - **The walk on the ragdoll carries no weight on its feet.** The legs are driven ([above](#the-walk-on-the-ragdoll)).
 - **The gait ignores body volume.** Step width comes from the skeleton, not from thigh girth: on the generated
-  bodies the inner thighs pass through each other while walking (the deformation engine corrects up to 17–38 mm
-  there, and not smoothly, TEMPORAL §8.9).
+  bodies the inner thighs pass through each other while walking (17–38 mm in the walk of engine 0.3.0). The deformation
+  engine's contact corrective takes the overlap up; since its version 0.7.0 it does so without a jump (at most 8 mm from
+  frame to frame, [TEMPORAL.md](../deformation/TEMPORAL.md) §12.7). By an estimate from lengths, not a measurement,
+  clearing it by step width alone would move each foot about 80 mm outwards.
 - **No real-time and no GPU claim.** Every number above was measured on CPU in this container.

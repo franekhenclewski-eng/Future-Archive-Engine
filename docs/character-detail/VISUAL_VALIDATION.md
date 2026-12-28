@@ -652,7 +652,7 @@ before dynamics 1.5.0 / 1.6.0. Clipping and containment were not re-measured. Th
 
 Still hood (worn from f0, head level and still, 400 guides; the static scenario of round O): neither version comes to
 rest. Guides keep moving 0.68 mm a frame (long, 1.6.0) / 0.27 mm (1.7.0) and 3.66 / 3.55 mm a frame (afro); the moving
-points lie on the hood wall and, for long hair, at the collar plane ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)).
+points lie on the hood wall and, for long hair, at the collar plane ([CARRYOVER.md](CARRYOVER.md), the hood's row).
 
 *Corrected in round T:* all of round R's numbers are collision 1.3.0 / 1.4.1 (before round S). `frictionDepth:
 'push'` is opt-in since round T; the defaults are 'normal' and `gravityInBody: 'full'`. With collision 1.5.0 the

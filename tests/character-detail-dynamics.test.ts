@@ -510,7 +510,7 @@ describe('hair dynamics (§7 named tests)', () => {
     }
   });
 
-  it('run (GAITS.run, NOT VALIDATED in docs/motion/README.md): same measures, labelled', () => {
+  it('run (the validation run GAITS.run of the motion engine, docs/motion/README.md "The run"): same measures, labelled', () => {
     let motion: { head: RigidFrame[]; body: Capsule[][] };
     try {
       motion = locomotion('run');
@@ -538,7 +538,7 @@ describe('hair dynamics (§7 named tests)', () => {
       // 1.3.0: interleaved constraints (1.2.0: long 0.135)
       expect(r.lengthError).toBeLessThanOrEqual(0.03);
       measure('run', {
-        label: 'NOT VALIDATED: the motion engine run is not validated (docs/motion/README.md)',
+        label: 'the validation run of the motion engine, not a production gait (docs/motion/README.md, "The run")',
         style,
         frames: motion.head.length,
         tipExcursionMaxMm: mm(tip),
@@ -907,19 +907,14 @@ describe('hair dynamics 1.3.0: settled start, segment lengths, contact friction'
     );
     expect(frameMotion(tilted, g).move).toBeGreaterThan(0.001);
     expect(tilted.definition.settle().frames).toBe(0);
-    const { head, body } = locomotion('walk');
-    const walk = new HairDynamics({
-      sequenceId: 'legacy-walk',
-      fps: 30,
-      groom: g,
-      head,
-      headSurface: HEAD,
-      headSolids: [NECK],
-      body,
-      params: { restOrientation: REST_HEAD, ...HAIR_DYNAMICS_1_2_BEHAVIOUR },
-    });
-    // 1.2.0 measured 0.153 here
-    expect(run(walk, g).lengthError).toBeGreaterThan(0.1);
+    // the one-frame jolt of 60° and 10 cm that the defaults hold (below, "a hard single-frame jolt"): 1.2.0 stretched a
+    // segment by 177 % there. A motion of this file, not a walk of the motion engine: how far a walk shakes the head
+    // changes with that engine
+    const head = Array.from({ length: 40 }, (_, f) => (f >= 10 ? rotAbout([1, 0, 0], 60, { ...I, origin: [0, 0.1, 1.6] }) : I));
+    const jolt = new HairDynamics(sequence('legacy-jolt', g, head, { params: { ...HAIR_DYNAMICS_1_2_BEHAVIOUR } }));
+    const { lengthError: stretched } = run(jolt, g);
+    measure('legacy-jolt', { maxLengthError: stretched });
+    expect(stretched).toBeGreaterThan(1);
   });
 
   it('refuses the new parameters out of range', () => {
@@ -1302,7 +1297,7 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
     // (gravityInBody 'full', the hair whose rest lies in a still shoulder falls onto it):
     // defaults 107.3 mm, last frame 3.6 mm; ftlVelocity 1 15.6 / 0.5 mm; ftlVelocity 0.8 72.4 / 1.7 mm instead of
     // 18.1 / 0.6 mm with 'relative' (frames 48–89 at most 1.45 mm a frame, at rest at frame 89): with ftlVelocity 0.8
-    // the late motion is worse, a known regression of that opt-in setting (docs/KNOWN_LIMITATIONS.md). Round T (default
+    // the late motion is worse, a known regression of that opt-in setting (VISUAL_VALIDATION.md, round R2). Round T (default
     // frictionDepth 'normal'; 'pull' now runs with 'normal' too): the same numbers to 0.01 mm (skip 107.3 / 3.6, pull 158.8
     // / 15.0, 0.8 'relative' 18.1 / 0.6, 0.8 'full' 72.4 / 1.7, 1 15.4 / 0.5 mm)
     expect(HAIR_DYNAMICS_DEFAULTS.bendingInBody).toBe('skip');

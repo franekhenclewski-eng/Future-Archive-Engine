@@ -360,7 +360,7 @@ export function jumpProbe(
   const stack = deformationConfig(configInput);
   const variants = [
     { name: stack.correctives.map((c) => c.id).join(' + ') || 'none', config: stack },
-    ...(stack.correctives.length > 1 ? stack.correctives.map((c, i) => ({ name: `${c.id} alone (stage ${i + 1})`, config: { ...stack, correctives: [c] } })) : []),
+    ...(stack.correctives.length > 1 ? stack.correctives.map((c, i) => ({ name: `${c.id} alone (${i + 1} of ${stack.correctives.length})`, config: { ...stack, correctives: [c] } })) : []),
   ];
   const mm = (x: number): number => +(x * 1000).toFixed(3);
   const configs = variants.map(({ name, config }) => {
@@ -703,7 +703,7 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
   };
   const stacks: Array<{ name: string; config: DeformationConfigInput }> = [
     { name: 'skinning only', config: { correctives: [] } },
-    ...DEFAULT_CORRECTIVES.slice(1).map((_, i) => ({ name: `default, stages 1–${i + 1}`, config: { correctives: DEFAULT_CORRECTIVES.slice(0, i + 1) } })),
+    ...DEFAULT_CORRECTIVES.slice(1).map((_, i) => ({ name: `default, first ${i + 1} of ${DEFAULT_CORRECTIVES.length}`, config: { correctives: DEFAULT_CORRECTIVES.slice(0, i + 1) } })),
     { name: 'default', config: {} },
   ];
   const perPose = poses.map((p) => {
