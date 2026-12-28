@@ -26,7 +26,7 @@ import { standActing } from './acting.js';
 import { DEG, fwd, leftOf, unwrapNear } from './frame.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
-import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, type Authored } from './standing.js';
+import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, offSeat, type Authored } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
 import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
 
@@ -174,37 +174,33 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     [last.home, last.to, hips] = [span(steps) ?? [t, t + ACTION_BLEND], [0, 0], [0, 0]];
     t = Math.max(t, ...steps.map((s) => s.hs + TURN_ROLL));
   };
-  /** standing up to x; a kneel or crouch that a sit holds down is left out (it is reported with the sit) */
-  const standTo = (x: number, last: boolean) => {
+  /** standing up to x, where `sit` begins (none: the end); a kneel or crouch that a sit holds down is left out (it is reported with the sit) */
+  const standTo = (x: number, sit?: Sit, asked = demand) => {
+    const last = !sit;
     if (x <= t && !last) return;
     const held = (a: Action) => isPosture(a) && (spans.some((s) => a.start < s.to && (a.end ?? Infinity) > s.from) || (!last && a.start < x && (a.end ?? Infinity) > x));
     const actions = input.placement.actions.filter((a) => !held(a));
     const all = actions.length === input.placement.actions.length ? input : { ...input, placement: { ...input.placement, actions } };
-    standActing(b, pieces, all, pos, t, x, last && open, demand, !last);
+    standActing(b, pieces, all, pos, t, x, last && open, asked, sit && offSeat(pos, sit.seat));
     // (a step that an action began just before x still lands)
     t = Math.max(x, pieces[pieces.length - 1].t0, ...SIDES.map((side) => b.stances[b.last[side]].ff));
   };
 
   /**
-   * The first tenth of a second after `from` at which a character that stands until then has a heading that `fits`, and at the starts of the second
-   * after it as well; null when there is none before `until`. `undo` takes it back to where it stood before it stands.
+   * The first start of the sit `s` after its own, in tenths of a second, at which the character has a heading that `fits`: [that start, how long it stays
+   * so for later ones, at most a second]; null when there is none before `until`. What the character faces depends on when it sits down (standing.ts
+   * `goalsOf`), so each start is planned by itself. `undo` takes the plan back to where it stood before it stands.
    */
-  const standsBack = (from: number, until: number, undo: () => void, fits: (h: number) => boolean): number | null => {
-    const first = Math.floor(from * 10 + 1e-6) + 1;
-    // (as it stands without the sit: one that begins ends the last turn a little sooner or later)
-    undo();
-    standTo(until, false);
-    let n = first;
-    while (n / 10 < until && !fits(headingAt(pieces, n / 10))) n++;
-    let [once, since]: Array<number | null> = [null, null];
-    for (n = Math.max(first, n - 5); n / 10 < until && (since === null || n < since + 10); n++) {
+  const standsBack = (s: Sit, until: number, undo: () => void, fits: (h: number) => boolean): [number, number] | null => {
+    let first: number | null = null;
+    for (let n = Math.floor(s.start * 10 + 1e-6) + 1; n / 10 < until; n++) {
       undo();
-      standTo(n / 10, false);
-      if (t <= n / 10 + 1e-9 && fits(headingAt(pieces, n / 10))) [once, since] = [once ?? n, since ?? n];
-      else since = null;
+      standTo(n / 10, s, demand.later?.(s.start, n / 10));
+      const works = t <= n / 10 + 1e-9 && fits(headingAt(pieces, n / 10));
+      if (first !== null && (!works || n >= first + 10)) return [first / 10, (works ? n - first : n - 1 - first) / 10];
+      if (works) first ??= n;
     }
-    const back = since ?? once;
-    return back === null ? null : back / 10;
+    return first === null ? null : [first / 10, 1];
   };
 
   sits.forEach((s, k) => {
@@ -228,7 +224,7 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       undo();
       issue(b, { code: 'sit-room', t: s.start, detail: `sit at ${s.start}s: ${why}`, value });
     };
-    if (!away()) standTo(s.start, false);
+    if (!away()) standTo(s.start, s);
     const from = Math.max(t, s.start);
     const atStart = from <= 0;
 
@@ -246,11 +242,11 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       const far = Math.hypot(...seat);
       const off = Math.acos(Math.max(-1, Math.min(1, behind(yaw) / far))) / DEG;
       const is = `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it`;
-      const back = away() ? null : standsBack(s.start, Math.min(next?.start ?? Infinity, t1, b.horizon), undo, sitsBack);
+      const back = away() ? null : standsBack(s, Math.min(next?.start ?? Infinity, t1, b.horizon), undo, sitsBack);
       return refuse(
         back === null
           ? `${is}; let it stand (its \`at\`, or the end of its walk) ${footForward.toFixed(2)} m in front of the seat or on the floor point under it, and turn its back to the seat before it sits (a \`turn\` without an end)`
-          : `${is}: it has not turned back yet from what it faced before; start the sit at ${s2(back)} or later`,
+          : `${is}: it has not turned back yet from what it faced before; start the sit at ${s2(back[0])}${back[1] >= 1 ? ' or later' : back[1] > 0 ? ` or up to ${back[1].toFixed(1)} s later` : ''}`,
         far,
       );
     }
@@ -331,5 +327,5 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
   });
   if (t >= b.horizon) return;
   if (away()) goHome();
-  if (!spans.length || t < t1 - 1e-9) standTo(t1, true);
+  if (!spans.length || t < t1 - 1e-9) standTo(t1);
 }

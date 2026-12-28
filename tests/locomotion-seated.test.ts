@@ -385,6 +385,70 @@ describe('seated characters: the plan', () => {
     }
   });
 
+  // regression: hips at rest set out on no turn that ends within half a second, not even on the rest of one that brings the back to the seat: the figure
+  // took two small steps, sat down 0.9 s late and stayed 10 to 25° askew, or the sit was refused
+  it('a `turn` that sets the back to the seat is finished before the sit', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const off = (deg: number, turn: number, start: number, ...before: object[]) => {
+      const actions = [...before, { clip: 'turn', start: turn, target: at(deg, 2, 1.4) }, { clip: 'sit', start, target: at(deg + 180, 0.42, 0.47) }];
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 10, actions: actions as never });
+      const name = `turn to ${deg}° at ${turn} s, sit at ${start} s, ${before.length} before`;
+      expect(
+        plan.issues.filter((i) => i.code !== 'turn-slow'),
+        name,
+      ).toEqual([]);
+      expect(
+        plan.stances.filter((x) => x.kind === 'seated' && x.hs > 0),
+        name,
+      ).toEqual([]);
+      return Math.abs((rootAt(plan, start + 3).heading * 180) / Math.PI - deg);
+    };
+    const look = { clip: 'examine', start: 0.8, end: 3, target: at(30, 1.3, 1.3) };
+    for (const sign of [1, -1]) {
+      const seen = { ...look, target: at(30 * sign, 1.3, 1.3) };
+      for (const [deg, needs, needsAfter] of [
+        [60, 1.5, 1],
+        [75, 1.5, 1],
+        [90, 2, 1],
+        [150, 3.5, 3],
+      ]) {
+        expect(off(sign * deg, 1, 1 + needs), `${sign * deg}°`).toBeLessThan(7);
+        expect(off(sign * deg, 3, 3 + needsAfter, seen), `${sign * deg}° after a look`).toBeLessThan(2.5);
+      }
+      // (one that begins just before the sit has the pause before it as well)
+      expect(off(sign * 43, 4, 4.3, seen)).toBeLessThan(1);
+    }
+  });
+
+  // regression: what the character faces depends on when it sits down, but later starts were tried with what it faces when it sits at the authored one
+  it('a refused sit names the first start that works, whatever begins with it', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    let [named, soon] = [0, 0];
+    for (const side of [70, 90, 120])
+      for (const deg of [30, 60, -60])
+        for (const [sit, lag] of [
+          [3.5, 0],
+          [3.2, 0.3],
+        ]) {
+          const refused = (start: number) => {
+            const work = { clip: 'type', start: sit + lag, end: sit + lag + 4, target: at(deg, 0.7, 1.1) };
+            const actions = [{ clip: 'examine', start: 1, end: 3, target: at(side, 1.4, 1.3) }, { clip: 'sit', start, target: [0, 0.47, -0.42] }, work];
+            const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 14, actions: actions.sort((x, y) => (x.start as number) - (y.start as number)) as never });
+            return plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0];
+          };
+          const why = refused(sit);
+          if (!why) continue;
+          const [, first, more, upTo] = /start the sit at (\d+\.\d\d)s(?:( or later)| or up to (0\.\d) s later)?$/.exec(why) ?? [];
+          expect(first, why).toBeDefined();
+          named++;
+          if (Number(first) - sit < 1) soon++;
+          for (let n = Math.round(sit * 10) + 1; n < Math.round(Number(first) * 10); n++) expect(refused(n / 10), `${why}, at ${n / 10}`).toBeDefined();
+          for (const later of [0, more ? 1 : Number(upTo ?? 0)]) expect(refused(Math.round((Number(first) + later) * 10) / 10), `${why}, ${later} s later`).toBeUndefined();
+        }
+    expect(named).toBeGreaterThan(8);
+    expect(soon).toBeGreaterThan(4);
+  });
+
   it('a sit without a seat, which is refused, leaves the turns to other actions as they are', () => {
     const at = (deg: number): V3 => [1.4 * Math.sin((deg * Math.PI) / 180), 1.3, 1.4 * Math.cos((deg * Math.PI) / 180)];
     const others = [

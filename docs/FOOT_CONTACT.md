@@ -821,11 +821,14 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   scenes (looks of 1 to 2 s and then 0.8 to 2.5 s, up to 170° to a side) the kneel faces 49° past its target on average, at worst
   150°. It is more than 15° off in 205 of them, and the validator warns (`turn-slow`) in 204; in the other one it is 30° off, and
   the warning begins at 35°. Leave a kneel after such looks its time.
-- A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
-  to it.
+- A character sits down with its back to the seat and does not turn while it sits. A `turn` without an end before the sit
+  brings the back to it, and needs its time: 1.5 s before the sit for 60°, 2 s for 90°, 2.5 s for 120° and 3.5 s for 150°
+  (all figures of the library, from standing). With less the character sits down askew, by up to 27°, or the sit is refused.
 - A sit soon after a look to the side needs the time in which the body turns back, and no `turn` makes that shorter: after a
   look of 2 s at 70 or 120° leave 0.6 s before the sit, after one of 3 s at 120° leave 1.8 s. Too early, the sit is refused,
-  and the message names the first start that works.
+  and the message names the first start that works. Something that begins with the sit or soon after it may turn the body
+  away again when the sit begins later: where the starts of a second from the first one on do not all work, the message
+  says how much later the sit may begin.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
   under its seat draws its legs through the chair until it has stepped out; a crouch closer than about half a metre to the
   riser of a higher floor puts a knee into it (27 mm in one random shot), and the hem of a coat goes into the edge of the

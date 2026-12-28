@@ -176,6 +176,12 @@ interface Goal {
   toward: (t: number) => number;
 }
 
+/** How far (rad) the back of a body at `pos` is off a seat, by its heading; 0 when it stands over the seat, where it can sit down with any heading. */
+export function offSeat(pos: V3, seat: V3): (heading: number) => number {
+  const yaw = headingTo([seat[0], pos[1], seat[2]], pos);
+  return Math.hypot(pos[0] - seat[0], pos[2] - seat[2]) < 0.1 ? () => 0 : (h) => Math.abs(wrap(h - yaw));
+}
+
 /**
  * What counts for a standing body, from `gate` on: the action that runs, from its start until it lets go (the last one that began, where several
  * run); in a pause the next action, when it begins within ACTION_BLEND of the end of the one before, or within PAUSE of it and the way home does not
@@ -188,11 +194,18 @@ interface Goal {
 function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Goal[] {
   // what the character does; a sit without a seat that stays where it is is refused and not planned (`sitsOf`), so it is not among it
   const done = input.placement.actions.filter((a) => a.clip !== 'sit' || (a.target !== undefined && input.targets[pointKey(a.target)]?.kind === 'static'));
+  /** whether an action brings the back of the body nearer to the seat of a sit than its own heading does */
+  const toSeat = (a: Action, sit: Action, t: number): boolean => {
+    const [at, seat] = [targetPosition(input, a.target, t), targetPosition(input, sit.target, t)!];
+    const off = offSeat(root(t), seat);
+    return !!at && off(headingTo(root(t), at)) < off(base(t));
+  };
   const turns: Goal[] = [];
   for (const a of actions) {
     const start = Math.max(a.start, gate);
-    // (one that begins within ACTION_BLEND before a sit leaves the body no time before that)
-    const from = done.find((x) => x.clip === 'sit' && x.start >= start && x.start <= start + ACTION_BLEND + 1e-9)?.start ?? start;
+    // (one that begins within ACTION_BLEND before a sit leaves the body no time before that; one that brings the back to the seat may use what there is)
+    const sit = done.find((x) => x.clip === 'sit' && x.start >= start && x.start <= start + ACTION_BLEND + 1e-9);
+    const from = sit && !toSeat(a, sit, start) ? sit.start : start;
     const fall = (a.end ?? Infinity) - ACTION_BLEND;
     if (fall <= from || fall - from < Math.min(ACTION_BLEND, from - a.start)) continue;
     if (!targetPosition(input, a.target, from)) continue;
@@ -278,9 +291,16 @@ interface Ahead {
 /**
  * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `home`: whether that is the body's own heading, and not
  * an action's target; `ahead`: what counts now and after it, for turn steps.
- * `from`: the same heading from the time t on, for a body that is at `h` by then. (A plain function counts all the time.)
+ * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one when the sit at `sit` begins at `t` instead. (A
+ * plain function counts all the time.)
  */
-export type Authored = ((t: number) => number) & { ahead?: readonly Ahead[]; until?: number; home?: boolean; from?: (t: number, h: number) => Authored };
+export type Authored = ((t: number) => number) & {
+  ahead?: readonly Ahead[];
+  until?: number;
+  home?: boolean;
+  from?: (t: number, h: number) => Authored;
+  later?: (sit: number, t: number) => Authored;
+};
 
 /**
  * The way of a body to one goal: its heading, where that ends (short of the whole turn when it has no time for it), the whole turn, and the whole
@@ -427,7 +447,12 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
       },
     });
   };
-  return follow(0, { heading: base, end: base, whole: base, home: 0 });
+  /** the same with the sit that begins at `sit` beginning at `t` */
+  const later = (sit: number, t: number): Authored => {
+    const moved = input.placement.actions.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : a));
+    return facing({ ...input, placement: { ...input.placement, actions: moved } }, actions, base, gate, root, among);
+  };
+  return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later });
 }
 
 /** Yaws of the two standing footprints, unwrapped near `ref`. */
@@ -850,9 +875,9 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
  * Standing at `pos` over [t0, t1): the heading follows the authored one (`demand`) within the hip range and turns in
  * steps beyond it. The steps to something are made while it counts, or something after it that is on the same way (`stepsAhead`), and those that do
  * not fit are not begun. `t1` is the start of the next walk (its start turn takes over), of a kneel or crouch (no foot steps from then on) or of a
- * sit (`seat`: nothing turns the body after that), or the horizon with `open` true. Pushes the heading pieces.
+ * sit (`seat`: how far a heading is off it, `offSeat`; nothing turns the body after that), or the horizon with `open` true. Pushes the heading pieces.
  */
-export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored, seat = false): void {
+export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, authored: Authored, seat?: (heading: number) => number): void {
   lay(b, pieces, t0, t1, authored, (t, end, demand, anew) => {
     const here = headingAt(pieces, t);
     const rate = headingRate(pieces, t);
@@ -868,11 +893,11 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const next = demand.ahead?.[1]?.to(end);
     const rests = (fn: (t: number) => number) => (open && end === t1) || (Math.abs(carriedTo(fn, end) - yaw) <= range && restsSoon(fn, t, end, rate, next));
     // (nor may they set out on a turn that the next walk or hold cuts short, nor, once their steps are made, on what is left of it when that is soon
-    // over; hips that already turn may go on, but not faster than HIP_RATE, and on their way home before a sit they may set out as well, since nothing
-    // cuts that turn short: it is over by then, or it is not made alone)
+    // over; hips that already turn may go on, but not faster than HIP_RATE, and before a sit they may set out as well on their way home or nearer to the
+    // seat, since nothing cuts that turn short: it is over by then, or it is not made alone)
     const short = end - t < TOO_LATE && (end === t1 ? !open : !anew);
     const ref = followFrom(pieces, demand, t);
-    const sits = seat && end === t1 && !!demand.home;
+    const sits = !!seat && end === t1 && (!!demand.home || seat(demand(end)) < seat(here));
     const late = short && fastest(ref, t, end) > (Math.abs(rate) < 2 * DEG && !sits ? SLOW_RATE : HIP_RATE);
     const exit = leaves(ref);
     const go = [...pieces, { t0: t, fn: ref }];
