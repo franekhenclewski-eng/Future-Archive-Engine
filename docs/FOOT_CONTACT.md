@@ -410,10 +410,11 @@ on another step.
 - **What a refused sit says.** Where the character stands and how far it is off that heading; the action at fault: the one
   that it has not come round to, or not turned back from, or that goes on through the sit and holds it away from its seat,
   or the walk that ends in the wrong place; and a start at which the sit works, tried out by the plan with everything else
-  as it is. That is the first later one, or the nearest before or after where something holds the character away. When
-  nothing but a move of what begins with the sit helps (a `type` without an end that begins with it would turn the character
-  away as soon as the sit begins later), the message names that too: "start the sit at 5.80s or later, and move the `type`
-  at 4.3s by as much". Give the sit a later `end` where the message says so.
+  as it is, the walk before it too (its last steps turn to what counts then). That is the first later one, or the nearest
+  before or after where something holds the character away. When nothing but a move of what begins with the sit helps (a
+  `type` without an end that begins with it would turn the character away as soon as the sit begins later), the message
+  names that too: "start the sit at 5.80s or later, and move the `type` at 4.3s by as much". Give the sit a later `end`
+  where the message says so.
 - When time is short, sitting down and getting up take 0.6 s each. Faster than that the hips would fall: 0.33 m in the
   0.4 s of an action's blend needs 1.2 times the acceleration of gravity.
 - A walk, or a sit on another seat, ends a sit in time to get up and step away. Between two sits that are close together

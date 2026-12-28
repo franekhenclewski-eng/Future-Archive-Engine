@@ -29,7 +29,7 @@ import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, t
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
 import { PAUSE, REACH, TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, backTo, legsOnSeat, offWay, overSeat, sameSeat, turningActions, type Authored, type SitWay } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
-import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
+import { pointKey, type Action, type Footprint, type PlanInput, type Side, type SitStart, type V3 } from './types.js';
 
 type XZ = [number, number];
 
@@ -57,6 +57,13 @@ const SIDES = ['L', 'R'] as const satisfies readonly Side[];
 const isPosture = (a: Action): boolean => a.clip === 'kneel' || a.clip === 'crouch-inspect';
 const s2 = (t: number): string => `${t.toFixed(2)}s`;
 const the = (a: Action): string => `the \`${a.clip}\` at ${a.start}s`;
+
+/** What the message of a refused sit says about the start that works. */
+export function startText({ to, along, end, more }: SitStart): string {
+  const also = along.length ? `, and move ${along.map(the).join(' and ')} by as much` : '';
+  const range = more >= 10 ? ' or later' : more ? ` or up to ${(more / 10).toFixed(1)} s later` : '';
+  return `start the sit at ${s2(to)}${range}${also}${end === undefined ? '' : `, and let it end at ${s2(end)} or later`}`;
+}
 
 /** The sits of a placement in time order; sits on one seat that touch or overlap are one. */
 export function sitsOf(b: Builder, input: PlanInput): Sit[] {
@@ -222,9 +229,9 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       pieces.length = before.pieces;
       [t, hips] = [before.t, before.hips];
     };
-    const refuse = (why: string, value: number) => {
+    const refuse = (why: string, value: number, start?: SitStart) => {
       undo();
-      issue(b, { code: 'sit-room', t: s.start, detail: `sit at ${s.start}s: ${why}`, value });
+      issue(b, { code: 'sit-room', t: s.start, detail: `sit at ${s.start}s: ${why}`, value, ...(start ? { start } : {}) });
     };
     approach(s);
     const from = Math.max(t, s.start);
@@ -314,15 +321,13 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
       const [later, sooner] = [firstStart(1, false), led ? firstStart(-1, false) : null];
       const nearest = later && sooner ? (s.start - sooner.start < later.start - s.start ? sooner : later) : (later ?? sooner);
       const found = nearest ?? firstStart(1, true) ?? (led ? null : firstStart(-1, false));
-      if (!found) {
-        const back = !its.by && offWay(its.way)(its.own) > ASKEW ? 'to turn its back to the seat' : 'to turn back, or start it with the sit';
-        const more = `${its.by?.end === undefined ? '' : `leave the end of ${the(its.by)} out, and `}leave it more time before the sit`;
-        return refuse(`${is}: ${why}; ${led ? `end that earlier, so that it has the time ${back}` : more}`, far);
-      }
-      const also = found.along.length ? `, and move ${found.along.map(the).join(' and ')} by as much` : '';
-      const range = found.more >= 10 ? ' or later' : found.more ? ` or up to ${(found.more / 10).toFixed(1)} s later` : '';
-      const up = s.end < found.end - 1e-9 ? `, and let it end at ${s2(Math.ceil(found.end * 100 - 1e-6) / 100)} or later` : '';
-      return refuse(`${is}: ${why}; start the sit at ${s2(found.start)}${range}${also}${up}`, far);
+      const back = !its.by && offWay(its.way)(its.own) > ASKEW ? 'to turn its back to the seat' : 'to turn back, or start it with the sit';
+      const time = `${its.by?.end === undefined ? '' : `leave the end of ${the(its.by)} out, and `}leave it more time before the sit`;
+      const none = led ? `end that earlier, so that it has the time ${back}` : time;
+      if (!found) return refuse(`${is}: ${why}; ${none}`, far);
+      const { start: to, along, more } = found;
+      const end = s.end < found.end - 1e-9 ? { end: Math.ceil(found.end * 100 - 1e-6) / 100 } : {};
+      return refuse(`${is}: ${why}`, far, { sit: s.start, to, along, more, none, ...end });
     }
 
     const { front, prints, over, steps, down0, back, limit, need } = layout(from);

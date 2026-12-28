@@ -414,6 +414,23 @@ export interface PlanIssue {
   t: number;
   detail: string;
   value: number;
+  /** of a refused sit, as long as the plan is laid: the start that its message is to name (plan.ts `tryStart`) */
+  start?: SitStart;
+}
+
+/** A start at which a refused sit works. */
+export interface SitStart {
+  /** the start of the sit as it is written, and the one that works (s) */
+  sit: number;
+  to: number;
+  /** the actions that have to move by as much with it */
+  along: readonly Action[];
+  /** the end that the sit needs then, when its own is too early (s) */
+  end?: number;
+  /** for how many tenths of a second later starts work as well (at most ten) */
+  more: number;
+  /** what the message says when there is no such start */
+  none: string;
 }
 
 export interface CharacterPlan {

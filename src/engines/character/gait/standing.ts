@@ -22,7 +22,7 @@
  */
 import { seatedLegs, type SeatedLegs } from '../posture.js';
 import { smoothstep } from '../../../core/math.js';
-import { DEG, GRID_DT, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
+import { DEG, GRID_DT, clamp, headingTo, r6, smoother, unwrapNear, wrap } from './frame.js';
 import { isStandKind } from './foot.js';
 import {
   CARRY,
@@ -397,6 +397,14 @@ const fadeInto =
     return hold + (then(t) - hold) * smoother(u);
   };
 
+/** A list of actions with the sit at `sit` at `to` instead, and the actions `along` moved with it. */
+export function sitLater(sit: number, to: number, along: readonly Action[]): (list: readonly Action[]) => Action[] {
+  // (as an author writes them: what began with the sit still does to the last digit)
+  const by = (t: number) => r6(t + to - sit);
+  const moved = new Map(along.map((a) => [a, { ...a, start: by(a.start), ...(a.end === undefined ? {} : { end: by(a.end) }) }]));
+  return (list) => list.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: to } : (moved.get(a) ?? a))).sort((p, q) => p.start - q.start);
+}
+
 /** A heading, or a share of a turn, at time t. */
 type Turn = (t: number) => number;
 
@@ -570,8 +578,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     });
   };
   const later: Authored['later'] = (sit, t, along) => {
-    const moved = new Map(along.map((a) => [a, { ...a, start: a.start + t - sit, ...(a.end === undefined ? {} : { end: a.end + t - sit }) }]));
-    const move = (list: readonly Action[]) => list.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : (moved.get(a) ?? a))).sort((p, q) => p.start - q.start);
+    const move = sitLater(sit, t, along);
     const scene = { ...input, placement: { ...input.placement, actions: move(input.placement.actions) } };
     return { input: scene, demand: facing(scene, move(actions), base, gate, stands, root, move(among)) };
   };
