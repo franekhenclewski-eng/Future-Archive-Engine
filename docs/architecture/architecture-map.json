@@ -1669,6 +1669,10 @@
         "production": "loaded"
       },
       {
+        "module": "spec-issues",
+        "production": "loaded"
+      },
+      {
         "module": "stages/audio",
         "production": "loaded"
       },

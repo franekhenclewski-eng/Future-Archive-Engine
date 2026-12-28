@@ -220,6 +220,22 @@ Changed and fixed besides:
 - Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.7.0), cycles 0.10.0 (1.2.0; scene contract 2.1.0),
   story 2.7.0 (1.2.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
 
+### Part VI close-out: clothes that bend, the laboratory's terminal, one set for a scene
+
+- **The clothes of a procedural figure bend with its trunk.** The jacket was a stiff body on the waist, its skirt a stiff
+  cylinder on the pelvis: a bent back opened a dark, ragged band between them. The cloth of the trunk is one surface from
+  its hem to the neck now, bound by one skinning rule. Zip, harness, lanyard, pockets, badges, tool and radio follow the
+  cloth they lie on instead of standing free in front of it or beside the neck.
+- **The laboratory's terminal stands 22 cm further back, behind the keyboard of its console** (lab layout 1.1.0). The
+  keyboard stood inside its housing, and so did the hands of whoever typed there.
+- **One set for a scene** (render engine 2.8.0). The dressing, the props, the materials and the open ground take the seed of
+  the first shot of their scene, so a cut inside a scene no longer turns the chairs, changes the stains or moves the dunes.
+  The camera, the particles and the sampling noise keep the seed of their shot. The later shots of a scene have new keys.
+- **Checks before a render say more.** The validator warns of a film whose picture changes with its renderer (Cycles shots
+  without a graded look beside Three.js shots). The preflight and the first stage of a run name what `fae validate` names:
+  arm reach, seat heights and backends that fall back. The camera's floor fact looks at the way between two end points too.
+- **`npm run load -- --wait` keeps its time and its exit code** when nobody reads what it prints.
+
 ### Part VI close-out: generated bodies and their keys
 
 - **A production no longer uses an outdated generated body** (W12). A body is used only by the generator's own rule: the
