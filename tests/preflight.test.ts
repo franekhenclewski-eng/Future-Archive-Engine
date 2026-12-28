@@ -44,6 +44,8 @@ import {
   type PreflightReport,
 } from '../src/pipeline/preflight.js';
 import { preflightDetail, preflightStage } from '../src/pipeline/stages/preflight.js';
+import { checkSpec } from '../src/pipeline/stages/prepare.js';
+import { specIssues } from '../src/pipeline/spec-issues.js';
 import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
 import type { GenerationReport } from '../src/pipeline/body-generation.js';
 import { DISK_BOUNDS, frameSummary, type KeptFrameSet } from '../src/pipeline/resources.js';
@@ -238,6 +240,37 @@ describe('preflight report', () => {
     expect(one(v, 'spec.format')).toMatchObject({ severity: 'warn' });
     expect(one(v, 'spec.format').detail).toContain('the validator’s format rules were not checked');
     expect(one(v, 'protection.optins')).toMatchObject({ severity: 'warn', detail: 'the check could not run: the validator could not run (spec.valid)' });
+  });
+});
+
+describe('the spec', () => {
+  /** What the preflight says about a spec with the machine's own validator. */
+  const valid = async (spec: ProductionSpec) => one(await run(spec, draft, { validate: defaultProbes.validate }), 'spec.valid');
+
+  it('names what fae validate warns about: a seat beside its chair’s height (regression: the preflight asked the story validator alone)', async () => {
+    const spec = loadSpec('testbed-seated-posture');
+    expect((await valid(spec)).detail).not.toMatch(/sit target height/);
+    const low = clone(spec);
+    const sit = low.shots[0].characters[0].actions.find((a) => a.clip === 'sit')!;
+    sit.target = [(sit.target as number[])[0], 0.35, (sit.target as number[])[2]]; // the stool's seat is at 0.65 m
+    const row = await valid(low);
+    expect(row.severity).toBe('info');
+    expect(row.detail).toMatch(/^valid, with \d+ warning\(s\) \(npm run fae -- validate testbed-seated-posture\): /);
+    const seat = 'S01 operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65';
+    expect((row.data as { warnings: string[] }).warnings).toContain(seat);
+    // the same list, and no second one: every reader asks one function
+    expect((row.data as { warnings: string[] }).warnings).toEqual(specIssues(low).map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`));
+    expect((await valid(loadArchive001())).detail).toBe('valid, no warning');
+  });
+
+  it('the first stage of a run logs the same warnings', async () => {
+    const log = new Logger('test', { quiet: true });
+    const warned = vi.spyOn(log, 'warn');
+    const spec = loadSpec('testbed-seated-posture');
+    const sit = spec.shots[0].characters[0].actions.find((a) => a.clip === 'sit')!;
+    sit.target = [(sit.target as number[])[0], 0.35, (sit.target as number[])[2]];
+    checkSpec(spec, log);
+    expect(warned).toHaveBeenCalledWith('story: operator: sit target height 0.35 m, but the stool "stool" seat is at 0.65 m — use 0.65', { shot: 'S01' });
   });
 });
 

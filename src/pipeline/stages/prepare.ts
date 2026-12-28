@@ -3,16 +3,19 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Logger } from '../../core/logger.js';
 import { projectDir } from '../../core/paths.js';
+import type { ProductionSpec } from '../../core/schema.js';
 import { loadSeriesConfig } from '../../core/config.js';
 import { hasFfmpeg } from '../../lib/media/ffmpeg.js';
-import { validateSpec, renderScript } from '../../engines/story/index.js';
+import { renderScript } from '../../engines/story/index.js';
 import { ensureRuntimeBuilt } from '../../engines/render/host/index.js';
 import { assertEnginesCompatible } from '../engines.js';
 import { decideRun } from '../policy.js';
 import { framingPreflight } from '../framing.js';
 import { PermanentError } from '../cache.js';
 import { canStopAfter } from '../lifecycle.js';
+import { specIssues } from '../spec-issues.js';
 import { approve, loadRecord, scriptHash } from '../production.js';
 import { assertFrameOptionsAvailable } from '../shot-render.js';
 import { assertAudioOptionsAvailable } from './audio.js';
@@ -24,6 +27,14 @@ import type { RunContext, RunDecision, RunOptions } from '../run-context.js';
  */
 export function assertShotSelectionStops(opts: Pick<RunOptions, 'only' | 'stopAfter'>): void {
   if (opts.only && !(opts.stopAfter && canStopAfter(opts.stopAfter))) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
+}
+
+/** Log everything `fae validate` says about the spec (spec-issues.ts); an error stops the run. */
+export function checkSpec(spec: ProductionSpec, log: Logger): void {
+  const issues = specIssues(spec);
+  for (const i of issues) (i.severity === 'error' ? log.error : log.warn).call(log, `story: ${i.message}`, { shot: i.shot });
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  if (errors) throw new Error(`${errors} story validation error(s)`);
 }
 
 /**
@@ -40,9 +51,7 @@ export async function validateStage(ctx: RunContext): Promise<void> {
   assertShotSelectionStops(ctx.opts);
   if (!(await hasFfmpeg())) throw new Error('ffmpeg/ffprobe not found on PATH (see docs/TECH_STACK.md)');
   assertEnginesCompatible();
-  const issues = validateSpec(spec);
-  for (const i of issues) (i.severity === 'error' ? log.error : log.warn).call(log, `story: ${i.message}`, { shot: i.shot });
-  if (issues.some((i) => i.severity === 'error')) throw new Error(`${issues.filter((i) => i.severity === 'error').length} story validation error(s)`);
+  checkSpec(spec, log);
   fs.writeFileSync(path.join(projectDir(ctx.projectId), 'script.md'), renderScript(spec));
 }
 

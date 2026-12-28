@@ -327,9 +327,8 @@ async function main() {
 
     case 'validate': {
       const spec = loadSpec(positional[0]);
-      const { backendIssues } = await import('../pipeline/backends.js');
-      const { reachIssues } = await import('../pipeline/staging.js');
-      const issues = [...validateSpec(spec), ...backendIssues(spec), ...reachIssues(spec)];
+      const { specIssues } = await import('../pipeline/spec-issues.js');
+      const issues = specIssues(spec);
       const tl = buildTimeline(spec);
       console.log(`${spec.id}: ${spec.shots.length} shots, ${tl.duration.toFixed(2)} s, ${tl.totalFrames} frames`);
       for (const i of issues) console.log(`  ${i.severity.toUpperCase()} ${i.shot ?? '   '} ${i.message}`);
