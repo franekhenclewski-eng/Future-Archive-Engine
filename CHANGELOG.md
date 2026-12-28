@@ -101,6 +101,9 @@ The plan:
   5°. The face looks at a second target behind the body over the other shoulder when the body turns on through its back to
   it (it could look the other way for up to a second, 180° off). An action that is over as its walk ends no longer turns the
   body after its own end (up to 34°).
+- **An arm of the Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or
+  typing towards a target all around the body) a wrist went more than 200 mm in 1/30 s, up to 1.02 m; now none does. No committed
+  shot changes. Cycles does not have this rule yet ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)).
 - **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
   to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
   A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is

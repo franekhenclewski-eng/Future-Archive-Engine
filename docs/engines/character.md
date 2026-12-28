@@ -163,7 +163,8 @@ character changes are not in it.
   - **The head and the arms of the Three.js figure**: a target behind the body is looked at over one shoulder, the same one for
     the whole action (`gaze.ts`; Blender's twin is `cycles/blender/gaze.py`): the one where it first lies behind, or the other one
     when the face would come to look more than 150° away from it over the first, and an arm that a second action takes over goes
-    there from where the first one had it.
+    there from where the first one had it. An arm lets go of a target that lies half a turn from the middle of its reach, behind
+    the body (`GIVE_UP`, `runtime/ik.ts`): it used to jump to the other side of the body there, up to 1.02 m in 1/30 s.
   - The production contract's `collision.footContact` holds the locomotion label (`LOCOMOTION_LABEL`).
   - **Generated bodies** (Part VI close-out). `system/generation-inputs.ts`: the keys of what a generated body is made from
     (`generatorSourceKey`, moved here from the pipeline, and `bodyAssetsKey`: the MakeHuman files a request reads, and the

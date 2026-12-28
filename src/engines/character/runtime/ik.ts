@@ -57,26 +57,33 @@ function turnFrom(from: THREE.Quaternion, q: THREE.Quaternion): THREE.Vector3 {
 /** The middle of what an arm reaches, in the chest frame: forward, down and out to its own side. */
 const armMiddle = (side: 1 | -1) => new THREE.Quaternion().setFromAxisAngle(Y, side * 1.05).multiply(new THREE.Quaternion().setFromAxisAngle(X, -0.8));
 
+/** An arm turned this far from the middle of its reach (rad) begins to give a target up, and at the second it has let go of
+ * it: what lies there is behind the body, which has to turn first. In front (up to 40° across the body and 60° up) an arm turns less. */
+const GIVE_UP: [number, number] = [2.3, 3.1];
+
 /**
  * The arm goes from the pose it has to the one that reaches `wristTarget` (world), by `weight`. Between two poses more than
  * half a turn apart, the shorter way changes sides, and an arm on its way jumped to the other side of the body (0.8 m in one
  * frame, for a hand that let go of a target behind it). So both poses are taken as turns from the middle of what the arm
- * reaches (`armMiddle`), from where nothing it can do is half a turn away, and the turn is blended. Returns how far the
- * target was out of reach (m).
+ * reaches (`armMiddle`), and the turn is blended. A target that takes half a turn from there is behind the body, and the
+ * shorter way to it changes sides again as the body turns (up to 1.02 m in one frame): the arm lets go of it on the way there
+ * (`GIVE_UP`). Returns how far the target was out of reach (m).
  */
 export function layArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: number, swivel = 0.35): number {
   if (weight <= 0) return 0;
   const { shoulder, elbow, side } = chain;
   const to = armTo(chain, wristTarget, swivel);
   const mid = armMiddle(side);
-  const turn = turnFrom(mid, shoulder.quaternion).lerp(turnFrom(mid, to.shoulder), weight);
+  const goal = turnFrom(mid, to.shoulder);
+  const w = weight * (1 - THREE.MathUtils.smoothstep(goal.length(), ...GIVE_UP));
+  const turn = turnFrom(mid, shoulder.quaternion).lerp(goal, w);
   const angle = turn.length();
-  if (weight >= 1) shoulder.quaternion.copy(to.shoulder);
+  if (w >= 1) shoulder.quaternion.copy(to.shoulder);
   else shoulder.quaternion.copy(mid).multiply(new THREE.Quaternion().setFromAxisAngle(angle < 1e-12 ? X : turn.divideScalar(angle), angle));
   // the bend of the elbow: past a right angle the Euler angles of the same rotation change over to y and z near ±π
   const ex = new THREE.Euler().setFromQuaternion(elbow.quaternion, 'YXZ');
   if (Math.abs(ex.y) > Math.PI / 2) ex.set(Math.sign(ex.x) * Math.PI - ex.x, ex.y - Math.sign(ex.y) * Math.PI, ex.z - Math.sign(ex.z) * Math.PI);
-  ex.x += (-to.flex - ex.x) * weight;
+  ex.x += (-to.flex - ex.x) * w;
   elbow.quaternion.setFromEuler(ex);
   return to.miss;
 }

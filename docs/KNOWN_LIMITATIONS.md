@@ -245,6 +245,10 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   helmet in the way however the elbow turns (the hand 0.1 m to the side of the middle is clear, three identities), and a target
   between the knees of a crouch or inside the helmet is reached through them. Nothing warns of it: look at the frame. Standing
   and seated, none of 600 and 72 targets 0.3 to 0.6 m ahead is reached through the body (five bodies and one).
+- A target behind the body: the arm of the Three.js figure lets go of it until the body has turned (`GIVE_UP` in
+  `src/engines/character/runtime/ik.ts`), as fast as the body turns, up to 198 mm of the wrist in 1/30 s over 480 scenes. An arm of
+  Cycles does not let go: its hand stays on a target that a turn takes behind the back, through the body. No committed shot has
+  such a target.
 - An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
   2 to 5° off that line, also for a target that stands still.
 - A pointing arm is stretched, in both renderers: the finger ends about 0.7 m from the shoulder, past a target that is nearer.

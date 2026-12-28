@@ -37,6 +37,20 @@ describe('arm IK', () => {
     expect(miss).toBe(0);
     expect(w.distanceTo(target)).toBeLessThan(0.01);
   });
+  // regression: an arm lets go of what is behind the body (GIVE_UP), and must not do so to anything in front of it
+  it('reaches everything in front of the body, across it and up', () => {
+    for (const side of [1, -1] as const)
+      for (let across = -80; across <= 40; across += 20)
+        for (let up = -60; up <= 60; up += 20)
+          for (const far of [0.3, 0.42, 0.55]) {
+            const { c, wrist } = chain(side);
+            const [a, u] = [THREE.MathUtils.degToRad(-side * across), THREE.MathUtils.degToRad(up)];
+            const target = c.chest.localToWorld(new THREE.Vector3(Math.sin(a) * Math.cos(u), Math.sin(u), Math.cos(a) * Math.cos(u)).multiplyScalar(far).add(c.shoulder.position));
+            layArm(c, target, 1);
+            c.chest.updateMatrixWorld(true);
+            expect(wrist.getWorldPosition(new THREE.Vector3()).distanceTo(target)).toBeLessThan(0.001);
+          }
+  });
   it('elbow bends forward-down, never backwards through the arm', () => {
     const { c } = chain(1);
     layArm(c, new THREE.Vector3(0.4, 1.2, 0.3), 1);

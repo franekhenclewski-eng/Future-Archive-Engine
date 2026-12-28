@@ -39,7 +39,7 @@ export const CARRY = release(0.25);
 /** How far (rad) a heading that turns at `rate` goes on before it rests, where the hips have room: a fast one takes longer to stop (`followTime`). */
 export const carryOf = (rate: number): number => rate * followTime(rate) * CARRY;
 
-/** The fastest rate (rad/s) from which a heading comes to rest within `turn` (rad): the other way round. */
+/** The fastest rate (rad/s) from which a heading comes to rest within `turn` (rad, 0 or more): the other way round. */
 export const rateToRest = (turn: number): number => {
   const rate = turn / (FOLLOW * CARRY);
   return rate <= FOLLOW_RATE ? rate : Math.sqrt(rate * FOLLOW_RATE);

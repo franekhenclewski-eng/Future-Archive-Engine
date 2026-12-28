@@ -185,14 +185,21 @@ describe('targets on another character are read at the same time (RC-5)', () => 
   });
 
   it('a pointing arm aims at the hand as it is drawn in this frame', () => {
-    const s = buildShot([a('point', '@b.hand'), b()], { horizon: 4 });
-    for (const t of [0.8, 1.3, 1.9]) {
-      const { a: ra } = state(s, t);
-      const hand = s.ctx.anchor('@b.hand');
-      const shoulder = ra.joints.shoulderR.getWorldPosition(new THREE.Vector3());
-      const wrist = worldOf(ra, 'wristR');
-      const off = wrist.clone().sub(shoulder).normalize().angleTo(hand.sub(shoulder).normalize());
-      expect((off * 180) / Math.PI, `degrees off at ${t} s`).toBeLessThan(1.5);
+    // b walks by on the right of a, and on the left: there the right arm waits for the body to turn (GIVE_UP, runtime/ik.ts)
+    for (const [x, times] of [
+      [-1.4, [0.8, 1.3, 1.9]],
+      [1.4, [1.3, 1.9]],
+    ] as const) {
+      const walker: HarnessCharacter = { character: 'ilse-maren', placement: { cast: 'b', at: [x, 0, -0.5], actions: [{ clip: 'walk', start: 0.1, path: [[x, 0, 2.6]], speed: 1.2 }] } };
+      const s = buildShot([a('point', '@b.hand'), walker], { horizon: 4 });
+      for (const t of times) {
+        const { a: ra } = state(s, t);
+        const hand = s.ctx.anchor('@b.hand');
+        const shoulder = ra.joints.shoulderR.getWorldPosition(new THREE.Vector3());
+        const wrist = worldOf(ra, 'wristR');
+        const off = wrist.clone().sub(shoulder).normalize().angleTo(hand.sub(shoulder).normalize());
+        expect((off * 180) / Math.PI, `degrees off at ${t} s, b at x = ${x}`).toBeLessThan(1.5);
+      }
     }
   });
 });

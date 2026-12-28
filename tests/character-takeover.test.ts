@@ -2,8 +2,9 @@
  * One action takes the head or an arm over from another in the Three.js rig (locomotion plan), and nothing jumps: every
  * joint moves by the weights of the actions. Regressions, per 1/30 s: the head went from one shoulder to the other when
  * its target, or the body under the head, passed straight behind (157 to 161 degrees), and to the target of a second action
- * at once (133 degrees); an arm that let go of a target behind it went round the other side of the body (0.81 m), and an
- * arm that held a prop went to a recoil and back in one frame (0.46 to 0.63 m).
+ * at once (133 degrees); an arm that let go of a target behind it went round the other side of the body (0.81 m), an arm on
+ * its way to a target that passed behind the turning body did so too (up to 1.02 m), and an arm that held a prop went to a recoil
+ * and back in one frame (0.46 to 0.63 m).
  */
 import { describe, expect, it } from 'vitest';
 import type { CharacterPlacement } from '../src/core/schema.js';
@@ -55,6 +56,8 @@ describe('the arms of the Three.js rig go from one action to the next by their w
   const recoil = { clip: 'recoil' as const, start: 0.5, end: 2.4 };
   const cases: Array<[string, string, number, number, Parameters<typeof steps>[3], number]> = [
     ['an arm that lets go of a target behind it', 'operator-ops11', 3, 30, { at, actions: [{ clip: 'point', start: 0.4, end: 2.4, target: [0.4, 1.5, -2.5] }] }, 200],
+    ['an arm that goes to a target behind it', 'operator-ops11', 3, 30, { at, actions: [{ clip: 'reach', start: 0.4, end: 2.4, target: [2.18, 1.15, -0.82] }] }, 200],
+    ['two hands that let go of a target behind them', 'operator-ops11', 3, 30, { at, actions: [{ clip: 'operate', start: 0.4, end: 2.4, target: [-0.04, 1.15, -0.1] }] }, 200],
     ['a recoil with a tablet carried at the side', 'researcher-hb04', 3, 30, { at, holding: 'tablet', grip: 'carry', actions: [recoil] }, HAND],
     ['a recoil with a tablet read from', 'operator-ops11', 3, 30, { at, holding: 'tablet', grip: 'read', actions: [recoil] }, HAND],
     ['an examination with a torch in the hand', 'operator-ops11', 3, 30, { at, holding: 'flashlight', actions: [{ clip: 'examine', start: 0.5, end: 2.4 }] }, HAND],
