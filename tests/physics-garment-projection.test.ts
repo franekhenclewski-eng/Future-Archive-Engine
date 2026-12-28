@@ -709,13 +709,14 @@ describe('a frame of a motion', () => {
   // Regression (fourth review of this step): reach to sit in 12 frames of e2e-03 with the joints turned failed G12 in one
   // frame. The fit of that pose alone fails too, and it was the only other way a frame tried
   it.each([
-    ['where the skin takes the cloth', 0.045, [5, 6], []],
-    ['the fit of the pose after or before', 0.06, [4, 5, 6], [5, 6]],
-  ])('takes another way where the fit of its own pose fails too: %s', (_, by, alone, left) => {
-    const d = partWay(collar(by), 0, 0.2, 0.4, 0.6, 0.8, 1, 1);
+    ['before', [0, 0.2, 0.4, 0.6, 0.8, 1, 1], [5, 6], []],
+    ['after', [1, 0.98, 0.7, 0.6, 0.4, 0.2, 0], [0, 1], [0]],
+  ])('takes the way of the pose %s where the fit of its own pose fails too', (_, shares, alone, left) => {
+    const d = partWay(collar(0.045), ...shares);
     const sys = buildDressedSystem(d);
     const fails = (fits: Solved[]) => fits.flatMap((f, i) => (failed(f).length ? [i] : []));
     expect(fails(d.poses.map((pose) => solveDressedPose(d, sys, pose)))).toEqual(alone);
+    // the first frame has none before it
     expect(fails(frames(d))).toEqual(left);
   });
 });

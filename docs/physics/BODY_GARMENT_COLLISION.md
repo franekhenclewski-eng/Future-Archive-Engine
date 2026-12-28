@@ -266,12 +266,12 @@ frame of a motion is therefore placed from the frame before it:
 4. *Where a check still fails.* Skin that moves faster than the cloth may, as two thighs that pass each other do, can take
    a particle in deeper than G03 allows all the same. The frame is then placed once more with that particle alone brought
    out, as far as it takes. Where a check fails even so (G03, G05, G06 or G12), the cloth within `nearM` of that place is
-   placed another way, and no other cloth: towards the solution of its own pose, which can lie on the other side of a fold;
-   where the skin took it; and towards the solutions of the pose after and the pose before, which can pass where its own
-   does not. First within the same limit, then that cloth may move further, up to 5, 6, 7, 8 and 12 mm and at last without a
-   limit, one after the other, until no check fails. Where none of them passes, the frame stays within its limit and the
-   check says so. A particle that the frame before left too deep then counts for G03 with its depth in the body; it is not
-   taken for cloth between two parts of the body.
+   placed another way, and no other cloth: towards the solution of its own pose, which can lie on the other side of a fold,
+   or towards that of the pose after or before, which can pass where its own does not. First within the same limit, then
+   that cloth may move further, up to 5, 6, 7, 8 and 12 mm and at last without a limit, one after the other, until no check
+   fails. Where none of them passes, the frame stays within its limit and the check says so. A particle that the frame
+   before left too deep then counts for G03 with its depth in the body; it is not taken for cloth between two parts of the
+   body.
 
 The first frame has no frame before it: it is corrected from the blend without a limit. The state after the correction
 is what is measured: C5, depths and strains in the result are its own. The result of a frame, its diagnostics included,

@@ -1180,9 +1180,9 @@ export class GarmentFit {
    *    cloth may (thighs that pass each other) can take a particle in too deep all the same: that one alone comes out, as far
    *    as it takes. What the checks allow is left as the blend has it, for corrections that no check asks for change from
    *    frame to frame. Only where a check then still fails, the cloth near that place (`nearM`) is placed another way: towards
-   *    the fit of its own pose, which can lie on the other side of a fold, where the skin took it, or towards the fit of the
-   *    pose after or before it, which can pass where its own does not. There it may move further, step by step, until no check
-   *    fails; and where no way passes, all stay within their limits, and the check says so.
+   *    the fit of its own pose, which can lie on the other side of a fold, or towards that of the pose after or before it,
+   *    which can pass where its own does not. There it may move further, step by step, until no check fails; and where no way
+   *    passes, all stay within their limits, and the check says so.
    *
    * The first frame is corrected from the blend without a limit. A frame therefore depends on the whole motion before it
    * and the few frames after it that the blend reads, and on nothing else: not on the frames asked for before. The frames
@@ -1377,7 +1377,7 @@ export class GarmentFit {
       const stats = attempt(goal);
       if (!stats?.failing) return stats;
     }
-    const others = [own.cloths.map((c) => c.x), at, ...beside.map((s) => s.cloths.map((c, k) => c.x.map((x, a) => x - c.target[a] + own.cloths[k].target[a])))];
+    const others = [own.cloths.map((c) => c.x), ...beside.map((s) => s.cloths.map((c, k) => c.x.map((x, a) => x - c.target[a] + own.cloths[k].target[a])))];
     for (const wide of WIDER)
       for (const other of others) {
         const to = goal.map((of, k) => of.map((v, a) => (here[k][Math.floor(a / 3)] ? other[k][a] : v)));
