@@ -571,6 +571,42 @@ describe('looks in a row', () => {
     expect(left).toEqual([]);
   });
 
+  // regression: the foot under the knee pointed to what the character knelt to, and the hips could not turn from there to what the hands did on the
+  // other side: the kneel was refused (hip-twist 37°, limit 35°)
+  it('a kneel stands so that the hips reach what the hands do in it, on either side', () => {
+    const to = (deg: number, y: number) => [round(0.7 * Math.sin(deg * DEG)), y, round(0.7 * Math.cos(deg * DEG))];
+    const rnd = prng(4121);
+    const scenes = [
+      [
+        { clip: 'kneel', start: 1, end: 5, target: [-0.35, 0.5, 0.606] },
+        { clip: 'point', start: 1.7, end: 4.6, target: [0.35, 1, 0.606] },
+      ],
+      ...Array.from({ length: 48 }, (_, i) => {
+        const side = i % 2 ? 1 : -1;
+        const [a, b] = [side * (20 + 25 * rnd()), -side * (20 + 30 * rnd())];
+        const start = round(1 + 0.2 + 1.3 * rnd());
+        const clip = pick(rnd, ['press', 'point', 'reach']);
+        // the kneel is toward one thing and the hands work at another, or it has no target and they do one thing after the other
+        return i % 3
+          ? [
+              { clip: 'kneel', start: 1, end: 5, target: to(a, 0.5) },
+              { clip, start, end: 4.6, target: to(b, 0.6) },
+            ]
+          : [
+              { clip: 'kneel', start: 1, end: 7 },
+              { clip, start, end: round(start + 2), target: to(a, 0.6) },
+              { clip, start: round(start + 2 + 0.6 * rnd()), end: 6.6, target: to(b, 0.6) },
+            ];
+      }),
+    ];
+    const refused = scenes.flatMap((actions) => {
+      const plan = synthetic({ height: 1.75, actions: actions as unknown as SyntheticOpts['actions'], horizon: 11 });
+      const issues = plan.issues.filter((x) => !['turn-slow', 'no-balance'].includes(x.code));
+      return issues.length || !plan.stances.some((x) => x.kind === 'kneel') ? [`${JSON.stringify(actions)}: ${issues.map((x) => x.detail).join('; ') || 'no kneel'}`] : [];
+    });
+    expect(refused).toEqual([]);
+  });
+
   // regression: the hips went over from one target to the next at once, and the arm that came back passed through the trunk (Blender)
   it('in a kneel or a crouch the hips come back between two things that the hands do', () => {
     for (const down of ['kneel', 'crouch-inspect']) {
