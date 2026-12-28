@@ -1057,7 +1057,9 @@ slide. A head that has stood still and then moves by 1° in half a second sets n
 
 Long hair, a braid and a ponytail with 100 guides, the head nodding for seven seconds without a stop. Each cell holds 1.7.0 → 1.8.0:
 the largest over the three e2e heads and, in brackets, the largest number of the 100 strands whose tip moves more than
-1 mm in a frame. Measured at e49b7e3, before the bound of the next paragraph, which these slow moves do not reach.
+1 mm in a frame. Measured at e49b7e3, before the bound of the next paragraph, which these slow moves do not reach; 16 of
+the 18 cases pitched −25°, the column with the largest values, were run again with it: at most 1.5 mm without the hood and
+2.0 mm in it.
 
 - *Without the hood* the mean of the largest moves over the 36 cases falls from 10.9 to 0.5 mm and the largest from 40.3
   to 1.7, and none of the cases that got worse moves 1 mm. What is left is a slow slide: a nod of 1° gives the hair a
