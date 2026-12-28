@@ -270,8 +270,10 @@ holds it.
 | `sealed-suit-only` | drawn | the cinematic build dresses every member in the sealed suit (helmet on, no uncovered face or hair) | [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md) |
 | `appearance-not-drawn` | drawn | generated clothing and hair are not drawn by the production renderers | [../character-system/PRODUCTION_APPEARANCE.md](../character-system/PRODUCTION_APPEARANCE.md) |
 | `procedural-stand-in` | drawn | without an identity model Three.js draws a cinematic member procedurally | [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md) |
-| `H1`, `H2`, `C10` | upstream | deformation correctives on real tracks; jumps; the C10 poses | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
-| `C5` | upstream | garment layer fit (e2e-02, sit pose) | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
+| `H1` | upstream | deformation correctives keep to the motion of the skin on the three tracks of their rule; not measured on the tracks of motion engine 0.4.0 | [CHARACTER_CARRYOVER.md](CHARACTER_CARRYOVER.md) |
+| `H2` | upstream | jumps of the correctives explained for the measured worst steps only | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
+| `C10` | upstream | a generated body as it is drawn does not pass C10 in every pose; with the deformation engine's positions, which no production uses, it does | [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) |
+| `C5` | upstream | garments carried by the skinning alone fail the layer fit; the fitted ones pass it in the reference poses, and no production uses them | [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) |
 | `motion-running`, `motion-grasp` | upstream | the motion engine's run is a validation gait, not the run that productions draw; grasping beyond the reference scenario is not built | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
 | `hair-dynamics` | upstream | hair and secondary motion are approximate dynamics, not a physical hair simulation | [../character-detail/README.md](../character-detail/README.md) |
 
