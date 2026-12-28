@@ -93,6 +93,17 @@ character changes are not in it.
 
 ## Changelog
 
+- 3.0.1: sits ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), "Which way it sits"). No export and no shot key changes: every
+  committed sit runs from second 0.
+  - Every `sit` is judged by one heading: the back to the seat, or over the seat what a `turn` (or something faced for
+    more than 1.2 s) says that goes on through the sit, else the character's own. A `turn` that began 0.4 to 0.9 s before a
+    sit over the seat left the figure on its old heading, up to 162° off the turn; it is refused, with the action
+    at fault and the first start that works.
+  - A refused sit names a start that works in more cases: together with what begins with it, before the action that holds the
+    character away, for a second sit soon after the first, and with a later end where the authored one leaves too little time.
+  - A `turn` that begins while the character still looks at the same place no longer ends with that look for a sit after it.
+  - A sit that is written for before its walk comes to rest is judged as the character stands, by what was asked of it until
+    then: its refusal names a start, and a character that the walk's last steps have turned as asked sits down.
 - 3.0.0 + contract 2.0.0 — Stage III Part VI (global stage 4), P0 locomotion ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)).
   The versions 2.9.0 and 2.10.0 and the contracts 1.6.0 and 1.7.0 named steps of this work and were never released.
   **Breaking:** `measureFootContact` and its types, the joint measurement of contact models 1–3 (`foot-contact.ts`), are gone;

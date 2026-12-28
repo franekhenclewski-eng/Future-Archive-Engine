@@ -636,18 +636,17 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   // the closing feet are for the heading at the end of the standing after them (at least until they are flat, at most 1.2 s)
   const tFree = leg.last ? Math.min(tRest + 1.2, Math.max(tRest + CLOSING_TIME, leg.next)) : tRest;
   let heading = base;
+  const root = (t: number) => rootOf(d, t);
+  // (the actions before the next walk)
+  const here = turning.filter((a) => a.start < leg.next);
   if (leg.last) {
     // the facing turn of the last FACING_LEAD seconds, scaled to what the closing steps can take
-    const root = (t: number) => rootOf(d, t);
     const soon = turning.filter((a) => a.start <= tRest + CLOSING_AHEAD);
-    // (of the actions before the next walk)
-    const here = turning.filter((a) => a.start < leg.next);
-    const faced = facing(input, soon, base, gate, root, here);
+    const faced = facing(input, soon, base, gate, tRest + CLOSING_TIME, root, here);
     let most = 0;
     for (let t = Math.max(gate, tGo); t <= tFree; t += 1 / 60) most = Math.max(most, Math.abs(faced(t) - base(t)));
     const share = most > closing ? closing / most : 1;
     heading = share === 1 ? faced : (t) => base(t) + (faced(t) - base(t)) * share;
-    ws.demand = facing(input, here, base, gate, root);
   }
   d.heading.push({ t0: tGo, fn: heading });
   const finalYaw = headingOf(d, tFree);
@@ -664,6 +663,7 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   }
   // the walk has settled once the closing feet are flat (they land after the root rests: CLOSING_LEAD < 0)
   ws.settle = Math.max(tRest, ...b.stances.slice(-2).map((s) => s.ff));
+  if (leg.last) ws.demand = facing(input, here, base, gate, ws.settle, root);
 }
 
 /** The flights of steps on a walk's path, straight stretch by straight stretch, the room they leave the fillets at its corners, and what cannot be walked. */

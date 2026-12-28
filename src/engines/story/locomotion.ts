@@ -14,7 +14,8 @@
  *            heading further from a planted foot than the hip turns (hipTwistMax); a change of speed (`pace`) without
  *            room for its ramp; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that
  *            begins during a kneel; a kneel too short to step back and up again; a sit that cannot be planned: no time to
- *            sit down and get up again, no seat, or a seat that is not behind the character
+ *            sit down and get up again, no seat, a seat that is not behind the character, or a character that has not come
+ *            round to the heading that the sit asks for
  *   warning  an arrival moved by more than one frame (no `end` given), of a run or a walk over steps too: they take longer
  *            than their speeds alone, and the message names the reason and what a corner costs; a corner cut by more
  *            than 0.25 m; turn steps
