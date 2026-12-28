@@ -25,7 +25,7 @@ import { standActing } from './acting.js';
 import { DEG, fwd, leftOf, unwrapNear } from './frame.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
-import { SEAT_BEYOND, TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, legsOnSeat, offSeat, overSeat, type Authored } from './standing.js';
+import { SEAT_BEYOND, TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF, legsOnSeat, offSeat, overSeat, sameSeat, type Authored } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
 import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
 
@@ -74,7 +74,7 @@ export function sitsOf(b: Builder, input: PlanInput): Sit[] {
     }
     const end = a.end === undefined || a.end >= (input.shotDuration ?? Infinity) - 1e-3 ? Infinity : a.end;
     const last = sits[sits.length - 1];
-    if (last && a.start <= last.end + 1e-9 && last.seat.every((v, i) => Math.abs(v - at.position[i]) < SAME)) last.end = Math.max(last.end, end);
+    if (last && a.start <= last.end + 1e-9 && sameSeat(last.seat, at.position)) last.end = Math.max(last.end, end);
     else sits.push({ start: a.start, end, seat: at.position, done: false });
   }
   return sits;
@@ -236,14 +236,17 @@ export function standSitting(b: Builder, pieces: HeadingPiece[], input: PlanInpu
     const behind = (h: number) => -(seat[0] * fwd(h)[0] + seat[1] * fwd(h)[2]);
     const reaches = (h: number) => behind(h) >= -REACH.behind && behind(h) <= footForward + REACH.beyond && Math.abs(seat[0] * leftOf(h)[0] + seat[1] * leftOf(h)[2]) <= REACH.side;
     const above = overSeat(pos, s.seat);
-    const sitsBack = (h: number, at: number, by = demand) => reaches(h) && !(above && (by.left?.(at, h) ?? 0) > ASKEW);
+    // (over the seat: what begins as it sits down, or after that, does not say which way it is to sit)
+    const asked = demand.asked?.(s.start) ?? [];
+    const left = (h: number, at: number, by = demand) => by.left?.(at, h, asked) ?? 0;
+    const sitsBack = (h: number, at: number, by = demand) => reaches(h) && !(above && left(h, at, by) > ASKEW);
     // when it has to be up again: by its own end, the next sit on another seat, or in time for the next walk
     const next = sits.slice(k + 1).find((x) => !x.done && x.start < t1);
     if (!sitsBack(yaw, from)) {
       const far = Math.hypot(...seat);
       const off = Math.acos(Math.max(-1, Math.min(1, behind(yaw) / far))) / DEG;
       const is = above
-        ? `the character stands on the floor point under the seat and still has ${((demand.left?.(from, yaw) ?? 0) / DEG).toFixed(0)}° to turn`
+        ? `the character stands on the floor point under the seat and still has ${(left(yaw, from) / DEG).toFixed(0)}° to turn`
         : `the character stands ${far.toFixed(2)} m from the seat with its back ${off.toFixed(0)}° off it`;
       const back = away() ? null : standsBack(s, Math.min(next?.start ?? Infinity, t1, b.horizon), undo, sitsBack);
       return refuse(

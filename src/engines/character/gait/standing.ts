@@ -180,6 +180,9 @@ interface Goal {
   toward: (t: number) => number;
 }
 
+/** Whether two seat points are one seat. */
+export const sameSeat = (a: V3, b: V3): boolean => a.every((v, i) => Math.abs(v - b[i]) < 0.02);
+
 /** Whether a body at `pos` stands over a seat, on the floor point under it. */
 export const overSeat = (pos: V3, seat: V3): boolean => Math.hypot(pos[0] - seat[0], pos[2] - seat[2]) < 0.1;
 
@@ -223,9 +226,12 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
   const done = input.placement.actions.filter((a) => a.clip !== 'sit' || hasSeat(a)).sort((a, b) => a.start - b.start);
   const turns: Goal[] = [];
   const sits = done.filter((a) => a.clip === 'sit');
-  /** when a character is up from a seat: at the end of the sit, or as it walks off (a sit without an end lasts until then) */
-  const upAt = (sit: Action): number => Math.min(sit.end ?? Infinity, done.find((a) => a.clip === 'walk' && a.start > sit.start)?.start ?? Infinity);
   const seatOf = (sit: Action): V3 => targetPosition(input, sit.target, sit.start)!;
+  /** when a character is up from a seat: at the end of the sit, or as it walks off or sits down on another seat (a sit without an end lasts until then) */
+  const upAt = (sit: Action): number => {
+    const leaves = done.find((a) => a.start > sit.start && (a.clip === 'walk' || (a.clip === 'sit' && !sameSeat(seatOf(a), seatOf(sit)))));
+    return Math.min(sit.end ?? Infinity, leaves?.start ?? Infinity);
+  };
   /** how far a heading is off the seat of a sit where the character stands then */
   const offOf = (sit: Action) => offSeat(standAt(sit), seatOf(sit));
   /** whether a walk, a kneel or a crouch comes between the thing `x` and a sit */
@@ -353,9 +359,9 @@ interface Ahead {
 /**
  * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `home`: whether that is the body's own heading, and not
  * an action's target; `ahead`: what counts now and after it, for turn steps.
- * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one when the sit at `sit` begins at `t` instead; `left`:
- * how far (rad) a body at the heading `h` is at the time t off what counts then, or off its own heading when that is nearer. (A plain function counts
- * all the time.)
+ * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one when the sit at `sit` begins at `t` instead; `asked`:
+ * the actions that the body has been asked to face before the time t and that are not over; `left`: how far (rad) a body at the heading `h` is at t off
+ * the nearest of what it is to face: those of the actions `by` that are not over, or its own heading. (A plain function counts all the time.)
  */
 export type Authored = ((t: number) => number) & {
   ahead?: readonly Ahead[];
@@ -363,7 +369,8 @@ export type Authored = ((t: number) => number) & {
   home?: boolean;
   from?: (t: number, h: number) => Authored;
   later?: (sit: number, t: number) => Authored;
-  left?: (t: number, h: number) => number;
+  asked?: (t: number) => readonly Action[];
+  left?: (t: number, h: number, by: readonly Action[]) => number;
 };
 
 /**
@@ -518,8 +525,17 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     const moved = input.placement.actions.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : a));
     return facing({ ...input, placement: { ...input.placement, actions: moved } }, actions, base, gate, root, among);
   };
-  const left = (t: number, h: number): number => Math.min(...[base, goals[goalAt(t)].toward].map((to) => Math.abs(wrap(h - to(t)))));
-  return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, left });
+  /** the goals that count or still run at t, of those that began to count before; what begins at t is not among them */
+  const facedAt = (t: number): Goal[] => {
+    const now = goalAt(t - GRID_DT / 2);
+    return goals.slice(0, now + 1).filter((g, k) => g.a && (k === now || g.fall > t));
+  };
+  const asked = (t: number): Action[] => facedAt(t).map((g) => g.a!);
+  const left = (t: number, h: number, by: readonly Action[]): number => {
+    const ways = facedAt(t).filter((g) => by.includes(g.a!));
+    return Math.min(...[base, ...ways.map((g) => g.toward)].map((to) => Math.abs(wrap(h - to(t)))));
+  };
+  return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, asked, left });
 }
 
 /** Yaws of the two standing footprints, unwrapped near `ref`. */

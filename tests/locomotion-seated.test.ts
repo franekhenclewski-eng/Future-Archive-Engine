@@ -620,6 +620,52 @@ describe('seated characters: the plan', () => {
     expect(turned(2).codes).toEqual(['sit-room']);
   });
 
+  it('what begins as a figure sits down over its seat does not decide whether it has turned back', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const plan = (actions: { clip: string; start: number; end?: number; target: V3 }[]) => {
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 14, actions: [...actions].sort((x, y) => x.start - y.start) as never });
+      return { why: plan.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail)[0], heading: (rootAt(plan, 13).heading * 180) / Math.PI };
+    };
+    /** degrees between two headings, the shorter way */
+    const off = (a: number, b = 0) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    // it faces what a `turn` without an end told it to: it sits down so, whatever its hands take up then and shortly before
+    for (const [turn, sit] of [
+      [60, 3],
+      [-90, 3.5],
+      [120, 4],
+    ])
+      for (const beside of [30, 55, -50])
+        for (const lead of [0.5, 0.4, 0.2, 0, -0.1]) {
+          const { why, heading } = plan([
+            { clip: 'turn', start: 1, target: at(turn, 2, 1.4) },
+            { clip: 'sit', start: sit, target: [0, 0.47, 0] },
+            { clip: 'press', start: Math.round((sit - lead) * 10) / 10, end: sit + 3, target: at(turn + beside, 0.7, 1.1) },
+          ]);
+          const name = `turned to ${turn}°, a key ${beside}° from there ${lead} s before the sit`;
+          expect(why, name).toBeUndefined();
+          expect(off(heading, turn), name).toBeLessThan(28.5);
+        }
+    // it still faces what it looked at: a key to the side does not make that the way the chair looks, neither at its start nor at the one that is named
+    for (const [side, key] of [
+      [90, 60],
+      [-90, -65],
+      [120, 100],
+      [120, -63],
+    ]) {
+      const sitAt = (start: number) =>
+        plan([
+          { clip: 'stare', start: 1, end: 4, target: at(side, 2, 1.4) },
+          { clip: 'sit', start, target: [0, 0.47, 0] },
+          { clip: 'press', start: 4.2, end: 7, target: at(key, 0.7, 1.1) },
+        ]);
+      const name = `looked at ${side}°, a key at ${key}°`;
+      const first = Number(/has not turned back yet .* start the sit at (\d+\.\d\d)s/.exec(sitAt(4.2).why ?? '')?.[1]);
+      expect(first, name).toBeGreaterThan(4.2);
+      expect(sitAt(first).why, name).toBeUndefined();
+      expect(off(sitAt(first).heading), name).toBeLessThan(28.5);
+    }
+  });
+
   it('a sit without an end is over when the character walks off', () => {
     const degrees = (plan: ReturnType<typeof synthetic>, t: number) => (rootAt(plan, t).heading * 180) / Math.PI;
     const place = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, 2.5 + far * Math.cos((deg * Math.PI) / 180)];
@@ -646,6 +692,27 @@ describe('seated characters: the plan', () => {
         for (let t = 8; t < 11.5; t += 0.25) expect(Math.abs(degrees(open, t) - degrees(written, t)), `${name}, at ${t} s`).toBeLessThan(0.5);
         expect(Math.abs(degrees(open, 11) - deg), name).toBeLessThan(1.5);
       }
+  });
+
+  it('a sit without an end is over when the character sits down on another seat', () => {
+    const degrees = (plan: ReturnType<typeof synthetic>, t: number) => (rootAt(plan, t).heading * 180) / Math.PI;
+    const place: V3 = [0.54, 1.1, 0.45];
+    const plan = (end: { end?: number }) =>
+      synthetic({
+        height: H,
+        at: [0, 0, 0],
+        horizon: 14,
+        actions: [
+          { clip: 'sit', start: 0, ...end, target: [0.06, 0.47, -0.42] },
+          { clip: 'sit', start: 4.6, end: 7.5, target: [-0.07, 0.47, -0.41] },
+          { clip: 'press', start: 8.2, end: 10.2, target: place },
+          { clip: 'operate', start: 11, end: 13, target: place },
+        ] as never,
+      });
+    const [open, written] = [plan({}), plan({ end: 4 })];
+    expect(open.issues.map((i) => i.code).filter((c) => c === 'sit-room')).toEqual([]);
+    for (let t = 9.8; t <= 12.6; t += 0.2) expect(Math.abs(degrees(open, t) - degrees(written, t)), `at ${t.toFixed(1)} s`).toBeLessThan(0.5);
+    expect(Math.abs(degrees(open, 10.6) - 50)).toBeLessThan(1.5);
   });
 
   it('the order in which the actions are written does not matter', () => {

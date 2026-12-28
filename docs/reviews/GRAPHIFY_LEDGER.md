@@ -207,7 +207,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 89; coverage complete 12, partial 49, unknown 28; status completed 70, unfinished 19 |
+| Reviews recorded | 90; coverage complete 12, partial 50, unknown 28; status completed 71, unfinished 19 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 278 = 262 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 241 (5 of them hold 26 findings whose text is lost) |
@@ -224,7 +224,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Repeat rows, not counted again | 50 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 11 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1355 of 6066 (22 %) in 63 reviews |
+| Files inspected, where a review gives both counts | 1358 of 6069 (22 %) in 64 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
 | Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 45 |
 
@@ -335,6 +335,17 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 20 of `c0b95da`
+
+Reviewed SHA `c0b95da99969f8a3bb1cc890cedf14165cafcfb5`, requested in our comment 8145902091 on 2026-12-28 at 09:33 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161634974366 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`dfe6fbc`, the fourteenth repair of the turns: 3 of 3 changed files inspected; 303 changed files unchanged since then were not
+reviewed again, and 104 files that are not source code were not reviewed. One earlier finding was not re-checked. Tests were not
+run by Graphify. It ended at 09:42 UTC.
+
+Coverage: status completed; scope incremental since `dfe6fbc`; changed 3; inspected 3; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 1; re-raised none; source check run 161634974366, summary review 6521981317.
 
 ### Review 19 of `dfe6fbc`
 
