@@ -186,11 +186,13 @@ interface Goal {
  * sits down, or after that, or less than ACTION_BLEND before, does not turn it away from its seat, and counts from the sit on.
  */
 function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Goal[] {
+  // what the character does; a sit without a seat that stays where it is is refused and not planned (`sitsOf`), so it is not among it
+  const done = input.placement.actions.filter((a) => a.clip !== 'sit' || (a.target !== undefined && input.targets[pointKey(a.target)]?.kind === 'static'));
   const turns: Goal[] = [];
   for (const a of actions) {
     const start = Math.max(a.start, gate);
     // (one that begins within ACTION_BLEND before a sit leaves the body no time before that)
-    const from = input.placement.actions.find((x) => x.clip === 'sit' && x.start >= start && x.start <= start + ACTION_BLEND + 1e-9)?.start ?? start;
+    const from = done.find((x) => x.clip === 'sit' && x.start >= start && x.start <= start + ACTION_BLEND + 1e-9)?.start ?? start;
     const fall = (a.end ?? Infinity) - ACTION_BLEND;
     if (fall <= from || fall - from < Math.min(ACTION_BLEND, from - a.start)) continue;
     if (!targetPosition(input, a.target, from)) continue;
@@ -204,13 +206,13 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     turns.push({ from, a, fall, toward });
   }
   const home: Goal = { from: -Infinity, fall: Infinity, toward: base };
-  const held = (t: number) => input.placement.actions.some((a) => FEET_HELD.includes(a.clip) && a.start <= t && t < (a.end ?? Infinity) - ACTION_BLEND);
+  const held = (t: number) => done.some((a) => FEET_HELD.includes(a.clip) && a.start <= t && t < (a.end ?? Infinity) - ACTION_BLEND);
   /**
    * Whether the head looks at something in the pause between two actions for longer than it takes to get there, which it does not reach from where
    * the body faces for either of them, and to which its own heading is nearer.
    */
   const looksFromHome = (last: Goal, next: Goal): boolean =>
-    input.placement.actions.some((a) => {
+    done.some((a) => {
       const [from, until] = [Math.max(a.start, last.fall), Math.min(a.end ?? Infinity, next.from)];
       if (a.clip !== 'look' || until - from <= ACTION_BLEND + GRID_DT / 2) return false;
       const target = targetPosition(input, a.target, from);
@@ -221,7 +223,7 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     });
   /** whether the way home from one action is the first part of the way to the next one (at most UNWIND past half a turn), or a posture comes between */
   const homeFirst = (last: Goal, next: Goal): boolean => {
-    if (input.placement.actions.some((a) => POSTURES.includes(a.clip) && a.start < next.from && (a.end ?? Infinity) > last.fall)) return true;
+    if (done.some((a) => POSTURES.includes(a.clip) && a.start < next.from && (a.end ?? Infinity) > last.fall)) return true;
     const at = last.toward(last.fall);
     const [here, then] = [base(next.from), next.toward(next.from)];
     const [back, on] = [wrap(here - at), wrap(then - here)];
@@ -234,7 +236,7 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const last = turns.filter((x) => x.fall <= t).reduce<Goal | undefined>((l, x) => (l && l.fall > x.fall ? l : x), undefined);
     const next = turns.find((x) => x.from > t);
     if (!last || !next || held(last.fall)) return home;
-    if (input.placement.actions.some((a) => a.clip === 'sit' && a.start > last.fall && a.start <= next.from)) return home;
+    if (done.some((a) => a.clip === 'sit' && a.start > last.fall && a.start <= next.from)) return home;
     const pause = next.from - last.fall - ACTION_BLEND - GRID_DT / 2;
     return pause <= ACTION_BLEND || (pause <= PAUSE && !homeFirst(last, next) && !looksFromHome(last, next)) ? next : home;
   };

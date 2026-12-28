@@ -385,6 +385,26 @@ describe('seated characters: the plan', () => {
     }
   });
 
+  it('a sit without a seat, which is refused, leaves the turns to other actions as they are', () => {
+    const at = (deg: number): V3 => [1.4 * Math.sin((deg * Math.PI) / 180), 1.3, 1.4 * Math.cos((deg * Math.PI) / 180)];
+    const others = [
+      { clip: 'stare', start: 1, end: 3, target: at(60) },
+      { clip: 'stare', start: 3.7, end: 6, target: at(70) },
+    ];
+    const headings = (...sits: object[]) => {
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 8, actions: [...others, ...sits].sort((x, y) => (x as { start: number }).start - (y as { start: number }).start) as never });
+      return { codes: plan.issues.map((i) => i.code), at: Array.from({ length: 80 }, (_, k) => rootAt(plan, k / 10).heading) };
+    };
+    const free = headings();
+    expect(Math.max(...free.at)).toBeGreaterThan(1);
+    // (just after the first action begins, in the pause between the two, and as the second one begins)
+    for (const start of [1.3, 3.3, 3.7]) {
+      const refused = headings({ clip: 'sit', start });
+      expect(refused.codes, `sit at ${start}`).toContain('sit-room');
+      expect(refused.at, `sit at ${start}`).toEqual(free.at);
+    }
+  });
+
   // the join of the seat (sitting.ts) and the feet that answer an action (acting.ts): neither lane tested both in one shot
   const acted = (actions: Array<{ clip: string; start: number; end?: number }>) => {
     const all = actions.map((a) => (a.clip === 'sit' ? { ...a, target: SEAT } : a)) as CharacterPlacement['actions'];
