@@ -1048,6 +1048,27 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
   });
 
+  // regression: it was told to go on at every look of the hold, also when it had stopped itself by then
+  it('tells such a program once to go on: what it stops itself after that stays stopped, though the hold takes a while longer', async () => {
+    const { world, side, memory, end } = await beside();
+    const [job, slow] = [world.add({ ppid: side.pid, sid: side.pid }), world.add({ ppid: side.pid, sid: side.pid })];
+    const { kill } = world;
+    world.kill = (pid, signal) => {
+      // it needs three seconds to stand still
+      if (pid === slow.pid && signal === 'SIGSTOP') return void setTimeout(() => kill(pid, signal), 3000);
+      if (pid === job.pid && signal === 'SIGSTOP') job.sid = job.pid;
+      kill(pid, signal);
+      if (pid === job.pid && signal === 'SIGCONT') job.stopped = true;
+    };
+    await memory(false, 8);
+    expect([side, slow, job].map((p) => p.stopped)).toEqual([true, true, true]);
+    await memory(true, 15);
+    expect([side, slow, job].map((p) => p.stopped)).toEqual([false, false, true]);
+    expect(world.signals.filter(([pid, signal]) => Math.abs(pid) === job.pid && signal === 'SIGCONT')).toHaveLength(1);
+    job.stopped = false;
+    await end();
+  });
+
   it('stops nobody before the program knows that would let it go after the end of the `run`', async () => {
     const { world, side, memory, end } = await beside();
     const { spawn } = world;

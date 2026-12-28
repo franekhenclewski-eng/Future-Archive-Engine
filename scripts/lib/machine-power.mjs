@@ -612,7 +612,7 @@ async function standStill(system, groups, ms, held, hurry) {
     if (!list.length) return false;
     const ids = same(list, groups).map(([id]) => id);
     // a shell gives a program that it has just started a group of its own: one that got there while it was asked is in none of these
-    for (const p of list) if (asked.has(keyOf(p)) && !ids.includes(p.pgid)) quiet(() => system.kill(p.pid, 'SIGCONT'));
+    for (const p of list) if (!ids.includes(p.pgid) && asked.delete(keyOf(p))) quiet(() => system.kill(p.pid, 'SIGCONT'));
     // one that waits inside the kernel (D, on macOS U) stops before it does anything else
     const moving = list.filter((p) => ids.includes(p.pgid) && !'TtZX'.includes(p.state) && !('DU'.includes(p.state) && asked.has(keyOf(p))));
     const up = new Set(moving.map((p) => p.pid));
