@@ -208,31 +208,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 93; coverage complete 13, partial 52, unknown 28; status completed 73, unfinished 20 |
+| Reviews recorded | 94; coverage complete 13, partial 53, unknown 28; status completed 73, unfinished 21 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 293 = 277 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 256 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 204: 135 real defects, 63 false claims, 6 unconfirmed |
-| Decided claims that held | 135 of 198 (68 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 101, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
+| Findings as Graphify counted them | 296 = 280 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 259 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 206: 136 real defects, 64 false claims, 6 unconfirmed |
+| Decided claims that held | 136 of 200 (68 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 33, VERIFIED 94, ACCEPTED_RISK 8, FALSE_POSITIVE 64 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 38, VERIFIED 101, ACCEPTED_RISK 8, FALSE_POSITIVE 105 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 26 | 12 claims (14 rows) |
+| New in pull request 26 | 14 claims (17 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 94 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 25 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 63 claims (104 rows) |
-| Repeat rows, not counted again | 52 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
+| Fixed, not verified | 22 claims, and 11 cleanup claims with no test that fails before the cleanup |
+| False positives | 64 claims (105 rows) |
+| Repeat rows, not counted again | 53 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 11, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1449 of 6160 (24 %) in 67 reviews |
+| Files inspected, where a review gives both counts | 1457 of 6168 (24 %) in 68 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 141, test-missing 0, test-file 30, typecheck 6, probe 26, none 53 |
+| Evidence of rows | test 142, test-missing 0, test-file 30, typecheck 6, probe 26, none 55 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P26-16, P25-5, P24-20, P24-18, P24-16, P24-17, P24-14, P24-13, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -280,6 +280,26 @@ with it.
 
 The first part of the close-out after the walk: clothes that bend with the trunk, the terminal of the laboratory behind its
 keyboard, one set for the shots of a scene, and checks before a render that say more.
+
+### Review 3 of `876f86a`
+
+Reviewed SHA `876f86afee5399668f8e2db24d9485d8daac30f1`, requested in our comment 8154110313 on 2026-12-28 at 14:50 UTC; the
+check run ended at 14:55 UTC. Three inline threads (review 6532119042); summary review 6530427206; check run 161809454751
+("Graphify", neutral): 3/5, "Review before merging", high impact. Graphify reported 3 findings (2 P2 bugs, 1 P3 bug), two of them
+the same defect; the first names a second line of the same function. It says that the review stopped before it finished: the 8
+source files changed since `5dfa62d` were inspected, 26 files that are not source code were not reviewed, and 3 earlier findings
+(review 2) were not re-checked; all of those are answered. Tests were not run by Graphify, and it proved nothing formally about
+the changed functions (2 tried).
+
+Coverage: status unfinished; scope incremental since `5dfa62d`; changed 8; inspected 8; not inspected 0; non-source 26; complete no; findings 3 (2 P2 bugs, 1 P3 bug); re-checked unknown; not re-checked 3; re-raised none; source check run 161809454751, summary review 6530427206.
+
+Severity: P26-15 P2, P26-16 P2, P26-17 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+| --- | --- | --- | --- | --- | --- | --- |
+| P26-15 | `src/pipeline/spec-issues.ts`:28, `warnings` | A check of the pipeline that throws is dropped without a word when the story validator has an error, and stops the command when it has none | FALSE_POSITIVE | On purpose, both halves, and no exception is lost. A spec with an error is not drawn, and its author repairs that error first; the same check then runs on the repaired spec, and an exception that is a defect of the check stops the command there. Run with a check that always throws: `specIssues` of testbed-seated-posture throws its error; with an unknown prop asset added to the spec it names the asset. To give the exception out beside the errors would bring back what `d54be5b` repaired, a file that cannot be read in front of the errors that say so | [r5075287584](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075287584) | yes |
+| P26-16 | `src/cli/production-plan.ts`:27, `shotLines` | A camera just under a floor is reported as below it, with no place named | STILL_OPEN | Reproduced: with the camera of a shot 0.01 mm under the floor the summary said "BELOW THE FLOOR at" and nothing after it. The verdict came from the exact heights, the places from the heights of the plan, which are rounded to a tenth of a millimetre. Fixed in `a03ca52`, in `cameraPlan`: the verdict is that of the heights which the plan hands out. `tests/production-plan.test.ts` "a camera less than a tenth of a millimetre under a floor: the verdict is that of the heights the plan names (regression: "below the floor", and no place)" fails on the old code | [r5075287598](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075287598) | yes |
+| P26-17 | `src/cli/production-plan.ts`:27, `shotLines` | The same, in other words | STILL_OPEN; DUPLICATE of P26-16 | The same defect and the same lines in a second thread. Fixed in `a03ca52` with it, and pinned by the same test | [r5075287606](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075287606) | yes |
 
 ### Review 2 of `5dfa62d`
 
@@ -1974,8 +1994,8 @@ this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
-Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9 and P26-10 are fixed with regression tests, and P26-1, P26-4 to
-P26-6, P26-8 and P26-11 to P26-14 are false positives (2026-12-28).
+Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9, P26-10 and P26-16 are fixed with regression tests, P26-17 is the same
+as P26-16, and P26-1, P26-4 to P26-6, P26-8 and P26-11 to P26-15 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
