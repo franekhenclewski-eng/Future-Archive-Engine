@@ -132,6 +132,14 @@ the pose, its frame is the nearest skin of its own within `frameReach`. Skin is 
 of the particle in the bind pose and its normal now has a cosine above `ownCos` with the anchor skin's normal. The
 particle moves only along that frame's normal. The unknown is its height δ above that skin.
 
+Cloth of an armpit has skin of its own on two parts of the body, the trunk and the arm. Where the nearest skin of its
+own belongs to another limb than its anchor (`limbs()` in `regions.ts`: head and trunk, each arm, each leg) and that
+limb has come through the particle, while the particle still stands over the skin of its anchor's part, that skin stays
+its own. The limb is then the other body part ahead (below) and the cloth lies between the two. Taken for its own skin,
+the limb threw the particle out by its nearest side: one way in one frame of a motion and the other way in the next, by
+up to 26 mm (e2e-03 `sit` → `reach`). Test: `tests/physics-garment.test.ts`, 'cloth over the trunk that an arm has gone
+through stays on the trunk’s side of it, whichever side of the arm is nearer'.
+
 **Every contact is a bound on the height.**
 
 - **lo, body.** At least the contact offset: `skinOffsetM` + half the thickness, plus `renderSeparationM` over visible
@@ -264,6 +272,14 @@ The first frame has no frame before it: it is corrected from the blend without a
 is what is measured: C5, depths and strains in the result are its own. The result of a frame, its diagnostics included,
 is a function of the motion up to it and of up to three frames after it. It does not depend on which frames were asked
 for: the frames before it are placed on the way, so the last frame of a motion asked for alone costs the whole motion.
+
+**The result depends on the frame rate.** `capM`, the wider steps and `motionSpacing` count frames, not seconds. The
+same movement in twice as many frames gives the cloth twice the way per second, a blend over half the time and other
+states on the way, so a preview at another frame rate does not show the cloth of the film. e2e-03 `sit` → `reach`,
+eased, in 13 frames and in 25, compared at the 13 instants they share: 0.054 mm apart in the mean, but 1.90 to 6.96 mm
+in the furthest particle of each instant, and 3 to 35 of the 2197 particles by more than 1 mm; no check fails in either
+(session measurement). Give a motion the frame rate it will be rendered at.
+
 Tests: `tests/physics-garment-pipeline.test.ts`, describe 'the frames of a motion';
 `tests/physics-garment-projection.test.ts`, describe 'a frame of a motion' (a held pose whose last bits change, the
 same on a figure that travels and turns, a finger that moves on under the cloth, a pose no state of which passes);
@@ -291,7 +307,7 @@ thickness and its bending stiffness ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRAT
 collision detection over time: the fit has no time step to tunnel through. A large overlap is still resolved, up to
 the garment's largest distance.
 
-**Cost.** 320 to 1062 ms of CPU time per pose for one solve with its measurements, 1.3 to 6.2 times that of fit 1.0.0
+**Cost.** 386 to 1284 ms of CPU time per pose for one solve with its measurements, 1.3 to 6.8 times that of fit 1.0.0
 ([BENCHMARKS.md](BENCHMARKS.md)). The wall times in [garment.json](benchmarks/garment.json) (`cases[].ms`) were taken
 beside other work on the machine.
 
@@ -342,6 +358,16 @@ measurement with the same definition. The definition and the limits are unchange
   outer garment by more than 2 mm.
 - **Gate.** At most 2 % of the covered vertices, per item and per pose (`C5_FRACTION_LIMIT` 0.02).
 - **Before and after.** The same function measures the exported (skinned) positions and the fitted positions.
+- **Where the sign has no margin.** A vertex over an edge or a corner of the garment has several nearest faces at one
+  distance, and the sign is that of the first of them in the list of faces (`MeshBvh.nearest`). In a fold they can look
+  different ways, so the share depends a little on the order in which the export lists its faces. In the seven exported
+  poses of e2e-02 the inner layer through the outer one stays at or below 1.18 % (0.71 % as listed) in twelve orders of
+  the same faces: as listed, reversed and ten shuffled. In a motion the statement that no check fails has no margin: the
+  last frame of g8 has 1.95 % as listed and 1.71 to 2.54 % in the twelve orders, the last of g9 1.77 % and 1.54 to 2.25
+  %, two frames of `present` → `sit` at most 1.89 % as listed and up to 2.60 %, against a limit of 2 %. With the sign
+  from the angle-weighted normal of the nearest edge or corner (Bærentzen and Aanæs, 2005), which needs no order, they
+  have 2.54, 2.07 and 2.37 % (session measurement). The rule and the limit are those of the internal Stage 2
+  measurement, and they stay as they are.
 - **Skin through an opening** (`skinCrossing`). Open skin (above) may go into a garment through an opening (a hand out
   of a cuff), but not through the cloth. The measure counts the pairs of an open skin triangle and a cloth triangle that
   pass through each other; any pair is a defect (G12 fails). The border of the cover is part of it.
@@ -405,14 +431,14 @@ Shoes are rigid in the fit (not moved; the garments over them collide with them)
 | case | check | as exported | after fit 1.0.0 | after fit 1.1.0 | limit |
 | --- | --- | --- | --- | --- | --- |
 | e2e-03 `reach`, collar | `female_casualsuit01.reach.pokeThrough` | 2.81 % (5 of 178 covered vertices, deepest 5.81 mm) | 2.25 % (4, 2.89 mm) FAIL | 0.56 % (1 vertex at `neck01`, 5.14 mm) pass | 2 % |
-| e2e-02 `sit`, inner layer through outer | `female_sportsuit01.under.male_worksuit01.sit` | 6.92 % (117 of 1691, deepest 36.80 mm) | 2.07 % (35, 35.04 mm) FAIL | 0.83 % (14, 33.54 mm) pass | 2 % |
+| e2e-02 `sit`, inner layer through outer | `female_sportsuit01.under.male_worksuit01.sit` | 6.92 % (117 of 1691, deepest 36.80 mm) | 2.07 % (35, 35.04 mm) FAIL | 0.71 % (12, 33.54 mm) pass | 2 % |
 
 - **Collar.** A collar particle framed on the shoulder has only that frame's normal to move along. No height takes it
   away from the neck sideways. The projection step does.
 - **Sit.** The thigh folded against the trunk leaves less room than the two layers' thicknesses; there is still no room
-  there, and G04 still reports 14 confined particles, 1 of them where the two body parts overlap (experimental). Part
+  there, and G04 still reports 13 confined particles, 1 of them where the two body parts overlap (experimental). Part
   of what the check counted were folds, where a vertex of the inner layer is under its own sheet but nearer to another
-  sheet of the outer one. The step parts such sheets and clears 21 of the 35 vertices. The deepest of the 14 that remain
+  sheet of the outer one. The step parts such sheets and clears 23 of the 35 vertices. The deepest of the 12 that remain
   is about as deep as before.
 
 ### Other cases
@@ -439,23 +465,72 @@ open skin crosses a garment in any pose, the border of the cover included: hands
 internal Stage 2 evidence these cases come from is in
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md).
 
+**What C5 does not see between two layers.** C5 judges the vertices of the inner layer. Where the outer layer folds into
+a crease, a face of the inner one can lie across the crease with its three corners inside the outer suit and its middle
+in front of it. A patch of the inner suit then shows, and the check passes. The area of the sportsuit of e2e-02 that
+shows through its worksuit so, from the worst of 62 directions and in the mean of all, in mm² (session measurement):
+
+| pose | as exported: worst / mean | after the fit: worst / mean |
+| --- | --- | --- |
+| stand | 69 / 19 | 194 / 29 |
+| walk | 130 / 29 | 56 / 4 |
+| sit | 373 / 88 | 466 / 78 |
+| reach | 811 / 138 | 186 / 24 |
+| overhead | 4797 / 1397 | 230 / 74 |
+| present | 105 / 22 | 169 / 34 |
+
+So the fit closes most of what shows in `overhead`, `reach` and `walk`, and opens or widens patches in the other three.
+The largest is in `sit`, in the crease between the folded left thigh and the trunk near (0.17, −0.40, 0.94) m (238 mm²
+with fit 1.0.0): the corners of four faces lie 1.3 to 15 mm inside the outer suit, their middles up to 3.8 mm in front
+of it. In `stand` it is one face at the rear of the left armpit, near (0.20, 0.06, 1.48) m. No check reports them, and
+no limit is accepted for them. Four other rules of the last step were measured on the seven poses; the two patches stay
+with each, and none was taken over:
+
+- the middle of every covered inner face counts as a vertex does: smaller in `walk`, `sit` (360 mm²) and `present`,
+  larger in `stand` (278), `reach` and `overhead`; 45 % more CPU time;
+- the middle of every edge too: `present` fails G12 (8 pairs);
+- 1 or 2 mm inside the layer above instead of 0.5 mm: 556 and 443 mm² in `sit`, 268 and 245 mm² in `stand`;
+- the outer layer is also pushed out where it stands behind a covered inner face: smaller in all six poses, but 457 mm²
+  in `sit` and 182 mm² in `stand`; 22 % more CPU time.
+
+It needs two layers that meet face against face, edges included: a dynamic garment solve.
+
 **On the corrected body.** With the skin corrected by the deformation engine (its default stack) on e2e-01,
 e2e-01-field, e2e-02 and e2e-03, 28 poses: 1241 crossing pairs before the fit, 0 after, and no check fails (session
 measurement, not in a committed file; e2e-01-helmet was not measured so).
 
-**Between the exported poses.** 465 blends of two reference poses, each fitted alone (session measurement): all pairs
-of the six poses besides `bind` of the five characters at a quarter, half and three quarters (225), and those of e2e-02
-and e2e-03 at the other twelfths (240). In the first set no check fails (21 poses with fit 1.0.0). In the second two
-poses of e2e-02 fail: `stand` → `overhead` at 5/12 (G05 2.17 %, G12 1 pair) and `overhead` → `present` at 7/12 (G05
-2.17 %, G12 19 pairs). In steps of 1/300 they fail from 0.397 to 0.427 and from 0.563 to 0.603 of the way. The cause is
-the posed body, not the cloth: the counted vertices of the sportsuit lie on the right upper arm, and there that arm is
-inside the chest (winding number 1 up to 6 mm outside its own skin), so no place of the cloth covers them and no camera
-sees them; the crossing pairs lie in the same crevice of the armpit. Neither more rounds (180, 600) nor seven further
-attempts, smaller corrections, other margins or other rules for the crevice clear them. The limits stay, G05 and G12
-report the poses, and they need an armpit that does not go through itself (a corrective of the deformation engine).
-Placed from the frame before it, a frame passes more often, not always: in `present` → `overhead` (13 frames, eased)
-two frames fail when each is fitted alone and none as a motion; in `overhead` → `present` (13 even steps) the frame at
-7/12 fails both ways, as a motion with G12 4 pairs (G05 1.38 % or less).
+**Between the exported poses.** Two sets of poses that no export holds, each fitted alone (session measurements).
+
+*Joints turned.* The poses of e2e-02 and e2e-03 with bone matrices on disk (`stand`, `walk`, `sit`, `reach`, `overhead`;
+`present` has none), every joint turned part of the way against its parent, body and garments skinned by dual
+quaternions with the weights of the export (which give the exported poses back to 0.015 mm, the outer suit of e2e-02 to
+3.03 mm): every pair at every twelfth, 110 poses a figure, and for e2e-02 the raised arm (`stand` and `reach` →
+`overhead`) at the other sixtieths, 96 more. No check fails in any of the 206 poses of e2e-02 (C5 at most 1.42 %). In
+e2e-03 G12 fails in 4 of 110: `stand` → `sit` at 5/12 and 6/12 (65 and 27 crossing pairs) and `sit` → `reach` and `sit`
+→ `overhead` at 6/12 (20 each). There the left hand passes through the loose hem, and nothing tells a pose that is
+fitted alone on which side of the hand the cloth belongs. As frames of a motion the same poses pass (`stand` → `sit` in
+13 and 25 frames, the other two in 13). Four times the rounds of the last step clear three of the four; the limit of 60
+rounds was not changed for it, and G12 reports such a pose. The code before the limb rule gives the same in the three of
+them that were run with it.
+
+*Vertices moved in a straight line.* 465 blends of two reference poses: all pairs of the six poses besides `bind` of the
+five characters at a quarter, half and three quarters (225), and those of e2e-02 and e2e-03 at the other twelfths (240).
+Three of them fail, all e2e-02 with the right arm on its way: `stand` → `overhead` at 5/12 (G05 2.17 %, G12 10 pairs)
+and `overhead` → `present` at 6/12 (G05 2.07 %) and 7/12 (G05 2.17 %, G12 4 pairs). In steps of 1/300, 26 of 76 poses
+fail between 0.383 and 0.497 of the first way and 22 of 81 between 0.500 and 0.650 of the second, with up to 6.52 % (3
+of 46 vertices) and up to 29 pairs; which of them fail changes with the last bits of the blend. They are no poses of a
+figure. A straight line is the chord of the arc on which an arm swings, so the arm gets short on the way: half way from
+`stand` to `overhead` the right upper arm of e2e-02 has 22 % of its length, in the poses that fail 22 to 39 %, and its
+skin is crumpled into creases of a few millimetres, partly through itself, in which two layers have no room. On the way
+from `stand` to `overhead` with the joints turned no pose fails. The limits stay and G05 and G12 report such input. An
+earlier version of this page took the armpit of the posed body for the cause and asked the deformation engine for a
+corrective; these poses give no reason for one.
+
+The motions g6 to g9 of the benchmark are blends of vertices too. In g6 and g7 the arm that comes up to `reach` is
+shortened on the way (from `walk` to 85 % of its length half way); in g8 and g9 the arms hardly move. Placed from the
+frame before it, a frame of such a blend passes more often, not always: `overhead` → `present` fails in one of 13 frames
+(even steps: G12 4 pairs) and in two of 25 (G05 2.17 %, G12 8 pairs), `stand` → `overhead` in none of 13 or 25. The nine
+motions measured with the joints turned have no failing frame ([BENCHMARKS.md](BENCHMARKS.md)).
 
 Three tests in `tests/physics-garment-regressions.test.ts` run the engine again on the real exports and compare with
 the committed state hashes; one takes the loose hem of g7 past the fingertip, and two hold a pose with noise. They need
@@ -471,9 +546,9 @@ markers: visible skin through cloth (more than 2 mm). Violet: inner layer throug
 
 1. e2e-03 `stand`: C5 4.49 % → 0 %; the hand no longer cuts the hip.
 2. e2e-03 `reach`: collar 2.81 % → 0.56 %, limit 2 %. One marker stays at the neck.
-3. e2e-02 `sit`: inner layer through outer 6.92 % → 0.83 %, limit 2 %. The markers that stay are at the folded hip and
+3. e2e-02 `sit`: inner layer through outer 6.92 % → 0.71 %, limit 2 %. The markers that stay are at the folded hip and
    the armpits.
-4. e2e-02 `present`: inner layer 2.01 % → 0.47 %, skin through the outer suit 6.90 % → 0.69 %.
+4. e2e-02 `present`: inner layer 2.01 % → 0.30 %, skin through the outer suit 6.90 % → 0.69 %.
 
 The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 [part2-garment-contact-sheet.jpg](part2-garment-contact-sheet.jpg).
@@ -484,16 +559,18 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
   normal. The projection step moves cloth sideways, but only to clear what the measurement counts.
 - **Quasi-static.** There is no time integration: cloth has no inertia and does not swing. The frames of a motion are
   placed one from the other. The largest step of a fitted particle from its skinned position in one frame, in any
-  direction (`stepM`), is 3.45 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`), 7.99 mm on the loose garment of
-  e2e-03 (g7: the same in 17 frames, where a fingertip goes through the hem), and on the two layers of e2e-02, which
-  let go of each other at the bent hip, 6.29 mm (g8: `stand` → `sit` in 9 frames) and 6.72 mm (g9: the same in one
-  second at 24 frames per second). The way has to be gone and the limit spreads it over frames, so a slide of 4 mm a
-  frame can still be seen; a smaller step needs cloth that has a momentum of its own, a dynamic solve
-  ([garment.json](benchmarks/garment.json); how far the values depend on the last bits of the poses:
-  [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four; in ten more blends of reference poses one
-  frame fails (session measurement, above). On a walk of the motion engine (e2e-02, 61 frames, session measurement)
-  none does, but where the thighs pass each other a single particle of the crotch comes out of the skin by up to 38.65
-  mm in one frame. This is an experimental metric with no threshold.
+  direction (`stepM`), is 3.45 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`), 7.68 mm on the loose garment of
+  e2e-03 (g7: the same in 17 frames, where a fingertip goes through the hem), and on the two layers of e2e-02, which let
+  go of each other at the bent hip, 6.40 mm (g8: `stand` → `sit` in 9 frames) and 6.84 mm (g9: the same in one second at
+  24 frames per second). In other blends of reference poses it is up to 12.41 mm (e2e-03 `reach` → `walk`), with the
+  joints turned up to 12.06 mm (e2e-03 `sit` → `overhead`). The way has to be gone and the limit spreads it over frames,
+  so a slide of 4 mm a frame can still be seen; a smaller step needs cloth that has a momentum of its own, a dynamic
+  solve ([garment.json](benchmarks/garment.json); how far the values depend on the last bits of the poses:
+  [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four, without a margin on the two layers (see "How
+  C5 is measured"); in twelve more blends of reference poses three frames fail, all of `overhead` → `present` (session
+  measurement, above). On a walk of the motion engine (e2e-02, 61 frames, session measurement) none does, but where the
+  thighs pass each other single particles of the crotch come out of the skin by up to 20.44 mm in one frame. This is an
+  experimental metric with no threshold.
 - **No room, no fix.** Where two body parts leave less room than the layers need, the garments are placed in order
   and reported (G04, experimental). The room comes from the body's shape in the pose.
 - **Self-collision.** A fold over a fold of the same sheet is not simulated. Self-contact is handled only where it

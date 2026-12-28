@@ -87,66 +87,68 @@ Everything is far inside the P15 budget (24 wall s per simulated s).
 
 ## Stage III Part II: garment benchmarks g1–g9
 
-Committed results: [benchmarks/garment.json](benchmarks/garment.json) (schema `fae.physics.garment-benchmarks/1`,
-engine 0.3.0). Recorded environment (`environment`): Node v22.23.5, linux-x64, 4 CPUs, Rapier
+Committed results: [benchmarks/garment.json](benchmarks/garment.json) (schema `fae.physics.garment-benchmarks/1`, engine
+0.3.0). Recorded environment (`environment`): Node v22.23.5, linux-x64, 4 CPUs, Rapier
 `@dimforge/rapier3d-deterministic-compat` 0.21.0. The CPU model is not recorded in the Part II files. Each number is
-from one run on that machine. **Times:** this run shared the machine with other work (load average 8 to 9 on 4 CPUs),
-so its wall times say little about the engine; the CPU times below do.
+from one run on that machine. **Times:** this run shared the machine with other work (load average 7 to 29 on 4 CPUs)
+and had the lowest priority, so its wall times say nothing about the engine; the CPU times below do. The nine cases were
+run one after the other, each in a process of its own from a bundle of the CLI, so a peak RSS is that of one case and
+holds no TypeScript loader.
 
 The cases are defined in `src/cli/physics.ts` (`garment-bench`) and measured by `runBenchCase()`
 (`src/engines/physics/garment/bench.ts`). Every case runs in validation mode with repeat on (two solves per pose) in a
-new empty directory, then a second time to measure the result cache. The file was measured again after the motion solve
-changed; feet.json and results.json were not, because nothing they measure changed.
+new empty directory, then a second time to measure the result cache. The file was measured again after the frames of
+the armpits changed; feet.json and results.json were not, because nothing they measure changed.
 
 | case | what | characters | garments | worn parts | poses | particles (mean) | contacts (mean) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | g1-one-garment | one character, one garment (and shoes) | e2e-01 | 2 | 0 | 7 | 2136 | 173 |
-| g2-layers | one character, two garment layers | e2e-02 | 3 | 0 | 7 | 5560 | 485 |
+| g2-layers | one character, two garment layers | e2e-02 | 3 | 0 | 7 | 5560 | 488 |
 | g3-equipment | one character, one garment, four worn parts | e2e-01-field | 2 | 4 | 7 | 2136 | 187 |
-| g4-combined | two layers and a hip box on the outer layer | e2e-02 | 3 | 1 | 7 | 5560 | 504 |
+| g4-combined | two layers and a hip box on the outer layer | e2e-02 | 3 | 1 | 7 | 5560 | 507 |
 | g5-characters | five characters | all five | 11 | 5 | 35 | 3158 (max 5560) | 321 |
 | g6-sequence | 9 frames of a motion stand → walk → reach (large change per frame) | e2e-01 | 2 | 0 | 9 | 2136 | 169 |
-| g7-sequence-loose | 17 frames of a motion stand → walk → reach, loose garment | e2e-03 | 2 | 0 | 17 | 2197 | 605 |
-| g8-sequence-layers | 9 frames of a motion stand → sit, two layers | e2e-02 | 3 | 0 | 9 | 5560 | 548 |
-| g9-sequence-second | the same motion in one second at 24 frames per second, 25 frames | e2e-02 | 3 | 0 | 25 | 5560 | 541 |
+| g7-sequence-loose | 17 frames of a motion stand → walk → reach, loose garment | e2e-03 | 2 | 0 | 17 | 2197 | 606 |
+| g8-sequence-layers | 9 frames of a motion stand → sit, two layers | e2e-02 | 3 | 0 | 9 | 5560 | 549 |
+| g9-sequence-second | the same motion in one second at 24 frames per second, 25 frames | e2e-02 | 3 | 0 | 25 | 5560 | 543 |
 
 | case | ms per pose: mean / median / p95 | sweeps (mean / max) | correction rounds (mean / max) | peak RSS | QC failures |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment | 2930 / 2892 / 4581 | 154 / 217 | 2.6 / 6 | 625 MB | 0 |
-| g2-layers | 4207 / 4251 / 5487 | 843 / 984 | 14.4 / 24 | 748 MB | 0 |
-| g3-equipment | 4809 / 4413 / 7163 | 154 / 217 | 2.6 / 6 | 717 MB | 0 |
-| g4-combined | 14671 / 17463 / 21909 | 851 / 1000 | 14.4 / 24 | 730 MB | 0 |
-| g5-characters | 6201 / 3613 / 14179 | 324 / 984 | 6.2 / 24 | 745 MB | 0 |
-| g6-sequence | 3500 / 3214 / 5424 | 149 / 170 | 2.1 / 3 | 721 MB | 0 |
-| g7-sequence-loose | 30741 / 26368 / 62446 | 261 / 322 | 7.9 / 20 | 763 MB | 0 |
-| g8-sequence-layers | 58733 / 33045 / 158636 | 950 / 1032 | 18.2 / 20 | 743 MB | 0 |
-| g9-sequence-second | 24381 / 14623 / 81900 | 960 / 1156 | 19 / 32 | 774 MB | 0 |
+| g1-one-garment | 3282 / 3341 / 5178 | 154 / 217 | 2.6 / 6 | 387 MB | 0 |
+| g2-layers | 4342 / 4103 / 6632 | 842 / 981 | 14.4 / 24 | 408 MB | 0 |
+| g3-equipment | 9045 / 9040 / 24021 | 154 / 217 | 2.6 / 6 | 399 MB | 0 |
+| g4-combined | 3707 / 3841 / 4598 | 849 / 990 | 14.4 / 24 | 405 MB | 0 |
+| g5-characters | 5696 / 3009 / 16725 | 324 / 981 | 6.2 / 24 | 441 MB | 0 |
+| g6-sequence | 1372 / 1205 / 2528 | 149 / 170 | 2.1 / 3 | 399 MB | 0 |
+| g7-sequence-loose | 6533 / 3178 / 20853 | 261 / 322 | 7.9 / 20 | 425 MB | 0 |
+| g8-sequence-layers | 13925 / 15627 / 34097 | 952 / 1055 | 18.3 / 21 | 434 MB | 0 |
+| g9-sequence-second | 41081 / 26186 / 175647 | 967 / 1162 | 19.2 / 33 | 429 MB | 0 |
 
 CPU time per pose of one solve with its measurements and seating, both versions in turn in one process on the same
 machine (session measurement, median of three runs over the seven poses, not in a committed file):
 
 | export | engine 0.2.0 | engine 0.3.0 |
 | --- | --- | --- |
-| e2e-01 (one garment) | 84 ms | 323 ms |
-| e2e-01-field (four worn parts) | 444 ms | 571 ms |
-| e2e-02 (two layers) | 266 ms | 1062 ms |
-| e2e-03 (one garment) | 97 ms | 597 ms |
+| e2e-01 (one garment) | 102 ms | 386 ms |
+| e2e-01-field (four worn parts) | 538 ms | 704 ms |
+| e2e-02 (two layers) | 339 ms | 1284 ms |
+| e2e-03 (one garment) | 107 ms | 724 ms |
 
 The difference is the last step of the fit, which measures the pose again in every round, and the crossing measurement
-of G12. The machine did other work beside these runs too: read the ratios (1.3 to 6.2 times), not the milliseconds. A
-frame of a motion costs one such solve and its own placing: g6 528 ms a frame against 417 ms for each frame alone; g7
-1302 ms a frame against 738 ms for each frame alone; g8 1868 ms a frame against 1364 ms for each frame alone; g9 1838 ms
-a frame against 1299 ms for each frame alone.
+of G12. The machine did other work beside these runs too: read the ratios (1.3 to 6.8 times), not the milliseconds. A
+frame of a motion costs one such solve and its own placing (measured before the last change of the fit): g6 528 ms a
+frame against 417 ms for each frame alone; g7 1302 ms a frame against 738 ms for each frame alone; g8 1868 ms a frame
+against 1364 ms for each frame alone; g9 1838 ms a frame against 1299 ms for each frame alone.
 
 - **What `ms` is.** Wall time per pose in the first run (`cases[].ms`). That run solves every pose twice (for G13),
   measures C5 before and after, seats the parts, runs the QC and writes the result. The fit's own time for one solve
   is `stats.ms` per pose in [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json).
 - **p95.** The sorted value at index round(0.95 × (n − 1)) (`stat()` in `bench.ts`). With 7 or 9 poses that is the
   largest value; with 17 it is the 16th, with 25 the 24th and for g5 (35 poses) the 33rd. The largest is in `ms.max`
-  (158636 ms, a frame of g8 beside other work).
+  (193634 ms, a frame of g9 beside other work).
 - **Stability.** Every pose of every case converged, settled, was repeatable (G13) and had no non-finite value
   (`cases[].stability`: 7/7, 7/7, 7/7, 7/7, 35/35, 9/9, 17/17, 9/9, 25/25).
-- **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 2.8–458.4 ms per pose
+- **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 2.7–13.8 ms per pose
   (`cases[].cache.meanHitMs`; [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md)).
 - **QC failures** are those of the garment QC ([PHYSICAL_QC.md](PHYSICAL_QC.md)), listed in `cases[].qc.failed`: none in
   any case. With engine 0.2.0 there were four different ones: G06 in e2e-02 `sit`, G05 in e2e-03 `reach`, and G10 and G11
@@ -163,14 +165,14 @@ a frame against 1299 ms for each frame alone.
 | motion, largest step (`popM`) in mm | frames | each frame alone | on its own, 4 variants | from the frame before, unlimited raise, 4 variants | now | now, 4 variants |
 | --- | --- | --- | --- | --- | --- | --- |
 | g6: e2e-01 `stand` → `walk` → `reach` | 9 | 14.76 (13.08) | 3.57 (3.57) | 3.57 (3.57) | 3.45 (3.36) | 3.45 (3.37) |
-| g7: e2e-03 `stand` → `walk` → `reach` | 17 | 22.79 (22.68) | 10.93–10.98 (9.86) | 17.12–17.19 (11.75) | 7.99 (7.29) | 7.92–8.04 (7.29) |
-| g8: e2e-02 `stand` → `sit` | 9 | 58.62 (54.11) | 22.35–25.37 (19.92) | 21.54–22.05 (7.81) | 6.29 (4.14) | 6.29–7.24 (5.82) |
-| g9: e2e-02 `stand` → `sit`, one second at 24 frames per second | 25 | 54.71 (49.91) | 22.37–30.27 (28.50) | 13.74–14.47 (8.57) | 6.72 (4.55) | 6.70–6.72 (4.64) |
-| e2e-02 `sit` → `walk`, eased | 25 | | | 29.38 (24.30) | 5.77 (4.00) | |
-| e2e-01-helmet `reach` → `present` → `walk` | 21 | | | 16.50 (14.26) | 4.08 (3.75) | |
-| e2e-02 `sit` → `walk`, eased | 13 | | | 10.86 (10.82) | 7.77 (3.95) | |
-| e2e-03 `sit` → `overhead`, eased | 17 | | | 8.00 (7.62) | 6.08 (5.38) | |
-| e2e-02 `overhead` → `present`, eased | 13 | | | 13.71 (12.94) | 6.60 (5.99) | |
+| g7: e2e-03 `stand` → `walk` → `reach` | 17 | 22.79 (22.68) | 10.93–10.98 (9.86) | 17.12–17.19 (11.75) | 7.68 (6.92) | 7.68–7.70 (6.93) |
+| g8: e2e-02 `stand` → `sit` | 9 | 58.62 (54.11) | 22.35–25.37 (19.92) | 21.54–22.05 (7.81) | 6.40 (3.91) | 6.37–6.41 (5.05) |
+| g9: e2e-02 `stand` → `sit`, one second at 24 frames per second | 25 | 54.71 (49.91) | 22.37–30.27 (28.50) | 13.74–14.47 (8.57) | 6.84 (4.62) | 6.82–6.84 (4.90) |
+| e2e-02 `sit` → `walk`, eased | 25 | | | 29.38 (24.30) | 5.29 (4.17) | |
+| e2e-01-helmet `reach` → `present` → `walk` | 21 | | | 16.50 (14.26) | 4.08 (3.71) | |
+| e2e-02 `sit` → `walk`, eased | 13 | | | 10.86 (10.82) | 7.82 (3.96) | |
+| e2e-03 `sit` → `overhead`, eased | 17 | | | 8.00 (7.62) | 6.08 (5.36) | |
+| e2e-02 `overhead` → `present`, eased | 13 | | | 13.71 (12.94) | 7.17 (5.85) | |
 
   With engine 0.2.0 `popM` was 16.11, 35.25, 51.15 and 49.79 mm in g6 to g9. The column "now" of g6 to g9 is in the
   committed file; the rest is a session measurement on the same exports. *On its own* and *unlimited raise* are earlier
@@ -183,12 +185,54 @@ a frame against 1299 ms for each frame alone.
   causes. The step is measured in the room, and where a limb turns, cloth that stands off its skin is carried round with
   it. A particle that is deeper in the skin than G03 allows comes out in the same frame, and it alone. And where a check
   still fails, the frame takes the first of 5, 6, 7, 8 and 12 mm with which none does: one frame of g7 takes 7 mm, and
-  one each of g8, `sit` → `overhead` and `overhead` → `present` 6 mm.
+  none of g6, g8 and g9 more than 4 mm.
 
-  Ten more blends of two reference poses, 9 to 25 frames, on e2e-01-field, e2e-02 and e2e-03: steps of at most 7.55 mm,
-  and of 10.36 mm in one frame of `present` → `overhead`, which takes 7 mm while the arm turns. No check fails, but in
-  one frame of `overhead` → `present` in even steps: G12, 4 pairs
-  ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)).
+  Twelve more blends of two reference poses, 9 to 25 frames, on e2e-01-field, e2e-02 and e2e-03: steps of at most 8.20
+  mm (e2e-02 `stand` → `overhead` in 25 frames). A check fails in three frames, all of `overhead` → `present` in even
+  steps, where the arm is a fifth of its length: G12 with 4 pairs in one of 13 frames, G05 with 2.17 % and G12 with 8
+  pairs in two of 25 ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)).
+
+  **Where an arm goes through the cloth beside it.** A review found blends in which one particle of an armpit changed
+  its place by 13 to 26 mm in a frame, with no failing check: the fit had framed it on the nearest of its own skin, the
+  trunk in one frame and the arm in the next. A particle now keeps the limb it stands over
+  ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). Largest step in mm, as a motion:
+
+  | motion | frames | nearest skin | now |
+  | --- | --- | --- | --- |
+  | e2e-03 `sit` → `reach`, eased | 13 | 26.35 | 6.61 |
+  | the same | 25 | 22.03 | 7.05 |
+  | e2e-03, a circle between `stand`, `reach` and `present` | 21 | 18.78 | 7.00 |
+  | e2e-02 `present` → `sit`, even steps | 11 | | 8.46 |
+  | e2e-02, a circle between `sit`, `overhead` and `walk`, on a figure that travels and turns | 21 | | 8.01 |
+  | e2e-03 `reach` → `walk`, even steps | 13 | | 12.41 |
+
+  No check fails in any of them; an empty cell was not measured. In the last one a fingertip passes the loose hem; it is
+  the largest step known in a blend of reference poses, and the frame takes 12 mm there.
+
+  **With the joints turned.** All these motions mix the vertices of two poses in a straight line, which shortens an arm
+  on its way ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). The same poses joined by turning every joint, as
+  a motion does (session measurement, no check fails):
+
+  | motion | frames | largest step |
+  | --- | --- | --- |
+  | e2e-02 `stand` → `overhead`, even steps | 13 / 25 | 6.35 / 4.71 mm |
+  | e2e-02 `stand` → `reach`, even steps | 25 | 4.28 mm |
+  | e2e-02 `overhead` → `reach`, even steps | 25 | 4.05 mm |
+  | e2e-03 `reach` → `walk`, even steps | 13 | 4.91 mm |
+  | e2e-03 `stand` → `sit`, even steps | 13 / 25 | 4.14 / 4.11 mm |
+  | e2e-03 `sit` → `reach`, eased | 13 | 12.03 mm |
+  | e2e-03 `sit` → `overhead`, even steps | 13 | 12.06 mm |
+
+  `reach` → `walk` and `sit` → `reach` have the same largest step with the nearest skin: the arm does not come through
+  the cloth of the trunk there. The steps of 12 mm are one frame each, in which the left hand leaves the thigh it rests
+  on: its fingers are in the loose garment, a check fails with every smaller limit, and the frame takes 12 mm.
+
+  **No check fails, without a margin.** The share of the inner layer of e2e-02 through the outer one comes close to the
+  limit of 2 % in frames of g8 and g9, and there it depends on the order in which the faces of the outer suit are listed
+  (how C5 is measured: [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). As listed it is at most 1.95 % in g8 and
+  1.77 % in g9; in twelve orders of the same faces it lies between 1.71 and 2.54 % in the last frame of g8 and between
+  1.54 and 2.25 % in the last of g9 (session measurement). So "no check fails" says for these two motions that they pass
+  the measurement as it is defined, not that they are clear of the limit.
 
 | held pose, 13 frames | noise | on its own | now |
 | --- | --- | --- | --- |
@@ -203,23 +247,23 @@ a frame against 1299 ms for each frame alone.
 | e2e-02 `sit`, turned by 3.75° a frame | 4.96 mm | 0 mm |
 | e2e-03 `sit`, 58 mm a frame | 1.41 mm | 0 mm |
 
-  Largest step of a garment particle from one frame to the next, seen from the figure (session measurement). No check
-  fails in any of these frames. `tests/physics-garment-regressions.test.ts` runs the first row of the upper table
+  Largest step of a garment particle from one frame to the next, seen from the figure (session measurement, taken before
+  the frame of the armpits changed). No check fails in any of these frames. `tests/physics-garment-regressions.test.ts` runs the first row of the upper table
   again, and the third with 1e-5 m of noise on a figure that is carried on.
 
 | walk of the motion engine, 61 frames (e2e-02) | particle steps over 4.5 / 8 / 12 / 20 mm | frames with one over 8 mm | largest step | CPU per frame |
 | --- | --- | --- | --- | --- |
 | from the frame before, unlimited raise | 1843 / 236 / 25 / 9 | 23 | 38.66 mm | 2.3 s |
-| now | 181 / 28 / 14 / 6 | 14 | 38.65 mm | 3.0 s |
+| from the frame before, nearest skin in the armpits | 181 / 28 / 14 / 6 | 14 | 38.65 mm | 3.0 s |
+| now | 170 / 17 / 2 / 1 | 5 | 20.44 mm | 3.0 s |
 
   The first 61 frames of the cup track of the motion engine, in which the figure walks (session measurement; 5560
   particles, 60 steps each). No export of Blender is needed for it: the export of e2e-02 was posed with its own weights
   by dual quaternions, which gives the exported poses back to 0.009 mm on the body and to at most 3.03 mm on the outer
   suit. Skin moves by up to 167 mm a frame here. No check fails in any frame of either. What stays are single particles
-  of the crotch: the thighs that pass each other take one of them 20 to 37 mm into the body, and it has to come out in
-  that frame. Three more stretches of the track, frames 61–104, 270–329 and 420–465, were measured with the present
-  solve: no check fails, and the largest steps are 11.20 (one particle, one frame), 4.18 and 4.33 mm. Its other 255
-  frames were not measured.
+  of the crotch: the thighs that pass each other take them into the body, and they have to come out in that frame. Three
+  more stretches of the track, frames 61–104, 270–329 and 420–465: no check fails, and the largest steps are 11.20 (one
+  particle, one frame), 4.17 and 4.39 mm. Its other 255 frames were not measured.
 - **Not measured separately.** Self-collision has no case of its own: it is part of the fit (gap bounds between sheets
   over two facing body parts, and the last step of the fit in folds). The JSON has a contact count (`contacts`) and no
   separate collision count.
