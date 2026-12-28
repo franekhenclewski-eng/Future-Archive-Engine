@@ -25,6 +25,7 @@ import {
   scalpFromFixture,
   type ScalpFixture,
 } from '../src/engines/character-detail/hair/scalp.js';
+import { trunkSurface } from '../src/engines/character-detail/hair/torso.js';
 import {
   COLLISION_MARGIN,
   bodyJointsFromRest,
@@ -721,6 +722,26 @@ describe('representations', () => {
     expect(largest).toBeLessThan(0.003);
     // it keeps its distance along the wall: the clump is not drawn together on the guide
     expect(before[1]).toBeCloseTo(0.008, 4);
+  });
+
+  it('children move with their guides: 0.1 mm of a guide does not switch a child from one way out of the body to the other', () => {
+    // the first version of the way out beside the guide took the shorter of the two at once: children with two ways of
+    // nearly the same length jumped (6.2 mm here), and hair whose guides stood still shimmered after a hood had come down.
+    // What is left (1.1 mm) is the projection along the ray, which runs steeply in the wall low on the back
+    const g = groomOf('long'),
+      np = g.strands.points;
+    const binding = bindChildren(g);
+    const solids = [HEAD, NECK, trunkSurface(fixtureTorsoSurface(FX)!, SHOULDERS), ...SHOULDERS];
+    const children = (dx: number): Float64Array => {
+      const guides = g.strands.positions.map((x, i) => (i % 3 === 1 && Math.floor(i / 3) % np > 0 ? x + dx : x));
+      return buildStrands({ groom: g, binding, guides, scalp: SCALP, colliders: solids }).positions;
+    };
+    const A = children(0),
+      B = children(0.0001);
+    let largest = 0;
+    for (let i = 0; i < A.length; i += 3) largest = Math.max(largest, Math.hypot(A[i] - B[i], A[i + 1] - B[i + 1], A[i + 2] - B[i + 2]));
+    expect(largest).toBeGreaterThan(0.00009);
+    expect(largest).toBeLessThan(0.0015);
   });
 
   it('style presets render enough strands to cover the scalp (groom 1.3.0 RENDER_THICKNESS: buzz 1.02, was 0.34; short 6.6, was 2.2)', () => {

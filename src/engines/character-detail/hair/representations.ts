@@ -244,48 +244,46 @@ export interface RepresentationInput {
 /** Rounds of projection over the colliders (a point pushed out of the head can be pushed back by a container). */
 export const CHILD_COLLISION_ROUNDS = 3;
 
-/** besideGuide: looks along the way to the guide, and halvings of the way out along the normal (0.2 mm of a 12 mm clump). */
-const BESIDE = { looks: 24, halvings: 6 } as const;
+/**
+ * besideGuide: looks along the way to the guide, halvings of a way that ends at a surface (0.2 mm of a 12 mm clump), and
+ * how deep (m) a child still is at the height of its guide where it goes all the way to the guide instead.
+ */
+const BESIDE = { looks: 24, halvings: 6, hollow: 0.003 } as const;
 
 /**
  * The way out of the solids for a point `from` of a child whose guide is at g, outside them: along the normal of the
  * surface the guide lies on, as far as it takes and no higher than the guide, so that the child keeps what of its distance
- * from the guide runs along the surface. Where that is no way out (a hollow), as far from the guide as the way to it is free.
+ * from the guide runs along the surface. Where that is no way out (a hollow), as far from the guide as the way to it is
+ * free. The place moves with the guide and the child without a switch (0.1 mm of a guide must not throw a child).
  */
 function besideGuide(solids: readonly HairCollider[], g: V3, from: V3): V3 {
-  const inside = (p: V3): boolean => solids.some((c) => touches(c, p, COLLISION_MARGIN - 1e-7));
-  let deepest: HairCollider | null = null,
-    depth = -Infinity;
-  for (const c of solids) {
-    const d = touches(c, from, COLLISION_MARGIN - 1e-7) ? penetration(c, from) : -Infinity;
-    if (d > depth) [deepest, depth] = [c, d];
-  }
-  if (!deepest) return from;
-  let to = from;
-  const n = surfaceNormal(deepest, g);
-  const height = n ? (g[0] - from[0]) * n[0] + (g[1] - from[1]) * n[1] + (g[2] - from[2]) * n[2] : 0;
-  if (n && height > 0) {
-    const lifted = (h: number): V3 => [from[0] + n[0] * h, from[1] + n[1] * h, from[2] + n[2] * h];
-    to = lifted(height);
-    if (!inside(to)) {
-      let low = 0,
-        high = height;
-      for (let i = 0; i < BESIDE.halvings; i++) {
-        const h = (low + high) / 2;
-        if (inside(lifted(h))) low = h;
-        else high = h;
-      }
-      return lifted(high);
+  const near = (c: HairCollider, p: V3): boolean => touches(c, p, COLLISION_MARGIN - 1e-7);
+  const inside = (p: V3): boolean => solids.some((c) => near(c, p));
+  const at = (a: V3, b: V3, u: number): V3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  // the last free place between a free one (u = open) and one in a solid (u = taken) of the way a → b
+  const free = (a: V3, b: V3, open: number, taken: number): V3 => {
+    for (let i = 0; i < BESIDE.halvings; i++) {
+      const u = (open + taken) / 2;
+      if (inside(at(a, b, u))) taken = u;
+      else open = u;
     }
+    return at(a, b, open);
+  };
+  // the normals at the guide of every solid the child is in, by its depth: no switch where another one is the deepest
+  const n: V3 = [0, 0, 0];
+  for (const c of solids) {
+    const m = near(c, from) ? surfaceNormal(c, g) : null;
+    if (m) for (let k = 0; k < 3; k++) n[k] += m[k] * (penetration(c, from) + COLLISION_MARGIN);
   }
-  let free = g;
-  for (let i = 1; i <= BESIDE.looks; i++) {
-    const u = i / BESIDE.looks;
-    const p: V3 = [g[0] + (to[0] - g[0]) * u, g[1] + (to[1] - g[1]) * u, g[2] + (to[2] - g[2]) * u];
-    if (inside(p)) break;
-    free = p;
-  }
-  return free;
+  const size = len(n);
+  const height = size > 1e-12 ? Math.max(0, ((g[0] - from[0]) * n[0] + (g[1] - from[1]) * n[1] + (g[2] - from[2]) * n[2]) / size) : 0;
+  const to: V3 = height > 0 ? [from[0] + (n[0] / size) * height, from[1] + (n[1] / size) * height, from[2] + (n[2] / size) * height] : from;
+  let deep = 0;
+  for (const c of solids) if (near(c, to)) deep = Math.max(deep, penetration(c, to) + COLLISION_MARGIN);
+  if (!(deep > 0)) return free(to, from, 0, 1);
+  let beside = to;
+  for (let i = 1; i <= BESIDE.looks && beside === to; i++) if (inside(at(g, to, i / BESIDE.looks))) beside = free(g, to, (i - 1) / BESIDE.looks, i / BESIDE.looks);
+  return at(to, beside, Math.min(1, deep / BESIDE.hollow));
 }
 
 /**
@@ -296,43 +294,45 @@ function besideGuide(solids: readonly HairCollider[], g: V3, from: V3): V3 {
  * `clump`: the strand of P each strand of the range follows (its guide; itself for a guide). The projections run along the
  * ray from a surface's centre, and along the upright wall of a trunk that ray runs in the surface: children 2 to 12 mm under
  * it were thrown up to 95 mm along it and came back in one frame (84 mm where no guide moved more than 47). A child whose
- * guide is outside the solids therefore takes the shorter of two ways out, the projection or the way out beside its guide
- * (besideGuide), the second only where the containers hold it; a projection of no more than COLLISION_MARGIN is kept.
+ * guide is outside the solids therefore goes to the place beside its guide (besideGuide) where that is nearer than the
+ * projection: all the way from half the length on, and not at all for a projection of no more than COLLISION_MARGIN. The
+ * share between the two is continuous, because a child that changed from one to the other at once jumped by up to 9 mm
+ * while its guide moved 0.1; what the share leaves in a solid or outside a container is projected once more.
  */
 export function resolveStrandCollisions(P: Float64Array, first: number, count: number, points: number, colliders: readonly HairCollider[], frame?: RigidFrame, clump?: ArrayLike<number>): number {
   if (!colliders.length) return 0;
   let moved = 0;
-  const q = [0, 0, 0];
   const local = (o: number): V3 => (frame ? frameToLocal(frame, [P[o], P[o + 1], P[o + 2]]) : [P[o], P[o + 1], P[o + 2]]);
   const solids = colliders.filter((c) => c.kind !== 'container');
   const containers = colliders.filter((c) => c.kind === 'container');
+  const project = (q: V3): boolean => {
+    let any = false;
+    for (let r = 0; r < CHILD_COLLISION_ROUNDS; r++) {
+      let round = false;
+      // containers first, solids last: where a container does not enclose the body (a hood proxy is an ellipsoid
+      // around the cranium; the cheeks and jaw stand out of it) the two cannot both hold, and hair must not be
+      // inside the body, while a hood is cloth the body would push out
+      for (const c of containers) round = projectInPlace(q, 0, c, COLLISION_MARGIN) || round;
+      for (const c of solids) round = projectInPlace(q, 0, c, COLLISION_MARGIN) || round;
+      any = any || round;
+      if (!round) break;
+    }
+    // the solids alone until they agree (head and neck meet under the jaw)
+    for (let r = 0; r < CHILD_COLLISION_ROUNDS; r++) {
+      let round = false;
+      for (const c of solids) round = projectInPlace(q, 0, c, COLLISION_MARGIN) || round;
+      any = any || round;
+      if (!round) break;
+    }
+    return any;
+  };
   for (let s = first; s < first + count; s++) {
     const guide = clump && clump[s - first] !== s ? clump[s - first] : -1;
     for (let t = 1; t < points; t++) {
       const o = 3 * (s * points + t);
       const l = local(o);
-      q[0] = l[0];
-      q[1] = l[1];
-      q[2] = l[2];
-      let any = false;
-      for (let r = 0; r < CHILD_COLLISION_ROUNDS; r++) {
-        let round = false;
-        // containers first, solids last: where a container does not enclose the body (a hood proxy is an ellipsoid
-        // around the cranium; the cheeks and jaw stand out of it) the two cannot both hold, and hair must not be
-        // inside the body, while a hood is cloth the body would push out
-        for (const c of colliders) if (c.kind === 'container') round = projectInPlace(q, 0, c, COLLISION_MARGIN) || round;
-        for (const c of colliders) if (c.kind !== 'container') round = projectInPlace(q, 0, c, COLLISION_MARGIN) || round;
-        any = any || round;
-        if (!round) break;
-      }
-      // the solids alone until they agree (head and neck meet under the jaw)
-      for (let r = 0; r < CHILD_COLLISION_ROUNDS; r++) {
-        let round = false;
-        for (const c of colliders) if (c.kind !== 'container') round = projectInPlace(q, 0, c, COLLISION_MARGIN) || round;
-        any = any || round;
-        if (!round) break;
-      }
-      if (!any) continue;
+      const q: V3 = [l[0], l[1], l[2]];
+      if (!project(q)) continue;
       moved++;
       if (guide >= 0) {
         // (from where the containers put it: the way into a hood is not the solids')
@@ -342,10 +342,10 @@ export function resolveStrandCollisions(P: Float64Array, first: number, count: n
         const g = local(3 * (guide * points + t));
         if (way > COLLISION_MARGIN && !solids.some((c) => touches(c, g, 0))) {
           const out = besideGuide(solids, g, from);
-          if (len(sub(out, from)) < way && !containers.some((c) => violates(c, out))) {
-            q[0] = out[0];
-            q[1] = out[1];
-            q[2] = out[2];
+          const share = Math.min(1, 2 * (1 - len(sub(out, from)) / way)) * Math.min(1, way / COLLISION_MARGIN - 1);
+          if (share > 0) {
+            for (let k = 0; k < 3; k++) q[k] += (out[k] - q[k]) * share;
+            project(q);
           }
         }
       }
