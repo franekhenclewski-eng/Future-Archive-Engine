@@ -260,7 +260,10 @@ describe('the spec', () => {
     expect((row.data as { warnings: string[] }).warnings).toContain(seat);
     // the same list, and no second one: every reader asks one function
     expect((row.data as { warnings: string[] }).warnings).toEqual(specIssues(low).map((i) => `${i.shot ? `${i.shot} ` : ''}${i.message}`));
-    expect((await valid(loadArchive001())).detail).toBe('valid, no warning');
+    // ARCHIVE 001 types at a keyboard that the arms do not quite reach (S04, S08): without those targets it has no warning
+    const quiet = clone(loadArchive001());
+    for (const typing of quiet.shots.flatMap((s) => s.characters.flatMap((c) => c.actions.filter((x) => x.clip === 'type')))) delete typing.target;
+    expect((await valid(quiet)).detail).toBe('valid, no warning');
   });
 
   it('the first stage of a run logs the same warnings', async () => {

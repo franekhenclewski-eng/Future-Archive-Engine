@@ -234,7 +234,6 @@ Changed and fixed besides:
 - **Checks before a render say more.** The validator warns of a film whose picture changes with its renderer (Cycles shots
   without a graded look beside Three.js shots). The preflight and the first stage of a run name what `fae validate` names:
   arm reach, seat heights and backends that fall back. The camera's floor fact looks at the way between two end points too.
-- **`npm run load -- --wait` keeps its time and its exit code** when nobody reads what it prints.
 
 ### Part VI close-out: generated bodies and their keys
 
