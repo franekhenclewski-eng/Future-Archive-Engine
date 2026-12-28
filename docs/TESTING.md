@@ -272,7 +272,7 @@ and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`
 | Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 11 |
 | Deformation (skinning, correctives, contact, rig export, tracks) | `npx vitest run deformation path-envelope` | 13 |
 | Motion (rig, locomotion, blending, QC, reference scenario); the filter also matches `locomotion-*` and `near-motion` | `npx vitest run motion` | 19 |
-| Locomotion plan and foot contact (gait, steps, runs, dunes, metrics, the QC check, the measured foot, the floor, the furniture and the shadows of the sets) | `npx vitest run gait locomotion foot-contact contact-metrics floor- ground.test measured-foot identity-sole identity-knee character-purity character-takeover cast-clear sole-rule boot-shaft set-shadows open-ground` | 36 |
+| Locomotion plan and foot contact (gait, steps, runs, dunes, metrics, the QC check, the measured foot, the floor, the furniture and the shadows of the sets) | `npx vitest run gait locomotion foot-contact contact-metrics floor- ground.test measured-foot identity-sole identity-knee character-purity character-takeover cast-clear sole-rule boot-shaft set-shadows open-ground` | 37 |
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 18 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 35 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 7 |

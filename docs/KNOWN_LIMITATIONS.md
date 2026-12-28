@@ -662,15 +662,17 @@ path. The cross-stage list with owners is
   Blender) joined its list after that run.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
-  sequences only across cuts; the camera floor fact tests end points only.
+  sequences only across cuts; the camera floor fact tests fixed cameras only (their end points and the way between them): track and
+  POV cameras, ways to a runtime target and places outside the walkable area are named as untested.
 - **Level of detail.** Neither renderer has one (`lod-none`): every character is drawn at full detail. The visibility
   plan is computed but not used; the Cycles plan poses a standing proxy; the set and the other characters are not
   occluders; with a level camera, a steep high or low angle gives a farther fitted camera; unfitted samples are listed
   in `frames.unfitted`; hair styles are mapped approximately
   ([production/CHARACTER_PIPELINE.md](production/CHARACTER_PIPELINE.md#limitations)).
-- **Continuity** ([production/CONTINUITY.md](production/CONTINUITY.md)): review items never warn; the runtime draws a
-  scene's set again for each shot, so `sets` differ inside multi-shot scenes; the set-input claim was measured on one
-  testbed; state is read on the last editorial frame of a shot and frame 0 of the next; a pose that is not finite is
+- **Continuity** ([production/CONTINUITY.md](production/CONTINUITY.md)): review items never warn; consecutive shots of a
+  scene show one set but for what the spec changes in it (in the control room a stool that the cast pushes aside or the open
+  entrance), and `sets` lists such a cut; the set-input claim was measured on one testbed;
+  state is read on the last editorial frame of a shot and frame 0 of the next; a pose that is not finite is
   reported as not measured; `--resolve` is Three.js only; a track on one side of a cut lists the other value as
   `null`. In production QC, without a resolved `continuity.json` for the same spec and runtime bundle, the environment
   invariant and `sets` are reported as not tested. A generated-body member drawn procedurally by Three.js and built by

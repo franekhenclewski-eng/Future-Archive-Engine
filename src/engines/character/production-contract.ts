@@ -171,7 +171,8 @@ export const LIMITATIONS = Object.freeze({
   C10: {
     scope: 'upstream',
     source: 'docs/KNOWN_LIMITATIONS.md',
-    statement: 'a generated body as it is drawn does not pass C10 in every pose: the poses pass only with the positions of the deformation engine, which no production uses',
+    statement:
+      'most generated bodies do not pass C10 in every pose as they are drawn; with the positions of the deformation engine, which no production uses, 381 of 384 checks pass (every one on the three e2e bodies)',
     quote: "The generator's own C10 verdict is unchanged.",
   },
   C5: {

@@ -315,7 +315,7 @@ item comes off; those describe 1.7.0 and earlier.
   from the last whole row still 25 mm; now one tip up to 10.3 mm while the head turns and 7.1 mm at the end. Worn
   equipment is part of the surface and is exported whole (`body_export.py` 1.1.0). 1.0.0 cut a backpack at the lower
   edge of its band: of the pack of e2e-01-field the lid was left, a plank of two triangles. 46 of 100 strands lay on
-  it at frame 0, 23 went through the outline of the pack, and they dropped off it when the head moved (147 mm in one
+  it at frame 0, 23 went through the outline of the pack, and they dropped off it when the head moved (146 mm in one
   frame of the command's head turn). An item with an open edge is left out of the surface. The upper arms stand beside
   it as two capsules a side, fitted to the outermost layer of the sleeve from the shoulder joint to the elbow and
   carried by the bone of the upper arm (`armCapsules`, `ARM_RULES`): without them hair that slid over the edge of the
@@ -361,7 +361,7 @@ item comes off; those describe 1.7.0 and earlier.
   point goes faster than hair falls (1 m/s) and what the body does at its place, also where contacts and segment
   lengths would move it farther. The drag and the pull bound what drives a strand, not what the solve makes of it: a
   segment that found no way out near where it was started from another direction at once (next item), and a lock went
-  over in one frame, 78.7 mm under a nod of 6.5° and up to 147 mm where hair lay on the lid of a backpack. A point
+  over in one frame, 78.7 mm under a nod of 6.5° and up to 146 mm where hair lay on the lid of a backpack. A point
   that would go farther goes that part of the way, turned about the point before it, so that its segment keeps its
   length, and is led out of what it meets there only where a place at its length is found; where none is, it stands in
   that body for the frames the way takes. Led out, it can go a little beyond the bound: 46 mm in a frame in one of 30
@@ -420,8 +420,8 @@ item comes off; those describe 1.7.0 and earlier.
   38.5 mm (e2e-02) out of it, and hair between a wall and the head that wall cuts into cannot rest. `hoodContainer` stays
   for the tests, as a hood that leaves the hair no room.
 - **Radial surfaces (collision 1.6.0).** Below its lowest grid row a radial solid fades out straight down instead of
-  ending at the row: the radius jumped there by up to 158 mm (head) and 225.5 mm (torso). A container's wall still ends
-  there (`'cut'`). No groom changes ([VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#close-out-hair-dynamics-180)).
+  ending at the row: the radius jumped there by up to 173 mm (head of e2e-02; 158 mm on e2e-01) and
+  225.5 mm (torso). A container's wall still ends there (`'cut'`). No groom changes ([VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#close-out-hair-dynamics-180)).
   The one case of round T that only `gravityInBody: 'full'` brought to rest (long hair, rolled −30°, shoulder radius
   0.075, 'push') was this jump: it moved 4.07 mm a frame and rests with collision 1.6.0 on 1.7.0's solver.
 - **Children beside their guide (representations 1.5.1, `resolveStrandCollisions`).** Decision: a child whose guide is

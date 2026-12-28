@@ -526,8 +526,9 @@ did. It reads two kinds of points, and each metric takes the worst of both:
 | sudden discontinuity | a jump of more than 1 mm or 0.5° that remains when time is narrowed to 0.1 ms; a renderer that cannot be sampled between frames is judged against the planned step instead (2 mm) |
 | unexplained lock loss | a planted point or sole vertex more than 3 mm above or 2 mm below the floor, moving more than 2 mm in a frame, or more than 5 mm from its plan, without a reason code on its own foot and window |
 
-The 2 mm of the planned step are a rule for planned motion, not for people: of 250 recorded walks the path of the pelvis breaks it
-in 230 at 24 fps and in 7 at 60 (a foot is stopped by the floor within one frame). No detector can pass those walks and still find
+The 2 mm of the planned step are a rule for planned motion, not for people: of 250 recorded walks (Fukuchi, Fukuchi and Duarte
+2018) the path of the pelvis breaks it in 230 at 24 fps and in 7 at 60 (a foot is stopped by the floor within one frame).
+No detector can pass those walks and still find
 every injected jump of the same size: a walk that breaks the rule at one frame is a walk that passes it with a jump injected there.
 A schedule that carries its plan is compared with the step of the plan itself, so the rule does not judge it.
 

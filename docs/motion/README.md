@@ -787,8 +787,8 @@ a step aside at the place, or a free arm held in front of the body (1.2.0). Trac
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
   and lean are foundations: paths and contact plans without a scenario that exercises them.
 - **Three bodies end to end, three specs.** The reference, moved and left specs complete on e2e-01, e2e-02 and e2e-03
-  (tables above), and so do counters of up to 1.1 m, apart from the table and right beside it. Other surfaces, heights and bodies
-  are not tested.
+  (tables above), and so do counters of up to 1.1 m, apart from the table and right beside it; higher ones are in the table of
+  counters above. Other surfaces and bodies are not tested.
   - **Before 1.1.0.** On e2e-02 every standing grip put the hand 20.6–41.0 mm into the table. On e2e-03 every variant
     was infeasible: the cup is 0.47 hand lengths across, outside the 0.1–0.4 range of the cylindrical and wrap
     grasps.

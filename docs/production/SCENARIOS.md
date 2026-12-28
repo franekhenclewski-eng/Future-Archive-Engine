@@ -294,7 +294,8 @@ belong to this record only.
 
 1. **Motion reference** (`npm run motion -- sheet reference --mode validation`, 1.8 min, load 2.64 → 5.24): writes to
    `$FAE_OUTPUT_DIR/_motion/cup-reference/`. Track 446 frames, hash `c55e1ecc199944e7534d35c6`, equal to the value
-   recorded in [../motion/README.md](../motion/README.md) (deterministic); verdict ok, motion QC 0 findings. Foot slide
+   that [../motion/README.md](../motion/README.md) recorded then, for motion engine 0.3.0
+   (deterministic); verdict ok, motion QC 0 findings. Foot slide
    1.8445 mm per frame (warn 2), foot drift 7.76 mm (warn 10), foot penetration 3.47 mm (warn 5), contact gap
    4.01 mm (tolerance 5), attachment deviation 0. **Validation only**: the motion engine is off in production. These are
    the values of motion engine 0.3.0, which this run had. Engine 0.4.0 changed the walk: the same scenario

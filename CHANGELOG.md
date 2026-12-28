@@ -82,8 +82,8 @@ The plan:
   that names the fix (for one too soon after a look to the side: the first start that works). Every sit has one way that it
   faces, and one that would be more than 28° off it is refused, with the action at fault and the nearest start at which it
   works, tried out by the plan (over its seat a figure could sit up to 162° away from the `turn` that led into the sit
-  without a word, and 44 of 131 starts that a message named did not work). Seated feet are planned, held and measured (they
-  were up to 35 mm off in Three.js and 10 mm in the floor in Cycles).
+  without a word, and 78 of 242 starts that a message named did not work in 1000 random scenes; now all 602 in 2000 do).
+  Seated feet are planned, held and measured (they were up to 35 mm off in Three.js and 10 mm in the floor in Cycles).
 - **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in one frame),
   the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
   after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at

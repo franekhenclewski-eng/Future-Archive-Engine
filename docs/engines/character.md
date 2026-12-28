@@ -108,7 +108,7 @@ character changes are not in it.
     in the step before it: the walk takes one step more or less where that makes the room.
   - A sit that is written for before its walk comes to rest is judged as the character stands, by what was asked of it until
     then: its refusal names a start, and a character that the walk's last steps have turned as asked sits down.
-  - A cast member's character file that is not valid is named in one line, path and reason.
+  - A cast member's character or appearance file that is not valid, or no JSON at all, is named in one line, path and reason.
 - 3.1.0 — close-out of global stage 4 (Part VI). Contract unchanged. **The clothes of the procedural figure bend with its
   trunk** (`runtime/garment.ts`): the cloth of the trunk is one surface from the hem to the neck, skinned to bones of its own that
   follow the joints; zip, harness, lanyard, pockets, badges, tool and radio take their place from the cloth under them. Before, a
