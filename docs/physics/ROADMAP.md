@@ -82,9 +82,12 @@ vertices per item per pose). The case-by-case table is in the
   poses of two characters (G12, a hand on its way through a loose hem; as frames of a motion they pass), and 3 of 465
   blends in which the vertices move in a straight line, which shortens an arm to a fifth of its length;
 - `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of
-  the character and motion engines, and the physics engine gets no grasp of its own.
+  the character and motion engines, and the physics engine gets no grasp of its own;
+- a driven walk on a generated ragdoll: PASS (F01–F03, three bodies,
+  [motion/README.md](../motion/README.md#the-walk-on-the-ragdoll)).
 
-Still open: no renderer draws the fitted garments; Addendum T case 3 belongs to C10.
+Still open: no renderer draws the fitted garments; Addendum T case 3 belongs to C10; a balancing walk or a run on a
+ragdoll is NOT VERIFIED and not scheduled in any Part yet.
 
 **Left for later Parts**, as Part II saw it. From section 21 of the [implementation
 report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
@@ -141,7 +144,8 @@ The plan below is kept as written.
   - temporal coherence of the garment fit (done in Part VI: a frame of a motion is placed from the frame before it);
   - foot release on a pulling force (the reserved field `pullFraction` was removed in Part VI: nothing read it);
   - the hand-held attachment regions (decided in Part VI: the grasp of the character and motion engines holds them);
-  - foot anchors on walking and running ragdolls.
+  - foot anchors on walking and running ragdolls (done in Part VI for a walk whose legs are driven; a balancing walk and a
+    run: NOT VERIFIED).
 
 ## Part V — Face and hair (S3-7, S3-8)
 

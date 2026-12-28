@@ -46,14 +46,15 @@ stage 9.
 
 - **Two audits, merged.** Both ran on 2026-12-11: one for stages 1–5 (87 entries only there) and one for stages 6–9
   (88 only there). 6 resources appeared in both and were merged into one entry each, with a `mergeNote`:
-  `opencolorio`, `ocio-config-aces`, `colour-science`, `rhubarb-lip-sync`, `git-lfs`, `dvc`. Total: 181 entries.
+  `opencolorio`, `ocio-config-aces`, `colour-science`, `rhubarb-lip-sync`, `git-lfs`, `dvc`. Total: 181 entries. Two data
+  sets were added at the close-out of Stage III Part VI (global stage 4), `rbds-running` and `wbds-walking`: 183 now.
 - **What the audits downloaded.** Only licence texts, small metadata pages and HTTP headers. Resources were downloaded
   afterwards, in a separate acquisition step (section 4).
 - **Versions** come from registry.npmjs.org, pypi.org, download.blender.org listings, or files on the projects'
   default branches, as served on the check date. GitHub release pages and the GitHub API could not be read.
 - **Verified licence** (`licence.verified: true`) means that a primary licence text, or an official licence or terms
   page, was fetched and read on the check date. `licence.url` names what was read; for installed software it is a
-  local file. 164 entries are verified, 17 are not. Where the licence is not verified, the fields `commercialUse`,
+  local file. 166 entries are verified, 17 are not. Where the licence is not verified, the fields `commercialUse`,
   `redistribution` and `modification` are conservative placeholders, not findings. A verified licence alone does not
   make a resource usable in production: see `productionEligible`.
 - **DOWNLOADED AND VERIFIED** means: downloaded, pinned by SHA-256, compared with an upstream-published hash where one
@@ -102,20 +103,20 @@ total.
 | DOWNLOADED AND VERIFIED | 30 | 7 | 1 | 2 | 1 | 6 | 4 | 6 | 9 | 6 |
 | INSTALLED AND CONFIGURED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PREPARED FOR FUTURE INTEGRATION | 7 | 0 | 0 | 0 | 2 | 2 | 0 | 0 | 3 | 0 |
-| REQUIRES FURTHER EVALUATION | 51 | 6 | 9 | 8 | 12 | 10 | 6 | 6 | 2 | 4 |
+| REQUIRES FURTHER EVALUATION | 53 | 6 | 9 | 8 | 14 | 10 | 6 | 6 | 2 | 4 |
 | REJECTED — LICENSE | 35 | 0 | 2 | 7 | 9 | 4 | 6 | 6 | 2 | 4 |
 | REJECTED — TECHNICAL COMPATIBILITY | 6 | 0 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 1 |
 | NOT REQUIRED | 16 | 0 | 1 | 0 | 1 | 3 | 1 | 3 | 2 | 7 |
-| all entries | 181 | 23 | 23 | 22 | 32 | 29 | 25 | 23 | 28 | 27 |
+| all entries | 183 | 23 | 23 | 22 | 34 | 29 | 25 | 23 | 28 | 27 |
 
 Stages: S1 Visual & Rendering; S2 Rendering Engine Evaluation & Technology Selection; S3 Character & Anatomy; S4
 Physics & Animation; S5 Assets & Environment; S6 Audio & Cinematic Effects; S7 Story & Content Generation; S8
 Post-Production & Delivery; S9 Production Orchestration & Optimization.
 
-- Decision: evaluate-only 57, reject 52, already-available 35, download-now 30, prepare-later 7.
-- Production eligibility: yes 72, conditional 63, no 46.
-- Category: software 57, library 49, model-weights 23, dataset 20, format-or-spec 13, asset-pack 11, service 8.
-- Licence read on the check date: 164 yes, 17 no.
+- Decision: evaluate-only 58, reject 52, already-available 36, download-now 30, prepare-later 7.
+- Production eligibility: yes 72, conditional 65, no 46.
+- Category: software 57, library 49, model-weights 23, dataset 22, format-or-spec 13, asset-pack 11, service 8.
+- Licence read on the check date, or for the two added data sets on 2026-12-23 and 24: 166 yes, 17 no.
 
 To recount from the registry:
 
@@ -138,7 +139,7 @@ Section 9 of the addendum asks to keep five things apart. This is where each res
 | Implemented and tested | FAE code uses the resource today, and that code has tests | the ALREADY AVAILABLE resources in the table below |
 | Downloaded and verified | status DOWNLOADED AND VERIFIED (definition in section 1) | 30 (section 4) |
 | Prepared but not integrated | prepared for future integration (nothing fetched); the 30 downloaded resources are also not integrated, so this class overlaps the one above | 7 prepared (section 6); with the downloaded ones, 37 resources that no FAE code uses |
-| Evaluated but not selected | REQUIRES FURTHER EVALUATION, REJECTED (licence or technical) or NOT REQUIRED | 51 + 35 + 6 + 16 = 108 (section 5) |
+| Evaluated but not selected | REQUIRES FURTHER EVALUATION, REJECTED (licence or technical) or NOT REQUIRED | 53 + 35 + 6 + 16 = 110 (section 5) |
 | Not yet investigated | licences that could not be read, checks that were not run, and anything not in the registry | section 8 |
 
 ### Implemented and tested
@@ -428,7 +429,7 @@ Licence read and source reachable; nothing fetched. Each waits for the stage tha
 | id | stages | Part | licence | known size | waits for |
 | --- | --- | --- | --- | --- | --- |
 | cmu-mocap | 4 | IV | LicenseRef-CMU-Mocap | 1.08 GB | Part IV: 5–10 clips (walk, sit, reach, turn) retargeted in Blender and compared with the procedural gait. Plain-HTTP source: check by SHA-256. Keep clips and retargeted derivatives out of git. |
-| 100style | 4 | IV | CC-BY-4.0 | 1.47 GB | Part IV: optional second source after the CMU subset works. |
+| 100style | 4 | IV | CC-BY-4.0 | 1.47 GB | Optional second source of clips after the CMU subset works. Three clips were read for measurements in the close-out of Part VI and deleted. |
 | polyhaven-textures-models | 5 |  | CC0-1.0 | not known | Stage 5: terrain and ground materials for one exterior set, chosen by the owner and registered in the asset registry. Assets are chosen one by one. |
 | nasa-3d-resources | 5 |  | LicenseRef-NASA-Media-Usage-Guidelines | not known | Stage 5, or story selection in stage 7 (`futureIntegration` and `acquisitionNote`; until the correction in section 8, `futureIntegration` said "Stage 6 story selection" in the older numbering): only when a script needs real spacecraft; per-asset owner review. NASA insignia are not public domain. |
 | vmaf | 8 |  | BSD-2-Clause-Patent | not known | Stage 8: a WARN-level encode-fidelity QC metric. The downloaded static ffmpeg build has the libvmaf filter (see `ffmpeg-static-build`). |
@@ -601,18 +602,19 @@ re-verified.
   libigl, garmentcode, ansur-ii.
 - REJECTED — LICENSE (7): makehuman-app, smpl-family, flame-head-model, mb-lab, charmorph, metahuman, mixamo.
 
-### Stage 4 — Physics & Animation (32 entries)
+### Stage 4 — Physics & Animation (34 entries)
 
 Rapier is the default solver behind FAE's solver adapter (physics engine, opt-in). Since Stage III Part VI, Jolt is an
 optional second solver that a caller has to choose by name ([JOLT_ADAPTER.md](../physics/JOLT_ADAPTER.md)). MuJoCo,
 Warp and IPC Toolkit are open. Of the human motion data, CMU and 100STYLE are prepared; AMASS, LAFAN1, Bandai-Namco,
-MANO and the MDM models are non-commercial. Rhubarb (lip sync, Part V) is downloaded.
+MANO and the MDM models are non-commercial. The runners and walkers of Fukuchi and Duarte were measured, not kept.
+Rhubarb (lip sync, Part V) is downloaded.
 
 - ALREADY AVAILABLE (4): blender-cycles, rapier-deterministic, blender-physics, jolt-physics.
 - DOWNLOADED AND VERIFIED (1): rhubarb-lip-sync.
 - PREPARED FOR FUTURE INTEGRATION (2): cmu-mocap, 100style.
-- REQUIRES FURTHER EVALUATION (12): ict-facekit, blender-rigify, three-vrm, libigl, garmentcode, mujoco, myosuite,
-  nvidia-warp, ipc-toolkit, quaternius-ual, three-vrm-springbone, closed-chain-ik.
+- REQUIRES FURTHER EVALUATION (14): ict-facekit, blender-rigify, three-vrm, libigl, garmentcode, mujoco, myosuite,
+  nvidia-warp, ipc-toolkit, rbds-running, wbds-walking, quaternius-ual, three-vrm-springbone, closed-chain-ik.
 - REJECTED — LICENSE (9): smpl-family, flame-head-model, mixamo, amass, lafan1, bandai-namco-motion, mano-hand-model,
   motion-diffusion-models, houdini-apprentice.
 - REJECTED — TECHNICAL COMPATIBILITY (3): physx-5, ammo-js, nvidia-audio2face-3d.

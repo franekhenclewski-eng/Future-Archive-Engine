@@ -63,8 +63,9 @@ of P01–P15 and changes none of their thresholds.
   (`tests/physics-feet.test.ts`) asserts P04 pass for the anchored step.
 - **P10 is unchanged.** It compares every low, slow sample of a foot with the first one. That is right for a standing
   pose and reads a whole stride as sliding: in the step case P10 fails with 300 mm in the unanchored and in the
-  anchored run ([benchmarks/feet.json](benchmarks/feet.json), `cases[foot-step].runs[].P10`). F02 measures the same
-  drift stance by stance, beside P10.
+  anchored run ([benchmarks/feet.json](benchmarks/feet.json), `cases[foot-step].runs[].P10`). For a foot that
+  steps, F02 takes the place of P10: the same drift under the same 10 mm limit, stance by stance. The gate of a step or
+  a walk is P02 and F01–F03; P10 is recorded there and counts only for a standing body (`npm run physics -- feet`).
 
 ## Status values of the three sets
 
@@ -177,9 +178,10 @@ says they do. They stand beside P02 and P10 and use their thresholds (`QC_THRESH
 | F03 | released foot follows the animation | where the animation has a foot above the contact height: horizontal distance from its track, and its lowest height while the track is above 2 cm | ≤ 10 mm from the track and above the ground | fail otherwise; not-applicable when no foot leaves the ground |
 
 - In the committed [benchmarks/feet.json](benchmarks/feet.json) F01–F03 are computed for the two step cases
-  (`cases[].checksAnchored`): the released step passes all three (F02 0.57 mm; F03 0.14 mm from the track, lowest
-  20.12 mm while the track is above 2 cm); the never-released step fails all three (F01 31.45 mm at the end, F02
-  24.12 mm, F03 304.18 mm from the track). For the four generated bodies the file holds P02 and P10, not F01–F03.
+  (`cases[].checksAnchored`) and for the three walks (`cases[<body>-walk].runs[].checks`, all pass): the released step
+  passes all three (F02 0.57 mm; F03 0.14 mm from the track, lowest 20.12 mm while the track is above 2 cm); the
+  never-released step fails all three (F01 31.45 mm at the end, F02 24.12 mm, F03 304.18 mm from the track). For the
+  four standing bodies the file holds P02 and P10, not F01–F03.
 - Tests (`tests/physics-feet.test.ts`, describe "release"): "a foot the animation lifts is let go, follows its track
   and is anchored again where it lands", "an anchor that is never released holds the foot back, and every check says
   so" and "F03 is not applicable, not passed, when no foot leaves the ground".

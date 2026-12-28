@@ -295,7 +295,11 @@ belong to this record only.
    `$FAE_OUTPUT_DIR/_motion/cup-reference/`. Track 446 frames, hash `c55e1ecc199944e7534d35c6`, equal to the value
    recorded in [../motion/README.md](../motion/README.md) (deterministic); verdict ok, motion QC 0 findings. Foot slide
    1.8445 mm per frame (warn 2), foot drift 7.76 mm (warn 10), foot penetration 3.47 mm (warn 5), contact gap
-   4.01 mm (tolerance 5), attachment deviation 0. **Validation only**: the motion engine is off in production.
+   4.01 mm (tolerance 5), attachment deviation 0. **Validation only**: the motion engine is off in production. These are
+   the values of motion engine 0.3.0, which this run had. Engine 0.4.0 changed the walk: the same scenario
+   (`npm run motion -- scenario reference --mode validation`) has 467 frames, hash `62076826176b39bd38a0dad9`, verdict ok,
+   0 findings, foot slide 0.0078 mm per frame, foot drift 0.042 mm, foot penetration 1.92 mm, contact gap 4.01 mm and
+   attachment deviation 0; the Blender sheet was not rendered again.
 2. **Seated still** (`stills testbed-seated-posture S01:1 --quality preview`, 0.15 min, 4261 ms, SwiftShader): the
    validator gives no seat warning for the committed staging; a probe copy with the sit target at 0.72 m was warned
    "sit target height 0.72 m, but the stool "stool" seat is at 0.65 m — use 0.65", so the check is live.

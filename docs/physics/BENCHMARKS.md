@@ -282,6 +282,9 @@ is (`original`) and with ground anchors on the planted feet (`anchored`). Thresh
 | e2e-01-standard-field | fail 5.16 mm → pass 0.16 mm | pass 8.7 mm → pass 1 mm | 379 / 400 ms |
 | e2e-02-tall-heavy | fail 5.16 mm → pass 0.12 mm | pass 7.6 mm → pass 0.9 mm | 370 / 419 ms |
 | e2e-03-senior-petite | pass 4.52 mm → pass 0.19 mm | fail 12.5 mm → pass 1.1 mm | 407 / 392 ms |
+| e2e-01-standard-walk (1.2 m, 3 steps) | pass 0.07 mm → pass 0.02 mm | fail 1200 mm → fail 1200 mm | 1127 / 837 ms (beside other work) |
+| e2e-02-tall-heavy-walk (1.2 m, 3 steps) | pass 0.09 mm → pass 0.11 mm | fail 1200 mm → fail 1200 mm | 1005 / 956 ms (beside other work) |
+| e2e-03-senior-petite-walk (1.2 m, 4 steps) | pass 0.02 mm → pass 0.02 mm | fail 1200 mm → fail 1200 mm | 856 / 1306 ms (beside other work) |
 | loaded feet, 0.9 kg under 32 kg (2 s) | pass 2.23 mm → pass 0.04 mm | fail 10.9 mm → pass 0.5 mm | 20 / 20 ms |
 | loaded feet, 8 kg under 32 kg (2 s) | pass 0 mm → pass 0 mm | pass 0.1 mm → pass 0.1 mm | 20 / 21 ms |
 | foot-step (2.6 s) | pass 0.07 mm → pass 0.07 mm | fail 300 mm → fail 300 mm | 29 / 36 ms |
@@ -292,6 +295,8 @@ is (`original`) and with ground anchors on the planted feet (`anchored`). Thresh
   four bodies. The times now in the file were taken beside other work and are several times longer.
 - P10 reads the step's whole stride as 300 mm of sliding in both runs; F01–F03 judge the step stance by stance and pass
   for the released step ([PHYSICAL_QC.md](PHYSICAL_QC.md)). The never-released step fails P02, P04, P10 and F01–F03.
+- P10 reads the walks' stride the same way (1200 mm); F01–F03 pass for all three in both runs. The walks were timed while
+  other jobs shared the CPU; the times of the other rows are of an idle machine.
 
 ## Re-running the Part II benchmarks
 

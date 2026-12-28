@@ -183,7 +183,7 @@ export const LIMITATIONS = Object.freeze({
   'motion-running': {
     scope: 'upstream',
     source: 'docs/character-detail/CARRYOVER.md',
-    statement: 'the run gait of the motion engine is not validated',
+    statement: 'the run gait of the motion engine is a validation gait (tested against recorded runners), not the run that productions draw',
     quote: '| running | motion, Part IV | not validated |',
   },
   'motion-grasp': {

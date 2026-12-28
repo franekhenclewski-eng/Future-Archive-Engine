@@ -401,9 +401,12 @@ Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/g
 - **Cost.** One solve of a pose with its measurements takes 386 to 1284 ms of CPU time, 1.3 to 6.8 times that of fit
   1.0.0. A frame of a motion also needs every frame before it and the three after it; peak RSS 387–441 MB
   ([physics/BENCHMARKS.md](physics/BENCHMARKS.md)).
-- **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies) and on a synthetic step.
-  Walking or running on a generated ragdoll: NOT VERIFIED. Anchors end where the foot track says the foot is no longer
-  planted ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
+- **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies), on a synthetic step and on
+  a 1.2 m walk of the motion engine on three bodies: F01, F02 (at most 3.62 mm of 10) and F03 (at most 1.23 mm of 10)
+  pass, a 0.25 kg part on the belt stays within 0.003 mm. In that walk the pelvis and legs are driven, so the feet do
+  not carry the body's weight; a balancing walk and a run on a ragdoll: NOT VERIFIED
+  ([motion/README.md](motion/README.md#the-walk-on-the-ragdoll)). Anchors end where the foot track says the foot is no
+  longer planted ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
 - **Equipment.** A hand-held part is an interface: the grasp belongs to the interaction engine
   ([motion/INTERACTION.md](motion/INTERACTION.md)), the physics engine has none. `kinematic` and `transform-driven`
   parts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
@@ -558,20 +561,41 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
 The motion engine is validation only and disabled by default; no production stage, approved project or ARCHIVE
 001–003 uses it ([motion/README.md](motion/README.md)).
 
-- **Procedural motion only.** No motion capture or reference data; gaits and timings are procedural, and most motion QC
-  thresholds are provisional engineering values (`MOTION_QC_PROVISIONAL`), not calibrated against measured human
-  motion.
+- **Procedural motion only.** Gaits and timings are procedural. Since engine 0.4.0 the walk is held against 42 recorded
+  walkers, the run against 31 recorded runners, and the thresholds of motion QC were compared with free motion capture
+  of one person walking and running (100STYLE, CC-BY-4.0). None was relaxed; foot slide, foot drift, pose pop and the
+  ankle limit are stricter than the captured motion. A comparison is not a calibration, so all but two thresholds stay
+  provisional (`MOTION_QC_PROVISIONAL`; [motion/README.md](motion/README.md#thresholds-against-motion-capture)).
+- **The walk lies inside the range of people, not in its middle.** Its knees, its feet and the path of its hips stay
+  within the range of the 42 walkers (the knee at most 14.9° as a foot lands and 18.7° on the planted leg as the other
+  foot lands; walkers at most 15.8° and 19.6°, half of them under 0.6° and 8.1°), so the knees are softer than most
+  people's ([motion/README.md](motion/README.md#locomotion)). A walk may end with one foot up to 8° off the goal's
+  heading, a turn that is not worth two more steps; a walk of three or more steps that comes in at less than 41° ends
+  exact.
 - **No dynamics.** Balance is a static support-polygon check; grip forces are a friction estimate. Nothing in the
   reference scenario is physically simulated.
 - **Primitives.** Pick, place and carry run end to end in the reference scenario; pass, push, pull, support, door,
   drawer, button and lean are foundations without a scenario.
-- **The run is not validated.** The planner and synthesis produce a run, but no test or scenario checks it; a probe
-  exceeded the walk's per-frame knee and pelvis bounds ([motion/README.md](motion/README.md) "Limits").
-- **Three bodies, one spec.** Since cup scenario 1.1.0 (Stage III Part V rounds B1 and C2) the reference scenario
-  completes 16 of 16 stages on e2e-01, e2e-02 (knee bend) and e2e-03 (`large-diameter` grasp, approach on an 80 mm
-  arc). Only the reference spec was run on e2e-02 and e2e-03. e2e-03 keeps 6 QC warnings after recovery, all in the
-  walk to the table (the gait's foot.L creep, drift 17.8 and 20.1 mm); e2e-02 builds take 23–33 s because of the
-  knee-bend search ([motion/README.md](motion/README.md)).
+- **The run of this engine is a validation gait.** Its `GAITS.run` is tested on three bodies. On a straight 10 m its
+  cadence, flight, landing place, pelvis range, stance knee and the change of its hips and knees in a frame lie inside
+  those of 31 runners at 2.5 m/s. A run that leaves the body's heading by more than 20° turns on the spot first; at 20°
+  the inner edge of the sole of e2e-03 is up to 5.0 mm in the floor (4.96 mm measured, bound 5 mm), 4.3 mm straight
+  ahead. It has no change between walk and run, and no scenario uses it
+  ([motion/README.md](motion/README.md#the-run)). The run that productions draw is another one
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md), "Runs").
+- **Three bodies, three specs.** The reference, moved and left cup specs complete 16 of 16 stages on e2e-01, e2e-02
+  (knee bend) and e2e-03 (`large-diameter` grasp, raised approach), nine runs without one QC finding and without any
+  part of the body in a surface or, outside the grip, in the cup. A higher counter completes up to 1.1 m on all three,
+  also one right beside the table (e2e-01 apart from the table up to 1.15 m, e2e-02 up to 1.4 m); on e2e-01, beside the
+  table at 1.1 m, the cup stands 0.8° off upright. Above that `carry-walk` and `place-transfer` fail: over a counter as
+  high as the shoulder the wrist leaves the 5° within which the cup stays upright (e2e-03 at 1.15 m 9.2°, e2e-01 at
+  1.2 m 7.2° and at 1.3 m 23.3°). Even the best position of the arm at the place is 3.3° (e2e-03 at 1.15 m) and 4.2° off
+  (e2e-01 at 1.2 m), and the walk adds to that. Other surfaces and bodies are not tested; e2e-02 builds take 24–43 s
+  because of the knee-bend search ([motion/README.md](motion/README.md#reference-scenario)).
+- **The cup scenario measures the skeleton, not the skin.** Digits are capsules, the soles points, the rest of the arms,
+  the legs and the trunk lines between their joints. With the skin on it nothing is more than 1 mm in a surface on the
+  nine runs and at a counter of 1.1 m, but in the grip the skin is not pressed in: the ball of the thumb is 8 to 16 mm
+  and the fingers up to 6 mm inside the cup while their capsules touch it.
 - **Deformation on motion was not stable (until engine 0.7.0).** Deforming every frame of the reference track with the
   default correctives of Part IV gave up to 25.9 mm of correction change per frame and changes far larger than the
   skin's motion at 1/16 and 1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 was not solved

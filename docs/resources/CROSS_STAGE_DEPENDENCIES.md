@@ -23,7 +23,7 @@ Checked on 2026-12-11. Nothing here is a decision or an integration: it records 
   `futureIntegration`, `compatibility`), with the entry id. *Planned*: the "builds on" column of
   [CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md), which uses global numbers since
   2026-12-20.
-- **Candidates** are the 124 registry entries that are not rejected and not NOT REQUIRED: ALREADY AVAILABLE (AA),
+- **Candidates** are the 126 registry entries that are not rejected and not NOT REQUIRED: ALREADY AVAILABLE (AA),
   DOWNLOADED AND VERIFIED (DV), PREPARED FOR FUTURE INTEGRATION (PF) and REQUIRES FURTHER EVALUATION (RE). Generated
   tables use only candidates unless they say otherwise.
 - Stage numbers quoted from registry text are global numbers, except where this page says otherwise.
@@ -315,7 +315,7 @@ are Stage III Parts inside global stage 4.
 | `three-vrm` | RE | 3, 4 | IV, V | Stage III Part IV: use the humanoid bone list as the neutral naming for a retargeting map; no format adoption. |
 | `rhubarb-lip-sync` | DV | 3, 4, 6 | V | Stage III Part V: prototype viseme track -> jaw/lip shape keys on one talking shot; needs the facial rig of S3-7 first. |
 | `gltf-validator` | DV | 3, 5 |  | Stage 5: gate in the asset adapter (docs/character-system/ASSET_VALIDATION.md already defines FAE-level checks; this adds format-level ones). |
-| `100style` | PF | 4 | IV | Stage III Part IV: optional second source after the CMU subset is working. |
+| `100style` | PF | 4 | IV | Optional second source of clips after the CMU subset is working; used once for measurements only (close-out of Part VI). |
 | `blender-physics` | AA | 4 | II, V | Stage III Part II/V: garment drape on generated bodies and hair secondary motion, baked and replayed in both renderers. |
 | `closed-chain-ik` | RE | 4 | IV | Stage III Part IV step 1 (arm IK to a solved grip frame): compare against an analytic two-bone solver first. |
 | `cmu-mocap` | PF | 4 | IV | Stage III Part IV: pick 5-10 clips (walk, sit, reach, turn), retarget in Blender, compare with the procedural gait on the S02 locomotion metrics. |
@@ -325,7 +325,9 @@ are Stage III Parts inside global stage 4.
 | `myosuite` | RE | 4 | IV | Stage III Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems. |
 | `nvidia-warp` | RE | 4 | II, III, V, VI | Stage III Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU. |
 | `rapier-deterministic` | AA | 4 | I, II, IV, VI | Current; the locked version is the newest published. |
+| `rbds-running` | RE | 4 | IV | None planned: measured for the bounds of the motion engine's run (docs/motion/README.md) and the run of the locomotion plan (docs/FOOT_CONTACT.md). |
 | `three-vrm-springbone` | RE | 4 | V | Stage III Part V (S3-8): reference implementation to compare against an in-house deterministic spring chain. |
+| `wbds-walking` | RE | 4 | IV | None planned: measured for the bounds of the motion engine's walk (docs/motion/README.md) and of the straight walk of the locomotion plan (docs/FOOT_CONTACT.md). |
 | `quaternius-ual` | RE | 4, 5 | IV | Needs the owner's decision (or the author's written confirmation of CC0) before any download. |
 | `git-lfs` | AA | 5, 9 |  | Stage 9: use only with owner approval of the hosting quota; otherwise manifest + external storage. |
 | `cmudict` | DV | 6, 7 |  | Stages 6–7: use in the story validator (speakable-word check, syllable-based duration estimate) and as a permissive G2P base. |

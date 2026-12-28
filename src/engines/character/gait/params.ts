@@ -1,10 +1,13 @@
 /**
  * Gait parameters of the locomotion plan.
  *
- * The first part is moved unchanged in value from the motion engine (src/engines/motion/locomotion.ts, Stage III
- * Part IV, global stage 4, which re-exports it): the calibrated walk and run (Froude number v²/(g·L), step ratio, double support,
- * clearance, roll pitches; Alexander 1989, "Optimization and gaits in the locomotion of vertebrates", Physiol. Rev. 69),
- * the locomotion planning constants and the swing and turn timing of `planFootsteps`. Motion's numbers do not move.
+ * The first part came unchanged in value from the motion engine (src/engines/motion/locomotion.ts, Stage III Part IV,
+ * global stage 4): the calibrated walk and run (Froude number v²/(g·L), step ratio, double support, clearance, roll
+ * pitches; Alexander 1989, "Optimization and gaits in the locomotion of vertebrates", Physiol. Rev. 69), the locomotion
+ * planning constants and the swing and turn timing of `planFootsteps`. The motion engine re-exports the constants and
+ * uses the timing. Since its 0.4.0 it has gaits of its own: this walk landing at 15° and lifting at 45°, a run of its
+ * own values, and a `blendGait` that keeps its walk's toe-off while it starts and stops. A change here still changes
+ * motion's walk.
  *
  * The second part is new for the plan (locomotion 2.0.0): `PLAN_WALK` (the walk with a 30° walking turn and the speed, step and
  * cadence model of the plan), the step length / double support / cadence of a speed, the speed band and the action
@@ -105,7 +108,10 @@ export function blendGait(gait: GaitParams, pace: number): GaitParams {
   };
 }
 
-/** Largest ankle dorsiflexion (degrees) a planted foot keeps flat; beyond it the heel rises about the ball. */
+/**
+ * Largest ankle dorsiflexion (degrees) a planted foot kept flat in the motion engine up to its 0.3.0. No code reads it
+ * since 0.4.0; kept because it is an export.
+ */
 export const MAX_STANCE_DORSIFLEXION = 15;
 /** a leg reaches at most this fraction of its hip → knee → ankle length, so the knee keeps a little bend */
 export const LEG_REACH = 0.985;

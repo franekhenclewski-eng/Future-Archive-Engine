@@ -272,7 +272,7 @@ holds it.
 | `procedural-stand-in` | drawn | without an identity model Three.js draws a cinematic member procedurally | [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md) |
 | `H1`, `H2`, `C10` | upstream | deformation correctives on real tracks; jumps; the C10 poses | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
 | `C5` | upstream | garment layer fit (e2e-02, sit pose) | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
-| `motion-running`, `motion-grasp` | upstream | the run gait is not validated; grasping beyond the reference scenario is not built | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
+| `motion-running`, `motion-grasp` | upstream | the motion engine's run is a validation gait, not the run that productions draw; grasping beyond the reference scenario is not built | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
 | `hair-dynamics` | upstream | hair and secondary motion are approximate dynamics, not a physical hair simulation | [../character-detail/README.md](../character-detail/README.md) |
 
 ## Upstream engines and the activation path

@@ -469,6 +469,103 @@ Changed and fixed besides:
   labels were not escaped; both are fixed).
 - Still opt-in and refused in production: no film changes, no shot key moves.
 
+### Motion engine 0.4.0: feet that hold their place, a run with bounds of its own
+
+Close-out of Stage III Part VI (global stage 4). Validation only: no production stage calls the motion engine, no shot
+key changes.
+
+- **Fixed: the planted foot crept.** While the heel rose, the ball of the foot moved up to 22.9 mm off its place
+  (e2e-03, 15.6 mm on e2e-01) when the body passed over it obliquely: the ankle's sideways limit clamped the foot and
+  the ankle stayed on its target. The foot now turns on the ball within what the ankle allows; the ball stays within
+  0.0 mm.
+- **Fixed: a foot jumped as it landed.** The swing arrived at the scheduled foot, the planted foot stood where the
+  ankle's limits put it: up to 18 mm in one sample of a walk and 22 mm of a run at 240 samples a second, and on the
+  last step of a walk the forefoot slapped down 17 mm in one frame and rose again. The swing now starts and ends at
+  the real planted foot, on a leg as long as the planted one (at most 0.8 mm in a walk and 2.6 mm in a run; the tip of
+  the toes 2.8 mm), and a plan is the same at any frame rate.
+- **Fixed: the walk went on soft knees.** The knee was bent 20–30° as a foot landed and 42–49° on the planted leg as
+  the other foot landed, and pushed off at 53–66°; now at most 14.9°, 18.7° and 46.1°, inside the range of 42 recorded
+  walkers (Fukuchi, Fukuchi and Duarte 2018: 15.8°, 19.6°, 51.0°) in straight, diagonal, curved and turning walks on
+  all three bodies. A body stands with its knees 8° bent instead of 16–18°; the hips of a walk are as high as such a
+  leg lets them be, never faster than 0.35 m/s down and 0.25 m/s up, and lowest and highest when the walkers' are; the
+  heel is 45° up as the foot lifts, and the foot is half way down 0.09 of a step after its landing, as theirs is.
+- **Fixed: walks at an angle.** Their steps came out up to a fifth longer than the longest of the gait (0.87 of the
+  leg instead of 0.72), and some set a foot so far across the other that it landed on one edge and settled by up to
+  3.9 mm in 1/240 s; they take one step more now. A way of more than 41° off the body's heading starts with a turn in
+  place (it was 50°, and one edge of a sole went up to 6.9 mm into the floor); and a walk ends facing its goal: a foot
+  was up to 14° off it and is now within 8°, a turn of 41 to 60° at the end takes the last three steps instead of two,
+  and the turn on the spot asks for each foot.
+- **Fixed: a foot that turned on its ball stopped dead** (its turning changed by up to 516° a second within 1/240 s,
+  now by at most 129°), and a walk that set off with the foot that had just turned folded the standing knee to 20.0°,
+  past any walker's.
+- **Fixed: the hips moved faster than the walk's own bound** (15.3, 15.6 and 15.7 mm per frame against 12): now at
+  most 11.0 mm on all three bodies.
+- **Fixed: the knee was thrown straight at the end of a swing**, up to 18.9° in one frame (e2e-03): the swinging foot
+  now travels as evenly as captured feet do (peak speed 1.5 times its mean instead of 1.875; captured 1.41). Knees
+  turn at most 14.7° in 1/30 s on all three bodies, and the pose-pop warnings of the walks are gone.
+- **Fixed: a cup carried into the edge of the surface it was taken to.** On e2e-03 it went 8.8 to 55 mm into the
+  counter or shelf; no stage measured it. Cup scenario 1.2.0 raises the cup on the way, elbow out to the side, when
+  the cup would enter the surface or pass it by less than 10 mm, and `carry-walk` fails when the cup or the hand does.
+  Every stage measures the hand against both surfaces; the lift and the carry walk used to report 0 without measuring.
+  The reference, moved and left specs complete on all three bodies.
+- **Fixed: the emptied hand swept through the cup.** Its way back led by the carry position, where the cup now stood:
+  the fingers passed up to 42 mm deep through it (e2e-01 10 mm and e2e-03 23 mm in the reference run) and no stage
+  measured them. The hand now comes straight in to the body, rises over the cup where that stands between the two, and
+  `recover` fails when it goes deeper than 1 mm. The stage lasts 1.8 s instead of 1.1: the elbow opened by up to 38.5°
+  in one frame, now by at most 14°. Every stage reports the largest turn of the arms (`armTurnDeg`).
+- **Fixed: no way back past a high counter.** On a counter of 1.1 m the emptied hand of e2e-01 went 19 mm into the
+  edge on its way to the standing pose, and beside a counter that stands right at the table the standing hand itself
+  hung in the table. The hand is now led down beside the surfaces, up to 0.2 m further out and 0.06 m further back,
+  and the body stands up to 0.3 m aside where its hand would hang in one; `recover` still fails, with the reason,
+  where no way exists. On e2e-03 the shoulder went 46.6° past its range: from a raised cup the elbow stays below the
+  hand now (`recoverElbow`). The hand that lets go backs off no further than 95 % of the arm (`backOffReach`): from a
+  stand aside the elbow snapped straight, 23° in one frame.
+- **Fixed: a wrist bent on the way to the place.** Of two turns of the cup that suited its rest and the pose above it
+  alike, one bent the wrist of e2e-01 by 5.7° half way there (`moved`). The choice looks at that pose as well.
+- **Fixed: a hand that opened into the surface.** The place took the least knee bend that brings the wrist within 5°
+  of its rest pose. A wrist 1° off led the opening little finger of e2e-02 2.5 mm into the counter, so a rest pose now
+  also needs room for the open hand.
+- **Fixed: a leaning cup was set down with its rim in the counter.** The stage and motion QC measured the middle of
+  the base; on e2e-01 the cup leant by 0.8° at 1.1 m beside the table and its rim was 1.3 mm in the top. It is set
+  down on its rim now, and the gap is that of its lowest point.
+- **Fixed: a heel through the table on the way to the counter.** The place to stand was chosen by the soles where they
+  stand. With the left hand, a heel of e2e-02 passed 1.1 mm deep through the table as the foot turned on its ball. The
+  walk there is measured now, frame by frame.
+- **Fixed: fingers through the edge of a high table on the way to the cup.** The body of e2e-03 now stands square to
+  the table of `moved`, and every raised approach arc took its fingers 6.0 to 8.4 mm into it. On those arcs the hand
+  now comes up before it goes forward (`approachEarly`).
+- **Changed: the run is this engine's own** and is tested on three bodies against 31 recorded runners (Fukuchi,
+  Fukuchi and Duarte 2017): cadence, flight, landing place, pelvis range and hip change inside theirs, the knees not
+  above any of them. Its hips and knees change in a frame as theirs do; the hips of two bodies used to change less
+  than the calmest runner's.
+- **Fixed: the heel of a running body came down in the middle of its stance** by 13 to 27 mm and rose once more. It stays up
+  now (0.01 mm at most).
+- **Fixed: jumps between two samples of a run** at 240 a second, in runs to one side, over a change of pace and before
+  a turn on the spot. The planted heel turned to the way of the next step all at once as the landing roll ended (up to
+  31 mm), and the hips jumped by 4 to 14 mm between two stances. Now at most 2.1 mm and 0.6 mm; the hips turn over a
+  crest as gently as a runner's (`HIP_CREST`). The tip of the toes was held on the floor as the foot lifted and jumped
+  after it (3.5 mm), and stopped at once where the foot came flat and its heel rose within one sample (2.6 mm); it
+  rises with the ball now, and the foot rolls over its flat position gently (`RUN_FLAT_SOFTNESS`).
+- **Fixed: runs at an angle.** From 23° off the heading on a sole went up to 5.1 mm into the floor, at 46° 5.7 mm. A
+  run turns on the spot first from 20° on (`RUN_TURN_FIRST`; it was 50°).
+- **Fixed: only the working hand was measured.** Beside a counter of 1.1 m the free hand of e2e-02 went 196 mm deep
+  into it and its right shank 70 mm into the table, and all 16 stages passed; in the three specs the free hand went 20
+  to 37 mm into a surface in five of nine runs. Every stage now measures both hands, both arms, the legs, the soles
+  and the trunk (`bodyIntoSurfaceMm`) and fails when one is more than 1 mm in. The free arm is held in front of the
+  body where it would come nearer to a surface or the cup than its skin stands from its line (0.21 of the forearm),
+  and the body stands where its legs have room, its toes 105 mm clear of the edge (100 mm before).
+- **Fixed: the carry over a high counter.** At shoulder height the cup was held so close to the body that the wrist
+  passed its range: e2e-03 failed from 1.0 m beside the table on. It is held up to 0.2 m further forward now, and all
+  three bodies complete at 1.1 m.
+- **Fixed: motion QC read the top of a turned support along the world's axes**, so a cup on the corner of a turned
+  counter was `unsupported-object` and one beside it could pass.
+- **Added: a planned walk on the physics engine's ragdoll** (`ragdollWalk`, `npm run physics -- feet`): foot checks
+  F01 to F03 pass on three bodies with a part on the belt.
+- **Motion QC thresholds compared with free motion capture** (100STYLE: Mason, Starke and Komura 2022, CC-BY-4.0):
+  none changed. A comparison is not a calibration: all but two stay provisional.
+- Every motion track and cache key is new (generator `motion.scenario.cup@1.2.0`). Engine 0.4.0, contract 1.1.0
+  (additive).
+
 ### Tests: the machine they run on no longer decides the result
 
 - **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
