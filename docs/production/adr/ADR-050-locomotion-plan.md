@@ -216,14 +216,18 @@ The causes are structural:
   sides behind the figure, then left the body with its back to the second one, or spun it by nearly a whole turn. Now the
   plan asks again as often as it has laid a piece of the heading (`Authored.from` in `gait/standing.ts`), and every turn
   goes the shorter way from there. What it asks for is one thing at a time (`goalsOf`; 2026-12-28): the action that runs
-  until it lets go of the body, in a gap of at most 0.4 s the next one, else the way home. Steps to a target are made only
-  when they land while it counts, and what no longer counts does not lead the body on: it comes to rest within about 5°.
+  until it lets go of the body, in a gap of at most 0.4 s the next one, else the way home. Actions at one place are one
+  thing. Steps to a target are made only when they land while it counts, or while something after it does that is on the same
+  way round (`stepsAhead`), and what no longer counts does not lead the body on: it comes to rest within about 5°.
   Before that, all actions together shaped one heading: a body that was late still went for a first look that was over, up
   to a whole turn round, and one that was to turn on for the next look passed the first one before that let go. That rule
   replaces two older ones, the forecast of how far hips and feet get and the list of steps to leave out before a kneel or a
   crouch. Rejected: a rule per pair of looks, which each repaired the reported scenes and broke a neighbouring family.
-  Rejected: to leave out turns of less than 5°: a figure that looks at one thing after the other then stood still. The price
-  is that a body turns less far to a look that is over early, and that the way to the next one begins only then.
+  Rejected: to leave out turns of less than 5°: a figure that looks at one thing after the other then stood still. Rejected: to
+  end the steps to every action with it, whatever follows: a body with several things to do in one direction stood still half
+  way round to them. Rejected: to take targets up to 20° apart for one: it helped the steps, but not those a little further
+  apart. The price is that a body turns less far to a look that is over early, and that the way to a next one on the other
+  side begins only then.
 - New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
   them with them.
 - Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail

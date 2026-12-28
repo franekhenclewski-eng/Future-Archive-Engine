@@ -168,9 +168,12 @@ Status table. What matters when staging:
   (50° in 1.5 s, 100° in 2.5 s; one of 0.5 s hardly turns the body), so give a look, point or press behind the figure 3
   to 5 s. The body turns to one thing at a time: to an action until that lets go of it, 0.4 s before its end, then to
   the next one when it begins within 0.4 s, by the shorter way round from where the body has come to, else back home,
-  over up to 1.1 s: give a walk that must start on time that much room. One that begins well before its walk ends and is
-  over less than 0.2 s after it does not turn the body: let it last longer. A body cannot turn toward a moving target;
-  use `look`.
+  over up to 1.1 s: give a walk that must start on time that much room. One that begins well before its walk ends and
+  is over less than 0.2 s after it does not turn the body: let it last longer. Several actions at one place are one
+  thing to the body, and to things one after the other in about one direction it turns without a stop. A sit needs the
+  back to the seat: give the body time to turn back between a look to the side and a sit (0.6 s after
+  2 s at 70 or 120°, 1.8 s after 3 s at 120°; a refused sit names the first start that works). A body cannot turn toward
+  a moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60° (47° at 0.6 m/s,
   36° at 0.4), about 1 s for the next 50°, another second per further 50°.
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
