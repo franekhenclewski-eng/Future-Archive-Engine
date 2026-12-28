@@ -505,7 +505,8 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       if (f.range === null || f.y === null) outside++;
       else if (under(p[1], f.y) > depth) {
         depth = under(p[1], f.y);
-        deepest = { at: `${Math.round((i / steps) * 100)} % of the way`, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: true };
+        // never 0 or 100: those are the end points, and this is a place between them
+        deepest = { at: `${Math.min(99, Math.max(1, Math.round((i / steps) * 100)))} % of the way`, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: true };
       }
     }
     if (deepest) points.push(deepest);

@@ -451,6 +451,11 @@ describe('camera facts', () => {
       expect(clear.below).toBe(false);
       expect(clear.points.map((p) => p.at)).toEqual(['from.position', 'to.position']);
     }
+    // 5 cm behind the start of a long way, or before its end: between the end points (regression: "0 % of the way", "100 %")
+    const foot = -2.6 + 1.499; // the platform's side ends 1.5 m from its middle
+    const far = (from: number[], to: number[]) => floorOf({ type: 'crane', from: { position: from, target: [0, 1, 0] }, to: { position: to, target: [0, 1, 0] } });
+    expect(far([0, 0.05, foot], [0, 0.05, -20]).points.map((p) => p.at)).toEqual(['from.position', '1 % of the way']);
+    expect(far([0, 0.2, -20], [0, 0.05, foot]).points.map((p) => p.at)).toEqual(['to.position', '99 % of the way']);
     // an orbit from one side of it to the other, low
     const orbit = floorOf({ type: 'orbit', center: [0, 0, 0], radius: 2.6, height: 0.05, fromAngle: 120, toAngle: 240 });
     expect(orbit.below).toBe(true);
