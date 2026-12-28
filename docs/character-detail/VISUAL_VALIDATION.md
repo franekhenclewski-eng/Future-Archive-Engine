@@ -1240,8 +1240,9 @@ The 0.2 m/s are 8.3 mm a frame. What goes beyond them is hair led out of the hea
 a strand inside a solid. Kept on, the hood lets the afro come to rest: no point moves 0.05 mm a frame from frame 36
 (100 guides) or 41 (400 guides) on; with 1.7.0 it moved 3.3 mm a frame in frames 85–99 and 3.0 mm later on.
 
-The children (100 guides × 8) move at most 2.9 mm (long) and 17.5 mm (afro) a frame going up, 3.5 and 11.0 mm going down;
-with 1.7.0 they jumped 29.7 and 35.9 mm coming down. They still move more than their guides.
+The children (100 guides × 64, 24 frames a second) move at most 4.7 mm (long) and 19.9 mm (afro) a frame going up, 2.3
+and 11.6 mm going down, and long ones once 6.2 in the frame in which the hood is gone; with 1.7.0 (× 8, 30 frames a
+second) they jumped 29.7 and 35.9 mm coming down. They still move more than their guides.
 
 **One item for another** (e2e-01-helmet head, afro, 60 guides, still head, the change in frame 20): 0.5 to 0.6 mm in
 the frame of the change; after it at most 4.4 mm a frame from the hood to the helmet and 9.9 mm from the helmet to the
