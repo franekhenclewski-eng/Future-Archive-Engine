@@ -207,7 +207,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 86; coverage complete 12, partial 46, unknown 28; status completed 67, unfinished 19 |
+| Reviews recorded | 87; coverage complete 12, partial 47, unknown 28; status completed 68, unfinished 19 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 276 = 260 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 239 (5 of them hold 26 findings whose text is lost) |
@@ -224,7 +224,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Repeat rows, not counted again | 50 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 8 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1347 of 6058 (22 %) in 60 reviews |
+| Files inspected, where a review gives both counts | 1351 of 6062 (22 %) in 61 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
 | Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 43 |
 
@@ -335,6 +335,17 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 17 of `bdde3be`
+
+Reviewed SHA `bdde3bed6c7906160a21d418d1aba55c0ce31359`, requested in our comment 8143395555 on 2026-12-28 at 07:51 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161583141270 ("Graphify",
+success): 5/5, "Looks safe to merge", high impact. No findings. It looked for new problems only in what was pushed since
+`5d76df5`, the eleventh repair of the turns, the fix of P24-18 and this ledger: 4 of 4 changed files inspected; 302 changed files
+unchanged since then were not reviewed again, and 104 files that are not source code were not reviewed. Tests were not run by
+Graphify. It ended at 07:59 UTC.
+
+Coverage: status completed; scope incremental since `5d76df5`; changed 4; inspected 4; not inspected 0; non-source 104; complete no; findings 0; re-checked unknown; not re-checked 2; re-raised none; source check run 161583141270, summary review 6521981317.
 
 ### Review 16 of `5d76df5`
 
