@@ -68,17 +68,22 @@ The plan:
   and an end of the walk, took the slower speed beside it without a word, or let a run go on into the stop. Now it takes the room that it
   lacks from a neighbour that is no slower and goes at the highest speed that is left, and `fae validate` warns with that speed when it is more
   than 15 % off.
-- **A slow walk goes into a run without a lunge.** The run began at the heel strike nearest to the change of speed, up to half a step too
-  early, and the last walking foot carried the body for up to 0.74 s with the hips 17 cm down; it begins at the first one after the change, and
-  they go down by up to 12 cm, as in the run (up to 14 cm in 2 of 270 such walks; a run
-  that has only just room for its two flights can still go deeper, see [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md)).
+- **A slow walk goes into a run without a lunge.** The run began at the heel strike nearest to the change of speed, up to
+  half a step too early, and the last walking foot carried the body for up to 0.74 s with the hips 17 cm down; it begins at
+  the first one after the change, and they go as far down as in the run itself (up to 12 cm at up to 2.7 m/s, 15 cm at 2.9).
+  A run that has only just room for its two flights took them 16 cm down, and 19 round a corner: the walk before it takes one
+  step more or less now where that makes the room, and in 570 such runs they go down by 14 cm at most, and by 14.5 in one
+  that is itself so deep.
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
   the knee on the floor, a crouch raises the heels and keeps both ankles within 35°. The rear foot of a kneel stands so that the
   hips reach what the hands do on its other side as well.
-- **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
-  in one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a validator
-  error that names the fix (for one too soon after a look to the side: the first start that works). Seated feet are planned,
-  held and measured (they were up to 35 mm off in Three.js and 10 mm in the floor in Cycles).
+- **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m in
+  one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a validator error
+  that names the fix (for one too soon after a look to the side: the first start that works). Every sit has one way that it
+  faces, and one that would be more than 28° off it is refused, with the action at fault and the nearest start at which it
+  works, tried out by the plan (over its seat a figure could sit up to 162° away from the `turn` that led into the sit
+  without a word, and 44 of 131 starts that a message named did not work). Seated feet are planned, held and measured (they
+  were up to 35 mm off in Three.js and 10 mm in the floor in Cycles).
 - **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in one frame),
   the last turn step pushes off into the walk, and a walk of 0.7 m/s or more off the body's heading leaves earlier: at once up to 60°,
   after 0.96 s up to 110° (before: 1.9 to 2.9 s). A slower one takes less of the turn into its first steps: at once up to 47° at
@@ -100,18 +105,18 @@ The plan:
   one turn of 120° more, not one of 240° back, and the body completes the circle afterwards instead of spinning back. In a
   row of two looks the same way the body goes on from the first to the second (before, it swung back by up to 20° first). A
   kneel or a crouch right after a look faces its target as far as the hips turn (it stopped up to 11° short of that). The
-  body stays with a target until the action lets go of it (it could turn back up to a second early, by more than 20° in 27
-  of 700 single looks), and turns to one thing at a time: what is over does not lead it on, it comes to rest within about
-  5°. Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way, also
-  right after a walk (a second thing a few degrees beside the first began the turn again, and the figure came round up to
-  1.2 s later). In a pause of up to 1.2 s between two actions the body no longer steps half way home and back: it stays with
-  the place, or goes on to the next one, unless something that the head does not reach from there is looked at meanwhile: then
-  it goes home, as before. A sit that begins as an action up to about 20° to the side ends finds the hips back, without a step
+  body stays with a target until the action lets go of it (it could turn back up to a second early, by more than 20° in 27 of
+  700 single looks), and turns to one thing at a time: what is over does not lead it on, it comes to rest within about 5°.
+  Several actions at one place are one thing, and the steps to one go on to the next when that is on the same way, also right
+  after a walk (a second thing a few degrees beside the first began the turn again, and the figure came round up to 1.2 s
+  later). In a pause of up to 1.2 s between two actions the body no longer steps half way home and back: it stays with the
+  place, or goes on to the next one, unless something that the head does not reach from there is looked at meanwhile: then it
+  goes home, as before. A sit that begins as an action up to about 20° to the side ends finds the hips back, without a step
   (they stayed askew for the rest of the shot), and before a sit the character no longer turns away from its seat: not to an
-  action that begins with the sit, after it or less than 0.4 s before it, and not home from work at the place where it sits
-  down, nor when it gets up and works on there. The face looks at a second target behind the body over the other shoulder when the
-  body turns on through its back to it (it could look the other way for up to a second, 180° off). An action that is over as
-  its walk ends no longer turns the body after its own end (up to 34°).
+  action that begins with the sit, after it or up to 1.2 s before it and goes on through it, and not home from work at the
+  place where it sits down, nor when it gets up and works on there. The face looks at a second target behind the body over
+  the other shoulder when the body turns on through its back to it (it could look the other way for up to a second, 180°
+  off). An action that is over as its walk ends no longer turns the body after its own end (up to 34°).
 - **An arm of the procedural Three.js figure no longer jumps past a target behind the body.** In 52 of 480 scenes (a point, a reach, a press or
   typing towards a target all around the body) a wrist went more than 200 mm in 1/30 s, up to 1.02 m; now none does. No committed
   shot changes. The shared identity model and Cycles do not have this rule yet ([docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)).
