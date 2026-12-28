@@ -182,12 +182,15 @@ interface Goal {
  * come first (`homeFirst`), nor something to look at meanwhile for which the body has to come home (`looksFromHome`); else the way home. An action that
  * lets go before the body could begin to turn to it does not count, nor one that has waited for the gate for longer than it has left before that
  * moment, when it has less than ACTION_BLEND left. In a pause during a kneel or a crouch the way home counts: its hips come back between two things
- * that the hands do, and the arms, which go with the hips, pass the raised thigh and the helmet.
+ * that the hands do, and the arms, which go with the hips, pass the raised thigh and the helmet. So it does before a sit: what begins as the character
+ * sits down, or after that, or less than ACTION_BLEND before, does not turn it away from its seat, and counts from the sit on.
  */
 function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number) => number, gate: number, root: (t: number) => V3): Goal[] {
   const turns: Goal[] = [];
   for (const a of actions) {
-    const from = Math.max(a.start, gate);
+    const start = Math.max(a.start, gate);
+    // (one that begins within ACTION_BLEND before a sit leaves the body no time before that)
+    const from = input.placement.actions.find((x) => x.clip === 'sit' && x.start >= start && x.start <= start + ACTION_BLEND + 1e-9)?.start ?? start;
     const fall = (a.end ?? Infinity) - ACTION_BLEND;
     if (fall <= from || fall - from < Math.min(ACTION_BLEND, from - a.start)) continue;
     if (!targetPosition(input, a.target, from)) continue;
@@ -231,6 +234,7 @@ function goalsOf(input: PlanInput, actions: readonly Action[], base: (t: number)
     const last = turns.filter((x) => x.fall <= t).reduce<Goal | undefined>((l, x) => (l && l.fall > x.fall ? l : x), undefined);
     const next = turns.find((x) => x.from > t);
     if (!last || !next || held(last.fall)) return home;
+    if (input.placement.actions.some((a) => a.clip === 'sit' && a.start > last.fall && a.start <= next.from)) return home;
     const pause = next.from - last.fall - ACTION_BLEND - GRID_DT / 2;
     return pause <= ACTION_BLEND || (pause <= PAUSE && !homeFirst(last, next) && !looksFromHome(last, next)) ? next : home;
   };
@@ -270,10 +274,11 @@ interface Ahead {
 }
 
 /**
- * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `ahead`: that, and what counts after it, for turn steps.
+ * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `home`: whether that is the body's own heading, and not
+ * an action's target; `ahead`: what counts now and after it, for turn steps.
  * `from`: the same heading from the time t on, for a body that is at `h` by then. (A plain function counts all the time.)
  */
-export type Authored = ((t: number) => number) & { ahead?: readonly Ahead[]; until?: number; from?: (t: number, h: number) => Authored };
+export type Authored = ((t: number) => number) & { ahead?: readonly Ahead[]; until?: number; home?: boolean; from?: (t: number, h: number) => Authored };
 
 /**
  * The way of a body to one goal: its heading, where that ends (short of the whole turn when it has no time for it), the whole turn, and the whole
@@ -408,6 +413,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     return Object.assign((t: number) => wayAt(t).heading(t), {
       ahead: aheadOf(k, first.whole),
       until: untilOf(k),
+      home: !goals[k].a,
       from: (t: number, at: number) => {
         const n = Math.max(k, goalAt(t));
         const way = wayAt(t);
@@ -860,11 +866,11 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const next = demand.ahead?.[1]?.to(end);
     const rests = (fn: (t: number) => number) => (open && end === t1) || (Math.abs(carriedTo(fn, end) - yaw) <= range && restsSoon(fn, t, end, rate, next));
     // (nor may they set out on a turn that the next walk or hold cuts short, nor, once their steps are made, on what is left of it when that is soon
-    // over; hips that already turn may go on, but not faster than HIP_RATE, and before a sit they may set out as well, since nothing cuts that turn
-    // short: it is over by then, or it is not made alone)
+    // over; hips that already turn may go on, but not faster than HIP_RATE, and on their way home before a sit they may set out as well, since nothing
+    // cuts that turn short: it is over by then, or it is not made alone)
     const short = end - t < TOO_LATE && (end === t1 ? !open : !anew);
     const ref = followFrom(pieces, demand, t);
-    const sits = seat && end === t1;
+    const sits = seat && end === t1 && !!demand.home;
     const late = short && fastest(ref, t, end) > (Math.abs(rate) < 2 * DEG && !sits ? SLOW_RATE : HIP_RATE);
     const exit = leaves(ref);
     const go = [...pieces, { t0: t, fn: ref }];

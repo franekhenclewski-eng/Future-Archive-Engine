@@ -350,6 +350,41 @@ describe('seated characters: the plan', () => {
       }
   });
 
+  // regression: the hips set out for an action that began just before the sit, or as the character sat down, and it sat askew for the rest of the shot
+  it('an action that begins just before a sit, or with it or after it, does not turn the character away from its seat', () => {
+    const at = (deg: number, far: number, y: number): V3 => [far * Math.sin((deg * Math.PI) / 180), y, far * Math.cos((deg * Math.PI) / 180)];
+    const sat = (start: number, ...others: Array<{ clip: string; start: number; end: number; target: V3 }>) => {
+      const actions = [...others, { clip: 'sit', start, target: [0, 0.47, -0.42] }].sort((x, y) => x.start - y.start);
+      const plan = synthetic({ height: H, at: [0, 0, 0], horizon: 10, actions: actions as never });
+      const name = JSON.stringify(actions);
+      expect(
+        plan.issues.filter((i) => i.code !== 'turn-slow'),
+        name,
+      ).toEqual([]);
+      expect(Math.abs((rootAt(plan, 6).heading * 180) / Math.PI), name).toBeLessThan(1.5);
+      expect(
+        plan.stances.filter((x) => x.hs > 0),
+        name,
+      ).toEqual([]);
+    };
+    for (const deg of [30, 40, 60, -40]) {
+      for (const start of [2.6, 2.7, 2.9]) sat(3, { clip: 'stare', start, end: 5, target: at(deg, 1.4, 1.3) });
+      for (const [sit, start] of [
+        [3, 3],
+        [3.2, 3.2],
+        [3.2, 3.4],
+        [3.4, 3.5],
+      ])
+        for (const first of [0, 13, -18]) sat(sit, { clip: 'examine', start: 1, end: 3, target: at(first, 1.4, 1.3) }, { clip: 'type', start, end: start + 4, target: at(deg, 0.7, 1.1) });
+      for (const [start, sit] of [
+        [3.5, 3.6],
+        [3.6, 4],
+        [4, 4.3],
+      ])
+        for (const first of [0, 18, -13]) sat(sit, { clip: 'press', start: 1, end: 3, target: at(first, 1.2, 1.3) }, { clip: 'point', start, end: start + 4, target: at(deg, 0.7, 1.1) });
+    }
+  });
+
   // the join of the seat (sitting.ts) and the feet that answer an action (acting.ts): neither lane tested both in one shot
   const acted = (actions: Array<{ clip: string; start: number; end?: number }>) => {
     const all = actions.map((a) => (a.clip === 'sit' ? { ...a, target: SEAT } : a)) as CharacterPlacement['actions'];
