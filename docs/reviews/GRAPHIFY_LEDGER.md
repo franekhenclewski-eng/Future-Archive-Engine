@@ -207,26 +207,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 90; coverage complete 12, partial 50, unknown 28; status completed 71, unfinished 19 |
+| Reviews recorded | 91; coverage complete 12, partial 51, unknown 28; status completed 72, unfinished 19 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 278 = 262 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 241 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 191: 130 real defects, 55 false claims, 6 unconfirmed |
-| Decided claims that held | 130 of 185 (70 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 55 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 94 |
+| Findings as Graphify counted them | 279 = 263 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 242 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 192: 130 real defects, 56 false claims, 6 unconfirmed |
+| Decided claims that held | 130 of 186 (70 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 56 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 95 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
 | New in pull request 25 | 5 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 55 claims (94 rows) |
+| False positives | 56 claims (95 rows) |
 | Repeat rows, not counted again | 50 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 11 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1358 of 6069 (22 %) in 64 reviews |
+| Files inspected, where a review gives both counts | 1361 of 6072 (22 %) in 65 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 45 |
+| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 46 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -335,6 +335,23 @@ Severity: P25-1 P2, P25-2 P2, P25-3 P2, P25-4 P3, P25-5 P3.
 Stage III Part VI (global stage 4), P0 walking locomotion: one plan of footprints and contacts per character and shot for
 both renderers, the blocking check of the drawn soles, the close-out of the Cycles adapter, and the unit tests of CI in
 two jobs.
+
+### Review 21 of `cd41a3e`
+
+Reviewed SHA `cd41a3e8f04077109b04f24cd1331ff0a15173f7`, requested in our comment 8146573621 on 2026-12-28 at 10:00 UTC.
+Summary review 6521981317, rewritten for this commit (its `commit_id` still names `a388754`); check run 161649249423 ("Graphify",
+success): 3/5, "Review before merging", high impact. Graphify reported 1 finding (P24-21, P2), without an inline thread. It
+looked for new problems only in what was pushed since `c0b95da`, the fifteenth repair of the turns: 3 of 3 changed files
+inspected; 303 changed files unchanged since then were not reviewed again, and 104 files that are not source code were not
+reviewed. Tests were not run by Graphify. It ended at 10:08 UTC.
+
+Coverage: status completed; scope incremental since `c0b95da`; changed 3; inspected 3; not inspected 0; non-source 104; complete no; findings 1; re-checked unknown; not re-checked unknown; re-raised none; source check run 161649249423, summary review 6521981317.
+
+Severity: P24-21 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P24-21 | `src/engines/character/gait/sitting.ts`:239, `standSitting` | When a sit over the seat is refused and later starts are tried, the actions it is measured against are those of the authored start: one that begins in between is left out | FALSE_POSITIVE | Meant so, and written in docs/FOOT_CONTACT.md, "Known limits": what begins with the sit, or later, does not say which way the character is to sit. Run at `cd41a3e` with the proposed change (the list read again for each start) on 54 scenes, a look to the side and a sit that is refused with a `press` beside the chair that begins 0 to 0.8 s after it: 34 of the 54 starts that the message then names seat the figure more than 28° askew, up to 98°; without the change none of 54. The test `what begins as a figure sits down over its seat does not decide whether it has turned back` (tests/locomotion-seated.test.ts) fails with the change (60° askew). Beside the claim: with an action without an end the sit stays refused and in some scenes the message names no start (34 of 54 with a `turn`); a better message for that is noted for a later change | summary only | n/a |
 
 ### Review 20 of `c0b95da`
 
@@ -1903,8 +1920,8 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
 this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
-positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15 and P24-19 are
-false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
+positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
+are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
