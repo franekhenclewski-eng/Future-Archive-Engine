@@ -208,26 +208,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 95; coverage complete 13, partial 54, unknown 28; status completed 73, unfinished 22 |
+| Reviews recorded | 96; coverage complete 13, partial 55, unknown 28; status completed 74, unfinished 22 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 297 = 281 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 260 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 207: 138 real defects, 63 false claims, 6 unconfirmed |
-| Decided claims that held | 138 of 201 (69 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 97, ACCEPTED_RISK 8, FALSE_POSITIVE 63 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 37, VERIFIED 104, ACCEPTED_RISK 8, FALSE_POSITIVE 104 |
+| Findings as Graphify counted them | 298 = 282 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 261 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 208: 138 real defects, 64 false claims, 6 unconfirmed |
+| Decided claims that held | 138 of 202 (68 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 97, ACCEPTED_RISK 8, FALSE_POSITIVE 64 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 37, VERIFIED 104, ACCEPTED_RISK 8, FALSE_POSITIVE 105 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 26 | 15 claims (18 rows) |
+| New in pull request 26 | 16 claims (19 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 97 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 28 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 63 claims (104 rows) |
+| False positives | 64 claims (105 rows) |
 | Repeat rows, not counted again | 53 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 11, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 11, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 18 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1463 of 6174 (24 %) in 69 reviews |
+| Files inspected, where a review gives both counts | 1465 of 6176 (24 %) in 70 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 144, test-missing 0, test-file 30, typecheck 6, probe 26, none 54 |
+| Evidence of rows | test 144, test-missing 0, test-file 30, typecheck 6, probe 26, none 55 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -280,6 +280,22 @@ with it.
 
 The first part of the close-out after the walk: clothes that bend with the trunk, the terminal of the laboratory behind its
 keyboard, one set for the shots of a scene, and checks before a render that say more.
+
+### Review 5 of `58182c9`
+
+Reviewed SHA `58182c968f0c115d8a7f888346031a58755d28da`, requested in our comment 8155061794 on 2026-12-28 at 15:24 UTC; the
+check run ended at 15:31 UTC. One inline thread (review 6532570906); summary review 6530427206; check run 161830320798
+("Graphify", success): 4/5, "Review before merging", high impact. Graphify reported 1 finding (1 P2 bug). The review finished: the 2
+source files changed since `7c27ed1` were inspected, 26 files that are not source code were not reviewed, and 1 earlier finding was
+not re-checked (P26-18, fixed in `b697ecd`).
+
+Coverage: status completed; scope incremental since `7c27ed1`; changed 2; inspected 2; not inspected 0; non-source 26; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked 1; re-raised none; source check run 161830320798, summary review 6530427206.
+
+Severity: P26-19 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+| --- | --- | --- | --- | --- | --- | --- |
+| P26-19 | `src/pipeline/production-plan.ts`:509, `cameraPlan` | A place much nearer to an end of a long camera way than 1 % is labelled "1 % of the way" | FALSE_POSITIVE; SIMILAR to P26-18 | The label is rounded to a whole percent, and stays between 1 and 99 because the ends are named by themselves; that bound is what the review of `7c27ed1` asked for (P26-18). It is never more than one percent of the way off, and the exact place is `points[].point` of the plan. The bound acts only on ways longer than 10 m; of the 39 camera moves between fixed ends in the committed projects and testbeds the longest is 4.3 m, whose first place is at 1.2 % | [r5075634992](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5075634992) | yes |
 
 ### Review 4 of `7c27ed1`
 
@@ -2012,8 +2028,8 @@ this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
-Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9, P26-10, P26-15, P26-16 and P26-18 are fixed with regression tests, P26-17 is the same
-as P26-16, and P26-1, P26-4 to P26-6, P26-8 and P26-11 to P26-14 are false positives (2026-12-28).
+Nor did one of pull request 26: P26-2, P26-3, P26-7, P26-9, P26-10, P26-15, P26-16 and P26-18 are fixed with regression
+tests, P26-17 is the same as P26-16, and P26-1, P26-4 to P26-6, P26-8, P26-11 to P26-14 and P26-19 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
