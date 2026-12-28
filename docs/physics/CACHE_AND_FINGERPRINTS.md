@@ -165,17 +165,17 @@ inputs:
 
 | case | poses | first run hits | second run hits | hit rate | mean time of a hit |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment | 7 | 0 | 7 | 100 % | 3 ms |
-| g2-layers | 7 | 0 | 7 | 100 % | 4.1 ms |
-| g3-equipment | 7 | 0 | 7 | 100 % | 2.8 ms |
-| g4-combined | 7 | 0 | 7 | 100 % | 5.9 ms |
-| g5-characters | 35 | 0 | 35 | 100 % | 14.6 ms |
-| g6-sequence | 9 | 0 | 9 | 100 % | 4.8 ms |
-| g7-sequence-loose | 17 | 0 | 17 | 100 % | 458.4 ms |
-| g8-sequence-layers | 9 | 0 | 9 | 100 % | 6.7 ms |
-| g9-sequence-second | 25 | 0 | 25 | 100 % | 14.6 ms |
+| g1-one-garment | 7 | 0 | 7 | 100 % | 12.6 ms |
+| g2-layers | 7 | 0 | 7 | 100 % | 4.8 ms |
+| g3-equipment | 7 | 0 | 7 | 100 % | 8.3 ms |
+| g4-combined | 7 | 0 | 7 | 100 % | 3.9 ms |
+| g5-characters | 35 | 0 | 35 | 100 % | 8.1 ms |
+| g6-sequence | 9 | 0 | 9 | 100 % | 2.7 ms |
+| g7-sequence-loose | 17 | 0 | 17 | 100 % | 4.7 ms |
+| g8-sequence-layers | 9 | 0 | 9 | 100 % | 4.6 ms |
+| g9-sequence-second | 25 | 0 | 25 | 100 % | 13.8 ms |
 
-In the first run of the same cases a pose took 2930–58733 ms on average (`cases[].ms.mean`; that run solves every pose
+In the first run of the same cases a pose took 1372–41081 ms on average (`cases[].ms.mean`; that run solves every pose
 twice for G13: [BENCHMARKS.md](BENCHMARKS.md)). These are single runs in one container (4 CPUs, `environment.cpus`) that
 did other work at the same time: the hit rate is a property of the engine, the times are not.
 

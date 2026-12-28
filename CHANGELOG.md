@@ -242,7 +242,7 @@ Changed and fixed besides:
   What is wrong with a cast member's character file is said in one line, path and reason, and not as a page of JSON.
 - **The reference library knows the seed of the scene.** The hash of a reference scene has the shot that gives its set the
   seed, so a shot that joins or leaves the scene before it is reported as a change of the reference.
-- Engine versions: character 3.1.0, render 2.8.0 (contract 1.8.0), cycles 0.10.1, story 2.7.1.
+- Engine versions: character 3.1.1, render 2.8.0 (contract 1.8.0), cycles 0.10.1, story 2.7.1.
 
 ### Part VI close-out: generated bodies and their keys
 
@@ -556,7 +556,7 @@ key changes.
 - **Fixed: runs at an angle.** From 23° off the heading on a sole went up to 5.1 mm into the floor, at 46° 5.7 mm. A
   run turns on the spot first from 20° on (`RUN_TURN_FIRST`; it was 50°).
 - **Fixed: only the working hand was measured.** Beside a counter of 1.1 m the free hand of e2e-02 went 196 mm deep
-  into it and its right shank 70 mm into the table, and all 16 stages passed; in the three specs the free hand went 20
+  into it and its right shank about 70 mm into the table, and all 16 stages passed; in the three specs the free hand went 20
   to 37 mm into a surface in five of nine runs. Every stage now measures both hands, both arms, the legs, the soles
   and the trunk (`bodyIntoSurfaceMm`) and fails when one is more than 1 mm in. The free arm is held in front of the
   body where it would come nearer to a surface or the cup than its skin stands from its line (0.21 of the forearm),

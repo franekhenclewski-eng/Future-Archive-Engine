@@ -40,7 +40,7 @@ it would be switched on for productions is [ADR-048](../production/adr/ADR-048-e
 
 **Skinning 2.0.0 (Part VI, engine 0.5.0).** The skinning functions are written again from the published method,
 independent of any other implementation. Positions move by at most 0.023 mm. In the mirror no C10 check changes (DQS alone
-326, default stack 379 of 384); the Part II gate is at C5 89 of 91, because e2e-03 `reach` collar is on its limit and
+326, default stack 379 of 384); the Part II gate is, with garment fit 1.0.0, at C5 89 of 91, because e2e-03 `reach` collar is on its limit and
 turns on differences of a micrometre ([ADR-016](adr/ADR-016-skinning.md), amendment;
 [PART2_INTEGRATION.md](PART2_INTEGRATION.md), "Skinning 2.0.0"). Four H1 steps measured again keep their verdicts
 (ADR-016). Every other figure in these documents was measured with skinning 1.0.0.
@@ -50,7 +50,7 @@ shoulder, the thumb and contacts, and never moves the head ([CORRECTIVES.md](COR
 engine 0.6.0"; [ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)). C10: 381 of 384
 in Blender and in the mirror on sixteen bodies, 72 of 72 on the three e2e bodies, no check lost. The raised shoulder loses 13.7
 to 24.5 % of its volume instead of 27.9 to 42.6 %. **H1 stays FAIL:** a blend of the corrections over time was built and measured on whole motion tracks, missed the
-rule committed before the runs, and is opt-in ([TEMPORAL.md](TEMPORAL.md) §11). Statements in the other documents about
+rule committed before the runs, and was opt-in until engine 0.7.0 removed it ([TEMPORAL.md](TEMPORAL.md) §11). Statements in the other documents about
 "the default stack" that name no version mean the stack of their part.
 
 **The correction stays inside a budget of the skin's motion (Part VI, engine 0.7.0).** On a track every frame keeps

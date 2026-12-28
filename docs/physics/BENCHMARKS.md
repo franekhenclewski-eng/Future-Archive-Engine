@@ -263,7 +263,8 @@ against 1364 ms for each frame alone; g9 1838 ms a frame against 1299 ms for eac
   suit. Skin moves by up to 167 mm a frame here. No check fails in any frame of either. What stays are single particles
   of the crotch: the thighs that pass each other take them into the body, and they have to come out in that frame. Three
   more stretches of the track, frames 61–104, 270–329 and 420–465: no check fails, and the largest steps are 11.20 (one
-  particle, one frame), 4.17 and 4.39 mm. Its other 255 frames were not measured.
+  particle, one frame), 4.17 and 4.39 mm. Its other 255 frames were not measured. The track is of motion engine 0.3.0;
+  engine 0.4.0 walks differently, and the clothes are not measured on its tracks yet.
 - **Not measured separately.** Self-collision has no case of its own: it is part of the fit (gap bounds between sheets
   over two facing body parts, and the last step of the fit in folds). The JSON has a contact count (`contacts`) and no
   separate collision count.

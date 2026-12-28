@@ -568,7 +568,7 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
   solve ([garment.json](benchmarks/garment.json); how far the values depend on the last bits of the poses:
   [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four, without a margin on the two layers (see "How
   C5 is measured"); in twelve more blends of reference poses three frames fail, all of `overhead` → `present` (session
-  measurement, above). On a walk of the motion engine (e2e-02, 61 frames, session measurement) none does, but where the
+  measurement, above). On a walk of the motion engine (version 0.3.0; e2e-02, 61 frames, session measurement) none does, but where the
   thighs pass each other single particles of the crotch come out of the skin by up to 20.44 mm in one frame. This is an
   experimental metric with no threshold.
 - **No room, no fix.** Where two body parts leave less room than the layers need, the garments are placed in order
@@ -602,7 +602,7 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 | --- | --- | --- |
 | Fitted garments in a Three.js, Blender or Cycles render | NOT VERIFIED; no renderer consumes the result | Part VI (writing a posed correction back into a skinned mesh needs the inverse of its skinning) |
 | Production use (`production-opt-in`) | refused by design | Part VI |
-| A motion of the motion engine | 211 of the 466 frames of the cup track measured on e2e-02, a walk of 61 frames among them, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). NOT VERIFIED on another character or track; the committed motions are blends of two or three reference poses | a motion exported with its dressed skin |
+| A motion of the motion engine | 211 of the 466 frames of the cup track measured on e2e-02, a walk of 61 frames among them, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). The track is of motion engine 0.3.0. NOT VERIFIED on another character or track, nor on the tracks of motion engine 0.4.0, which walks differently; the committed motions are blends of two or three reference poses | a motion exported with its dressed skin |
 | General cloth self-collision | DEFERRED | a dynamic garment solve; not scheduled in a Part |
 | Running, kneeling, bending forward, torso rotation | NOT VERIFIED: no such pose in the exports | new poses from the character engine |
 | Separate render mesh on a real character | NOT VERIFIED: the dressed path uses one mesh; the render binding is tested on synthetic meshes only | — |

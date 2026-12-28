@@ -634,7 +634,7 @@ A dash is a run not made. In every run the whole body stays out of both surfaces
 QC findings are on runs that the table names. A cup that is set down stands upright, but for that of e2e-01 at 1.1 m beside the table,
 which leans by 0.8°. Five things were wrong before:
 - **Only the working hand was measured.** Beside a counter of 1.1 m the free hand of e2e-02 went 196 mm deep into it and its
-  right shank 70 mm into the table, and all 16 stages passed; in five of the nine runs of the three specs the free hand went 20 to
+  right shank about 70 mm into the table, and all 16 stages passed; in five of the nine runs of the three specs the free hand went 20 to
   37 mm in. The free arm and the stand point now keep out of the surfaces, and a stage that finds any part of the
   body in one fails.
 - **The way back.** The hand of e2e-01 went 19 mm into the counter of 1.1 m, and in most runs through the cup it had just set down:

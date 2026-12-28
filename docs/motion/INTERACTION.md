@@ -140,7 +140,7 @@ made stays as it was.
 - **The whole body is measured against both surfaces on every stage** (`bodyIntoSurfaceMm`, at most 1 mm; a stage that fails names
   the part, `deepest`): the fingers of both hands, the soles, and the palms, arms, legs and trunk as lines between their joints
   (`clearance.ts`). Before, only the working hand was measured (`handIntoSurfaceMm`, still there): the free hand of e2e-02 hung
-  196 mm deep in a counter of 1.1 m and its leg stood 72 mm deep in the table beside it, and all 16 stages reported done.
+  196 mm deep in a counter of 1.1 m and its right shank stood about 70 mm deep in the table beside it, and all 16 stages reported done.
 - **The free arm is held in** (`CUP_SCENARIO_RATIOS.freeArm`, `holdArmIn`). Where its fingers would come nearer than 10 mm or its
   forearm nearer than 0.21 of its length (43 to 65 mm; the skin stands that far from the line of the arm) to a surface or the cup, the arm
   goes the least share of the way to one of three poses in front of the body that keeps it clear, eased over 0.8 s. An arm that stays clear keeps its swing bit for bit.

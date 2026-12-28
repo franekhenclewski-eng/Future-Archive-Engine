@@ -391,8 +391,9 @@ Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/g
   a slide that can still be seen, and a smaller step needs a dynamic garment solve. No check fails in any frame of the
   four. On the walk of the motion engine (e2e-02, the first 61 frames of its cup track, skin that moves by up to
   167 mm a frame) no check fails either, but where the thighs pass each other single particles of the crotch come out
-  of the skin by up to 20.44 mm in one frame. The limits count frames, so the same movement at another frame rate
-  holds the cloth a little differently (e2e-03 `sit` → `reach` in 13 and in 25 frames: 0.054 mm in the mean, single
+  of the skin by up to 20.44 mm in one frame. That track is of motion engine 0.3.0; engine 0.4.0 walks differently,
+  and the clothes are not measured on its tracks yet. The limits count frames, so the same movement at another frame
+  rate holds the cloth a little differently (e2e-03 `sit` → `reach` in 13 and in 25 frames: 0.054 mm in the mean, single
   particles up to 6.96 mm): solve a motion at the frame rate it is rendered at
   ([physics/adr/ADR-010-garment-fit.md](physics/adr/ADR-010-garment-fit.md)).
 - **Self-collision** is handled only between sheets over two facing body parts and in folds that make C5 count a

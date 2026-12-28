@@ -358,7 +358,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     search amplifies the skin's motion up to 35×); an experimental volumetric `skin-contact` 3.0.0 is continuous but
     corrects far less (C10 mirror 337 of 384) and is not the default; H1 stayed FAIL for the default stack. A tested
     boundary keeps corrected positions out of the new opt-in `character-detail` engine's input (it reads none; the
-    default `skin-contact` 2.0.0 can move head vertices, the opt-in 2.1.0 pins them; [deformation/TEMPORAL.md](deformation/TEMPORAL.md)
+    default of that time, `skin-contact` 2.0.0, could move head vertices; 2.1.0, the default since deformation engine
+    0.6.0, pins them; [deformation/TEMPORAL.md](deformation/TEMPORAL.md)
     §9 and §10.13, [character-detail/README.md](character-detail/README.md)). Round A wrote an H1 criterion and added
     opt-in `skin-contact` 4.0.0 and `tension-relax` 3.0.0: no stack measured there passes H1 (§10.8). Round C's
     uncommitted attempt passed H1 but left more intersections than the default (§10.11); Round F committed it as
@@ -711,8 +712,9 @@ when the existing architecture and a later technical assessment justify it.
    What the fit still leaves is in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md); no renderer draws the fitted garments.
 2. **Stage III Part III is implemented as opt-in and partial.** Open items are in
    [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md): the temporal continuity of
-   the solver correctives, and the production use of corrected positions (Part VI). Production skinning stays as it is
-   until the owner decides.
+   the solver correctives beyond the three tracks of the H1 rule, on which H1 passes since deformation engine 0.7.0
+   (other motions, and the tracks of motion engine 0.4.0), and the production use of corrected positions (Part VI).
+   Production skinning stays as it is until the owner decides.
 3. **Future stages stay prepared, not implemented.** The 30 downloaded resources stay in the git-ignored cache,
    outside `src/` and `package.json`, until their stage starts.
 

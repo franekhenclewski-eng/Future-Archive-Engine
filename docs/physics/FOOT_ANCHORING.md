@@ -19,7 +19,7 @@ Decision record: [ADR-013](adr/ADR-013-foot-anchoring.md).
 | comparison runs, F01–F03, plots, the isolating worlds | `src/engines/physics/foot-run.ts` |
 | windowed joints (Part I contract extended) | `src/engines/physics/contracts.ts` (`JointSchema.window`), `src/engines/physics/adapters/rapier.ts`, `src/engines/physics/qc.ts` (`jointMetrics`) |
 | command | `src/cli/physics.ts` (`feet`) |
-| tests | `tests/physics-feet.test.ts` (22 tests), `tests/physics-garment-regressions.test.ts` (committed foot results) |
+| tests | `tests/physics-feet.test.ts` (24 tests), `tests/physics-garment-regressions.test.ts` (committed foot results) |
 | fixtures | `tests/fixtures/physics/ragdoll-hold-e2e-01-standard.json`, `tests/fixtures/physics/ragdoll-hold-e2e-03-senior-petite.json` |
 | measured data | [benchmarks/feet.json](benchmarks/feet.json) |
 

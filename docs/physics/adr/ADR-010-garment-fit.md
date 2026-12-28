@@ -110,7 +110,7 @@ the way to this solve:
   the cloth with every width (45 pairs), because the blend lies between two solutions there. On the way to the solution
   of the pose itself 7 mm are enough. Hence the other aim where a check fails;
 - that wider step for the whole garment where one particle is too deep in the skin: on a walk of the motion engine
-  (e2e-02) a thigh that passes the other one takes a single particle of the crotch up to 37 mm in. No width short of no
+  (0.3.0, e2e-02) a thigh that passes the other one takes a single particle of the crotch up to 37 mm in. No width short of no
   limit at all lets G03 pass then, and up to 45 particles moved by more than 12 mm in the frame, the furthest by 42.36
   mm. Hence only what is too deep comes out: over the 61 frames of that walk 28 particle steps are longer than 8 mm,
   against 236 with the raise without a limit, and no check fails. The furthest single particle still moved by 38.65 mm
