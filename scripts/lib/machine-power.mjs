@@ -617,17 +617,17 @@ export function groupsOf(list, procs) {
  * Stops these groups from the top down: nobody is asked before the one that started it stands still. A shell with job control, and
  * everybody who waits for a child in the same way, would otherwise hear that it was stopped, and go on without it. A program needs
  * the processor to stop, and one of a small share waits long for it on a full machine: `hurry` gets those that were asked and still
- * move. Resolves with whether all of them stand still: not in time (`ms`), not when one of them hears of a hold (`readsOf`) that has
+ * move. `asked` has everybody who was asked, and `known` tells it to whoever would have to let them go before they are.
+ * Resolves with whether all of them stand still: not in time (`ms`), not when one of them hears of a hold (`readsOf`) that has
  * only begun, and not any more when `held` says that somebody has let them go.
  */
-async function standStill(system, groups, ms, held, hurry) {
-  const asked = new Set();
-  let nap = 5;
+async function standStill(system, groups, ms, { asked, known, held, hurry }) {
+  let [nap, once] = [5, false];
   for (const end = performance.now() + ms; held() && performance.now() <= end; await rest(nap)) {
     const list = processes(system);
     if (!list.length) return false;
     const ids = same(list, groups).map(([id]) => id);
-    // a shell gives a program that it has just started a group of its own: one that got there while it was asked is in none of these
+    // a shell gives a program that it has just started a group of its own: one that got there while it was asked goes on, for the next look
     for (const p of list) if (!ids.includes(p.pgid) && asked.delete(keyOf(p))) quiet(() => system.kill(p.pid, 'SIGCONT'));
     // one that waits inside the kernel (D, on macOS U) stops before it does anything else
     const moving = list.filter((p) => ids.includes(p.pgid) && !'TtZX'.includes(p.state) && !('DU'.includes(p.state) && asked.has(keyOf(p))));
@@ -636,29 +636,34 @@ async function standStill(system, groups, ms, held, hurry) {
     if (late.length) hurry(late);
     // the list costs a millisecond or more
     nap = Math.min(2 * nap, 100);
-    for (const p of moving) {
-      if (up.has(p.ppid) || asked.has(keyOf(p))) continue;
-      if (readsOf(system, p.pid)) return false;
-      asked.add(keyOf(p));
+    const next = moving.filter((p) => !up.has(p.ppid) && !asked.has(keyOf(p)));
+    if (next.length) {
       nap = 5;
+      for (const p of next) asked.set(keyOf(p), [p.pid, p.start]);
+      await known();
+      if (!held()) return false;
+    }
+    for (const p of next) {
+      if (readsOf(system, p.pid)) return false;
       quiet(() => system.kill(p.pid, 'SIGSTOP'));
     }
-    if (moving.length) continue;
-    // one that began while the list was read is not in it
-    for (const id of ids) quiet(() => system.kill(-id, 'SIGSTOP'));
-    return true;
+    // one that began while the list was read is not in it, but in the next one: by then nobody is left who could start another
+    if (!moving.length && once) return true;
+    once = !moving.length;
   }
   return false;
 }
 
-/** Lets held groups go on, for the same reason from the bottom up. */
-function goOn(system, list, groups) {
-  for (const [id] of same(list, groups).toReversed()) quiet(() => system.kill(-id, 'SIGCONT'));
+/** The numbers under which kill() knows these groups and single processes (`alone`), from the bottom up: who started a program goes on after it. */
+const numbers = (groups, alone) => [...groups.map(([id]) => -id), ...alone.map(([pid]) => pid)].toReversed();
+/** Lets held groups go on, and processes that were asked to stop: also one that has left its group in that moment. */
+function goOn(system, list, groups, asked = []) {
+  for (const n of numbers(same(list, groups), same(list, asked))) quiet(() => system.kill(n, 'SIGCONT'));
 }
 
 /**
  * Lets held groups go on when the program that holds them is gone, whatever ended that one, SIGKILL included: the pipe between them
- * closes then. Every line it gets replaces the groups; an empty one takes them away.
+ * closes then. Every line it gets replaces the numbers; an empty one takes them away.
  */
 const GUARD = 'g=; while read -r l; do g=$l; done; for p in $g; do kill -CONT "$p"; done';
 
@@ -1113,9 +1118,12 @@ export async function run(
   let wake;
   const interrupted = new Promise((done) => (wake = done));
 
+  // by process: who was asked to stop, until all of them stand still
+  const stopping = new Map();
   const letGo = (list = processes(system)) => {
     if (me.state !== 'held') return;
-    goOn(system, list, me.groups);
+    goOn(system, list, me.groups, [...stopping.values()]);
+    stopping.clear();
     guard?.stdin.write('\n');
     me = { ...me, state: 'running', held: null, freed: Date.now(), calm: null, groups: [] };
   };
@@ -1131,12 +1139,13 @@ export async function run(
       guard.stdin.on('error', () => {});
     }
     me = { ...me, state: 'held', held: me.held ?? Date.now(), gets: 0, misses: 0, short: null, groups };
-    // first everybody who would have to let it go knows of it, then it is held
+    // first everybody who would have to let it go knows of it, then it is held. A signal or the end of the guard can let it go meanwhile
     registry.write(me);
-    const ids = groups.map(([id]) => -id).toReversed();
-    await new Promise((done) => guard.stdin.write(`${ids.join(' ')}\n`, done));
-    // a signal or the end of the guard can let it go meanwhile
-    if (!(await standStill(system, groups, times.still, () => me.state === 'held', hurry))) letGo();
+    const known = () => new Promise((done) => (guard ? guard.stdin.write(`${numbers(groups, [...stopping.values()]).join(' ')}\n`, done) : done()));
+    const stands = await standStill(system, groups, times.still, { asked: stopping, known, held: () => me.state === 'held', hurry });
+    if (!stands) return letGo();
+    stopping.clear();
+    known();
   };
 
   const off = onSignals((signal) => {

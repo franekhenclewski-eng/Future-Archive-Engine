@@ -1069,19 +1069,46 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
   });
 
+  // regression: it was in none of the groups that go on when the hold was given up in that very moment, and stood still for ever
+  it.each(['a signal comes', 'a signal comes before it gets there', 'another one reads of a hold'])('lets such a program go also when the hold is given up at once: %s', async (how) => {
+    const { world, side, task, memory, end } = await beside();
+    const [job, other] = [0, 0].map(() => world.add({ ppid: side.pid, sid: side.pid })) as [Sim, Sim];
+    const { kill } = world;
+    const known: boolean[] = [];
+    // the command hears a signal and goes on
+    world.kill = (pid, signal) => {
+      if (!['SIGSTOP', 'SIGCONT'].includes(signal as string)) return;
+      if (pid === job.pid && signal === 'SIGSTOP') {
+        // whoever lets it go should the `run` be killed now
+        known.push(world.guard.includes(job.pid));
+        if (!how.includes('before')) job.sid = job.pid;
+        if (how.includes('signal')) setTimeout(() => process.emit('SIGHUP', 'SIGHUP'), 1);
+        else other.reads = true;
+      } else if (signal === 'SIGCONT' && how.includes('before')) job.sid = job.pid;
+      kill(pid, signal);
+    };
+    await memory(false, 1.5);
+    await when(() => known.length);
+    await vi.advanceTimersByTimeAsync(200);
+    expect([[side, job, other].map((p) => p.stopped), job.sid, task().state, world.guard]).toEqual([[false, false, false], job.pid, 'running', []]);
+    expect(known).toEqual([true]);
+    await end();
+  });
+
   it('stops nobody before the program knows that would let it go after the end of the `run`', async () => {
     const { world, side, memory, end } = await beside();
     const { spawn } = world;
-    let hears = () => {};
+    let [hears, deaf] = [() => {}, true];
     world.spawn = (cmd, args, options) => {
       const child = spawn(cmd, args, options);
       const stdin = child.stdin as unknown as { write: (line: string, done?: () => void) => void };
       const { write } = stdin;
-      stdin.write = (line, done) => void (hears = () => write(line, done));
+      stdin.write = (line, done) => (deaf ? void (hears = () => write(line, done)) : write(line, done));
       return child;
     };
     await memory(false, 6);
     expect([world.guard, world.signals, side.stopped]).toEqual([[], [], false]);
+    deaf = false;
     hears();
     await vi.advanceTimersByTimeAsync(100);
     expect([world.guard, side.stopped]).toEqual([[-side.pid], true]);
@@ -1096,6 +1123,7 @@ describe('machine power: `power run` in a simulated machine', () => {
     await end();
     const play = (input: string) => spawnSync('/bin/sh', ['-c', `kill() { echo "$*"; }; ${world.line}`], { encoding: 'utf8', input }).stdout;
     expect(play('-7 -8\n\n-102 -100\n')).toBe('-CONT -102\n-CONT -100\n');
+    expect(play('103 -102\n')).toBe('-CONT 103\n-CONT -102\n');
     expect(play('-102 -100\n\n')).toBe('');
   });
 
@@ -1232,6 +1260,27 @@ describe('machine power: `power run` in a simulated machine', () => {
     expect([side.stopped, late?.stopped]).toEqual([true, true]);
     await memory(true, 15);
     expect([side.stopped, late?.stopped]).toEqual([false, false]);
+    await end();
+  });
+
+  it('lets such a program go that went into a group of its own at the moment in which it was stopped, and holds it there', async () => {
+    const { world, side, task, memory, end } = await beside();
+    const { list, kill } = world;
+    let late: Sim | undefined;
+    world.list = (dir) => {
+      const found = list(dir);
+      if (dir === '/proc' && side.stopped) late ??= world.add({ ppid: side.pid, sid: side.pid });
+      return found;
+    };
+    world.kill = (pid, signal) => {
+      const hears = signal === 'SIGSTOP' && late && world.hearers(pid).includes(late);
+      kill(pid, signal);
+      if (hears) late!.sid = late!.pid;
+    };
+    await memory(false, 5);
+    expect([late!.sid, late!.stopped, task().groups.map(([id]) => id)]).toEqual([late!.pid, true, [side.pid, late!.pid]]);
+    await memory(true, 15);
+    expect([side.stopped, late!.stopped]).toEqual([false, false]);
     await end();
   });
 
