@@ -283,8 +283,9 @@ also in a `pace` entry after a run (`src/engines/character/gait/run.ts`, numbers
 - **From walk to run and back.** A body at rest cannot take off, so a run begins and ends as a walk. The gait changes where the
   change of speed passes Froude number 0.42 (1.96 m/s for that character), as people do: into the run at the first heel strike after
   that, back at the nearest one. (Where the run too began at the nearest one, a slow walk stood on its last foot for up to 0.74 s before the
-  first flight, with the hips 17 cm down. Now they go down by up to 12 cm, as in the run, and by 14 cm at most, in 2 of 270 such walks.
-  A run that has only just room for its two flights still begins at the nearest one, with up to 13 cm.) Over the steps around the
+  first flight, with the hips 17 cm down. Now they go down by up to 12 cm, as in the run, and by up to 14 cm in 2 of 270 such walks.
+  A run of 2 to 3 m that has only just room for its two flights still begins at the nearest one: by more than 13 cm in 8 of 359 such
+  runs, up to 17 cm after a walk slower than about 0.7 m/s, and up to 19 cm round a corner.) Over the steps around the
   change the double support goes, for example, from 0.20 through 0.06 to -0.10 and -0.17: no step is exactly between the two. A run has
   at least two flights and two walking steps after them; a path without room for that is refused.
 - **The body falls and springs.** In a flight the pelvis moves on a parabola of 9.81 m/s². In a stance the floor pushes it back

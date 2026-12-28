@@ -70,7 +70,8 @@ The plan:
   than 15 % off.
 - **A slow walk goes into a run without a lunge.** The run began at the heel strike nearest to the change of speed, up to half a step too
   early, and the last walking foot carried the body for up to 0.74 s with the hips 17 cm down; it begins at the first one after the change, and
-  they go down by up to 12 cm, as in the run (14 cm at most, in 2 of 270 such walks).
+  they go down by up to 12 cm, as in the run (up to 14 cm in 2 of 270 such walks; a run
+  that has only just room for its two flights can still go deeper, see [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md)).
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
   the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
 - **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
