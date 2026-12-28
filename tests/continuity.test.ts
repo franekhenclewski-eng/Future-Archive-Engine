@@ -474,6 +474,17 @@ describe('resolved continuity: invariants and the state across cuts', () => {
     expect(redrawn.invariants.find((i) => i.id === 'environment')!.violations).toEqual([{ invariant: 'environment', shot: 'S02', firstShot: 'S01', scene: 'control-center#1', hashes: [A, B] }]);
     expect(continuityCheck(f, redrawn).detail).toBe(`environment: S02 (scene control-center#1) exports set ${B}, but S01 exports ${A} from the same set inputs`);
 
+    // one scene loaded twice, the other never: the text names both ways to compare, and what was not compared
+    const once = resolvedContinuity(
+      f,
+      records(f, (r) => {
+        if (r.shot === 'S01') Object.assign(r, { setSha256: A, setSha256Repeat: A });
+      }),
+    );
+    expect(continuityCheck(f, once).detail).toContain(
+      'environment: 1 set(s) equal to one of the same inputs (the shot loaded again, or the shot before it in the scene); 1 scene(s) with no set exported twice',
+    );
+
     const ok = resolvedContinuity(
       f,
       records(f, (r) => {

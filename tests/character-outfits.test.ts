@@ -33,6 +33,23 @@ describe('the jacket of a bent trunk', () => {
     expect(worst.share, worst.at).toBe(0);
   });
 
+  it.each(Object.keys(characters))('stands at the height that %s was cut for: its bones take their own rest place off again', (id) => {
+    const { joints } = dressed(id);
+    const still = joints.pelvis.parent!.matrixWorld.clone().invert();
+    const [cut, worn] = [new THREE.Vector3(), new THREE.Vector3()];
+    let furthest = 0;
+    joints.pelvis.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      for (let i = 0; m.isSkinnedMesh && i < m.geometry.attributes.position.count; i++) {
+        m.applyBoneTransform(i, worn.copy(cut.fromBufferAttribute(m.geometry.attributes.position, i)));
+        furthest = Math.max(furthest, worn.applyMatrix4(m.matrixWorld).applyMatrix4(still).distanceTo(cut));
+      }
+    });
+    // what is left is the step to the side of a person who stands on one leg, 24 to 27 mm; the pelvis is 0.9 to 1.0 m up
+    expect(furthest).toBeGreaterThan(0);
+    expect(furthest).toBeLessThan(0.03);
+  });
+
   it.each(['ilse-maren', 'jonah-okafor'])('has a hood on the shoulders of %s that is closed all round', (id) => {
     const rig = dressed(id);
     const holes = openEdges(shells(rig.joints.pelvis).filter((s) => s.mesh.name === 'hood'));
