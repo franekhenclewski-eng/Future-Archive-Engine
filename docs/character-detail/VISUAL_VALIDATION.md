@@ -1102,8 +1102,8 @@ After the stop one of the 30 goes beyond the bound, a braid on e2e-03 by 46.0 mm
 would stand in a body is led out of it. The late slips off a shoulder go at the speed of a fall, and a lock that goes
 over from one side of a hood to the other now takes some frames for it. No segment is more than 0.49 % off its length,
 and no guide ends inside a body. `tests/character-detail-hair-trunk.test.ts` holds the same bounds on the fixture
-(42.5, 76.4 and 45.1 mm after the stop with e49b7e3, at most 41.7 now; a nod of −6° and −9° in the hood 52.4 and 80.6
-mm, 26.9 and 22.5 now).
+(42.5, 76.4 and 45.1 mm after the stop with e49b7e3, at most 41.7 now; a nod of
+22.3° in half a second in the hood 52.4 mm during the nod and 80.6 after it, 26.9 and 22.5 now).
 
 **After a motion of the head with the shoulders still.** 120 random cases (the three e2e heads, 100 guides, 24, 30 or 60
 frames a second, half of them in the hood; 87 of long hair, 13 braid, 7 afro, 6 ponytail, 5 bob, 2 short): the head goes in
