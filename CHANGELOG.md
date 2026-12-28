@@ -438,27 +438,29 @@ Changed and fixed besides:
   alone, the last bits of a held pose moved two layers by 2.44–14.81 mm a frame. Now the fits of the frames around it
   are blended, the skin takes the cloth along, and a particle moves towards the blend by no more than what moves near
   it, seen from the particle, and by at most 4 mm. A particle that is too deep in the skin comes out as far as that
-  takes, and it alone; the others move further only where a check fails otherwise. Over skin at rest the cloth rests,
-  also on a figure that travels or turns. Largest step of a garment particle from its skinned position in one frame
-  (`stepM`, new; `popM` compares two lengths and misses a step against or across the motion): 3.45 mm in the g6
-  sequence (pop 3.36 mm, 16.11 mm before), 7.68 mm on a loose garment (22.79 mm with each frame solved alone), 6.40 mm
-  on two layers that sit down in nine frames (58.62 mm alone) and 6.84 mm in one second at 24 frames per second
-  (54.71 mm alone). No check fails in any frame of the four (benchmarks g6–g9), on the two layers without a margin.
-  The result depends on the frame rate: the limits count frames. A particle that such a frame leaves too deep in the
-  skin counts for G03. Two causes of failing frames are fixed with it: the corrections of a cloth face stopped after
-  24 rounds before they had settled (now 48, the tolerance is unchanged), and the last step could trade a few allowed
-  vertices for skin that crosses the cloth.
+  takes, and it alone; other cloth moves further only near a place where a check fails otherwise. Over skin at rest the
+  cloth rests, also on a figure that travels or turns. Largest step of a garment particle from its skinned position in
+  one frame (`stepM`, new; `popM` compares two lengths and misses a step against or across the motion): 3.45 mm in the
+  g6 sequence (pop 3.36 mm, 16.11 mm before), 7.10 mm on a loose garment (22.79 mm with each frame solved alone),
+  6.38 mm on two layers that sit down in nine frames (58.62 mm alone) and 6.78 mm in one second at 24 frames per second
+  (54.71 mm alone). No check fails in any frame of the four (benchmarks g6–g9), on the two layers without a margin. The
+  result depends on the frame rate: the limits count frames. A particle that such a frame leaves too deep in the skin
+  counts for G03. In such a frame the last step corrects only what a failing check needs, near the place where it
+  fails, and tries the solutions of the poses beside it too: before, single particles went there and back by up to 4
+  mm, covered skin showed over a collar in two frames of g7, and a seated pose that a hand comes back to failed G12 in
+  one frame. Two causes of failing frames are fixed with it: the corrections of a cloth face stopped after 24 rounds
+  before they had settled (now 96, the tolerance is unchanged), and the last step could trade a few allowed vertices
+  for skin that crosses the cloth.
 - **Cloth of an armpit keeps the skin of its own limb.** Where an arm comes through the cloth of the trunk, the fit
   took the arm for the skin of that cloth and put it out on the arm's nearer side, which changed from one frame to the
-  next: steps of 18.78 to 26.35 mm in blends of e2e-03, with no failing check. Now 6.61 to 7.05 mm in the same blends.
+  next: steps of 18.78 to 26.35 mm in blends of e2e-03, with no failing check. Now 4.27 to 6.97 mm in the same blends.
   The inner layer of e2e-02 through the outer one goes from 0.30, 0.83 and 0.47 % to 0.24, 0.71 and 0.30 % in `stand`,
   `sit` and `present`.
 - **Single poses between the exported ones.** A pose between them that is fitted alone can still fail: with the joints
-  turned 4 of 316 poses of two characters do (G12, a hand on its way through a loose hem; as frames of the motions
-  `stand` → `sit`, `sit` → `reach` and `sit` → `overhead` they pass, on the way back from `reach` to `sit` in 12 steps
-  the middle frame fails), and 3 of 465 blends in which the vertices move in a straight line (an arm on its way is a
-  fifth of its length there, which is no pose of a figure). G05 and G12 report them. The last step has a wider rule
-  for creases and overlapping parts, which it uses where a check still fails.
+  turned 4 of 316 poses of two characters do (G12, a hand on its way through a loose hem; as frames of a motion they
+  pass, there and back), and 3 of 465 blends in which the vertices move in a straight line (an arm on its way is a
+  fifth of its length there, which is no pose of a figure). G05 and G12 report them. The last step has a wider rule for
+  creases and overlapping parts, which it uses where a check still fails.
 - **G04 says how deep cloth lies between body parts that overlap.** G03 leaves those particles out, as in Part II; 14
   particles in the armpits of e2e-03 are under their skin that way, up to 2.94 mm in four poses and 6.01 mm in
   `present` (limit of G03: 2 mm); counted in G03 they would fail it in five of the 35 poses.

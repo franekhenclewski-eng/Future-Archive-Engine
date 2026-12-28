@@ -208,6 +208,7 @@ describe('committed garment benchmarks (docs/physics/benchmarks/garment.json)', 
       poses: number;
       popM?: number;
       stepM?: number;
+      back?: { count: number; maxM: number };
       qc: { fail: number; failed: string[] };
       stability: { converged: number; settled: number; repeatable: number; of: number };
     }>;
@@ -237,6 +238,11 @@ describe('committed garment benchmarks (docs/physics/benchmarks/garment.json)', 
     for (const c of motions) expect(c.stepM!, c.id).toBeLessThan(0.008);
     // the pop is the part of that step which makes the particle's own way longer
     for (const c of motions) expect(c.popM!, c.id).toBeLessThanOrEqual(c.stepM!);
+  });
+
+  it('particles do not go there and back: over 2 mm in 0, 21, 8 and 9 places of g6 to g9 (0, 24, 40 and 110 while a frame corrected what the checks allow)', () => {
+    // a guard of the record as well
+    for (const c of motions) expect(c.back!.count, c.id).toBeLessThan(24);
   });
 });
 

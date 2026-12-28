@@ -360,41 +360,41 @@ Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/g
 
 - **The skinned garments still fail C5; the fitted ones do not reach a film.** On five characters in seven poses 27 of
   91 checks fail as exported, none after the fit (engine 0.3.0; the unchanged internal Stage 2 measurement, 2 mm and
-  2 % of the covered vertices). Between those poses one that is fitted alone can still fail: with the joints turned, 4
-  of 316 poses of two characters do (G12, 20 to 65 crossing pairs, limit 0: the left hand of e2e-03 on its way through
-  the loose hem); as frames of the motions `stand` → `sit`, `sit` → `reach` and `sit` → `overhead` the same poses
-  pass, but on the way back the middle frame fails too (`reach` → `sit` in 12 steps, 18 crossing pairs). Where the
-  vertices of two poses are mixed in a straight line, 3 of 465 blends fail (the two layers of e2e-02: G05 at most
-  2.17 %, limit 2 %, with up to 10 crossing pairs): an arm on its way is a fifth of its length there, which is no pose
-  of a figure. G05 and G12 report both. No production path uses the fitted garments: what is drawn is skinned. What
-  stays inside the limit: the collar of e2e-03 in `walk` 1.12 % (two vertices), the inner layer of e2e-02 in `sit`
-  0.71 % (12 of 1691 vertices, 33.54 mm deepest), where the folded thigh leaves less room than the two layers need (13
-  confined particles, G04, experimental) ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
+  2 % of the covered vertices). Between those poses one that is fitted alone can still fail: with the joints turned, 4 of
+  316 poses of two characters do (G12, 20 to 65 crossing pairs, limit 0: the left hand of e2e-03 on its way through the
+  loose hem); as frames of a motion they pass, on the way there and back. Where the vertices of two poses are mixed in
+  a straight line, 3 of 465 blends fail (the two layers of e2e-02: G05 at most 2.17 %, limit 2 %, with up to 10
+  crossing pairs): an arm on its way is a fifth of its length there, which is no pose of a figure. G05 and G12 report
+  both. No production path uses the fitted garments: what is drawn is skinned. What stays inside the limit: the collar
+  of e2e-03 in `walk` 1.12 % (two vertices), the inner layer of e2e-02 in `sit` 0.71 % (12 of 1691 vertices, 33.54 mm
+  deepest), where the folded thigh leaves less room than the two layers need (13 confined particles, G04, experimental)
+  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
 - **Patches of an inner layer can show between folds of the outer one, and no check reports them.** C5 judges the
   vertices of the inner layer; a face of it can lie across a crease of the outer layer with its three corners inside
   and its middle in front. On e2e-02, from the worst of 62 directions, in mm² as exported → after the fit: `sit` 373 →
   466 (one patch at the folded left hip), `stand` 69 → 194 and `present` 105 → 169 (rear of the armpit), against
-  `overhead` 4797 → 230, `reach` 811 → 186 and `walk` 130 → 56. Four other rules of the last step were measured, none
-  removes the patches of `sit` and `stand`; it needs a dynamic garment solve. The share that C5 counts has no margin
-  in motions either: the last frames of the seated benchmarks g8 and g9 have 1.95 and 1.77 % (limit 2 %), and up to
-  2.54 and 2.25 % when the faces of the outer suit are listed in another order
-  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
+  `overhead` 4797 → 230, `reach` 811 → 186 and `walk` 130 → 56. In the frames of the motions measured they are at most
+  429 mm². Four other rules of the last step were measured, none removes the patches of `sit` and `stand`; it needs a
+  dynamic garment solve. The share that C5 counts has no margin in motions either: frames of the seated benchmarks g8
+  and g9 have up to 1.95 and 1.89 % (limit 2 %), and the last ones had up to 2.54 and 2.25 % when the faces of the
+  outer suit were listed in another order ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md)).
 - **Quasi-static fit.** The fit has no time integration: cloth has no inertia and does not swing. A frame of a motion
   is placed from the frame before it (`runDressed` with `sequence`), so a held pose holds the cloth, also on a figure
   that travels or turns. Largest step of a garment particle from its skinned position in one frame, in any direction
-  (`stepM`), as a motion against each frame alone: 3.45 against 14.76 mm on e2e-01 (g6, 9 frames), 7.68 against
-  22.79 mm on e2e-03 (g7, 17 frames; a fingertip goes through the hem), 6.40 against 58.62 mm on the two layers of
-  e2e-02 going from `stand` to `sit` in 9 frames (g8), 6.84 against 54.71 mm for the same in one second at 24 frames
-  per second (g9). Other blends of reference poses reach 8.46 mm, and 12.41 mm in one frame of e2e-03 `reach` →
-  `walk`. It is an experimental metric with no threshold. The two layers have about 50 mm to go; the limit of 4 mm a
-  frame (more only for a particle that is too deep in the skin, and where a check fails otherwise) turns the jump into
-  a slide that can still be seen, and a smaller step needs a dynamic garment solve. No check fails in any frame of the
-  four. On the walk of the motion engine (e2e-02, the first 61 frames of its cup track, skin that moves by up to
-  167 mm a frame) no check fails either, but where the thighs pass each other single particles of the crotch come out
-  of the skin by up to 20.44 mm in one frame. That track is of motion engine 0.3.0; engine 0.4.0 walks differently,
-  and the clothes are not measured on its tracks yet. The limits count frames, so the same movement at another frame
-  rate holds the cloth a little differently (e2e-03 `sit` → `reach` in 13 and in 25 frames: 0.054 mm in the mean, single
-  particles up to 6.96 mm): solve a motion at the frame rate it is rendered at
+  (`stepM`), as a motion against each frame alone: 3.45 against 14.76 mm on e2e-01 (g6, 9 frames), 7.10 against
+  22.79 mm on e2e-03 (g7, 17 frames; a fingertip goes through the hem), 6.38 against 58.62 mm on the two layers of e2e-02
+  going from `stand` to `sit` in 9 frames (g8), 6.78 against 54.71 mm for the same in one second at 24 frames per
+  second (g9). Other blends of reference poses reach 8.80 mm, with the joints turned 12.21 mm, and one particle in the
+  crumpled crease of a hip that no figure has 18.38 mm. A particle can also go there and back: two such steps against
+  each other, both over 2 mm (`back`), are counted 0, 21, 8 and 9 times in g6 to g9. Both are experimental metrics with
+  no threshold. The two layers have about 50 mm to go; the limit of 4 mm a frame (more only for a particle that is too
+  deep in the skin, and near a place where a check fails otherwise) turns the jump into a slide that can still be seen,
+  and a smaller step needs a dynamic garment solve. No check fails in any frame of the four, nor on the cup track of
+  the motion engine (e2e-01, e2e-02, e2e-03, 1346 frames); but where the thighs of e2e-02 pass each other in its walk,
+  single particles of the crotch come out of the skin by up to 22.69 mm in one frame, and particles go there and back
+  226 times in 61 frames. Those tracks are of the motion engine up to 0.3.0; engine 0.4.0 walks differently, and the
+  clothes are not measured on its tracks yet. The limits count frames, so the same movement at another frame rate holds
+  the cloth a little differently: solve a motion at the frame rate it is rendered at.
   ([physics/adr/ADR-010-garment-fit.md](physics/adr/ADR-010-garment-fit.md)).
 - **Self-collision** is handled only between sheets over two facing body parts and in folds that make C5 count a
   defect. A fold over a fold of the same sheet is not simulated: DEFERRED; it needs a dynamic garment solve, which no
@@ -406,12 +406,12 @@ Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/g
 - **Skin behind an opening.** The fit does not move skin: the wrist stays behind the hem of its cuff, and more skin
   lies behind raised sleeves and collars of some garments than before the fit (`contactInside`, for information; G08
   reports the rise in 18 of the 35 poses). No triangle of visible skin that a garment does not cover at all three
-  corners crosses the cloth in any of the 35 poses (G12, `skinCrossing`: 1363 pairs as exported, 0 after). Skin that
-  is covered at all three corners still does, under the garment: 946 pairs as exported, 457 after, on e2e-03 more than
-  as exported in `stand`, `sit` and `reach`; G12 prints the count (`skinCrossing.covered`), no limit is accepted for
-  it, and in these poses at most 17 mm² of it show from the worst single view.
+  corners crosses the cloth in any of the 35 poses (G12, `skinCrossing`: 1363 pairs as exported, 0 after). Skin that is
+  covered at all three corners still does, under the garment: 946 pairs as exported, 457 after, on e2e-03 more than as
+  exported in `stand`, `sit` and `reach`; G12 prints the count (`skinCrossing.covered`), no limit is accepted for it.
+  At most 17 mm² of it show from the worst single view in these poses, 40 mm² in the frames of the motions measured.
 - **Cost.** One solve of a pose with its measurements takes 386 to 1284 ms of CPU time, 1.3 to 6.8 times that of fit
-  1.0.0. A frame of a motion also needs every frame before it and the three after it; peak RSS 387–441 MB
+  1.0.0. A frame of a motion also needs every frame before it and the three after it; peak RSS 433–553 MB
   ([physics/BENCHMARKS.md](physics/BENCHMARKS.md)).
 - **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies), on a synthetic step and on
   a 1.2 m walk of the motion engine on three bodies: F01, F02 (at most 3.62 mm of 10) and F03 (at most 1.23 mm of 10)
@@ -535,15 +535,15 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
 - **Hood.** The hood is a container made from the head surface, not a garment: rigid, no cloth, no folds, no reaction
   to the hair. Its wall turns with the head and its hem stays on the body (a head pitched back 40° in it with the
   shoulders still moves long hair at most 41 to 45 mm a frame; 378 to 391 mm with a hem that turned with the head).
-  Hood-up and hood-down are eased transitions (e2e-01, 400 guides: long hair at most 0.9 mm a frame going up and 0.6
-  mm going down, an afro 11.1 and 4.1 mm; with 1.7.0 the release moved them 52.7 and 36.2 mm in one frame). The
+  Hood-up and hood-down are eased transitions (e2e-01, 400 guides: long hair at most 0.9 mm a frame going up and
+  0.6 mm going down, an afro 11.1 and 4.1 mm; with 1.7.0 the release moved them 52.7 and 36.2 mm in one frame). The
   largest step of an afro while the hood goes up is 8.0 to 13.0 mm (three heads, 60 to 150 guides, 24 frames a second;
   15.3 to 35.0 before the hair in front of the opening went in through it, at 0.2 m/s where it can). Still open:
   children move more than their guides during the transition (100 guides × 64 at 24 frames a second: long hair at most
   4.7 mm a frame going up and 2.3 going down, once 6.2 when the hood is gone; an afro 19.9 and 11.6), and the exit
   jumps where the nearer open side switches between collar and face opening (not reached on e2e-01). Because the wall
-  turns with the head and the hem does not, hair near the hem slides past it once in each period of a nod (at most 2.0
-  mm a frame under ±1°); a hem that gives way, a garment, would remove it. `HOOD_CLEARANCE` is a radial clearance; the
+  turns with the head and the hem does not, hair near the hem slides past it once in each period of a nod (at most
+  2.0 mm a frame under ±1°); a hem that gives way, a garment, would remove it. `HOOD_CLEARANCE` is a radial clearance; the
   nearest wall distance is smaller (26.6 mm on e2e-01).
 - **Few animated hair renders.** Frames of eight sequences on e2e-01 were rendered at 320 px and looked at by an
   agent: long hair in four of a hood going up (rounds G, M and S), long hair and an afro in the same motion in Part VI

@@ -52,6 +52,11 @@ export interface BenchReport {
   popM?: number;
   /** largest step of a particle from its input, in any direction: how much where it is against its input changes between consecutive frames, m (sequences only) */
   stepM?: number;
+  /**
+   * How often a particle goes there and back: two such steps in a row against each other, both over 2 mm, and the largest
+   * shorter one of any two, m (sequences only). A slide over many frames has none.
+   */
+  back?: { count: number; maxM: number };
 }
 
 const stat = (v: number[]) => {
@@ -81,6 +86,7 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
     garments = 0,
     pop = 0,
     step = 0;
+  const back = { count: 0, maxM: 0 };
   const runs: GarmentRun[] = [];
   const layers: string[][] = [];
   for (const input of c.inputs) {
@@ -101,7 +107,7 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
     equipment += parts.length;
     garments += Object.keys(input.d.items).length;
     layers.push(first.system.layerOrder);
-    let prev: { result: Record<string, number[]>; input: Record<string, number[]> } | null = null;
+    let prev: { result: Record<string, number[]>; input: Record<string, number[]>; steps: Record<string, number[]> } | null = null;
     for (const p of first.poses) {
       poses++;
       if (p.reused) firstHits++;
@@ -130,20 +136,29 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
       if (c.sequence) {
         const result = Object.fromEntries(Object.entries(p.result.garments).map(([id, g]) => [id, g.positions]));
         const given = Object.fromEntries(Object.keys(result).map((id) => [id, input.d.items[id].positions[p.result.pose]]));
+        const steps: Record<string, number[]> = {};
         if (prev)
           for (const id of Object.keys(result)) {
             const A = prev.result[id],
               B = result[id],
               a = prev.input[id],
               b = given[id];
+            const s = (steps[id] = B.map((x, k) => x - A[k] - (b[k] - a[k])));
+            const t = prev.steps[id];
             for (let i = 0; i < B.length; i += 3) {
               const moved = Math.hypot(B[i] - A[i], B[i + 1] - A[i + 1], B[i + 2] - A[i + 2]);
               const asked = Math.hypot(b[i] - a[i], b[i + 1] - a[i + 1], b[i + 2] - a[i + 2]);
               if (moved - asked > pop) pop = moved - asked;
-              step = Math.max(step, Math.hypot(...[i, i + 1, i + 2].map((k) => B[k] - A[k] - (b[k] - a[k]))));
+              const long = Math.hypot(s[i], s[i + 1], s[i + 2]);
+              step = Math.max(step, long);
+              if (!t) continue;
+              const before = Math.hypot(t[i], t[i + 1], t[i + 2]);
+              if (s[i] * t[i] + s[i + 1] * t[i + 1] + s[i + 2] * t[i + 2] >= -0.5 * long * before) continue;
+              back.maxM = Math.max(back.maxM, Math.min(long, before));
+              if (Math.min(long, before) > 0.002) back.count++;
             }
           }
-        prev = { result, input: given };
+        prev = { result, input: given, steps };
       }
     }
     const second = runDressed(input.d, { ...o, repeat: false });
@@ -172,7 +187,7 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
     cache: { firstRunHits: firstHits, secondRunHits: secondHits, hitRate: poses ? secondHits / poses : 0, meanHitMs: r1(stat(hitMs).mean) },
     stability,
     qc,
-    ...(c.sequence ? { popM: pop, stepM: step } : {}),
+    ...(c.sequence ? { popM: pop, stepM: step, back } : {}),
   };
   return { report, runs };
 }

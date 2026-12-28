@@ -84,8 +84,8 @@ fit does use that one.
 
 The clearance a garment was designed with (internal Stage 2 `clearance`) is in its skinned positions, not in the
 contract. The contracts are strict (`fae.physics.garment/2`): a field that nothing reads is refused, not stored. The
-fields that were stored and ignored until then are gone: region `friction`, and `kind`, `clearanceM`, `selfCollision` and
-`meshes` of a garment.
+fields that were stored and ignored until then are gone: region `friction`, and `kind`, `clearanceM`, `selfCollision`
+and `meshes` of a garment.
 
 Test: `tests/physics-garment.test.ts`, 'keeps penetration tolerance, margin, thickness, contact offset and render
 separation apart'.
@@ -184,9 +184,12 @@ hem, a finger), and is left to the last step; raising the whole face after it mo
 `partFaces` measures a corner along the normal of the cloth face, not along the skin's: the last face of a hem can turn
 under, and a part beside it is then clear of the cloth although it lies below it. A bound change under 20 µm is ignored.
 A garment has settled when a round finds nothing to correct or moves no bound by more than `settleToleranceM`. After
-`maxRounds` rounds without that, the rounds stop and the garment is reported as not settled (G02 fails). A face that only
-a corner far from the contact can lift needs many: with 3 % of the weight there it takes 38 rounds from 0.3 mm. The 24
-rounds of fit 1.0.0 were too few for single frames of the e2e-02 motions; `maxRounds` is 48, the tolerance is unchanged.
+`maxRounds` rounds without that, the rounds stop and the garment is reported as not settled (G02 fails). A face that
+only a corner far from the contact can lift needs many: with 3 % of the weight there it takes 38 rounds from 0.3 mm. One
+that no rise clears goes on to its cap: 66 rounds for a layer face (6.55 mm) at just over the tolerance. The 24 rounds
+of fit 1.0.0 were too few for single frames of the e2e-02 motions, and 48 for one pose of 466 in the cup track of the
+motion engine (it settles in round 49; seven frames failed G02 for it). `maxRounds` is 96, the tolerance is unchanged;
+poses that settled before end in the same state.
 
 **Order.** Each garment is solved innermost first. The body alone is settled before any layer asks for more room;
 then layers and body together. Where an outer layer could not rise (no room, or no priority), the layer below then
@@ -230,8 +233,8 @@ as that skin lies under the skin beneath the cloth.
 - A region masked in the body contract and a layer relation with `collide` false are left alone here too.
 - Options: `projection` of the fit options (`DEFAULT_PROJECTION`): 60 rounds, 0.5 mm inside the face, 0.5 mm off the
   skin. `rounds: 0` is the height fit alone.
-- What it did is in `stats.projection` of the result: rounds, the round kept, defects and crossings before and after, and
-  how many checks still fail.
+- What it did is in `stats.projection` of the result: rounds, the round kept, defects and crossings before and after,
+  and how many checks still fail.
 - The state it keeps is the best of up to 180. It is repeatable to the bit, but no continuous function of the pose: a
   change in the last bit of a coordinate can end in another state. A single pose does not show it, a motion would
   (below).
@@ -258,15 +261,20 @@ frame of a motion is therefore placed from the frame before it:
    over a point that moves on at a steady pace falls behind it with less. The second bound is for cloth that has to
    start ahead of a contact while the skin still moves slowly.
 3. *Correction.* What a solution guarantees, a state between two of them does not. A particle that is left lower than
-   both its own solution and the last step allow is raised towards there, and the last step runs on the result, both
-   within the same limit. Skin that moves faster than the cloth may, as two thighs that pass each other do, can take a
-   particle in deeper than G03 allows all the same. The frame is then placed once more with that particle alone brought
-   out, as far as it takes. Only where a check still fails (G03, G05, G06 or G12) is the frame placed towards the
-   solution of its own pose, which can lie on the other side of a fold: first within the same limit, then every
-   particle may move further, up to 5, 6, 7, 8 and 12 mm and at last without a limit, one after the other, until no
-   check fails. Where none of them passes, the frame stays within its limit and the check says so. A particle that the
-   frame before left too deep then counts for G03 with its depth in the body; it is not taken for cloth between two
-   parts of the body.
+   its contact offset, or than its own solution where that is lower, is raised towards there, and the last step runs on
+   the result, both within the same limit. In a frame of a motion the last step corrects only what a failing check
+   needs, and ends with the first state in which none fails. What the checks allow (up to 2 % of the covered vertices
+   more than 2 mm through) stays where the blend has it: corrections that no check asks for end in another state from
+   frame to frame, and sent single particles there and back.
+4. *Where a check still fails.* Skin that moves faster than the cloth may, as two thighs that pass each other do, can
+   take a particle in deeper than G03 allows all the same. The frame is then placed once more with that particle alone
+   brought out, as far as it takes. Where a check fails even so (G03, G05, G06 or G12), the cloth within `nearM` of that
+   place is placed another way, and no other cloth: towards the solution of its own pose, which can lie on the other
+   side of a fold, or towards that of the pose after or before, which can pass where its own does not. First within the
+   same limit, then that cloth may move further, up to 5, 6, 7, 8 and 12 mm and at last without a limit, one after the
+   other, until no check fails. Where none of them passes, the frame stays within its limit and the check says so. A
+   particle that the frame before left too deep then counts for G03 with its depth in the body; it is not taken for
+   cloth between two parts of the body.
 
 The first frame has no frame before it: it is corrected from the blend without a limit. The state after the correction
 is what is measured: C5, depths and strains in the result are its own. The result of a frame, its diagnostics included,
@@ -282,7 +290,8 @@ in the furthest particle of each instant, and 3 to 35 of the 2197 particles by m
 
 Tests: `tests/physics-garment-pipeline.test.ts`, describe 'the frames of a motion';
 `tests/physics-garment-projection.test.ts`, describe 'a frame of a motion' (a held pose whose last bits change, the
-same on a figure that travels and turns, a finger that moves on under the cloth, a pose no state of which passes);
+same on a figure that travels and turns, a finger that moves on under the cloth, a pose no state of which passes, a
+defect that the checks allow, cloth far from a failing check, a pose whose own solution fails);
 `tests/near-motion.test.ts`.
 
 **Default options** (`DEFAULT_FIT_OPTIONS`):
@@ -291,7 +300,7 @@ same on a figure that travels and turns, a finger that moves on under the cloth,
 | --- | --- | --- | --- |
 | `maxSweeps` | 400 | `frameReach` | 0.06 m |
 | `tolerance` | 1e-6 m | `ownReach` | 0.08 m |
-| `maxRounds` | 48 | `ownCos` | 0.03 |
+| `maxRounds` | 96 | `ownCos` | 0.03 |
 | `settleToleranceM` | 1e-4 m | `layerReach` | 0.02 m |
 | `spread` | 1/16 | `pokeReach` | 0.015 m |
 | `spreadBendRefNm` | 8e-6 N·m | `layerPokeReach` | 0.006 m |
@@ -299,8 +308,8 @@ same on a figure that travels and turns, a finger that moves on under the cloth,
 | `gapShare` | 0.4 | `faceRiseM` | 0.003 m |
 | `motionSpacing` | 2 frames | `motionStep` | share 1 (fitShare 10) within 0.05 m, at most 0.004 m |
 
-`ownCos` was 0.2 in fit 1.0.0, against skin normals that were not of unit length (about 2π long): the angle it stood for,
-about 88°, is the same. No limit of a check depends on it.
+`ownCos` was 0.2 in fit 1.0.0, against skin normals that were not of unit length (about 2π long): the angle it stood
+for, about 88°, is the same. No limit of a check depends on it.
 
 **What the fit is not.** No mass, gravity, friction or time step act in it. The fabric enters only through its
 thickness and its bending stiffness ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)). There is no continuous
@@ -459,10 +468,10 @@ hip 134 vertices in `stand` (149–168 up to 9.1 mm in another source), wrist de
 document quotes the Part II measurement and does not reconcile them.
 
 No C5 check is higher after the fit than as exported, and none that passed before fails after (G07 pass everywhere). At
-the neck of e2e-03 one vertex stays counted in `reach` and one new one in `overhead`; both checks pass. The largest share
-left is 1.12 % (e2e-03 `walk`, 2 of 178, 4.68 mm). Tests: 'no check is higher after the fit than as handed over' and 'no
-open skin crosses a garment in any pose, the border of the cover included: hands go through the openings (G12)'. The
-internal Stage 2 evidence these cases come from is in
+the neck of e2e-03 one vertex stays counted in `reach` and one new one in `overhead`; both checks pass. The largest
+share left is 1.12 % (e2e-03 `walk`, 2 of 178, 4.68 mm). Tests: 'no check is higher after the fit than as handed over'
+and 'no open skin crosses a garment in any pose, the border of the cover included: hands go through the openings (G12)'.
+The internal Stage 2 evidence these cases come from is in
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md).
 
 **What C5 does not see between two layers.** C5 judges the vertices of the inner layer. Where the outer layer folds into
@@ -493,7 +502,14 @@ with each, and none was taken over:
 - the outer layer is also pushed out where it stands behind a covered inner face: smaller in all six poses, but 457 mm²
   in `sit` and 182 mm² in `stand`; 22 % more CPU time.
 
-It needs two layers that meet face against face, edges included: a dynamic garment solve.
+The table holds the exported poses only. In a motion such patches come and go. From the worst direction they are at most
+273 and 270 mm² in the frames of g8 and g9 (455 as skinned), and 429 mm² in the other motions of e2e-02 of
+[BENCHMARKS.md](BENCHMARKS.md), in frames that hold the poses `sit` (up to 429) and `overhead` (up to 395, more than the
+230 of the pose fitted alone: a frame of a motion is corrected only as far as the checks need). A review had found 757
+mm² in one frame of a blend of vertices (`walk` → a mix of `sit` and `present` → `stand`, eased, 8 frames a leg), more
+than the 495 mm² of the skinned suit there. The last step had made that patch while it corrected what the checks allow;
+now it is 219 mm² there, the most in any frame of that blend. Closing them needs two layers that meet face against face,
+edges included: a dynamic garment solve.
 
 **On the corrected body.** With the skin corrected by the deformation engine (its default stack) on e2e-01,
 e2e-01-field, e2e-02 and e2e-03, 28 poses: 1241 crossing pairs before the fit, 0 after, and no check fails (session
@@ -508,10 +524,15 @@ quaternions with the weights of the export (which give the exported poses back t
 `overhead`) at the other sixtieths, 96 more. No check fails in any of the 206 poses of e2e-02 (C5 at most 1.42 %). In
 e2e-03 G12 fails in 4 of 110: `stand` → `sit` at 5/12 and 6/12 (65 and 27 crossing pairs) and `sit` → `reach` and `sit`
 → `overhead` at 6/12 (20 each). There the left hand passes through the loose hem, and nothing tells a pose that is
-fitted alone on which side of the hand the cloth belongs. As frames of a motion the same poses pass (`stand` → `sit` in
-13 and 25 frames, the other two in 13). Four times the rounds of the last step clear three of the four; the limit of 60
-rounds was not changed for it, and G12 reports such a pose. The code before the limb rule gives the same in the three of
-them that were run with it.
+fitted alone on which side of the hand the cloth belongs. Four times the rounds of the last step clear three of the
+four; the limit of 60 rounds was not changed for it, and G12 reports such a pose. The code before the limb rule gives
+the same in the three of them that were run with it.
+
+As frames of a motion these poses pass in both directions, in 16 motions of e2e-03 with 11 to 25 frames
+([BENCHMARKS.md](BENCHMARKS.md)). Until a review looked at the way back, this page said so of the way there only:
+`reach` → `sit`, `overhead` → `sit` and `sit` → `stand` in 11 to 17 frames had one frame each with 18 to 64 crossing
+pairs. The only other way such a frame tried was the solution of its own pose, which fails there too; now it tries those
+of the poses after and before it.
 
 *Vertices moved in a straight line.* 465 blends of two reference poses: all pairs of the six poses besides `bind` of the
 five characters at a quarter, half and three quarters (225), and those of e2e-02 and e2e-03 at the other twelfths (240).
@@ -528,9 +549,10 @@ corrective; these poses give no reason for one.
 
 The motions g6 to g9 of the benchmark are blends of vertices too. In g6 and g7 the arm that comes up to `reach` is
 shortened on the way (from `walk` to 85 % of its length half way); in g8 and g9 the arms hardly move. Placed from the
-frame before it, a frame of such a blend passes more often, not always: `overhead` → `present` fails in one of 13 frames
-(even steps: G12 4 pairs) and in two of 25 (G05 2.17 %, G12 8 pairs), `stand` → `overhead` in none of 13 or 25. The nine
-motions measured with the joints turned have no failing frame ([BENCHMARKS.md](BENCHMARKS.md)).
+frame before it, a frame of such a blend passes more often: no frame of `stand` → `overhead` or `overhead` → `present`
+fails in 13 or in 25 frames (until the last change of the fit one and two of the second did). Which frames a motion
+meets depends on how many it has, so another number can still meet one that fails. The 21 motions measured with the
+joints turned have no failing frame ([BENCHMARKS.md](BENCHMARKS.md)).
 
 Three tests in `tests/physics-garment-regressions.test.ts` run the engine again on the real exports and compare with
 the committed state hashes; one takes the loose hem of g7 past the fingertip, and two hold a pose with noise. They need
@@ -559,18 +581,29 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
   normal. The projection step moves cloth sideways, but only to clear what the measurement counts.
 - **Quasi-static.** There is no time integration: cloth has no inertia and does not swing. The frames of a motion are
   placed one from the other. The largest step of a fitted particle from its skinned position in one frame, in any
-  direction (`stepM`), is 3.45 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`), 7.68 mm on the loose garment of
+  direction (`stepM`), is 3.45 mm on e2e-01 (g6: 9 frames `stand` → `walk` → `reach`), 7.10 mm on the loose garment of
   e2e-03 (g7: the same in 17 frames, where a fingertip goes through the hem), and on the two layers of e2e-02, which let
-  go of each other at the bent hip, 6.40 mm (g8: `stand` → `sit` in 9 frames) and 6.84 mm (g9: the same in one second at
-  24 frames per second). In other blends of reference poses it is up to 12.41 mm (e2e-03 `reach` → `walk`), with the
-  joints turned up to 12.06 mm (e2e-03 `sit` → `overhead`). The way has to be gone and the limit spreads it over frames,
-  so a slide of 4 mm a frame can still be seen; a smaller step needs cloth that has a momentum of its own, a dynamic
-  solve ([garment.json](benchmarks/garment.json); how far the values depend on the last bits of the poses:
-  [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the four, without a margin on the two layers (see "How
-  C5 is measured"); in twelve more blends of reference poses three frames fail, all of `overhead` → `present` (session
-  measurement, above). On a walk of the motion engine (version 0.3.0; e2e-02, 61 frames, session measurement) none does, but where the
-  thighs pass each other single particles of the crotch come out of the skin by up to 20.44 mm in one frame. This is an
-  experimental metric with no threshold.
+  go of each other at the bent hip, 6.38 mm (g8: `stand` → `sit` in 9 frames) and 6.78 mm (g9: the same in one second
+  at 24 frames per second). With the joints turned it is up to 12.21 mm (e2e-03, the hand that leaves the thigh or
+  comes back to it), in other blends of the vertices of reference poses up to 8.80 mm and once 18.38 mm (below). The
+  way has to be gone and the limit spreads it over frames, so a slide of 4 mm a frame can still be seen; a smaller step
+  needs cloth that has a momentum of its own, a dynamic solve ([garment.json](benchmarks/garment.json); how far the
+  values depend on the last bits of the poses: [BENCHMARKS.md](BENCHMARKS.md)). No check fails in any frame of the
+  four, without a margin on the two layers (see "How C5 is measured"); nor does one in the other blends measured. On
+  the cup track of the motion engine (up to version 0.3.0) none does either (three figures, 1346 frames, session
+  measurement), but where the thighs of e2e-02 pass each other in the walk, single particles of the crotch come out of
+  the skin by up to 22.69 mm in one frame. This is an experimental metric with no threshold.
+- **A particle can go there and back.** `stepM` has no direction. `back` of the same file counts two steps in a row
+  against each other, both over 2 mm: 0, 21, 8 and 9 in all particles and frames of g6 to g9. It was 0, 24, 40 and 110
+  while the last step still corrected, in frames of a motion, what the checks allow. What is left is cloth that has to
+  give way in one frame and may come back in the next: over the finger in the hem of g7, and between the two layers. The
+  largest there is 4.18 mm each way; with the joints turned one is 6.99 mm (e2e-03 `sit` → `overhead`, 13 frames). The
+  walk of e2e-02 has 226 in 61 frames, 449 before, the largest 13.31 mm; the rest of that track 24 in 405 frames.
+- **Cloth in a crease of crumpled skin.** Where the vertices of poses are mixed in a straight line, the skin of a bent
+  hip folds into itself. On e2e-01 (`sit` with a fifth of `reach` → with a fifth of `present` → with two fifths of
+  `walk`, eased, 12 frames a leg) the nearest skin that faces one particle of the suit is that of the other side of the
+  crease for one frame, 22 mm above; the particle comes out of the body as far as that takes, 18.38 mm, and goes back in
+  the next frame (14.50 mm). No check fails. It is the largest step known, on skin that no figure has.
 - **No room, no fix.** Where two body parts leave less room than the layers need, the garments are placed in order
   and reported (G04, experimental). The room comes from the body's shape in the pose.
 - **Self-collision.** A fold over a fold of the same sheet is not simulated. Self-contact is handled only where it
@@ -582,12 +615,15 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
   Part II left open whether that skin is cut. It is not: no triangle of visible skin that the garment does not cover at
   all three corners crosses the cloth in any pose (G12). G08 reports the rise (experimental, 18 of 35 poses).
 - **Skin that is covered at all three corners still crosses the cloth.** It is under the garment, and C5 judges it by
-  its corners (2 mm), so a fold of skin can cut a face between them without a check failing: 946 pairs of triangles
-  over the 35 poses as exported, 540 with fit 1.0.0, 457 now, with 1363, 890 and 0 pairs of open skin beside them. On
-  e2e-03 there are more than as exported in `stand` (86 → 91), `sit` (87 → 103) and `reach` (44 → 50). What shows of it
-  from the worst single view is small: a review measured at most 17 mm² (e2e-01 `overhead`, 1.6 mm deep), against 276
-  mm² with fit 1.0.0 and 1120 mm² as exported. `skinCrossing.covered` holds the count and G12 prints it, for
-  information: no limit is accepted for it.
+  its corners (2 mm), so a fold of skin can cut a face between them without a check failing: 946 pairs of triangles over
+  the 35 poses as exported, 540 with fit 1.0.0, 457 now, with 1363, 890 and 0 pairs of open skin beside them. On e2e-03
+  there are more than as exported in `stand` (86 → 91), `sit` (87 → 103) and `reach` (44 → 50). What shows of it from
+  the worst single view is small: in the 35 poses a review measured at most 17 mm² (e2e-01 `overhead`, 1.6 mm deep),
+  against 276 mm² with fit 1.0.0 and 1120 mm² as exported. In the frames of the motions it is at most 40 mm² (e2e-03
+  `reach` → `sit` with the joints turned, 25 frames) and 0.68 mm deep, 12 mm² in g7. The review had found 133 mm² there,
+  at the collar of e2e-03, and up to 107 mm² in other motions: the last step pulled the collar down in the frames in
+  which it cleared crossing pairs elsewhere. `skinCrossing.covered` holds the count and G12 prints it, for information:
+  no limit is accepted for it.
 - **Strain is concentrated.** G09 (experimental, no accepted limit) reports edge strain against the skinned garment.
   The p95 is at most 6.80 % (e2e-03 `sit`). The largest single values sit at the armpits and hips, on edges that the
   skinning has folded short: the maximum, 497.69 % on e2e-01-helmet in `sit`, is an edge of 30 mm in the pattern that is
@@ -602,7 +638,7 @@ The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
 | --- | --- | --- |
 | Fitted garments in a Three.js, Blender or Cycles render | NOT VERIFIED; no renderer consumes the result | Part VI (writing a posed correction back into a skinned mesh needs the inverse of its skinning) |
 | Production use (`production-opt-in`) | refused by design | Part VI |
-| A motion of the motion engine | 211 of the 466 frames of the cup track measured on e2e-02, a walk of 61 frames among them, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). The track is of motion engine 0.3.0. NOT VERIFIED on another character or track, nor on the tracks of motion engine 0.4.0, which walks differently; the committed motions are blends of two or three reference poses | a motion exported with its dressed skin |
+| A motion of the motion engine | the cup track of e2e-01, e2e-02 and e2e-03, 1346 frames with a walk, posed without Blender: no check fails ([BENCHMARKS.md](BENCHMARKS.md)). The tracks are those of the motion engine up to 0.3.0. NOT VERIFIED on another track, nor on those of motion engine 0.4.0, which walks differently, and not part of a committed record: those motions are blends of two or three reference poses | a motion exported with its dressed skin |
 | General cloth self-collision | DEFERRED | a dynamic garment solve; not scheduled in a Part |
 | Running, kneeling, bending forward, torso rotation | NOT VERIFIED: no such pose in the exports | new poses from the character engine |
 | Separate render mesh on a real character | NOT VERIFIED: the dressed path uses one mesh; the render binding is tested on synthetic meshes only | — |

@@ -104,6 +104,8 @@ export interface ProjectionSheet {
   cover?: GarmentCover;
   /** out: 1 for each particle that the state that was kept leaves too deep in the body (`tooDeep`) */
   deep?: Uint8Array;
+  /** out: 1 for each particle at a place where a check fails in the state that was kept */
+  failed?: Uint8Array;
   /** no particle may end further from `at` than this, m (xyz and one number per particle) */
   near?: { at: Float64Array; within: Float64Array };
 }
@@ -190,8 +192,11 @@ function baryOf(X: ArrayLike<number>, i: number, j: number, k: number, n: ArrayL
   return all > 0 ? area.map((a) => a / all) : [0, 0, 0];
 }
 
+/** One correction: the point `bary` of a triangle moves by `by` along `dir`. */
+type Move = [tri: number, bary: ArrayLike<number>, dir: ArrayLike<number>, by: number];
+
 /** Move the point `bary` of a triangle by `by` along `dir`: the smallest displacement of its particles that does it. */
-function push(w: Work, tri: number, bary: ArrayLike<number>, dir: ArrayLike<number>, by: number): void {
+function push(w: Work, ...[tri, bary, dir, by]: Move): void {
   let bb = 0;
   for (let k = 0; k < 3; k++) if (!w.s.held[w.s.tris[tri * 3 + k]]) bb += bary[k] * bary[k];
   if (bb < 1e-6) return;
@@ -219,11 +224,13 @@ function covered(
   visible: ArrayLike<number> | null,
   o: ProjectionOptions,
   wide: boolean,
-): { covered: number; counted: number; asked: number } {
+): { fails: boolean; counted: number[]; asked: number; moves: Move[] } {
   const T = w.s.tris,
     X = w.s.x;
+  // the face nearest to each vertex that is counted
+  const counted: number[] = [];
+  const moves: Move[] = [];
   let n = 0,
-    counted = 0,
     asked = 0;
   for (let j = 0; j < which.length; j++) {
     const v = which[j];
@@ -234,7 +241,7 @@ function covered(
       z = P[v * 3 + 2];
     const q = w.s.bvh.nearest(x, y, z);
     if (!q) continue;
-    if (q.signed > o.toleranceM) counted++;
+    if (q.signed > o.toleranceM) counted.push(q.tri);
     if (q.signed <= -o.insideM) continue;
     const cos = q.normal[0] * N[v * 3] + q.normal[1] * N[v * 3 + 1] + q.normal[2] * N[v * 3 + 2];
     // outside the face over it: the face moves out until the vertex is inside
@@ -244,7 +251,7 @@ function covered(
       // under its skin there on purpose (makeRoom): the vertex counts, the face stays
       if ([0, 1, 2].some((k) => w.floor[T[f.tri * 3 + k]] < w.s.low[T[f.tri * 3 + k]] - SMALL)) return;
       asked++;
-      push(w, f.tri, f.bary, f.normal, out + o.insideM);
+      moves.push([f.tri, f.bary, f.normal, out + o.insideM]);
     };
     if (cos > o.facingCos) over(q);
     else if (cos < -o.facingCos && (wide || q.lateral <= o.toleranceM)) {
@@ -263,11 +270,10 @@ function covered(
       asked++;
       // the way of a sheet: along its normal, or along the line between the vertex and the point of the sheet nearest to it
       const way3 = (f: Nearest, towards: number) => (wide && f.distance > SMALL ? [x - f.point[0], y - f.point[1], z - f.point[2]].map((c) => (towards * c) / f.distance) : f.normal.map((c) => -c));
-      push(w, own.tri, own.bary, way3(own, 1), way / 2);
-      push(w, q.tri, q.bary, way3(q, -1), way / 2);
+      moves.push([own.tri, own.bary, way3(own, 1), way / 2], [q.tri, q.bary, way3(q, -1), way / 2]);
     }
   }
-  return { covered: n, counted, asked };
+  return { fails: n > 0 && counted.length / n > C5_FRACTION_LIMIT, counted, asked, moves };
 }
 
 /**
@@ -314,7 +320,7 @@ function tooDeep({ s, floor }: Work, body: BodySurface, o: ProjectionOptions): U
 }
 
 /** Where skin crosses a garment (`skinCrossing`, measure.ts): counts the pairs of triangles, and collects what moves the cloth out. */
-function crossing(w: Work, body: BodySurface, o: ProjectionOptions, wide: boolean): { pairs: number; asked: number } {
+function crossing(w: Work, body: BodySurface, o: ProjectionOptions, wide: boolean): { pairs: number; faces: Set<number>; asked: number } {
   const T = w.s.tris,
     X = w.s.x,
     P = body.mesh.positions,
@@ -322,6 +328,7 @@ function crossing(w: Work, body: BodySurface, o: ProjectionOptions, wide: boolea
   const BT = body.mesh.tris;
   const skinNormal = (t: number) => triNormal(P, BT[t * 3], BT[t * 3 + 1], BT[t * 3 + 2]);
   const pairs = new Set<string>();
+  const crossed = new Set<number>();
   let asked = 0;
   // cloth edges through skin: the part of the edge inside the skin moves out by its depth
   const cut = new Map<string, { e: (typeof w.edges)[number]; way: [number, number, number] }>();
@@ -334,6 +341,7 @@ function crossing(w: Work, body: BodySurface, o: ProjectionOptions, wide: boolea
   for (const h of edgeHits(X, w.edges, body.bvh, (t) => w.bare[t] === 1)) {
     for (const t of h.own) {
       pairs.add(`${h.tri},${t}`);
+      crossed.add(t);
       faces(h.tri, t);
     }
     const key = edgeKey(h.a, h.b);
@@ -378,6 +386,7 @@ function crossing(w: Work, body: BodySurface, o: ProjectionOptions, wide: boolea
   for (const h of edgeHits(P, w.skinEdges, w.s.bvh)) {
     for (const t of h.own) {
       pairs.add(`${t},${h.tri}`);
+      crossed.add(h.tri);
       faces(t, h.tri);
     }
     const [i, j, k] = [T[h.tri * 3], T[h.tri * 3 + 1], T[h.tri * 3 + 2]];
@@ -410,15 +419,20 @@ function crossing(w: Work, body: BodySurface, o: ProjectionOptions, wide: boolea
     asked++;
     push(w, h.tri, move.bary, n, move.by);
   }
-  return { pairs: pairs.size, asked };
+  return { pairs: pairs.size, faces: crossed, asked };
 }
 
 /**
  * Correct the solved garments of one pose in place. `sheets` are in order from the innermost to the outermost; the ones
  * that are not solved are obstacles only through what they cover. `visible`: the body vertices that count (the skin that
- * is seen and that garments collide with). `until`: the best state of all rounds, or the first in which no check fails.
+ * is seen and that garments collide with).
+ *
+ * `until`: `best`, for a pose alone: the state of all rounds that leaves the least to correct. `passing`, for a frame of a
+ * motion: only what a failing check needs is corrected, up to the first state in which none fails. What the checks allow is
+ * left as the frame has it: corrections that no check asks for depend on where the rounds happen to end, and had cloth go
+ * back and forth by up to 4 mm from frame to frame. `wide`: with the wider rule from the first round on.
  */
-export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, visible: ArrayLike<number>, o: ProjectionOptions, until: 'best' | 'passing' = 'best'): ProjectionStats {
+export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, visible: ArrayLike<number>, o: ProjectionOptions, until: 'best' | 'passing' = 'best', wide = false): ProjectionStats {
   const stats: ProjectionStats = { rounds: 0, kept: 0, countedBefore: 0, countedAfter: 0, crossingsBefore: 0, crossingsAfter: 0, failing: 0 };
   const byId = new Map(sheets.map((s) => [s.id, s]));
   const BT = body.mesh.tris;
@@ -450,24 +464,29 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
     });
   if (!work.length) return stats;
 
-  let best: { score: number[]; x: Float64Array[]; deep: Uint8Array[] } | null = null;
+  let best: { score: number[]; x: Float64Array[]; deep: Uint8Array[]; failed: Uint8Array[] } | null = null;
   let passed: boolean[] = [];
-  let attempt = until === 'passing' ? 2 : 0,
+  let attempt = wide ? 2 : 0,
     last = o.rounds;
   for (let round = 0; ; round++) {
     // measure this state; the same pass collects what the next round moves
     const fails: boolean[] = [];
-    const deep: Uint8Array[] = [];
+    const deep: Uint8Array[] = [],
+      failed: Uint8Array[] = [];
     let counted = 0,
       pairs = 0,
       asked = 0;
     for (const w of work) {
       w.sum.fill(0);
       w.n.fill(0);
-      const add = (r: { covered: number; counted: number; asked: number }) => {
-        fails.push(r.covered > 0 && r.counted / r.covered > C5_FRACTION_LIMIT);
-        counted += r.counted;
+      const faces = new Set<number>();
+      const add = (r: ReturnType<typeof covered>) => {
+        fails.push(r.fails);
+        counted += r.counted.length;
+        if (r.fails) for (const tri of r.counted) faces.add(tri);
+        if (until === 'passing' && !r.fails) return;
         asked += r.asked;
+        for (const move of r.moves) push(w, ...move);
       };
       add(covered(w, w.s.cover!.skin, body.mesh.positions, body.vertexNormals, visible, o, attempt > 0));
       for (const [id, which] of Object.entries(w.s.cover!.garments ?? {})) {
@@ -479,9 +498,13 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
       fails.push(c.pairs > 0);
       pairs += c.pairs;
       asked += c.asked;
+      for (const tri of c.faces) faces.add(tri);
       const under = tooDeep(w, body, o);
       deep.push(under);
       fails.push(under.includes(1));
+      const at = under.slice();
+      for (const tri of faces) for (let k = 0; k < 3; k++) at[w.s.tris[tri * 3 + k]] = 1;
+      failed.push(at);
     }
     const score = [fails.filter(Boolean).length, counted + pairs, asked];
     if (!best) {
@@ -492,7 +515,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
     const broken = fails.some((f, i) => f && passed[i]);
     const less = best ? score.findIndex((v, i) => v !== best!.score[i]) : 0;
     if (!best || (!broken && less >= 0 && score[less] < best.score[less])) {
-      best = { score, x: work.map((w) => Float64Array.from(w.s.x)), deep };
+      best = { score, x: work.map((w) => Float64Array.from(w.s.x)), deep, failed };
       stats.kept = round;
       stats.countedAfter = counted;
       stats.crossingsAfter = pairs;
@@ -521,6 +544,7 @@ export function projectGarments(sheets: ProjectionSheet[], body: BodySurface, vi
     w.s.x.set(best!.x[i]);
     w.s.bvh.refit();
     w.s.deep?.set(best!.deep[i]);
+    w.s.failed?.set(best!.failed[i]);
     for (let k = 0; k < w.s.low.length; k++) w.s.overlap[k] = w.s.framed[k] && w.floor[k] < w.s.low[k] - SMALL && heightOf(w.s, k) < w.s.low[k] - SMALL ? 1 : 0;
   });
   return stats;
