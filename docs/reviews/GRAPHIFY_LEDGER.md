@@ -140,7 +140,8 @@ parser both use.
   findings of pull request 23, numbered the same way; our replies in their threads use them. P24-n are the findings of
   pull request 24, numbered the same way; our comments on that pull request and our
   replies in its threads use them. P25-n are the findings of pull request 25, numbered the same way; our replies in
-  their threads use them.
+  their threads use them. P26-n are the findings of pull request 26, numbered the same way; our replies in its threads
+  use them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -207,26 +208,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 91; coverage complete 12, partial 51, unknown 28; status completed 72, unfinished 19 |
+| Reviews recorded | 92; coverage complete 13, partial 51, unknown 28; status completed 73, unfinished 19 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 279 = 263 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 242 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 192: 130 real defects, 56 false claims, 6 unconfirmed |
-| Decided claims that held | 130 of 186 (70 %) |
-| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 89, ACCEPTED_RISK 8, FALSE_POSITIVE 56 |
-| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 96, ACCEPTED_RISK 8, FALSE_POSITIVE 95 |
+| Findings as Graphify counted them | 290 = 274 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 253 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 201: 134 real defects, 61 false claims, 6 unconfirmed |
+| Decided claims that held | 134 of 195 (69 %) |
+| Claims by state | DETECTED 6, TRIAGED 1, FIXED 32, VERIFIED 93, ACCEPTED_RISK 8, FALSE_POSITIVE 61 |
+| Rows by state | DETECTED 6, TRIAGED 1, FIXED 36, VERIFIED 100, ACCEPTED_RISK 8, FALSE_POSITIVE 102 |
 | Open | 7 claims, 7 rows, 28 findings as Graphify counted them |
-| New in pull request 25 | 5 claims (7 rows) |
+| New in pull request 26 | 9 claims (11 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 89 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 20 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Verified fixes | 93 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 24 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 21 claims, and 11 cleanup claims with no test that fails before the cleanup |
-| False positives | 56 claims (95 rows) |
-| Repeat rows, not counted again | 50 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 34, SIMILAR_DIFFERENT_CAUSE 11 |
+| False positives | 61 claims (102 rows) |
+| Repeat rows, not counted again | 52 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 36, SIMILAR_DIFFERENT_CAUSE 17 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1361 of 6072 (22 %) in 65 reviews |
+| Files inspected, where a review gives both counts | 1419 of 6130 (23 %) in 66 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 6 |
-| Evidence of rows | test 134, test-missing 0, test-file 30, typecheck 6, probe 26, none 46 |
+| Evidence of rows | test 140, test-missing 0, test-file 30, typecheck 6, probe 26, none 51 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -274,6 +275,37 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 26
+
+The first part of the close-out after the walk: clothes that bend with the trunk, the terminal of the laboratory behind its
+keyboard, one set for the shots of a scene, and checks before a render that say more.
+
+### Review 1 of `b015340`
+
+Reviewed SHA `b0153406397f3cd8cad47faf3c5089f236ecf6ce`, requested in our comment 8150290796 on 2026-12-28 at 12:30 UTC; the
+check run ended at 12:38 UTC. Ten inline threads (review 6530445602); summary review 6530427206; check run 161728833423
+("Graphify", success): 3/5, "Review before merging", high impact. Graphify reported 11 findings (8 P2 bugs, 3 P3 bugs), one of
+them without a thread. 58 of 58 changed source files inspected; 15 files that are not source code were not reviewed. Tests were
+not run by Graphify, and it proved nothing formally about the changed functions (2 tried).
+
+Coverage: status completed; scope whole; changed 58; inspected 58; not inspected 0; non-source 15; complete yes; findings 11 (8 P2 bugs, 3 P3 bugs); re-checked unknown; not re-checked unknown; re-raised none; source check run 161728833423, summary review 6530427206.
+
+Severity: P26-1 P2, P26-2 P2, P26-3 P2, P26-4 P2, P26-5 P2, P26-6 P2, P26-7 P2, P26-8 P2, P26-9 P3, P26-10 P3, P26-11 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P26-1 | `src/engines/character/runtime/garment.ts`:120, `Wardrobe` (its bones) | The four bones of a thigh share one name, so whoever looks for a bone by its name finds only the first | FALSE_POSITIVE; SIMILAR to P26-6, P26-8 | Nothing looks for one of these bones by its name: the weights name a bone by its key (`this.bones.indexOf`), and that key is its own for each. The name tells the part of the body, which is the thigh for all four. The comment there named a file that is not in this repository yet; corrected in `56cc6c4` | [r5073952714](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952714) | yes |
+| P26-2 | `src/pipeline/production-plan.ts`:509, the floor fact of a camera (`belowFloor`) | A camera way that leaves the walkable area is not named when an end point is already untested | STILL_OPEN State: VERIFIED at `da15a94` (`tests/production-plan.test.ts` "an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it" fails at `b015340`) | Reproduced: a dolly from a tested point to one outside named the end point alone. Fixed in `56cc6c4`. `tests/production-plan.test.ts` "an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it" fails on the old code | [r5073952723](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952723) | yes |
+| P26-3 | `src/pipeline/backends.ts`:74, `viewMixIssues` | The validator warns that Cycles draws shots although Cycles is switched off | FALSE_POSITIVE; SIMILAR to P26-7, P26-11 | `fae validate` judges the spec, not the session: whether a backend is switched on is not known to it, and the description of `backendIssues` says so. The film asks for both renderers, and the warning says what it will look like then. With Cycles off the run logs each shot that falls back | [r5073952762](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952762) | yes |
+| P26-4 | `scripts/lib/machine-load.mjs`:474, `tellOn` | `error` and `exit` can both come, so what `during` gave back may run twice | FALSE_POSITIVE | What it gives back only takes listeners off, for both callers (`onSignals` in `scripts/lib/machine-power.mjs`, and `say` in `scripts/load.mjs`), which does nothing the second time, and a promise that is settled stays as it is. No stop, resume or clean-up of a command hangs on it | [r5073952768](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952768) | yes |
+| P26-5 | `scripts/load.mjs`:27, the handler of `EPIPE` | With `--wait` a reader that goes away makes the command end with 0 although there is no room | FALSE_POSITIVE; DUPLICATE of P25-1 | The claim of P25-1, fixed in `58e6102` with a condition in this handler. This pull request (`81e9528`) took the condition out because nothing needs it any more: with `--wait` every line is written by another program (`tell`), so this handler hears of no closed reader there, and the command ends with 3. `tests/machine-load.test.ts` "does not say that there is room when the reader of --wait goes away" pins it | [r5073952780](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952780) | yes |
+| P26-6 | `src/engines/character/runtime/garment.ts`:149, `Wardrobe.wear` | The clothes are drawn too high by the height of the pelvis, because they are made from the root and hang on the pelvis | FALSE_POSITIVE; SIMILAR to P26-1 | A skinned mesh in the attached mode takes its own place off again (`bindMatrixInverse` follows `matrixWorld`), so its parent does not count twice. Measured on all ten people: no vertex is further than 27 mm from where it was cut, and that is the step to the side of a person who stands on one leg; the pelvis is 0.9 to 1.0 m up. Pinned in `da15a94` by `tests/character-outfits.test.ts` "stands at the height that %s was cut for: its bones take their own rest place off again" | [r5073952792](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952792) | yes |
+| P26-7 | `src/pipeline/backends.ts`:76, `viewMixIssues` | A look that is not in the library makes the validation throw instead of naming the error | STILL_OPEN; SIMILAR to P26-3, P26-11 State: VERIFIED at `da15a94` (`tests/cycles.test.ts` "the validator warns when a film mixes ungraded Cycles shots with Three.js shots" fails at `b015340`) | Reproduced: with a shot for Cycles and an unknown look, `specIssues` threw, so `fae validate`, the preflight and the first stage of a run did not print the error that the story validator had found. Fixed in `56cc6c4`: a look that cannot be resolved is no statement of this check. `tests/cycles.test.ts` "the validator warns when a film mixes ungraded Cycles shots with Three.js shots" fails on the old code | [r5073952801](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952801) | yes |
+| P26-8 | `src/engines/character/runtime/garment.ts`:124, `Wardrobe` (its bones) | The clothes sit too high on the body, because the bones take their rest place before the pelvis has its own | FALSE_POSITIVE; DUPLICATE of P26-6; SIMILAR to P26-1 | The same claim as P26-6, seen from the bones. They take the rest place after `updateMatrixWorld` of the parent of the pelvis, and the measurement of P26-6 holds for both | [r5073952810](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952810) | yes |
+| P26-9 | `src/pipeline/continuity.ts`:688, `continuityCheck` | The line about the sets says that sets were compared, although some were only loaded twice | STILL_OPEN State: VERIFIED at `da15a94` (`tests/continuity.test.ts` "environment: a set exported twice from two loads of one shot must be one set; a scene without such a pair is named" fails at `b015340`) | Confirmed for the words; the verdict was right. The line names both ways to compare now, and says of the rest that no set was exported twice. Fixed in `56cc6c4`. `tests/continuity.test.ts` "environment: a set exported twice from two loads of one shot must be one set; a scene without such a pair is named" fails on the old words | [r5073952824](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952824) | yes |
+| P26-10 | `src/pipeline/preflight.ts`:680, the `spec.valid` check | `data.warnings` is a number beside an error and a list without one | STILL_OPEN State: VERIFIED at `da15a94` (`tests/preflight.test.ts` "names what fae validate warns about: a seat beside its chair’s height (regression: the preflight asked the story validator alone)" fails at `b015340`) | Confirmed. It is the same list in both now. Fixed in `56cc6c4`. `tests/preflight.test.ts` "names what fae validate warns about: a seat beside its chair’s height (regression: the preflight asked the story validator alone)" fails on the old code | [r5073952835](https://github.com/franekhenclewski-eng/future-archive-engine/pull/26#discussion_r5073952835) | yes |
+| P26-11 | `src/pipeline/backends.ts`:83, `viewMixIssues` | The warning says that Three.js draws every shot that Cycles does not, which another backend would make wrong | FALSE_POSITIVE; SIMILAR to P26-3, P26-7 | The registry has two backends, and the shots that none was asked for go to its fallback, which is Three.js. Its text is only on the page of the review; this row takes the claim from the check run | summary only | n/a |
 
 ## Pull request 25
 
@@ -1923,6 +1955,8 @@ this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (
 positives. Nor did one of pull request 24: P24-1, P24-2, P24-8 to P24-12, P24-15, P24-19 and P24-21
 are false positives, and P24-3 to P24-7, P24-13, P24-14, P24-16 to P24-18 and P24-20 are fixed with regression tests (2026-12-28).
 Nor did one of pull request 25: P25-1, P25-4 and P25-5 are fixed, P25-2, P25-3, P25-6 and P25-7 are false positives (2026-12-27).
+Nor did one of pull request 26: P26-2, P26-7, P26-9 and P26-10 are fixed with regression tests, and P26-1, P26-3 to P26-6,
+P26-8 and P26-11 are false positives (2026-12-28).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
