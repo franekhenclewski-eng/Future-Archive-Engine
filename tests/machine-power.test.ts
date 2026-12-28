@@ -119,8 +119,11 @@ describe('machine power: whose turn it is', () => {
     const mine = waiting({ asked: 4 * GB });
     // 10 GB free, 1.5 GB always stay
     expect([other(3), other(1), other(1, 'held'), other(1, 'waiting')].map((t) => does([t, mine])[1])).toEqual(['start', 'wait', 'wait', 'start']);
-    expect(plan([other(1), mine])[1]!.why).toBe('asks for 4 GB, 5 GB of memory is free beside what "normal" (normal) asked for');
-    expect(plan([other(6), mine], machine({ free: 3 }))[1]!.why).toBe('asks for 4 GB, 3 GB of memory is free');
+    expect(plan([other(1), mine])[1]!.why).toBe('asks for 4 GB, 5 GB of memory is free beside what "normal" (normal) asked for, and 1.5 GB have to stay free');
+    expect(plan([other(6), mine], machine({ free: 3 }))[1]!.why).toBe('asks for 4 GB, 3 GB of memory is free, and 1.5 GB have to stay free');
+    // a Mac or a Linux that says so itself, however much is free
+    const critical = plan([task({ priority: 'high' }), task({ priority: 'low', pausable: true }), waiting()], machine({ pressure: 'critical' }));
+    expect(critical.map((r) => [r.does, r.why])).toEqual([['run', 'gives way to what is more important'], ['hold', 'memory pressure: critical'], ['wait', 'memory pressure: critical']]); // prettier-ignore
   });
 
   it('without --memory needs only the last reserve, but beside an equal task of unknown size the room of a heavy job', () => {
@@ -134,7 +137,7 @@ describe('machine power: whose turn it is', () => {
     expect(plan([waiting(), task({ name: 'server' })], machine({ free: 3 }))[0]).toMatchObject({
       why: '3 GB of memory is free, and "server" (normal) did not say what it needs: one after the other, unless one of them says --memory',
     });
-    expect(plan([waiting(), task({ name: 'server' })], machine({ free: 1 }))[0]!.why).toBe('1 GB of memory is free');
+    expect(plan([waiting(), task({ name: 'server' })], machine({ free: 1 }))[0]!.why).toBe('1 GB of memory is free, and 1.5 GB have to stay free');
   });
 
   it('is never kept from starting by a less important task of unknown size, but for the few seconds until that one shows what it takes', () => {
@@ -247,6 +250,8 @@ describe('machine power: holding and letting go', () => {
   it('holds nothing for longer than the longest hold; one more important that is held goes on with it', () => {
     expect([299, 301].map((s) => does([hungry(), held({ held: ago(s) })])[1])).toEqual(['hold', 'run']);
     expect(does([hungry(), held({ priority: 'normal', held: ago(100) }), held({ held: ago(301) })])).toEqual(['run', 'run', 'run']);
+    // but not with one whose own `run` was stopped: it stays there, and everybody else would go on at every look
+    expect(does([hungry(), held({ priority: 'normal', held: ago(100) }), held({ held: ago(301), beat: ago(16) })])[1]).toBe('hold');
     // the clock was set back: a time that lies far ahead is no reason to wait for it
     expect(does([hungry(), held({ held: NOW + 9e6 })])[1]).toBe('run');
   });
@@ -257,7 +262,11 @@ describe('machine power: holding and letting go', () => {
     expect(does([a, b], machine({ free: 1.6 }))).toEqual(['run', 'run']);
     expect(does([a, b], machine({ pressure: 'critical' }))).toEqual(['run', 'hold']);
     expect(does([a], machine({ free: 1.4 }))).toEqual(['run']);
-    expect([2.9, 3.1].map((free) => does([a, held({ calm: ago(11) })], machine({ free }))[1])).toEqual(['hold', 'run']);
+    const later = held({ calm: ago(11) });
+    expect([2.9, 3.1].map((free) => does([a, later], machine({ free }))[1])).toEqual(['hold', 'run']);
+    // the system says it itself, whatever is free: to let it go now would only mean to hold it again
+    expect(plan([a, later], machine({ pressure: 'critical' }))[1]).toMatchObject({ does: 'hold', why: 'memory pressure: critical' });
+    expect(does([a, later], machine({ pressure: 'warn' }))[1]).toBe('run');
   });
 
   it('gives shares by priority, and the share of whoever waits for its lock', () => {

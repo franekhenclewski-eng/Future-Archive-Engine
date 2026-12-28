@@ -19,5 +19,8 @@
 import { main } from './lib/machine-power.mjs';
 
 process.exitCode = await main(process.argv.slice(2));
-// a look at the machine can still be under way when a command ends: nobody waits for it, only for the last line on the terminal
-if (['run', 'manage'].includes(process.argv[2])) process.stderr.on('error', () => {}).write('', () => process.exit());
+// a look at the machine can still be under way when a command ends: nobody waits for it, on Windows only for the last line on the console.
+// Elsewhere nothing here may open process.stderr (`print` in the module says why)
+if (['run', 'manage'].includes(process.argv[2]))
+  if (process.platform === 'win32') process.stderr.on('error', () => {}).write('', () => process.exit());
+  else process.exit();
