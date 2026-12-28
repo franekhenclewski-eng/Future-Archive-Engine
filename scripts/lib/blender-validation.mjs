@@ -141,7 +141,7 @@ export const GATED_FILES = Object.freeze([
   },
   {
     file: 'tests/physics-garment-regressions.test.ts',
-    gated: 3,
+    gated: 6,
     blender: 'reads',
     needs: 'output/_physics/dressed/{e2e-01-field,e2e-02,e2e-03}.json (made in this run)',
     after: ['physics.e2e-01-field', 'physics.e2e-02', 'physics.e2e-03'],

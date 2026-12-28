@@ -123,7 +123,7 @@ the gate, from the runner's list below or from the skip hints.
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
 runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: twelve
-files, 38 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
+files, 41 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
 every item passed, 1 when one failed, 2 when one did not run; the report is
 `output/_blender-validation/<run>/report.json`.
 CI has no Blender: the tests that start it skip there.
@@ -259,11 +259,12 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
 `tests/look-rooms.test.ts`; counted again after locomotion 2.0.0, its extension
 and the Cycles close-out joined, and once more with `tests/machine-load.test.ts`, `tests/machine-power.test.ts`,
-`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`). All files: `npm test`.
+`tests/machine-power-system.test.ts` and `tests/trial-figures.test.ts`, and the physics row with
+`tests/physics-garment-projection.test.ts` and `tests/physics-garment-diagnostics.test.ts`). All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
-| Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 9 |
+| Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 11 |
 | Deformation (skinning, correctives, contact, rig export) | `npx vitest run deformation` | 11 |
 | Motion (rig, locomotion, blending, QC, reference scenario); the filter also matches `locomotion-*` | `npx vitest run motion` | 17 |
 | Locomotion plan and foot contact (gait, steps, runs, dunes, metrics, the QC check, the measured foot, the floor, the furniture and the shadows of the sets) | `npx vitest run gait locomotion foot-contact contact-metrics floor- ground.test measured-foot identity-sole identity-knee character-purity character-takeover cast-clear sole-rule boot-shaft set-shadows open-ground` | 36 |

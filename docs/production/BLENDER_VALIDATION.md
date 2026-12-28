@@ -19,7 +19,7 @@ What the two renderers draw on the same Blender 5.0.1, what they cost and how th
 | --- | --- | --- | --- |
 | V2 `env` | Blender per role equals the pin; MakeHuman assets; `fae hardware` | runs (version probe) | Blender 5.0.1, MakeHuman assets |
 | artefacts | `generate` the 16 bodies of the C10 regression; `dress` the e2e runs e2e-01-field, e2e-02, e2e-03; their dressed exports (`physics dressed`); the 16 rig exports (`deformation export`) | runs | V2 |
-| V1 | the vitest files with Blender- or artefact-gated tests, 38 gated tests, **0 skipped** | runs or reads | the artefacts above |
+| V1 | the vitest files with Blender- or artefact-gated tests, 41 gated tests, **0 skipped** | runs or reads | the artefacts above |
 | V3 | the 24 PoC adapter tests, `poc/character-visual/blender/tests.py`: `RESULT 24/24` (25 until the locomotion plan took over the seat and `test_seated_legs` went with `acting.seated_legs`) | runs | MakeHuman assets at the repository path |
 | V4 | C10 with the default corrective stack on the 16 bodies: the TypeScript mirror (`deformation run --mode validation`) and the authoritative Blender measure (`deformation measure`) | runs | the rig exports |
 | V5 | C10 in Blender of the stacks measured so far only in the mirror, on the three e2e bodies | runs | the rig exports |
@@ -39,7 +39,7 @@ The twelve gated vitest files (step V1) and what each gated test needs:
 | `tests/cycles-locomotion-blender.test.ts` | 17 | runs (production) | Blender, the MakeHuman assets |
 | `tests/interaction.test.ts` | 1 | none | the MakeHuman skeleton |
 | `tests/deformation-c10.test.ts` | 4 | reads | the rig exports of bench-01-athletic-tall and e2e-03-senior-petite |
-| `tests/physics-garment-regressions.test.ts` | 3 | reads | the dressed exports of e2e-01-field, e2e-02, e2e-03 |
+| `tests/physics-garment-regressions.test.ts` | 6 | reads | the dressed exports of e2e-01-field, e2e-02, e2e-03 |
 | `tests/gltf-import.test.ts` | 1 | reads | a dressed e2e-03 GLB under `output/_characters` |
 
 The numbers are those of the files: `tests/blender-validation.test.ts` counts the gated tests in the code of each file and
