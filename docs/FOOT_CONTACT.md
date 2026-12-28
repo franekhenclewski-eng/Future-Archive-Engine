@@ -398,8 +398,14 @@ on another step.
   down. A `turn` counts before any other action: a character that has one running and still faces something more than 28°
   beside it as the sit begins is refused. A `turn` to the place that a look has just had goes on when the look is over, as
   if there were no look. A sit that is written for before its walk comes to rest begins as the closing feet
-  are flat, 0.18 s after that, and is judged then, by what was asked of the character until then. The message names the action
-  at fault, and the first later start of the sit at which the character has come round to that same heading.
+  are flat, 0.18 s after that, and is judged then, by what was asked of the character until then.
+- **What a refused sit says.** Where the character stands and how far it is off that heading; the action at fault: the one
+  that it has not come round to, or not turned back from, or that goes on through the sit and holds it away from its seat, or
+  the walk that ends in the wrong place; and a start at which the sit works, tried out by the plan with everything else as it is.
+  That is the first later one, or the nearest before or after where something holds the character away. When nothing but a
+  move of what begins with the sit helps (a `type` without an end that begins with it would turn the character away as soon
+  as the sit begins later), the message names that too: "start the sit at 5.80s or later, and move the `type`
+  at 4.3s by as much". Give the sit a later `end` where the message says so.
 - When time is short, sitting down and getting up take 0.6 s each. Faster than that the hips would fall: 0.33 m in the
   0.4 s of an action's blend needs 1.2 times the acceleration of gravity.
 - A walk, or a sit on another seat, ends a sit in time to get up and step away. Between two sits that are close together
@@ -852,9 +858,9 @@ them, and the values are smaller than those of the drawn boots [above](#archive-
   and after one of 3 s 1.8 s at 90° and 2.5 s at 120 or 150°; there too it sits down askew by up to 28°, or the sit is
   refused. That is measured from the one heading of the sit ("Which way it sits" under Sitting): its own, or that of a `turn`
   without an end, or of what it has faced for more than 1.2 s and still does as it sits down. What begins with the sit does not
-  count, so a start that the message names may lie after the end of that. Something that begins with the sit or soon after it may turn the body
-  away again when the sit begins later: where the starts of a second from the first one on do not all work, the message
-  says how much later the sit may begin. For a sit that begins before its walk has come to rest, with something to the side
+  count, so a start that the message names may lie after the end of that. Something that begins with the sit or soon after it may
+  turn the body away again when the sit begins later: where the starts of a second from the first one on do not all work, the message
+  says how much later the sit may begin, and a later start than that is a scene of its own: check it again. For a sit that begins before its walk has come to rest, with something to the side
   that begins with it, a start before the named one may work as well: the last steps of the walk stay as they are.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
   under its seat draws its legs through the chair until it has stepped out; a crouch closer than about half a metre to the

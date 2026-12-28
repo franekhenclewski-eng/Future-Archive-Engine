@@ -136,7 +136,7 @@ const backTime = (off: number): number => ACTION_BLEND * Math.max(1, Math.sqrt(M
 const FEET_HELD: readonly string[] = ['kneel', 'crouch-inspect'];
 
 /** A body does not turn away from what comes next in a pause of up to this (s): it would come back before it is home, or as it gets there. */
-const PAUSE = 1.2;
+export const PAUSE = 1.2;
 
 /** Time step in which the way that a target goes round the body is followed (s). */
 const TARGET_DT = 0.1;
@@ -197,12 +197,13 @@ export const offWay = (way: number) => (heading: number) => Math.abs(wrap(headin
 
 /**
  * The one heading that a sit asks for, its `way`, by which alone it is judged (sitting.ts), and the action that says it (`by`; none: the seat does, or the
- * character's own heading). What the body is led to as the sit begins (`to`), by the action `now` (none: the way home, or to the seat), and the last
- * action that it was led to before.
+ * character's own heading, `own`). What the body is led to as the sit begins (`to`), by the action `now` (none: the way home, or to the seat), and the
+ * last action that it was led to before.
  */
 export interface SitWay {
   way: number;
   by?: Action;
+  own: number;
   to: number;
   now?: Action;
   last?: Action;
@@ -398,7 +399,7 @@ interface Ahead {
 /**
  * An authored heading, as the hips follow it. `until`: until when what it asks for now counts; `home`: whether that is the body's own heading, and not
  * an action's target; `ahead`: what counts now and after it, for turn steps.
- * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one when the sit at `sit` begins at `t` instead; `way`: the
+ * `from`: the same heading from the time t on, for a body that is at `h` by then; `later`: the one, and the scene, when the sit at `sit` begins at `t` instead, with the actions `along` moved with it; `way`: the
  * way of the sit at `sit` (`SitWay`; none for one without a seat that the character reaches). (A plain function counts all the time.)
  */
 export type Authored = ((t: number) => number) & {
@@ -406,7 +407,7 @@ export type Authored = ((t: number) => number) & {
   until?: number;
   home?: boolean;
   from?: (t: number, h: number) => Authored;
-  later?: (sit: number, t: number) => Authored;
+  later?: (sit: number, t: number, along: readonly Action[]) => { input: PlanInput; demand: Authored };
   way?: (sit: number) => SitWay | undefined;
 };
 
@@ -558,10 +559,11 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
       },
     });
   };
-  /** the same with the sit that begins at `sit` beginning at `t` */
-  const later = (sit: number, t: number): Authored => {
-    const moved = input.placement.actions.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : a));
-    return facing({ ...input, placement: { ...input.placement, actions: moved } }, actions, base, gate, stands, root, among);
+  const later: Authored['later'] = (sit, t, along) => {
+    const moved = new Map(along.map((a) => [a, { ...a, start: a.start + t - sit, ...(a.end === undefined ? {} : { end: a.end + t - sit }) }]));
+    const move = (list: readonly Action[]) => list.map((a) => (a.clip === 'sit' && a.start === sit ? { ...a, start: t } : (moved.get(a) ?? a))).sort((p, q) => p.start - q.start);
+    const scene = { ...input, placement: { ...input.placement, actions: move(input.placement.actions) } };
+    return { input: scene, demand: facing(scene, move(actions), base, gate, stands, root, move(among)) };
   };
   const way = (sit: number): SitWay | undefined => {
     const its = all.way(sit);
@@ -569,7 +571,7 @@ export function facing(input: PlanInput, actions: readonly Action[], base: (t: n
     const { at, ...found } = its;
     const now = goalAt(at - GRID_DT / 2);
     const last = goals.slice(0, now).filter((g) => g.a);
-    return { ...found, to: goals[now].toward(at), last: last.at(-1)?.a };
+    return { ...found, own: base(at), to: goals[now].toward(at), last: last.at(-1)?.a };
   };
   return Object.assign(follow(0, { heading: base, end: base, whole: base, home: 0 }), { later, way });
 }

@@ -99,6 +99,8 @@ character changes are not in it.
     more than 1.2 s) says that goes on through the sit, else the character's own. A `turn` that began 0.4 to 0.9 s before a
     sit over the seat left the figure on its old heading, up to 162° off the turn; it is refused, with the action
     at fault and the first start that works.
+  - A refused sit names a start that works in more cases: together with what begins with it, before the action that holds the
+    character away, for a second sit soon after the first, and with a later end where the authored one leaves too little time.
   - A `turn` that begins while the character still looks at the same place no longer ends with that look for a sit after it.
   - A sit that is written for before its walk comes to rest is judged as the character stands, by what was asked of it until
     then: its refusal names a start, and a character that the walk's last steps have turned as asked sits down.

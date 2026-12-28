@@ -177,7 +177,7 @@ Status table. What matters when staging:
   0.2 s after it does not turn the body: let it last longer. Several actions at one place are one thing to the body,
   and to things one after the other in about one direction it turns without a stop. A sit needs the
   back to the seat: give the body time to turn back between a look to the side and a sit (0.6 s after
-  2 s at 70 or 120°, 1.8 s after 3 s at 120°; a refused sit names the first start that works), or set its back to the seat
+  2 s at 70 or 120°, 1.8 s after 3 s at 120°; a refused sit names the action at fault and a start that works, sometimes together with what begins with it), or set its back to the seat
   with a `turn` without an end (1.5 s before the sit for 60°, 2 s for 90°, 3.5 s for 150°), and let nothing to the side
   begin 0.4 to 1 s before a sit and go on through it: the figure sits askew. A figure that works at a place whose chair is
   behind it and then sits down there stays as it stands and needs no `turn`, unless it kneels, crouches or walks in
