@@ -117,15 +117,17 @@ function dressed(body: { bind: Sheet; pose: V3[]; dom: (v: number) => string; vi
   });
 }
 
+/** a finger as one triangle, with its tip 3 mm behind a collar at x = 25 mm */
+const thin: Sheet = { positions: [[0.028, 0.0013, 0.0107], [0.08, 0.0033, 0.0117], [0.08, 0.0023, 0.0087]], tris: [[0, 1, 2]] }; // prettier-ignore
+
 /**
  * The collar between a lump of the neck and a fingertip: in the pose two vertices of the neck stand 5 mm through the
  * collar, few enough for the C5 check to pass, and a finger ends 3 mm behind it at the same place. Clearing the two takes
- * the collar onto the finger.
+ * the collar onto the finger. Another `finger` can take its place.
  */
-function pinched(): DressedPoses {
+function pinched(finger = thin): DressedPoses {
   const shoulder = sheet([0, -0.05, 0], [0.1, 0, 0], [0, 0.1, 0], 20, 20),
-    neck = sheet([0, -0.05, 0], [0, 0.1, 0], [0, 0, 0.1], 41, 41),
-    finger: Sheet = { positions: [[0.028, 0.0013, 0.0107], [0.08, 0.0033, 0.0117], [0.08, 0.0023, 0.0087]], tris: [[0, 1, 2]] }; // prettier-ignore
+    neck = sheet([0, -0.05, 0], [0, 0.1, 0], [0, 0, 0.1], 41, 41);
   const body = join(shoulder, neck, finger);
   const wall = sheet([0.025, -0.04, 0.003], [0, 0.08, 0], [0, 0, 0.017], 8, 2);
   const bind = { ...body, positions: move(body, (p, v) => (body.part[v] === 2 ? [p[0], p[1], p[2] + 0.3] : p)) };
@@ -593,9 +595,11 @@ describe('a frame of a motion', () => {
     };
     const fits = frames(up);
     expect(fits.map((f) => f.after.items.shirt.pokeThrough.vertices)).toEqual(up.poses.map(() => 0));
-    // a thousandth of the way is what the turn of the skin round the fingertip takes sideways
+    // where the motion ends its blend still has a share of the frames before, each 1.5 mm lower than the next. No check asks
+    // for that rest; a thousandth of the way is what the turn of the skin round the fingertip takes sideways
+    const blend = (0.0015 * (23 * 1 + 8 * 2 + 1 * 3)) / 96;
     const behind = fitted(d).stats.garments.shirt.maxDisplacementM - fits[n].stats.garments.shirt.maxDisplacementM;
-    expect(Math.abs(behind)).toBeLessThan(2e-6);
+    expect(Math.abs(behind - blend)).toBeLessThan(2e-6);
     expect(Math.max(...steps(up, fits))).toBeLessThan(0.0015 + 1e-6);
   });
 
@@ -644,6 +648,30 @@ describe('a frame of a motion', () => {
     expect(frames(d).map(failed)).toEqual(d.poses.map(() => []));
   });
 
+  // Regression (fourth review of this step): the last step also corrected what no check asked for, and kept the best of its
+  // 60 rounds, another one in every frame: cloth went back and forth by up to 4 mm (g8, g9), and a round against three open
+  // pairs of g7 took the collar down until 133 mm² of covered skin showed over it
+  it('corrects only what a failing check needs, and leaves what the checks allow as the blend has it', () => {
+    // two vertices of the neck through the collar, which C5 allows, and a fingertip through it 26 mm further on, which G12 does not
+    const around = Array.from({ length: 6 }, (_, k) => (k * Math.PI) / 3);
+    const finger: Sheet = {
+      positions: [[0.022, 0.026, 0.008], ...around.map((w) => [0.08, 0.026 + 0.002 * Math.cos(w), 0.008 + 0.002 * Math.sin(w)] as V3)],
+      tris: around.map((_, k) => [0, 1 + ((k + 1) % 6), 1 + k]),
+    };
+    const d = film(pinched(finger), ...still(4), 'pose', ...still(4));
+    const alone = solveDressedPose(d, buildDressedSystem(d), 'f4');
+    const fits = frames(d);
+    expect(fits.map(failed)).toEqual(d.poses.map(() => []));
+    expect(fits[4].stats.projection).toMatchObject({ crossingsBefore: 6, crossingsAfter: 0, countedBefore: 2, countedAfter: 2 });
+    // the pose alone takes the collar off the neck; the blend of a frame that comes and goes has a third of that
+    expect(alone.stats.projection).toMatchObject({ countedBefore: 2, countedAfter: 0 });
+    const { bind } = d.items.collar.positions;
+    const by = bind.findIndex((_, k) => k % 3 === 0 && Math.hypot(bind[k + 1], bind[k + 2] - 0.0115) < 1e-9);
+    const moved = (r: Solved) => r.positions.collar[by] - bind[by];
+    expect(moved(alone)).toBeGreaterThan(0.006);
+    expect(moved(fits[4])).toBeLessThan(moved(alone) / 3);
+  });
+
   it('moves the cloth further than a frame may where a check needs it, and by as little as lets it pass', () => {
     // a neck that comes 10 mm through its collar in two frames
     const d = partWay(collar(0.035), 0, 0, 0.5, 1, 1);
@@ -653,6 +681,42 @@ describe('a frame of a motion', () => {
     const most = Math.max(...steps(d, fits));
     expect(most).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM);
     expect(most).toBeLessThan(0.005 + 1e-6);
+  });
+
+  // Regression (fourth review of this step): a frame with a failing check placed all cloth of the figure towards the fit of
+  // its pose alone, so cloth where nothing was wrong went there and back, by up to 4 mm in 12 to 46 places of a garment
+  it('places cloth another way only near the place where a check fails', () => {
+    const far = (s: Sheet): Sheet => ({ ...s, positions: s.positions.map(([x, y, z]) => [x, y + 0.3, z]) });
+    const shoulder = sheet([0, -0.05, 0], [0.1, 0, 0], [0, 0.1, 0], 20, 20),
+      neck = (n: number) => sheet([0, -0.05, 0], [0, 0.1, 0], [0, 0, 0.1], n, n),
+      wall = sheet([0.025, -0.04, 0.003], [0, 0.08, 0], [0, 0, 0.017], 8, 2);
+    const body = join(shoulder, neck(20), far(shoulder), far(neck(41)));
+    // a neck comes `by` towards its collar; 300 mm beside it two vertices of the skin come 5 mm through a band, which C5 allows
+    const scene = (by: number) => {
+      const pose = move(body, (p, v) => (body.part[v] === 1 ? [by, p[1], p[2]] : body.part[v] === 3 && Math.hypot(p[1] - 0.3, p[2] - 0.01) < 0.002 ? [0.03, p[1], p[2]] : p));
+      return dressed({ bind: body, pose, dom: (v) => (body.part[v] % 2 ? 'neck01' : 'clavicle.L') }, [
+        { id: 'collar', layer: 'mid', bind: wall, pose: wall.positions },
+        { id: 'band', layer: 'mid', bind: far(wall), pose: far(wall).positions },
+      ]);
+    };
+    const [through, beside] = [0.035, 0].map((by) => partWay(scene(by), 0, 0, 0.5, 1, 1));
+    const [fits, without] = [through, beside].map(frames);
+    expect(fits.map(failed)).toEqual(fits.map(() => []));
+    expect(Math.max(...steps(through, fits))).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM);
+    expect(fits.map((f) => f.positions.band)).toEqual(without.map((f) => f.positions.band));
+  });
+
+  // Regression (fourth review of this step): reach to sit in 12 frames of e2e-03 with the joints turned failed G12 in one
+  // frame. The fit of that pose alone fails too, and it was the only other way a frame tried
+  it.each([
+    ['where the skin takes the cloth', 0.045, [5, 6], []],
+    ['the fit of the pose after or before', 0.06, [4, 5, 6], [5, 6]],
+  ])('takes another way where the fit of its own pose fails too: %s', (_, by, alone, left) => {
+    const d = partWay(collar(by), 0, 0.2, 0.4, 0.6, 0.8, 1, 1);
+    const sys = buildDressedSystem(d);
+    const fails = (fits: Solved[]) => fits.flatMap((f, i) => (failed(f).length ? [i] : []));
+    expect(fails(d.poses.map((pose) => solveDressedPose(d, sys, pose)))).toEqual(alone);
+    expect(fails(frames(d))).toEqual(left);
   });
 });
 

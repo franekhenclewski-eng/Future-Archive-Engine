@@ -291,14 +291,15 @@ describe('the frames of a motion', () => {
   // the last step would hide what is measured in these two, so it is off
   const noLastStep = { fit: { projection: { ...DEFAULT_FIT_OPTIONS.projection, rounds: 0 } } };
 
-  it('raise what the blend leaves lower over its skin than the last step may put it, before that step', () => {
-    // the skin swells by 12 mm from frame 5 to frame 6, where the blend has a third of the correction less than it needs
-    const swollen = syntheticDressed({ layers: false, arm: false, bulgeM: 0.012 });
-    const { underOffsetM } = DEFAULT_FIT_OPTIONS.projection;
-    const depth = run(drawn(film(swollen, ...hold(6), ...hold(6, 'bulge'))), noLastStep).map((f) => fits(f).maxDepthAfterM);
-    expect(underOffsetM).toBe(0.0015);
-    expect(depth[6]).toBeCloseTo(underOffsetM, 9);
-    expect(Math.max(...depth)).toBeLessThan(underOffsetM + 1e-9);
+  it('raise what the blend leaves lower over its skin than its offset, as far as a frame may move it, before the last step', () => {
+    // the skin swells from frame 5 to frame 6, where the blend has a third of the correction less than it needs. Regression
+    // (fourth review): the cloth was raised only to where the last step may leave it, 1.5 mm under its offset
+    const depth = (bulgeM: number) => run(drawn(film(syntheticDressed({ layers: false, arm: false, bulgeM }), ...hold(6), ...hold(6, 'bulge'))), noLastStep).map((f) => fits(f).maxDepthAfterM);
+    expect(Math.max(...depth(0.009))).toBeLessThan(1e-9);
+    // 12 mm: 5.4 mm to go in that frame, 4 of which it may
+    const most = depth(0.012);
+    expect(most[6]).toBeGreaterThan(0.001);
+    expect(Math.max(...most)).toBeLessThan(DEFAULT_FIT_OPTIONS.projection.underOffsetM);
   });
 
   // Regression (second review of the blend, G8): that raise had no limit, and cloth went by up to 29 mm in a frame in which no
@@ -370,6 +371,31 @@ describe('the frames of a motion', () => {
     // the last micrometre is the turn of the skin that takes the cloth along
     expect(step(side(false))).toBeLessThan(DEFAULT_FIT_OPTIONS.motionStep.capM + 1e-5);
     expect(step(side(false))).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM - 1e-5);
+  });
+
+  it('let only the particle that lies too deep go further than a frame may move one, not those beside it', () => {
+    // in one frame a cone of skin 22 mm high rises under one particle of the shirt. The particles beside it would have to go
+    // further than a frame may move them too, but no check asks for that: they wait
+    const still = syntheticDressed({ layers: false, arm: false });
+    const { still: skin } = still.body.positions;
+    const top = [0, -SYNTHETIC.torsoRadiusM, SYNTHETIC.bulgeZ];
+    still.body.positions.cone = skin.map((v, k) => {
+      const at = k - (k % 3);
+      const way = 0.022 * Math.exp(-0.5 * (Math.hypot(...top.map((c, a) => skin[at + a] - c)) / 0.0225) ** 2);
+      return k % 3 === 2 ? v : v * (1 + way / SYNTHETIC.torsoRadiusM);
+    });
+    const { still: cloth } = still.items.shirt.positions;
+    still.items.shirt.positions = { ...still.items.shirt.positions, cone: cloth };
+    const frames = run(film(still, ...hold(4), ...hold(6, 'cone')));
+    expect(frames.flatMap((f) => f.result.qc.filter((q) => q.status === 'fail'))).toEqual([]);
+    const at = frames.map((f) => f.result.garments.shirt.positions);
+    const steps = Array.from({ length: cloth.length / 3 }, (_, i) => Math.hypot(...[0, 1, 2].map((a) => at[4][i * 3 + a] - at[3][i * 3 + a])));
+    const over = steps.findIndex((_, i) => Math.hypot(cloth[i * 3], cloth[i * 3 + 1] + SYNTHETIC.torsoRadiusM + SYNTHETIC.shirtOffsetM, cloth[i * 3 + 2] - SYNTHETIC.bulgeZ) < 1e-4);
+    expect(steps[over]).toBeGreaterThan(2 * DEFAULT_FIT_OPTIONS.motionStep.capM);
+    const beside = steps.filter((_, i) => i !== over);
+    // the last micrometre is the turn of the skin that takes the cloth along
+    expect(Math.max(...beside)).toBeLessThan(DEFAULT_FIT_OPTIONS.motionStep.capM + 1e-5);
+    expect(Math.max(...beside)).toBeGreaterThan(DEFAULT_FIT_OPTIONS.motionStep.capM - 1e-5);
   });
 
   it('do not depend on which frames are asked for, and are stored under the frames that decide them', () => {
