@@ -1207,6 +1207,8 @@ export async function run(
       if (row.about !== told && row.about !== 'room') {
         told = row.about;
         await say(`"${me.name}" (${me.priority}) waits: ${row.why}`);
+        // a signal ends the message, and its time may be over by then
+        if (stopped) return codeOf(stopped);
       }
       if (performance.now() >= end) {
         await say(`"${me.name}": no room after ${o.wait} min`);
@@ -1423,17 +1425,18 @@ export async function manage(o, { system = SYSTEM, times = TIMES, registry = ope
         await say(`one look failed (${e.code ?? 'error'})`);
       }
     }
-    return 0;
+    // a signal can end a message after the last look
+    return stopped ? codeOf(stopped) : 0;
   } finally {
     off();
-    // first everybody has it back, then this says who has not: a message can wait
+    // first everybody has it back, then this says who has not, all at once: a message can wait, and a signal ends one of them
     const kept = [];
     for (const r of own) {
       const note = giveBack(system, registry, r.me, r.given);
       if (note !== LATER) registry.remove(r.me.id);
       if (note) kept.push(`"${r.me.name}" (${r.me.priority}) keeps a smaller share: ${note}`);
     }
-    for (const line of kept) await say(line);
+    if (kept.length) await say(kept.join('\npower: '));
   }
 }
 
