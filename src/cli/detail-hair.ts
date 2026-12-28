@@ -470,26 +470,26 @@ function rotateAbout(f: RigidFrame, axis: V3, deg: number, shift: V3 = [0, 0, 0]
 
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-export function hairSequence(c: HairCliContext): void {
-  const [ref] = c.positional;
-  const style = c.options.get('style') as HairStyle | undefined;
-  const scenario = c.options.get('scenario') as Scenario | undefined;
-  if (!ref || !style || !scenario || !HAIR_STYLES.includes(style) || !SCENARIOS.includes(scenario))
-    throw new Error(`usage: hair-sequence <head> --style ${HAIR_STYLES.join('|')} --scenario ${SCENARIOS.join('|')} --body <body.json> [--frames 0,10,20]`);
-  c.requireWritingMode();
-  const bodyFile = c.options.get('body');
-  if (!bodyFile) throw new Error('detail: hair-sequence needs --body <body.json> (npm run detail -- hair-body <dressed character>): hair that moves lies on the torso');
-  const h = headContext(c, ref);
-  const out = c.options.get('out') ?? path.join(paths.output, '_detail', 'hair', 'sequence');
-  fs.mkdirSync(out, { recursive: true });
-  const rest = h.hairFrame;
-  let head: RigidFrame[] = [];
-  let body: H.BodyCollider[][];
-  const rig = h.ex.doc.bones as { present: string[]; parents: Array<string | null>; rest: number[] };
+/** What a sequence moves: the rig, and what hangs on its body in the rest pose (hair head frame). */
+export interface SequenceFigure {
+  rig: { present: string[]; parents: Array<string | null>; rest: number[] };
+  hairFrame: RigidFrame;
+  shoulders: H.Capsule[];
+  arms: Record<'L' | 'R', H.Capsule[]>;
+  trunk: H.RadialSurface;
+  neck: H.HeadColliders['neck'];
+  /** height of the ground (m; the walk alone asks for it) */
+  ground: () => number;
+}
+
+/** The head of a scenario and the body beside it, frame by frame in the world: the walk carries every part on its own bone. */
+export function sequenceMotion(fig: SequenceFigure, scenario: Scenario): { head: RigidFrame[]; body: H.BodyCollider[][] } {
+  const { rig, hairFrame: rest } = fig;
+  const head: RigidFrame[] = [];
   // the torso and the foot of the neck lie in the chest's frame; where the body is rigid, that is the hair head frame of
   // the rest pose
-  const onChest = { trunk: h.trunk!, neck: h.cols.neck };
-  const limbs = [...h.shoulders, ...h.arms!.L, ...h.arms!.R];
+  const onChest = { trunk: fig.trunk, neck: fig.neck };
+  const limbs = [...fig.shoulders, ...fig.arms.L, ...fig.arms.R];
   const carried = (frames: readonly RigidFrame[]): H.BodyCollider[][] =>
     frames.map((f) =>
       H.sequenceBody(
@@ -499,7 +499,7 @@ export function hairSequence(c: HairCliContext): void {
       ),
     );
   if (scenario === 'walk') {
-    const ground = H.parseBodyExport(JSON.parse(fs.readFileSync(bodyFile, 'utf8'))).ground;
+    const ground = fig.ground();
     const skel = buildSkeleton({ bones: rig.present, parents: rig.parents.map((p) => (p === null ? -1 : rig.present.indexOf(p))), rest: rig.rest }, MAKEHUMAN_MAPPING);
     const sp = stanceParams(skel, ground);
     const st = neutralStance(skel, sp, { x: 0, y: 0, heading: 0 });
@@ -518,8 +518,8 @@ export function hairSequence(c: HairCliContext): void {
     const atRest = worldTransforms(skel, restPose(skel));
     const toBone = <T extends H.CarriedCollider>(cap: T, bone: number): T => H.colliderToLocal(H.colliderToWorld(cap, rest), frameOf(atRest[bone]));
     const parts = { trunk: toBone(onChest.trunk, chest), neck: onChest.neck && toBone(onChest.neck, chest) };
-    const arms = (['L', 'R'] as const).map((s) => ({ bone: idx(`upperarm01.${s}`), caps: h.arms![s].map((cap) => toBone(cap, idx(`upperarm01.${s}`))) }));
-    body = [];
+    const arms = (['L', 'R'] as const).map((s) => ({ bone: idx(`upperarm01.${s}`), caps: fig.arms[s].map((cap) => toBone(cap, idx(`upperarm01.${s}`))) }));
+    const body: H.BodyCollider[][] = [];
     for (const fr of frames) {
       const w = worldTransforms(skel, fr.pose);
       head.push(H.headFrameFromBone(frameOf(w[hb])));
@@ -534,19 +534,46 @@ export function hairSequence(c: HairCliContext): void {
       const upperArms = arms.flatMap(({ bone, caps }) => caps.map((cap) => H.colliderToWorld(cap, frameOf(w[bone]))));
       body.push(H.sequenceBody([...shoulders, ...upperArms], parts, frameOf(w[chest])));
     }
-  } else {
-    const turn = scenario === 'head-turn' || scenario === 'head-turn-rigid';
-    const n = turn ? 50 : scenario === 'hood' ? 60 : 40;
-    for (let f = 0; f < n; f++) {
-      // the turn: 70° about the head bone's axis through its joint (the hair frame's origin and z)
-      if (turn) head.push(rotateAbout(rest, rest.z, 70 * smooth((f - 10) / 15)));
-      else if (scenario === 'jolt') head.push(f < 10 ? rest : rotateAbout(rest, rest.x, f === 10 ? -15 : -30, f === 10 ? [0, -0.025, 0] : [0, -0.05, 0]));
-      else head.push(rest);
-    }
-    // head-turn: the head turns on the neck and the body stays where it is (the hair slides over it);
-    // head-turn-rigid and the others: the body carried rigidly with the head (a whole-body turn)
-    body = scenario === 'head-turn' ? carried(head.map(() => rest)) : carried(head);
+    return { head, body };
   }
+  const turn = scenario === 'head-turn' || scenario === 'head-turn-rigid';
+  const n = turn ? 50 : scenario === 'hood' ? 60 : 40;
+  for (let f = 0; f < n; f++) {
+    // the turn: 70° about the head bone's axis through its joint (the hair frame's origin and z)
+    if (turn) head.push(rotateAbout(rest, rest.z, 70 * smooth((f - 10) / 15)));
+    else if (scenario === 'jolt') head.push(f < 10 ? rest : rotateAbout(rest, rest.x, f === 10 ? -15 : -30, f === 10 ? [0, -0.025, 0] : [0, -0.05, 0]));
+    else head.push(rest);
+  }
+  // head-turn: the head turns on the neck and the body stays where it is (the hair slides over it);
+  // head-turn-rigid and the others: the body carried rigidly with the head (a whole-body turn)
+  return { head, body: carried(scenario === 'head-turn' ? head.map(() => rest) : head) };
+}
+
+export function hairSequence(c: HairCliContext): void {
+  const [ref] = c.positional;
+  const style = c.options.get('style') as HairStyle | undefined;
+  const scenario = c.options.get('scenario') as Scenario | undefined;
+  if (!ref || !style || !scenario || !HAIR_STYLES.includes(style) || !SCENARIOS.includes(scenario))
+    throw new Error(`usage: hair-sequence <head> --style ${HAIR_STYLES.join('|')} --scenario ${SCENARIOS.join('|')} --body <body.json> [--frames 0,10,20]`);
+  c.requireWritingMode();
+  const bodyFile = c.options.get('body');
+  if (!bodyFile) throw new Error('detail: hair-sequence needs --body <body.json> (npm run detail -- hair-body <dressed character>): hair that moves lies on the torso');
+  const h = headContext(c, ref);
+  const out = c.options.get('out') ?? path.join(paths.output, '_detail', 'hair', 'sequence');
+  fs.mkdirSync(out, { recursive: true });
+  const rest = h.hairFrame;
+  const { head, body } = sequenceMotion(
+    {
+      rig: h.ex.doc.bones as SequenceFigure['rig'],
+      hairFrame: rest,
+      shoulders: h.shoulders,
+      arms: h.arms!,
+      trunk: h.trunk!,
+      neck: h.cols.neck,
+      ground: () => H.parseBodyExport(JSON.parse(fs.readFileSync(bodyFile, 'utf8'))).ground,
+    },
+    scenario,
+  );
   let equipment: H.HairSequence['equipment'];
   if (scenario === 'helmet-off') {
     if (!h.ex.components.includes('helmet')) throw new Error(`detail: ${h.name} has no helmet (helmet-off needs an export of a character wearing one)`);

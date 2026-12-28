@@ -7,10 +7,20 @@ import { describe, expect, it } from 'vitest';
 import { HAIR_STYLES, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
 import { deltaE, srgbToLinear } from '../src/core/look/color.js';
 import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
-import { type ArmJoints, bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
-import { HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
+import {
+  type ArmJoints,
+  armJointsFromRest,
+  bodyJointsFromRest,
+  bodyJointsToLocal,
+  colliderToLocal,
+  measureClipping,
+  penetration,
+  radialRadius,
+  shoulderCapsules,
+} from '../src/engines/character-detail/hair/collision.js';
+import { type Capsule, HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
 import { groomPreset, growGroom } from '../src/engines/character-detail/hair/groom.js';
-import { hairExport, hairSequence, type HairCliContext } from '../src/cli/detail-hair.js';
+import { hairExport, hairSequence, sequenceMotion, type HairCliContext, type SequenceFigure } from '../src/cli/detail-hair.js';
 import { cardOpacity, type MeshLevel } from '../src/engines/character-detail/hair/representations.js';
 import {
   HAIR_VIEWS,
@@ -54,7 +64,7 @@ import {
 } from '../src/engines/character-detail/hair/render-calibration.js';
 
 const FX = JSON.parse(fs.readFileSync('tests/fixtures/character-detail/scalp-e2e-01.json', 'utf8')) as ScalpFixture;
-const rig = JSON.parse(fs.readFileSync('tests/fixtures/motion/makehuman-rig.json', 'utf8')) as { bones: string[]; rest: number[] };
+const rig = JSON.parse(fs.readFileSync('tests/fixtures/motion/makehuman-rig.json', 'utf8')) as { bones: string[]; parents: number[]; rest: number[]; ground: number };
 const HEAD_MATRIX = rig.rest.slice(16 * rig.bones.indexOf('head'), 16 * rig.bones.indexOf('head') + 16);
 const boneFrameOf = (m: ArrayLike<number>): RigidFrame => ({ origin: [m[3], m[7], m[11]], x: [m[0], m[4], m[8]], y: [m[1], m[5], m[9]], z: [m[2], m[6], m[10]] });
 
@@ -638,13 +648,65 @@ describe('torso collider from a body export', () => {
 });
 
 describe('pipeline: dynamics sequences (hair-sequence)', () => {
-  it('the groom rests on the colliders of frame 0: a still head keeps it (long hair grown without the shoulders settled 139 mm onto them)', () => {
-    const unit = (a: number[]): V3 => {
-      const l = Math.hypot(a[0], a[1], a[2]);
-      return [a[0] / l, a[1] / l, a[2] / l];
+  const unit = (a: number[]): V3 => {
+    const l = Math.hypot(a[0], a[1], a[2]);
+    return [a[0] / l, a[1] / l, a[2] / l];
+  };
+  const b = boneFrameOf(HEAD_MATRIX);
+  const head0 = headFrameFromBone({ origin: b.origin, x: unit([...b.x]), y: unit([...b.y]), z: unit([...b.z]) });
+
+  it('the upper arms hang on their own bones in the walk, go with the body where it is rigid and stay with it where the head turns alone', () => {
+    const joints = armJointsFromRest(rig.bones, rig.rest);
+    const mid = (p: V3, q: V3): V3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    const arm = (s: 'L' | 'R'): Capsule[] => {
+      const [a, e] = [joints.upperarm[s], joints.elbow[s]];
+      const caps: Capsule[] = [
+        { kind: 'capsule', id: `arm-upper.${s}`, a, b: mid(a, e), radius: 0.05 },
+        { kind: 'capsule', id: `arm-lower.${s}`, a: mid(a, e), b: e, radius: 0.04 },
+      ];
+      return caps.map((c) => colliderToLocal(c, head0));
     };
-    const b = boneFrameOf(HEAD_MATRIX);
-    const head0 = headFrameFromBone({ origin: b.origin, x: unit([...b.x]), y: unit([...b.y]), z: unit([...b.z]) });
+    const fig: SequenceFigure = {
+      rig: { present: rig.bones, parents: rig.parents.map((p) => (p < 0 ? null : rig.bones[p])), rest: rig.rest },
+      hairFrame: head0,
+      shoulders: shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), head0)),
+      arms: { L: arm('L'), R: arm('R') },
+      trunk: fixtureTorsoSurface(FX)!,
+      neck: fixtureNeckCapsule(FX),
+      ground: () => rig.ground,
+    };
+    const dist = (p: V3, q: V3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    const cap = (body: ReturnType<typeof sequenceMotion>['body'][number], id: string): Capsule => body.find((c) => c.kind === 'capsule' && c.id === id) as Capsule;
+
+    const walk = sequenceMotion(fig, 'walk');
+    expect(walk.body.length).toBe(walk.head.length);
+    for (const s of ['L', 'R'] as const) {
+      // the elbow against the chest, which carries the trunk
+      const reach = walk.body.map((body) => {
+        const [shoulder, up, low] = [cap(body, `shoulder-outer.${s}`), cap(body, `arm-upper.${s}`), cap(body, `arm-lower.${s}`)];
+        // from the posed shoulder joint to the elbow, in one piece of its length at rest
+        expect(dist(up.a, shoulder.b)).toBeLessThan(1e-4);
+        expect(dist(up.b, low.a)).toBeLessThan(1e-9);
+        expect(Math.abs(dist(up.a, low.b) - dist(joints.upperarm[s], joints.elbow[s]))).toBeLessThan(1e-6);
+        const trunk = body.find((c) => c.kind === 'radial')!;
+        return colliderToLocal(low, { origin: trunk.center, x: trunk.axes!.x, y: trunk.axes!.y, z: trunk.axes!.z }).b[1];
+      });
+      // and it swings: carried by the chest the elbow would stay where it is
+      expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.05);
+    }
+
+    for (const scenario of ['head-turn', 'jolt'] as const) {
+      const { head, body } = sequenceMotion(fig, scenario);
+      expect(dist(head.at(-1)!.x, head0.x) + dist(head.at(-1)!.y, head0.y)).toBeGreaterThan(0.5);
+      for (const f of [0, head.length - 1])
+        for (const c of [...fig.arms.L, ...fig.arms.R]) {
+          const held = colliderToLocal(cap(body[f], c.id), scenario === 'jolt' ? head[f] : head0);
+          expect(dist(held.a, c.a) + dist(held.b, c.b)).toBeLessThan(1e-6);
+        }
+    }
+  });
+
+  it('the groom rests on the colliders of frame 0: a still head keeps it (long hair grown without the shoulders settled 139 mm onto them)', () => {
     const scalp = scalpFromFixture(FX),
       surface = fixtureHeadSurface(FX),
       neck = fixtureNeckCapsule(FX)!;
